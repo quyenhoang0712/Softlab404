@@ -174,6 +174,10 @@ export class Interior {
         mesh.setMatrixAt(index, matrix)
         mesh.setColorAt(index, color)
       })
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.computeBoundingBox()
+      mesh.computeBoundingSphere()
       mesh.castShadow = finish !== 'glow'
       mesh.receiveShadow = true
       if (id) mesh.userData.interactiveId = id

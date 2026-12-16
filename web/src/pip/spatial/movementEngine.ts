@@ -1,11 +1,11 @@
 import type { PipAnimationId } from '../types'
-import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/spring'
+import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/spring.ts'
 import {
   findSpatialPath,
   isPointSafeFromNoGo,
   type SpatialAnchorId,
   type TerminalSpatialMap,
-} from './terminalEnvironment'
+} from './terminalEnvironment.ts'
 
 export type LocomotionMode =
   | 'resting'
@@ -114,29 +114,65 @@ export class PipSpatialMovementEngine {
     },
   ): { animationHint: PipAnimationId; path: SpatialAnchorId[] } {
     this.syncMap(map)
-    const path = findSpatialPath(this.currentAnchor, destination, map.neighbors)
-    this.targetAnchor = destination
+    // Ensure destination itself does not collide with active terminal text/controls
+    let safeDest: SpatialAnchorId = destination
+    if (!isPointSafeFromNoGo(map.anchors[safeDest].x, map.anchors[safeDest].y, map.noGoZones)) {
+      const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_center', 'top_left', 'behind_edge']
+      safeDest = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? 'top_right'
+    }
+
+    // Filter graph edges whose travel segment would cross a no-go zone
+    const safeNeighbors = {} as Record<SpatialAnchorId, SpatialAnchorId[]>
+    for (const [key, list] of Object.entries(map.neighbors) as [SpatialAnchorId, SpatialAnchorId[]][]) {
+      const fromA = map.anchors[key]
+      safeNeighbors[key] = list.filter(nextId => {
+        const toA = map.anchors[nextId]
+        return this.isSegmentSafe(fromA.x, fromA.y, toA.x, toA.y, map.noGoZones)
+      })
+    }
+
+    const path = findSpatialPath(this.currentAnchor, safeDest, safeNeighbors)
+    this.targetAnchor = safeDest
     this.activePath = path
     this.onArriveCallback = opts?.onArrive ?? null
 
     // Reduced motion: snap gently to destination without multi-hop travel
     if (opts?.reducedMotion || path.length <= 1) {
-      const dest = map.anchors[destination]
-      this.currentAnchor = destination
+      const dest = map.anchors[safeDest]
+      this.currentAnchor = safeDest
       this.segment = null
       this.segmentQueue = []
       this.xSpring = { value: dest.x, velocity: 0 }
       this.ySpring = { value: dest.y, velocity: 0 }
-      this.applyAnchorPosture(destination, map)
+      this.applyAnchorPosture(safeDest, map)
       const cb = this.onArriveCallback
       this.onArriveCallback = null
       cb?.()
-      return { animationHint: this.idleAnimationForAnchor(destination), path }
+      return { animationHint: this.idleAnimationForAnchor(safeDest), path }
     }
 
     this.segmentQueue = path.slice(1)
     const anim = this.startNextSegment(map, Boolean(opts?.urgent))
     return { animationHint: anim, path }
+  }
+
+  /** Samples points along a movement segment to verify PIP never crosses terminal text/controls. */
+  private isSegmentSafe(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    noGoZones: TerminalSpatialMap['noGoZones'],
+  ): boolean {
+    if (!noGoZones.length) return true
+    const steps = 6
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const sx = x0 + (x1 - x0) * t
+      const sy = y0 + (y1 - y0) * t
+      if (!isPointSafeFromNoGo(sx, sy, noGoZones)) return false
+    }
+    return true
   }
 
   /**

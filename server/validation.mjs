@@ -1,7 +1,7 @@
-import { TOOL_REGISTRY } from '../web/src/config/system.ts'
-import { TOP_LEVEL_COMMANDS } from '../web/src/config/commandNames.ts'
-import { ROOM_REGISTRY } from '../web/src/rooms/registry.ts'
-import { eventGroups } from '../web/src/analytics/spec.ts'
+import { TOOL_REGISTRY } from '../shared/tools.mjs'
+import { TOP_LEVEL_COMMANDS } from '../shared/commandNames.mjs'
+import { ROOM_REGISTRY } from '../shared/rooms.mjs'
+import { eventGroups } from '../shared/analyticsSpec.mjs'
 
 export class HttpError extends Error {
   constructor(status, message, retryAfter) {

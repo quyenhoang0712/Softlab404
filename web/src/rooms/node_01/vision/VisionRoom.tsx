@@ -59,7 +59,7 @@ function VisionRoomShell({
   const [fullError, setFullError] = useState('')
   const [roomToast, setRoomToast] = useState<{ text: string; action?: { label: string; onClick: () => void } } | null>(null)
   const toastTimerRef = useRef<number | null>(null)
-  const [copiedFallbackUrl, setCopiedFallbackUrl] = useState(false)
+  const [copiedFallbackUrl, setCopiedFallbackUrl] = useState<'idle' | 'copied' | 'error'>('idle')
   const [hoveredObject, setHoveredObject] = useState<InteractiveId | null>(null)
   const [hotspotHoveredId, setHotspotHoveredId] = useState<InteractiveId | null>(null)
   const [cursorPos, setCursorPos] = useState<CursorPoint | null>(null)
@@ -238,14 +238,25 @@ function VisionRoomShell({
           <button
             type="button"
             className="button"
-            onClick={() => {
-              void navigator.clipboard?.writeText(window.location.href).catch(() => {})
-              setCopiedFallbackUrl(true)
-              window.setTimeout(() => setCopiedFallbackUrl(false), 2200)
+            onClick={async () => {
+              try {
+                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+                await navigator.clipboard.writeText(window.location.href)
+                setCopiedFallbackUrl('copied')
+              } catch {
+                setCopiedFallbackUrl('error')
+              }
+              window.setTimeout(() => setCopiedFallbackUrl('idle'), 2200)
             }}
           >
-            {copiedFallbackUrl ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-            <span>{copiedFallbackUrl ? (lang === 'vi' ? 'Đã sao chép' : 'Copied') : (lang === 'vi' ? 'Sao chép link' : 'Copy link')}</span>
+            {copiedFallbackUrl === 'copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+            <span>
+              {copiedFallbackUrl === 'copied'
+                ? (lang === 'vi' ? 'Đã sao chép' : 'Copied')
+                : copiedFallbackUrl === 'error'
+                  ? (lang === 'vi' ? 'Không thể sao chép' : 'Copy failed')
+                  : (lang === 'vi' ? 'Sao chép link' : 'Copy link')}
+            </span>
           </button>
         )}
       </div>

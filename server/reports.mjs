@@ -1,5 +1,5 @@
-import { ROOM_REGISTRY } from '../web/src/rooms/registry.ts'
-import { TOOL_REGISTRY } from '../web/src/config/system.ts'
+import { ROOM_REGISTRY } from '../shared/rooms.mjs'
+import { TOOL_REGISTRY } from '../shared/tools.mjs'
 import { requireValue } from './validation.mjs'
 
 const number = (n) => Number(n || 0)

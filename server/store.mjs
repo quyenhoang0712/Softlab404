@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import { TOOL_REGISTRY } from '../web/src/config/system.ts'
+import { TOOL_REGISTRY } from '../shared/tools.mjs'
 import { requireValue } from './validation.mjs'
 let pool
 export function database(env) {

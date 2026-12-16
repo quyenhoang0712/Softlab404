@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { rectOverlapsZone, type RectBox } from './spatial/terminalEnvironment'
@@ -49,13 +50,36 @@ export function FloatingDialogue({
   onClose,
 }: FloatingDialogueProps) {
   const { lang } = useI18n()
+  const bubbleRef = useRef<HTMLDivElement | null>(null)
+  const fallbackW = 248
+  const fallbackH = bubble.choices?.length ? 104 : bubble.command ? 82 : 56
+  const [measured, setMeasured] = useState<{ w: number; h: number }>({ w: fallbackW, h: fallbackH })
 
+  useLayoutEffect(() => {
+    const el = bubbleRef.current
+    if (!el) return
+    const update = () => {
+      const r = el.getBoundingClientRect()
+      if (r.width > 10 && r.height > 10) {
+        const w = Math.ceil(r.width)
+        const h = Math.ceil(r.height)
+        setMeasured(prev => (Math.abs(prev.w - w) > 2 || Math.abs(prev.h - h) > 2 ? { w, h } : prev))
+      }
+    }
+    update()
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update)
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+  }, [bubble.id, bubble.text, bubble.command, bubble.choices?.length])
+
+  const estW = measured.w
+  const estH = measured.h
   const nearRight = pipX > containerWidth * 0.56
   const nearBottom = pipY > containerHeight - 110
-  const hasTopRoom = stageTop + pipY > 88
+  const hasTopRoom = stageTop + pipY - 36 - estH >= 8
 
-  const estW = 240
-  const estH = bubble.choices?.length ? 96 : bubble.command ? 78 : 50
   const clampedX = Math.max(12, Math.min(containerWidth - 12, pipX))
 
   type Placement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
@@ -68,6 +92,11 @@ export function FloatingDialogue({
   }
   candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-left' : 'bottom-right' })
   candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-right' : 'bottom-left' })
+  // Safe roof fallback centered above the terminal header (always outside terminal text no-go zones)
+  if (stageTop - 14 - estH >= 8) {
+    candidates.push({ left: Math.min(containerWidth - 12, Math.max(estW + 12, containerWidth - 24)), top: -14, placement: 'top-left' })
+    candidates.push({ left: 12, top: -14, placement: 'top-right' })
+  }
 
   const bubbleBox = (c: { left: number; top: number; placement: Placement }) => ({
     x: c.placement.endsWith('left') ? c.left - estW : c.left,
@@ -76,16 +105,45 @@ export function FloatingDialogue({
     height: estH,
   })
 
-  const best =
-    candidates.find(c => !noGoZones.some(z => rectOverlapsZone(bubbleBox(c), z))) ??
-    candidates[0]
+  const fitsViewport = (box: { x: number; y: number; width: number; height: number }) =>
+    stageTop + box.y >= 8 &&
+    box.x >= 4 &&
+    box.x + box.width <= containerWidth - 4
 
-  const { left, top, placement } = best
+  const isSafeCandidate = (c: { left: number; top: number; placement: Placement }) => {
+    const box = bubbleBox(c)
+    return fitsViewport(box) && !noGoZones.some(z => rectOverlapsZone(box, z))
+  }
+
+  const best =
+    candidates.find(isSafeCandidate) ??
+    candidates.find(c => !noGoZones.some(z => rectOverlapsZone(bubbleBox(c), z))) ??
+    null
+
+  // Never cover terminal text/controls with non-interactive autonomous chatter — defer until PIP moves to a safe edge.
+  if (!best && !bubble.choices?.length && !bubble.onNext) {
+    return null
+  }
+
+  const chosen = best ?? candidates[0]
+  const rawBox = bubbleBox(chosen)
+  const clampedLeft =
+    chosen.placement.endsWith('left')
+      ? Math.min(containerWidth - 8, Math.max(estW + 8, chosen.left))
+      : Math.max(8, Math.min(containerWidth - estW - 8, chosen.left))
+  const clampedTop =
+    chosen.placement.startsWith('top')
+      ? Math.max(estH + 8 - stageTop, chosen.top)
+      : rawBox.y + stageTop < 8
+        ? 8 - stageTop
+        : chosen.top
+  const placement = chosen.placement
 
   return (
     <div
+      ref={bubbleRef}
       className={`pip-speech pip-speech--${placement}`}
-      style={{ left: `${left}px`, top: `${top}px` }}
+      style={{ left: `${clampedLeft}px`, top: `${clampedTop}px` }}
       role="status"
       aria-live="polite"
       onMouseDown={e => e.preventDefault()}
