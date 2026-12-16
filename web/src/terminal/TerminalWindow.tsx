@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { CornerDownLeft, ArrowLeft, ArrowRight, Volume2, VolumeX } from 'lucide-react'
 import { getSessionIdentity, SYSTEM_CONFIG } from '../config/system'
+import { detectRuntimeEnvironment } from './runtimeEnv'
 import { useI18n } from '../i18n'
 import { executePipCommand, PipLoader, usePip } from '../pip'
 import { applyRoomOverrides, isRoomAvailable, resolveRoomTarget, type RoomId } from '../rooms/registry'
@@ -492,17 +493,10 @@ export function TerminalWindow({
     }
   }
 
-  const runtimeEnv = useMemo<'local' | 'preview' | 'production'>(() => {
-    if (typeof window === 'undefined') return 'local'
-    const host = window.location.hostname.toLowerCase()
-    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local')) {
-      return 'local'
-    }
-    if (host.endsWith('.vercel.app') && (host.includes('-git-') || host.split('.').length > 3 || host !== 'softlab404.vercel.app')) {
-      return 'preview'
-    }
-    return 'production'
-  }, [])
+  const runtimeEnv = useMemo(
+    () => detectRuntimeEnvironment(typeof window !== 'undefined' ? window.location.hostname : undefined),
+    [],
+  )
 
   const suggestion = dismissed || searchHistory ? '' : getInlineSuggestion(input)
   const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map(line => {

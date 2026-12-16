@@ -120,12 +120,57 @@ export function FloatingDialogue({
     candidates.find(c => !noGoZones.some(z => rectOverlapsZone(bubbleBox(c), z))) ??
     null
 
-  // Never cover terminal text/controls with non-interactive autonomous chatter — defer until PIP moves to a safe edge.
-  if (!best && !bubble.choices?.length && !bubble.onNext) {
-    return null
+  // Never use an unsafe fallback that covers terminal text/controls.
+  // For non-interactive chatter, defer completely; for critical interactive choices, pin to top safe margin outside terminal body.
+  if (!best) {
+    if (!bubble.choices?.length && !bubble.onNext) {
+      return null
+    }
+    const safeRoofTop = Math.max(estH + 8 - stageTop, -12)
+    const safeRoofLeft = Math.min(containerWidth - 8, Math.max(estW + 8, containerWidth - 16))
+    const roofBox = { x: safeRoofLeft - estW, y: safeRoofTop - estH, width: estW, height: estH }
+    if (noGoZones.some(z => rectOverlapsZone(roofBox, z))) {
+      return null
+    }
+    return (
+      <div
+        ref={bubbleRef}
+        className="pip-speech pip-speech--top-left"
+        style={{ left: `${safeRoofLeft}px`, top: `${safeRoofTop}px` }}
+        role="status"
+        aria-live="polite"
+        onMouseDown={e => e.preventDefault()}
+      >
+        <div className="pip-speech-row">
+          <span className="pip-speech-text">{bubble.text}</span>
+          <button
+            type="button"
+            className="pip-speech-close"
+            onClick={bubble.onSkip ?? onClose}
+            aria-label={lang === 'vi' ? 'Đóng lời thoại' : 'Close message'}
+          >
+            <X size={11} aria-hidden="true" />
+          </button>
+        </div>
+        {bubble.choices && bubble.choices.length > 0 && (
+          <div className="pip-speech-choices">
+            {bubble.choices.map((ch, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`pip-speech-choice ${ch.primary ? 'is-primary' : ''}`}
+                onClick={ch.onSelect}
+              >
+                {ch.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
   }
 
-  const chosen = best ?? candidates[0]
+  const chosen = best
   const rawBox = bubbleBox(chosen)
   const clampedLeft =
     chosen.placement.endsWith('left')

@@ -1,3 +1,4 @@
+import { copyTextSafely } from '../../../utils/clipboard'
 import { usePublicControls } from '../../../config/publicControls'
 import { track } from '../../../analytics/events'
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -239,13 +240,8 @@ function VisionRoomShell({
             type="button"
             className="button"
             onClick={async () => {
-              try {
-                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
-                await navigator.clipboard.writeText(window.location.href)
-                setCopiedFallbackUrl('copied')
-              } catch {
-                setCopiedFallbackUrl('error')
-              }
+              const result = await copyTextSafely(window.location.href)
+              setCopiedFallbackUrl(result)
               window.setTimeout(() => setCopiedFallbackUrl('idle'), 2200)
             }}
           >

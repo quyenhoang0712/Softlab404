@@ -32,7 +32,7 @@ interface ErrorBoundaryState {
   hasError: boolean
 }
 
-class WorkspaceErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+export class WorkspaceErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false }
 
   static getDerivedStateFromError(): ErrorBoundaryState {

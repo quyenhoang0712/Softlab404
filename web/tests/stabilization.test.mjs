@@ -10,8 +10,10 @@ import { ROOM_REGISTRY as WEB_ROOMS } from '../src/rooms/registry.ts'
 import { TOOL_REGISTRY as WEB_TOOLS } from '../src/config/system.ts'
 import { TOP_LEVEL_COMMANDS as WEB_CMDS } from '../src/config/commandNames.ts'
 import { musicEngine } from '../src/rooms/node_01/vision/workspaces/musicEngine.ts'
-import { PipSpatialMovementEngine } from '../src/pip/spatial/movementEngine.ts'
+import { PipSpatialMovementEngine, segmentIntersectsExpandedBox } from '../src/pip/spatial/movementEngine.ts'
 import { isPointSafeFromNoGo } from '../src/pip/spatial/terminalEnvironment.ts'
+import { copyTextSafely } from '../src/utils/clipboard.ts'
+import { detectRuntimeEnvironment } from '../src/terminal/runtimeEnv.ts'
 
 test('Shared Core registries are single source of truth with zero web/src imports in server/', () => {
   assert.deepEqual(WEB_ROOMS, SHARED_ROOMS)
@@ -24,6 +26,30 @@ test('Shared Core registries are single source of truth with zero web/src import
     const content = fs.readFileSync(path.join(serverDir, file), 'utf8')
     assert.equal(content.includes('web/src'), false, `server/${file} must not import web/src`)
   }
+})
+
+test('detectRuntimeEnvironment separates local, preview, and production strictly by hostname', () => {
+  assert.equal(detectRuntimeEnvironment('localhost'), 'local')
+  assert.equal(detectRuntimeEnvironment('127.0.0.1'), 'local')
+  assert.equal(detectRuntimeEnvironment('ai-realtime-camera-detection-abc123.vercel.app'), 'preview')
+  assert.equal(detectRuntimeEnvironment('softlab404.vercel.app'), 'production')
+})
+
+test('copyTextSafely reports copied only on fulfilled promise and error on rejection or missing API', async () => {
+  let written = ''
+  const ok = await copyTextSafely('https://softlab404.vercel.app/', {
+    writeText: async (v) => { written = v },
+  })
+  assert.equal(ok, 'copied')
+  assert.equal(written, 'https://softlab404.vercel.app/')
+
+  const rejected = await copyTextSafely('https://softlab404.vercel.app/', {
+    writeText: async () => { throw new Error('Permission denied') },
+  })
+  assert.equal(rejected, 'error')
+
+  const unavailable = await copyTextSafely('https://softlab404.vercel.app/', undefined)
+  assert.equal(unavailable, 'error')
 })
 
 test('musicEngine prevents stale play() rejection from overwriting newer track state on rapid switch', async () => {
@@ -67,16 +93,12 @@ test('musicEngine prevents stale play() rejection from overwriting newer track s
     musicEngine.stopAndCleanup()
     musicEngine.addLocalFiles([{ name: 'track1.mp3' }, { name: 'track2.mp3' }], 'local')
     const baseLen = musicEngine.getSnapshot().tracks.length
-    // Start track1 (its play() promise is pending)
     musicEngine.selectTrack(baseLen - 2, true)
     assert.equal(musicEngine.getSnapshot().playing, true)
-    // Rapidly switch to track2 (which resolves)
     musicEngine.selectTrack(baseLen - 1, true)
     assert.equal(musicEngine.getSnapshot().playing, true)
-    // Now track1's stale play() rejects with AbortError
     rejectFirstPlay?.(new Error('AbortError'))
     await new Promise(r => setTimeout(r, 10))
-    // Track2 must STILL be playing!
     assert.equal(musicEngine.getSnapshot().playing, true)
     assert.equal(musicEngine.getSnapshot().index, baseLen - 1)
   } finally {
@@ -87,7 +109,45 @@ test('musicEngine prevents stale play() rejection from overwriting newer track s
   }
 })
 
-test('PipSpatialMovementEngine avoids destinations and paths overlapping terminal no-go zones', () => {
+test('segmentIntersectsExpandedBox catches thin obstacles between safe endpoints (continuous swept-AABB)', () => {
+  const thinObstacle = { x: 200, y: 100, width: 4, height: 120, label: 'thin-divider' }
+  // Direct horizontal path from (50, 150) to (400, 150) crosses thinObstacle
+  assert.equal(segmentIntersectsExpandedBox(50, 150, 400, 150, thinObstacle, 28, 28), true)
+  // Path cleanly above obstacle (y = 20, expanded minY = 72) does NOT intersect
+  assert.equal(segmentIntersectsExpandedBox(50, 20, 400, 20, thinObstacle, 28, 28), false)
+})
+
+test('PipSpatialMovementEngine refuses unsafe destination fallback when all anchors are blocked', () => {
+  const fullBlock = [{ x: -100, y: -100, width: 1200, height: 800, label: 'all-occupied' }]
+  const anchor = (id, x, y, surface = 'top') => ({ id, x, y, surface, safeRest: true })
+  const map = {
+    width: 820,
+    height: 520,
+    isCompact: false,
+    noGoZones: fullBlock,
+    anchors: {
+      top_left: anchor('top_left', 64, -22),
+      top_center: anchor('top_center', 410, -22),
+      top_right: anchor('top_right', 720, -22),
+      behind_edge: anchor('behind_edge', 790, -18),
+      input_edge: anchor('input_edge', 220, 220, 'inside'),
+    },
+    neighbors: {
+      top_right: ['top_center', 'behind_edge', 'input_edge'],
+      top_center: ['top_left', 'top_right'],
+      top_left: ['top_center'],
+      behind_edge: ['top_right'],
+      input_edge: ['top_right'],
+    },
+  }
+  const engine = new PipSpatialMovementEngine()
+  engine.syncMap(map)
+  const res = engine.navigateTo('input_edge', map, { reducedMotion: false })
+  assert.equal(res.animationHint, 'idle')
+  assert.equal(engine.isMoving(), false)
+})
+
+test('PipSpatialMovementEngine avoids destinations overlapping terminal no-go zones when safe roof exists', () => {
   const noGoZones = [{ x: 10, y: 40, width: 800, height: 440, label: 'terminal-text' }]
   const anchor = (id, x, y, surface = 'top') => ({ id, x, y, surface, safeRest: true })
   const map = {
@@ -114,5 +174,5 @@ test('PipSpatialMovementEngine avoids destinations and paths overlapping termina
   engine.syncMap(map)
   engine.navigateTo('input_edge', map, { reducedMotion: true })
   const snap = engine.getSnapshot()
-  assert.equal(isPointSafeFromNoGo(snap.x, snap.y, noGoZones), true, `Expected PIP outside no-go zone, got (${snap.x}, ${snap.y})`)
+  assert.equal(isPointSafeFromNoGo(snap.x, snap.y, noGoZones), true)
 })
