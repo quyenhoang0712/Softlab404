@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import * as T from 'three'
@@ -13,16 +13,31 @@ interface OverlaySettings {
   wireframe: boolean
   axes: boolean
   overlayRef: React.RefObject<HTMLCanvasElement | null>
-  onOrientation: (o: { yaw: number; pitch: number; roll: number }) => void
+  onOrientation: (o: { yaw: number; pitch: number }) => void
+}
+
+const TARGET_ORIGIN = new T.Vector3(0, 0.2, 0)
+
+class CanvasErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
 }
 
 function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientation }: OverlaySettings) {
-  const { camera, size } = useThree()
+  const { camera, size, gl } = useThree()
   const car = useMemo(() => buildPorscheGT3RS(2.2), [])
   const boxHelper = useMemo(() => new T.Box3Helper(new T.Box3(), new T.Color('#87947D')), [])
   const axesHelper = useMemo(() => new T.AxesHelper(0.65), [])
   const bounds = useMemo(() => new T.Box3(), [])
+  const scratchDir = useMemo(() => new T.Vector3(), [])
+  const scratchCorners = useMemo(() => Array.from({ length: 8 }, () => new T.Vector3()), [])
   const lastEmitRef = useRef(0)
+  const lastCamKeyRef = useRef('')
 
   useEffect(() => {
     car.updateWorldMatrix(true, true)
@@ -32,8 +47,9 @@ function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientati
       disposeModel(car)
       boxHelper.dispose()
       axesHelper.dispose()
+      gl.dispose()
     }
-  }, [car, bounds, boxHelper, axesHelper])
+  }, [car, bounds, boxHelper, axesHelper, gl])
 
   useEffect(() => {
     car.traverse(obj => {
@@ -45,15 +61,28 @@ function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientati
     })
   }, [car, wireframe])
 
+  useEffect(() => {
+    lastCamKeyRef.current = ''
+    if (!show2D && overlayRef.current) {
+      const ctx = overlayRef.current.getContext('2d')
+      ctx?.clearRect(0, 0, overlayRef.current.width, overlayRef.current.height)
+    }
+  }, [show2D, overlayRef])
+
   useFrame(() => {
     const now = performance.now()
-    if (now - lastEmitRef.current > 120) {
+    if (now - lastEmitRef.current > 140) {
       lastEmitRef.current = now
-      const dir = new T.Vector3().subVectors(new T.Vector3(0, 0.2, 0), camera.position).normalize()
-      const yaw = Math.round(T.MathUtils.radToDeg(Math.atan2(dir.x, dir.z)))
-      const pitch = Math.round(T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(dir.y, -1, 1))))
-      onOrientation({ yaw, pitch, roll: 0 })
+      scratchDir.subVectors(TARGET_ORIGIN, camera.position).normalize()
+      const yaw = Math.round(T.MathUtils.radToDeg(Math.atan2(scratchDir.x, scratchDir.z)))
+      const pitch = Math.round(T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(scratchDir.y, -1, 1))))
+      onOrientation({ yaw, pitch })
     }
+
+    if (!show2D) return
+    const camKey = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)},${size.width}x${size.height}`
+    if (camKey === lastCamKeyRef.current) return
+    lastCamKeyRef.current = camKey
 
     const canvas = overlayRef.current
     if (!canvas) return
@@ -68,22 +97,19 @@ function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientati
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    if (!show2D) return
 
-    car.updateWorldMatrix(true, true)
-    bounds.setFromObject(car)
-    const corners = [
-      new T.Vector3(bounds.min.x, bounds.min.y, bounds.min.z),
-      new T.Vector3(bounds.min.x, bounds.min.y, bounds.max.z),
-      new T.Vector3(bounds.min.x, bounds.max.y, bounds.min.z),
-      new T.Vector3(bounds.min.x, bounds.max.y, bounds.max.z),
-      new T.Vector3(bounds.max.x, bounds.min.y, bounds.min.z),
-      new T.Vector3(bounds.max.x, bounds.min.y, bounds.max.z),
-      new T.Vector3(bounds.max.x, bounds.max.y, bounds.min.z),
-      new T.Vector3(bounds.max.x, bounds.max.y, bounds.max.z),
-    ]
+    const { min, max } = bounds
+    scratchCorners[0].set(min.x, min.y, min.z)
+    scratchCorners[1].set(min.x, min.y, max.z)
+    scratchCorners[2].set(min.x, max.y, min.z)
+    scratchCorners[3].set(min.x, max.y, max.z)
+    scratchCorners[4].set(max.x, min.y, min.z)
+    scratchCorners[5].set(max.x, min.y, max.z)
+    scratchCorners[6].set(max.x, max.y, min.z)
+    scratchCorners[7].set(max.x, max.y, max.z)
+
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const c of corners) {
+    for (const c of scratchCorners) {
       c.project(camera)
       const sx = (c.x + 1) * size.width * 0.5
       const sy = (1 - c.y) * size.height * 0.5
@@ -93,7 +119,7 @@ function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientati
       maxY = Math.max(maxY, sy)
     }
 
-    const label = 'vehicle_911_gt3rs · illustrative'
+    const label = '911_gt3rs · geometric projection'
     ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace'
     const textW = ctx.measureText(label).width
     const pillW = Math.ceil(textW + 14)
@@ -125,74 +151,74 @@ function VehicleScene({ show2D, show3D, wireframe, axes, overlayRef, onOrientati
 }
 
 export default function VehicleVisionModal() {
-  const { lang } = useVision()
+  const { lang, webglStatus } = useVision()
   const vi = lang === 'vi'
   const overlayRef = useRef<HTMLCanvasElement>(null)
-  const [show2D, setShow2D] = useState(true)
-  const [show3D, setShow3D] = useState(true)
+  const [show2D, setShow2D] = useState(false)
+  const [show3D, setShow3D] = useState(false)
   const [wireframe, setWireframe] = useState(false)
-  const [axes, setAxes] = useState(true)
-  const [orientation, setOrientation] = useState({ yaw: 35, pitch: -16, roll: 0 })
+  const [axes, setAxes] = useState(false)
+  const [orientation, setOrientation] = useState({ yaw: 41, pitch: -16 })
+
+  const webglFallback = (
+    <div className="ws-card" style={{ minHeight: 320, alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+      <p className="ws-path">911 GT3 RS · 4.57m × 1.90m × 1.32m</p>
+      <p className="ws-muted" style={{ maxWidth: '42ch', margin: 0 }}>
+        {vi
+          ? 'WebGL không khả dụng trên trình duyệt này. Mô hình 3D tương tác cần WebGL để hiển thị.'
+          : 'WebGL is unavailable on this browser. The interactive 3D car study requires WebGL.'}
+      </p>
+    </div>
+  )
 
   return (
     <WorkspaceDialog
-      slug="porsche_model / vehicle_vision"
-      title={vi ? 'Porsche 911 GT3 RS — Trình quan sát 3D' : 'Porsche 911 GT3 RS — 3D Vehicle Vision'}
-      subtitle={vi ? 'Xoay, phóng to mô hình và minh họa hình học 2D/3D trong không gian camera' : 'Rotate, zoom & inspect 2D/3D spatial perception geometry'}
+      title="Porsche 911 GT3 RS"
       wide
+      headerExtra={
+        <span className="ws-path" aria-label={vi ? 'Góc camera' : 'Camera orientation'}>
+          yaw {orientation.yaw}° · pitch {orientation.pitch}°
+        </span>
+      }
     >
-      <div className="ws-chip-row">
-        <button type="button" className="ws-chip" aria-pressed={show2D} onClick={() => setShow2D(v => !v)}>
-          {vi ? '2D Bounding Box' : '2D Bounding Box'}
-        </button>
-        <button type="button" className="ws-chip" aria-pressed={show3D} onClick={() => setShow3D(v => !v)}>
-          {vi ? '3D Bounding Box' : '3D Bounding Box'}
-        </button>
-        <button type="button" className="ws-chip" aria-pressed={wireframe} onClick={() => setWireframe(v => !v)}>
-          {vi ? 'Khung dây (Wireframe)' : 'Wireframe'}
-        </button>
-        <button type="button" className="ws-chip" aria-pressed={axes} onClick={() => setAxes(v => !v)}>
-          {vi ? 'Trục tọa độ XYZ' : 'XYZ Axes'}
-        </button>
+      <div className="ws-viewport-box" style={{ minHeight: 360 }}>
+        {webglStatus === 'unavailable' ? webglFallback : (
+          <CanvasErrorBoundary fallback={webglFallback}>
+            <Canvas camera={{ position: [1.32, 0.66, 1.48], fov: 35 }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: false }}>
+              <VehicleScene
+                show2D={show2D}
+                show3D={show3D}
+                wireframe={wireframe}
+                axes={axes}
+                overlayRef={overlayRef}
+                onOrientation={setOrientation}
+              />
+            </Canvas>
+            <canvas ref={overlayRef} className="ws-overlay-canvas" aria-hidden="true" />
+          </CanvasErrorBoundary>
+        )}
       </div>
 
-      <div className="ws-viewport-box">
-        <Canvas camera={{ position: [1.32, 0.66, 1.48], fov: 35 }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}>
-          <VehicleScene
-            show2D={show2D}
-            show3D={show3D}
-            wireframe={wireframe}
-            axes={axes}
-            overlayRef={overlayRef}
-            onOrientation={setOrientation}
-          />
-        </Canvas>
-        <canvas ref={overlayRef} className="ws-overlay-canvas" aria-hidden="true" />
-      </div>
-
-      <div className="ws-grid">
-        <div className="ws-card">
-          <h4>{vi ? 'Thông số góc nhìn tương đối' : 'Relative Camera Orientation'}</h4>
-          <div className="ws-kv-list">
-            <div className="ws-kv"><span className="ws-kv-k">yaw (Y)</span><span className="ws-kv-v">{orientation.yaw}°</span></div>
-            <div className="ws-kv"><span className="ws-kv-k">pitch (X)</span><span className="ws-kv-v">{orientation.pitch}°</span></div>
-            <div className="ws-kv"><span className="ws-kv-k">roll (Z)</span><span className="ws-kv-v">{orientation.roll}°</span></div>
-          </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div className="ws-chip-row">
+          <button type="button" className="ws-chip" aria-pressed={show2D} onClick={() => setShow2D(v => !v)}>
+            2D Box
+          </button>
+          <button type="button" className="ws-chip" aria-pressed={show3D} onClick={() => setShow3D(v => !v)}>
+            3D Box
+          </button>
+          <button type="button" className="ws-chip" aria-pressed={wireframe} onClick={() => setWireframe(v => !v)}>
+            {vi ? 'Khung dây' : 'Wireframe'}
+          </button>
+          <button type="button" className="ws-chip" aria-pressed={axes} onClick={() => setAxes(v => !v)}>
+            {vi ? 'Trục XYZ' : 'Axes'}
+          </button>
         </div>
-
-        <div className="ws-card">
-          <h4>{vi ? 'Cách nhận thức 2D vs 3D' : '2D vs 3D Vehicle Perception'}</h4>
-          <p className="ws-muted" style={{ margin: 0 }}>
-            {vi
-              ? 'Bounding box 2D chiếu cực trị đỉnh lên mặt phẳng màn hình [x_min, y_min, x_max, y_max], trong khi bounding box 3D lưu kích thước thật (l, w, h) và góc hướng (yaw, pitch, roll).'
-              : '2D boxes project extreme screen bounds [x_min, y_min, x_max, y_max], whereas 3D boxes preserve physical extent (l, w, h) and heading angles (yaw, pitch, roll).'}
-          </p>
-          <p className="ws-note">
-            {vi
-              ? 'Lưu ý minh bạch: Khung 2D/3D ở đây được tính hình học trực tiếp từ mesh 3D để minh họa, không phải suy luận từ mạng nơ-ron.'
-              : 'Transparency note: The 2D/3D boxes shown here are geometric projections computed from the 3D mesh for illustration, not neural model inference.'}
-          </p>
-        </div>
+        <span className="ws-muted" style={{ fontSize: 'var(--text-xs)' }}>
+          {vi
+            ? 'Kéo để xoay · Cuộn để thu phóng · Khung 2D/3D là chiếu hình học từ mesh'
+            : 'Drag to orbit · Scroll to zoom · 2D/3D overlays are geometric mesh projections'}
+        </span>
       </div>
     </WorkspaceDialog>
   )

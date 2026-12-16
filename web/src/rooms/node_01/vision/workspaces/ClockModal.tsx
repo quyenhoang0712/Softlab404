@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Clock as ClockIcon } from 'lucide-react'
 import { useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
 
@@ -30,25 +29,19 @@ export default function ClockModal() {
 
   return (
     <WorkspaceDialog
-      slug="desk_clock / time"
-      title={vi ? 'Đồng hồ Thời gian thực' : 'Real-Time Desk Clock'}
-      subtitle={vi ? 'Đồng bộ trực tiếp với mặt đồng hồ trên bàn 3D' : 'Synced live with the retro flip clock texture in the 3D workspace'}
+      title={vi ? 'Đồng hồ' : 'Desk Clock'}
+      compact
+      headerExtra={<span className="ws-path">{tz}</span>}
     >
-      <div className="ws-card" style={{ alignItems: 'flex-start', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ClockIcon size={16} color="var(--success)" aria-hidden="true" />
-          <span className="ws-path">{tz}</span>
-        </div>
-
+      <div className="ws-card" style={{ alignItems: 'center', textAlign: 'center', gap: 12, padding: '22px 16px' }}>
         <div className="ws-clock-readout">{timeText}</div>
-        <div style={{ fontSize: '0.88rem', color: 'var(--accent)' }}>{dateText}</div>
-
+        <div className="ws-muted">{dateText}</div>
         <div className="ws-chip-row" style={{ marginTop: 4 }}>
           <button type="button" className="ws-chip" aria-pressed={clock24h} onClick={() => setClock24h(true)}>
-            {vi ? 'Định dạng 24h' : '24-hour'}
+            24h
           </button>
           <button type="button" className="ws-chip" aria-pressed={!clock24h} onClick={() => setClock24h(false)}>
-            {vi ? 'Định dạng 12h' : '12-hour (AM/PM)'}
+            12h
           </button>
         </div>
       </div>

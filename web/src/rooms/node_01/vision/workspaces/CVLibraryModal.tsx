@@ -1,5 +1,5 @@
 import { track } from '../../../../analytics/events'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, List } from 'lucide-react'
 import { useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
@@ -145,6 +145,7 @@ function LibraryReader({topics}: {topics: Topic[]}) {
   const readerRef = useRef<HTMLDivElement>(null)
 
   const activeIdx = Math.max(0, topics.findIndex(t => t.id === visibleId))
+  const topicIndexMap = useMemo(() => new Map(topics.map((t, i) => [t.id, i + 1])), [topics])
   const active = topics[activeIdx]
   const prevTopic = activeIdx > 0 ? topics[activeIdx - 1] : null
   const nextTopic = activeIdx < topics.length - 1 ? topics[activeIdx + 1] : null
@@ -160,11 +161,15 @@ function LibraryReader({topics}: {topics: Topic[]}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON')) return
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
       if (e.key === 'ArrowLeft' && prevTopic) {
+        e.preventDefault()
         setSelectedId(prevTopic.id)
+        readerRef.current?.scrollTo({ top: 0, behavior: 'auto' })
       } else if (e.key === 'ArrowRight' && nextTopic) {
+        e.preventDefault()
         setSelectedId(nextTopic.id)
+        readerRef.current?.scrollTo({ top: 0, behavior: 'auto' })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -184,9 +189,7 @@ function LibraryReader({topics}: {topics: Topic[]}) {
 
   return (
     <WorkspaceDialog
-      slug="bookshelf / cv_library"
       title={vi ? 'Thư viện Thị giác Máy tính' : 'Computer Vision Handbook'}
-      subtitle={vi ? '11 chuyên đề cốt lõi · phân loại theo lĩnh vực nghiên cứu' : '11 core study modules curated by discipline'}
       wide
       headerExtra={progressBadge}
     >
@@ -218,7 +221,7 @@ function LibraryReader({topics}: {topics: Topic[]}) {
                 <div key={cat.id} className="cvlib-cat-group">
                   <div className="cvlib-cat-label">{cat.label[lang]}</div>
                   {catTopics.map(topic => {
-                    const num = topics.findIndex(t => t.id === topic.id) + 1
+                    const num = topicIndexMap.get(topic.id) ?? 1
                     return (
                       <button
                         key={topic.id}
@@ -248,7 +251,7 @@ function LibraryReader({topics}: {topics: Topic[]}) {
               <div key={cat.id} className="cvlib-cat-group">
                 <div className="cvlib-cat-label">{cat.label[lang]}</div>
                 {catTopics.map(topic => {
-                  const num = topics.findIndex(t => t.id === topic.id) + 1
+                  const num = topicIndexMap.get(topic.id) ?? 1
                   return (
                     <button
                       key={topic.id}

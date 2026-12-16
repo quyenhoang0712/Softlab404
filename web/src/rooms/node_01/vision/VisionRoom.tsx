@@ -14,6 +14,7 @@ import { WorkspaceModal } from './WorkspaceModal'
 import { WorkspaceHost } from './WorkspaceHost'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
+import { musicEngine } from './workspaces/musicEngine'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -56,6 +57,8 @@ function VisionRoomShell({
   const [percent, setPercent] = useState(100)
   const [full, setFull] = useState(false)
   const [fullError, setFullError] = useState('')
+  const [roomToast, setRoomToast] = useState<{ text: string; action?: { label: string; onClick: () => void } } | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
   const [copiedFallbackUrl, setCopiedFallbackUrl] = useState(false)
   const [hoveredObject, setHoveredObject] = useState<InteractiveId | null>(null)
   const [hotspotHoveredId, setHotspotHoveredId] = useState<InteractiveId | null>(null)
@@ -114,10 +117,27 @@ function VisionRoomShell({
   }
   const handleExit = () => {
     vision.webcam.stop()
+    musicEngine.stopAndCleanup()
     vision.setExpanded(false)
     vision.closeWorkspace()
     onExitToTerminal()
   }
+
+  const showRoomToast = useCallback((text: string, action?: { label: string; onClick: () => void }) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    setRoomToast({ text, action })
+    toastTimerRef.current = window.setTimeout(() => {
+      setRoomToast(null)
+      toastTimerRef.current = null
+    }, 3200)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      musicEngine.stopAndCleanup()
+    }
+  }, [])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)
@@ -127,10 +147,54 @@ function VisionRoomShell({
       vision.setExpanded(true)
       return
     }
+    if (id === 'coffee') {
+      const nextPaused = !vision.decorativePaused
+      vision.setDecorativePaused(nextPaused)
+      showRoomToast(
+        lang === 'vi'
+          ? (nextPaused ? 'Cà phê · Đã tạm dừng hiệu ứng trang trí' : 'Cà phê · Đã bật lại hiệu ứng trang trí')
+          : (nextPaused ? 'Coffee break · Ambient motion paused' : 'Coffee break · Ambient motion resumed'),
+      )
+      return
+    }
+    if (id === 'lighting_lamp') {
+      const nextOn = !vision.lighting.deskLampOn
+      vision.setLighting({ deskLampOn: nextOn })
+      showRoomToast(
+        lang === 'vi'
+          ? `Đèn bàn: ${nextOn ? 'Bật' : 'Tắt'}`
+          : `Desk lamp: ${nextOn ? 'On' : 'Off'}`,
+        {
+          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
+          onClick: () => {
+            setRoomToast(null)
+            vision.openWorkspace('lighting_panel')
+          },
+        },
+      )
+      return
+    }
+    if (id === 'lighting_bar') {
+      const nextOn = !vision.lighting.lightBarOn
+      vision.setLighting({ lightBarOn: nextOn })
+      showRoomToast(
+        lang === 'vi'
+          ? `Thanh đèn màn hình: ${nextOn ? 'Bật' : 'Tắt'}`
+          : `Light bar: ${nextOn ? 'On' : 'Off'}`,
+        {
+          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
+          onClick: () => {
+            setRoomToast(null)
+            vision.openWorkspace('lighting_panel')
+          },
+        },
+      )
+      return
+    }
     const entry = INTERACTIVE_REGISTRY[id]
     if (!entry) return
     vision.openWorkspace(entry.workspace)
-  }, [vision])
+  }, [lang, showRoomToast, vision])
 
   const toggleFullscreen = async () => {
     try {
@@ -264,6 +328,16 @@ function VisionRoomShell({
         <button type="button" className="notice" onClick={() => setFullError('')}>
           {fullError} ×
         </button>
+      )}
+      {roomToast && (
+        <div className="room-action-toast" role="status" aria-live="polite">
+          <span>{roomToast.text}</span>
+          {roomToast.action && (
+            <button type="button" className="room-action-toast-btn" onClick={roomToast.action.onClick}>
+              {roomToast.action.label}
+            </button>
+          )}
+        </div>
       )}
 
       <section className="stage" aria-label="softlab node_01 workspace">

@@ -56,7 +56,7 @@ export class ElectricLinkController {
       this.lastDistance = dual.distance
 
       if (this.phase !== 'LINKED') {
-        const touchThreshold = Math.max(0.055, avgPalmWidth * 0.65)
+        const touchThreshold = Math.max(0.048, avgPalmWidth * 0.52)
         if (dual.distance <= touchThreshold) {
           this.phase = 'LINKED'
           this.activeSince = now

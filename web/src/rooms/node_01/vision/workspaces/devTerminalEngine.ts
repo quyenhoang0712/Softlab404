@@ -127,10 +127,10 @@ export function executeDevCommand(
         {
           kind: 'out',
           text: vi
-            ? '  MediaPipe HandLandmarker (21 điểm mốc/tay) -> Gesture Protocol V1 (SGP-001 POINTER, SGP-004 PINCH).'
-            : '  MediaPipe HandLandmarker (21 landmarks/hand) -> Gesture Protocol V1 (SGP-001 POINTER, SGP-004 PINCH).',
+            ? '  MediaPipe HandLandmarker (21 điểm mốc/tay) -> Gesture Protocol V1 (POINTER, PINCH, DUAL_PINCH, ELECTRIC_LINK).'
+            : '  MediaPipe HandLandmarker (21 landmarks/hand) -> Gesture Protocol V1 (POINTER, PINCH, DUAL_PINCH, ELECTRIC_LINK).',
         },
-        { kind: 'muted', text: vi ? '  Mẹo: đóng terminal và nhấn màn hình chính để mở Webcam Studio.' : '  Tip: exit terminal and click the main monitor to launch Webcam Studio.' },
+        { kind: 'muted', text: vi ? '  Mẹo: đóng terminal và nhấn màn hình chính để mở Webcam Studio.' : '  Tip: exit terminal and click the main monitor to launch Vision Studio.' },
       ]
       break
     case 'pipeline':
@@ -144,14 +144,15 @@ export function executeDevCommand(
       break
     case 'models':
       out = [
-        { kind: 'accent', text: vi ? 'Mô hình trong dự án:' : 'Active repository models:' },
+        { kind: 'accent', text: vi ? 'Mô hình đang hoạt động:' : 'Active repository models:' },
         { kind: 'out', text: '  1. MediaPipe HandLandmarker (21-point hand pose, Web Worker)' },
-        { kind: 'out', text: '  2. YOLO11n (yolo11n.pt — Python local detection pipeline)' },
+        { kind: 'out', text: '  2. PIP Local ML (TF-IDF Intent Classifier + LinUCB + BKT, IndexedDB)' },
+        { kind: 'out', text: '  3. YOLO11n (yolo11n.pt — Python desktop detection pipeline)' },
       ]
       break
     case 'version':
       out = [
-        { kind: 'out', text: 'softlab/node_01 v0.1.0 (three.js + react + mediapipe-tasks-vision)' },
+        { kind: 'out', text: 'softlab/node_01 · Core Engine V1 · Gesture Protocol V1 (three.js + react + mediapipe)' },
         { kind: 'muted', text: 'crafted by casablanca.' },
       ]
       break

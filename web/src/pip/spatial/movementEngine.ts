@@ -2,6 +2,7 @@ import type { PipAnimationId } from '../types'
 import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/spring'
 import {
   findSpatialPath,
+  isPointSafeFromNoGo,
   type SpatialAnchorId,
   type TerminalSpatialMap,
 } from './terminalEnvironment'
@@ -76,9 +77,16 @@ export class PipSpatialMovementEngine {
       this.initialized = true
       return
     }
-    // Keep anchored position aligned when Terminal resizes
+    // Keep anchored position aligned when Terminal resizes; retreat to nearest safe edge if current spot overlaps text/controls.
     if (!this.segment) {
-      const a = map.anchors[this.currentAnchor]
+      let a = map.anchors[this.currentAnchor]
+      if (!isPointSafeFromNoGo(a.x, a.y, map.noGoZones)) {
+        const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_left', 'top_center', 'behind_edge']
+        const safeId = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? 'top_right'
+        this.currentAnchor = safeId
+        this.targetAnchor = safeId
+        a = map.anchors[safeId]
+      }
       this.xSpring.value = a.x
       this.ySpring.value = a.y
     } else {

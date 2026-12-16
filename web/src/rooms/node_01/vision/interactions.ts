@@ -86,12 +86,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'terminal',
     anchor: [-3.11, 1.45, -0.66],
     priority: 85,
-    name: { en: 'MacBook', vi: 'MacBook' },
+    name: { en: 'PIP Terminal', vi: 'PIP Terminal' },
     description: {
-      en: 'Developer terminal',
-      vi: 'Terminal phát triển',
+      en: 'PIP companion shell',
+      vi: 'Terminal trợ lý PIP',
     },
-    tooltip: { en: 'Developer terminal', vi: 'Terminal phát triển' },
+    tooltip: { en: 'PIP companion shell', vi: 'Terminal trợ lý PIP' },
   },
   compute_node: {
     id: 'compute_node',

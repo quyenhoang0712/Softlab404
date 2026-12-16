@@ -63,19 +63,23 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
       }
       const style = (row + j * 2 + seed) % 5
       let x = left + 0.025
-      const stop = left + bay - (style < 2 ? 0.51 : 0.2)
-      while (x < stop - 0.12) {
-        const w = 0.042 + rand() * 0.067,
-          h = 0.22 + rand() * 0.17,
-          d = 0.22 + rand() * 0.086
-        const isArchive = archive && j === 0 && row === 2 && x === left + 0.025
-        const z = 0.062 + rand() * 0.028 + (isArchive ? 0.12 : 0)
-        const angle = x + 0.26 > stop && style === 3 ? -0.18 : 0
+      const stop = left + bay - (style < 2 ? 0.51 : 0.19)
+      let bookIndex = 0
+      while (x < stop - 0.11) {
+        const w = 0.036 + rand() * 0.068,
+          h = 0.2 + rand() * 0.195,
+          d = 0.21 + rand() * 0.095
+        const isArchive = archive && j === 0 && row === 2 && bookIndex === 0
+        const z = 0.056 + rand() * 0.038 + (isArchive ? 0.12 : 0)
+        // Natural leaning variation at cluster ends and subtle spine tilt without clipping neighbors
+        const atClusterEnd = x + 0.25 > stop && (style === 3 || style === 4)
+        const angle = isArchive ? 0 : atClusterEnd ? -0.17 : (rand() < 0.08 ? (rand() - 0.5) * 0.06 : 0)
+        const yaw = isArchive ? 0 : (rand() - 0.5) * 0.045
         const id = isArchive ? 'hidden_archive' : library
         const mid = x + w / 2 + (Math.sin(-angle) * h) / 2
         const color = isArchive ? '#34493c' : jackets[Math.floor(rand() * jackets.length)]
-        scene.part('block', 'matte', color, [mid, y + h / 2, z], [w, h, d], [0, 0, angle], base, id)
-        const bands = isArchive || w > 0.085 ? [0.2, 0.76] : w > 0.06 ? [0.78] : []
+        scene.part('block', 'matte', color, [mid, y + h / 2, z], [w, h, d], [0, yaw, angle], base, id)
+        const bands = isArchive || w > 0.082 ? [0.2, 0.76] : w > 0.056 ? [0.78] : []
         for (const t of bands) {
           scene.part(
             'block',
@@ -83,23 +87,28 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
             '#d2be96',
             [mid + Math.sin(-angle) * (t - 0.5) * h, y + h * t, z + d / 2 + 0.002],
             [w * 0.71, isArchive ? 0.015 : 0.007, 0.004],
-            [0, 0, angle],
+            [0, yaw, angle],
             base,
             id,
           )
         }
-        x += w + 0.011
+        // Occasional small organic gap between book clusters
+        const gap = !isArchive && rand() < 0.16 ? 0.028 + rand() * 0.035 : 0.009 + rand() * 0.006
+        x += w + gap
+        bookIndex += 1
       }
-      if (style === 0) {
-        for (let k = 0; k < 3; k++) {
-          const pos: V3 = [left + bay - 0.36 + rand() * 0.035, y + 0.029 + k * 0.06, 0.085]
+      if (style === 0 || style === 4) {
+        const stackCount = style === 0 ? 3 : 2
+        for (let k = 0; k < stackCount; k++) {
+          const stackH = 0.048 + rand() * 0.016
+          const pos: V3 = [left + bay - 0.35 + (rand() - 0.5) * 0.03, y + stackH / 2 + k * 0.056, 0.082 + (rand() - 0.5) * 0.016]
           scene.part(
             'board',
             'matte',
-            jackets[(row + k) % jackets.length],
+            jackets[(row * 3 + k + j) % jackets.length],
             pos,
-            [0.35 - k * 0.025, 0.057, 0.26],
-            [0, 0.04 * k, 0],
+            [0.34 - k * 0.028, stackH, 0.25 - k * 0.012],
+            [0, (rand() - 0.5) * 0.14, 0],
             base,
             library,
           )

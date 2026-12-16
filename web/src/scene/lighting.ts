@@ -33,27 +33,27 @@ interface RoomLight {
 
 export const roomLight: Record<Daypart, RoomLight> = {
   morning: {
-    sky: '#fff0d8', ground: '#a48c72', ambient: 1.45,
-    sun: '#ffdbab', sunPower: 2.15, direction: [5.8, 6, 2.8],
-    fill: '#e6ddcd', fillPower: .73, shadowStrength: .54, shadowRadius: 10,
-    exposure: 1.04, shelf: .16, ceiling: .54, lamp: 1.18, bar: .85, monitor: .22, laptop: .22,
+    sky: '#ffeed4', ground: '#9c8369', ambient: 1.38,
+    sun: '#ffd7a3', sunPower: 2.2, direction: [5.8, 5.8, 2.8],
+    fill: '#e8dcc8', fillPower: .68, shadowStrength: .56, shadowRadius: 9,
+    exposure: 1.03, shelf: .2, ceiling: .52, lamp: 1.25, bar: .88, monitor: .24, laptop: .24,
   },
   day: {
-    sky: '#fffaf1', ground: '#a39481', ambient: 1.7,
-    sun: '#fff2dd', sunPower: 2.35, direction: [3.8, 8.6, 5.2],
-    fill: '#e6e3d9', fillPower: .86, shadowStrength: .58, shadowRadius: 7,
-    exposure: 1.04, shelf: .07, ceiling: .42, lamp: .95, bar: .72, monitor: .15, laptop: .14,
+    sky: '#fff9ef', ground: '#9e8d79', ambient: 1.62,
+    sun: '#fff0d8', sunPower: 2.38, direction: [3.8, 8.6, 5.2],
+    fill: '#e6e1d5', fillPower: .82, shadowStrength: .6, shadowRadius: 7,
+    exposure: 1.03, shelf: .1, ceiling: .4, lamp: 1.02, bar: .75, monitor: .18, laptop: .18,
   },
   sunset: {
-    sky: '#ffdfc6', ground: '#927363', ambient: .9,
-    sun: '#ffaf69', sunPower: 2.56, direction: [7.5, 3.1, 2],
-    fill: '#c5b4c2', fillPower: .58, shadowStrength: .70, shadowRadius: 12,
-    exposure: 1.00, shelf: .32, ceiling: .74, lamp: 1.95, bar: 1.30, monitor: .43, laptop: .46,
+    sky: '#ffdbc0', ground: '#8c6c5b', ambient: .88,
+    sun: '#ffa85e', sunPower: 2.6, direction: [7.5, 3.0, 2.0],
+    fill: '#c4b0bc', fillPower: .56, shadowStrength: .72, shadowRadius: 11,
+    exposure: 1.01, shelf: .38, ceiling: .76, lamp: 2.1, bar: 1.38, monitor: .45, laptop: .48,
   },
   night: {
-    sky: '#bccbe4', ground: '#9c8978', ambient: 1.14,
-    sun: '#c4d1eb', sunPower: .69, direction: [2.1, 6, 5.8],
-    fill: '#c8bed4', fillPower: .32, shadowStrength: .40, shadowRadius: 9,
-    exposure: 1.03, shelf: .79, ceiling: .94, lamp: 3.15, bar: 2.16, monitor: .88, laptop: 2.15,
+    sky: '#b6c6e0', ground: '#8d7a69', ambient: 1.06,
+    sun: '#becce8', sunPower: .64, direction: [2.1, 6, 5.8],
+    fill: '#c3b8cf', fillPower: .3, shadowStrength: .44, shadowRadius: 9,
+    exposure: 1.02, shelf: .84, ceiling: .96, lamp: 3.35, bar: 2.28, monitor: .9, laptop: 2.1,
   },
 }

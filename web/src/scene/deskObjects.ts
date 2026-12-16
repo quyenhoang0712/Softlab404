@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { createClockTexture, laptopScreen } from './artwork'
+import { createClockTexture, createPipLaptopTexture } from './artwork'
 import { Model, picture, type V3 } from './geometry'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 
@@ -29,13 +29,13 @@ export function buildLaptopSetup(at: V3, yaw: number) {
   const lid = new Model()
   lid.box([0, .205, 0], [.62, .41, .014], '#d2cabf', .008, [0, 0, 0], 'metal')
   lid.box([0, .205, .005], [.59, .38, .007], '#221c18', .004)
-  const pixels = laptopScreen()
+  const laptopScreenCtrl = createPipLaptopTexture()
   const screenMat = new T.MeshStandardMaterial({
-    map: pixels,
-    emissiveMap: pixels,
+    map: laptopScreenCtrl.texture,
+    emissiveMap: laptopScreenCtrl.texture,
     emissive: '#fff5e3',
-    emissiveIntensity: .18,
-    roughness: .58,
+    emissiveIntensity: .22,
+    roughness: .42,
   })
   picture(lid.group, [.55, .34], [0, .205, .010], [0, 0, 0], screenMat)
   const lidGroup = lid.finish()
@@ -46,7 +46,7 @@ export function buildLaptopSetup(at: V3, yaw: number) {
   laptop.add(lidGroup)
   laptop.position.set(...at)
   laptop.rotation.y = yaw
-  return { laptop: tagInteractive(laptop, 'macbook'), laptopDisplay: screenMat }
+  return { laptop: tagInteractive(laptop, 'macbook'), laptopDisplay: screenMat, laptopScreenCtrl }
 }
 
 export function buildDeskLamp(at: V3, yaw: number) {

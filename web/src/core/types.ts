@@ -22,6 +22,20 @@ export interface CoreEventMap {
   'room.exit': {
     roomId: string
   }
+  'room.workspace.opened': {
+    roomId: string
+    workspace: string
+  }
+  'room.workspace.closed': {
+    roomId: string
+    workspace: string
+    durationMs: number
+  }
+  'room.preference.changed': {
+    roomId: string
+    key: 'clock24h' | 'lighting_preset' | 'desk_lamp' | 'light_bar' | 'decorative_paused'
+    value: string | boolean
+  }
   'camera.started': {
     facing: 'user' | 'environment'
     width: number

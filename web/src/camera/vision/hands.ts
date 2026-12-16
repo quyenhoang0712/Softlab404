@@ -55,8 +55,8 @@ export class HandCounts {
       // The detector sees the unmirrored camera frame, as in HandTracker(is_mirrored=False).
       const score = Number.isFinite(input.score) ? clamp(input.score, 0, 1) : 0
       const label = score < .55 ? '?' : input.label === 'Left' ? 'Left' : input.label === 'Right' ? 'Right' : '?'
-      const reliable = label !== '?' && length >= .035 && width >= .025 &&
-        [0,4,5,8,9,12,13,16,17,20].every(i => p[i].x >= 0 && p[i].x <= aspect && p[i].y >= 0 && p[i].y <= 1)
+      const reliable = label !== '?' && length >= .032 && width >= .02 &&
+        [0,4,5,8,9,12,13,16,17,20].every(i => p[i].x >= -0.04 * aspect && p[i].x <= 1.04 * aspect && p[i].y >= -0.04 && p[i].y <= 1.04)
       hands.push({ p, label, score, count: reliable ? fingers(p, length, width) : null, width, palm: Math.max(length, width), center: centerOf(p, [0,5,9,13,17]) })
     }
     const next = new Map<string, number[][]>()

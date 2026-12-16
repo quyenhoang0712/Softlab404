@@ -1,4 +1,4 @@
-import { clamp, dist, lerp, type Hand } from './hands'
+import { centerOf, clamp, dist, lerp, type Hand } from './hands'
 
 export interface OverlayTrack {
   hand: Hand
@@ -11,13 +11,18 @@ export function opacityAt(track: OverlayTrack, now: number) {
   return clamp(1 - Math.max(0, now - fadeStart) / 140)
 }
 
-// Match palms before filtering joints. Ambiguous matches start with raw positions.
+// Match palms before filtering joints. Preserves stable hand identity across reordering,
+// brief handedness flickers, and crossing paths while avoiding ambiguous swaps.
 export function updateOverlay(previous: OverlayTrack[], hands: Hand[], now: number): OverlayTrack[] {
   const candidates = hands.map(hand => previous.filter(track =>
     now - track.sampledAt < 190 &&
     (hand.label === track.hand.label || hand.label === '?' || track.hand.label === '?') &&
     dist(hand.center, track.hand.center) < Math.max(.07, hand.palm * 1.2),
-  ).sort((a, b) => dist(a.hand.center, hand.center) - dist(b.hand.center, hand.center)))
+  ).sort((a, b) => {
+    const labelPenaltyA = a.hand.label === hand.label ? 0 : hand.palm * 0.2
+    const labelPenaltyB = b.hand.label === hand.label ? 0 : hand.palm * 0.2
+    return (dist(a.hand.center, hand.center) + labelPenaltyA) - (dist(b.hand.center, hand.center) + labelPenaltyB)
+  }))
   const matches = candidates.map((list, index) => {
     if (list.length > 1 && dist(list[1].hand.center, hands[index].center) -
       dist(list[0].hand.center, hands[index].center) < hands[index].palm * .25) return undefined
@@ -30,10 +35,23 @@ export function updateOverlay(previous: OverlayTrack[], hands: Hand[], now: numb
     const p = hand.p.map((point, index) => {
       const last = track.hand.p[index]
       const speed = dist(point, last) / (dt * Math.max(.04, hand.palm))
-      const cutoff = 2 + Math.min(35, 4 * speed)
+      const cutoff = 2.6 + Math.min(38, 4.5 * speed)
       return lerp(last, point, 1 - Math.exp(-2 * Math.PI * cutoff * dt))
     })
-    return { hand: { ...hand, p }, sampledAt: now }
+    const stableLabel = hand.label === '?' && track.hand.label !== '?' ? track.hand.label : hand.label
+    const width = dist(p[5], p[17])
+    const length = dist(p[0], p[9])
+    return {
+      hand: {
+        ...hand,
+        label: stableLabel,
+        p,
+        width,
+        palm: Math.max(length, width),
+        center: centerOf(p, [0, 5, 9, 13, 17]),
+      },
+      sampledAt: now,
+    }
   })
   for (const track of previous) {
     if (next.length >= 2) break

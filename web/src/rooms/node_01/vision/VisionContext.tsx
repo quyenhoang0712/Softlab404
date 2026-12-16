@@ -203,11 +203,37 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
   const [requestedWorkspace, setActiveWorkspace] = useState<WorkspaceId | null>(null)
   const expanded = studioOpen && studioEnabled
   const activeWorkspace = requestedWorkspace && toolAvailable(controls, requestedWorkspace) ? requestedWorkspace : null
+  const resumeCameraOnReopenRef = useRef(false)
   const setExpanded = useCallback((open: boolean) => setStudioOpen(open && studioEnabled), [studioEnabled])
   useEffect(() => {
     if (!studioEnabled) setStudioOpen(false)
     if (requestedWorkspace && !activeWorkspace) setActiveWorkspace(null)
   }, [studioEnabled, requestedWorkspace, activeWorkspace])
+
+  // Strict Vision Studio camera lifecycle: stop tracks, clear stale frames, and release
+  // MediaPipe/gesture resources when exiting Vision Studio; restart if it was live on reopen.
+  const prevExpandedRef = useRef(false)
+  useEffect(() => {
+    const wasOpen = prevExpandedRef.current
+    prevExpandedRef.current = expanded
+    if (wasOpen && !expanded) {
+      resumeCameraOnReopenRef.current = webcam.state.status === 'live'
+      webcam.stop()
+      gestureRuntimeRef.current?.reset(performance.now(), 'camera_stop')
+      latestHands.current = []
+      setCameraFps(null)
+      const canvas = lastDrawnCanvasRef.current
+      if (canvas) {
+        const ctx = canvas.getContext('2d')
+        ctx?.setTransform(1, 0, 0, 1, 0, 0)
+        ctx?.clearRect(0, 0, canvas.width, canvas.height)
+        lastDrawnCanvasRef.current = null
+      }
+    } else if (!wasOpen && expanded && resumeCameraOnReopenRef.current) {
+      resumeCameraOnReopenRef.current = false
+      void webcam.start()
+    }
+  }, [expanded, webcam])
   const displayedTool = expanded ? 'vision_workspace' : activeWorkspace
   useEffect(() => {
     if (!displayedTool) return
@@ -219,13 +245,32 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
       opened = true
       track('tool_opened', displayedTool)
       if (displayedTool === 'vehicle_vision') track('vehicle_viewer_opened', displayedTool)
+      softlabCore.events.emit(
+        'room.workspace.opened',
+        'room',
+        { roomId: 'node_01', workspace: displayedTool },
+        { dedupeKey: `room.ws.open:${displayedTool}`, dedupeWindowMs: 250 },
+      )
     })
     return () => {
       cancelled = true
-      if (opened) track('tool_closed', displayedTool, performance.now() - start)
+      if (opened) {
+        const dur = performance.now() - start
+        track('tool_closed', displayedTool, dur)
+        softlabCore.events.emit(
+          'room.workspace.closed',
+          'room',
+          { roomId: 'node_01', workspace: displayedTool, durationMs: Math.round(dur) },
+          { dedupeKey: `room.ws.close:${displayedTool}`, dedupeWindowMs: 250 },
+        )
+      }
     }
   },[displayedTool])
-  const [clock24h, setClock24h] = useState(true)
+  const [clock24h, setClock24hState] = useState(true)
+  const setClock24h = useCallback((use24h: boolean) => {
+    setClock24hState(use24h)
+    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'clock24h', value: use24h })
+  }, [])
   const [lighting, setLightingState] = useState<LightingState>(DEFAULT_LIGHTING)
   const daypart = useSyncExternalStore(
     lighting.preset === 'auto' ? watchLocalClock : manualClock,
@@ -234,7 +279,11 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(PIP_LIGHTING_EVENT, { detail: daypart }))
   }, [daypart])
-  const [decorativePaused, setDecorativePaused] = useState(false)
+  const [decorativePaused, setDecorativePausedState] = useState(false)
+  const setDecorativePaused = useCallback((paused: boolean) => {
+    setDecorativePausedState(paused)
+    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'decorative_paused', value: paused })
+  }, [])
   const [sceneMetrics, setSceneMetrics] = useState<SceneMetrics>(INITIAL_SCENE_METRICS)
   const gestureRuntimeRef = useRef<GestureProtocolRuntime | null>(null)
   if (!gestureRuntimeRef.current) {
@@ -327,13 +376,20 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
   }, [])
 
   const setLighting = useCallback((patch: Partial<LightingState>) => {
-    if ('deskLampOn' in patch) track('lighting_changed','lamp')
-    if ('lightBarOn' in patch) track('lighting_changed','bar')
+    if ('deskLampOn' in patch) {
+      track('lighting_changed','lamp')
+      softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'desk_lamp', value: Boolean(patch.deskLampOn) })
+    }
+    if ('lightBarOn' in patch) {
+      track('lighting_changed','bar')
+      softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'light_bar', value: Boolean(patch.lightBarOn) })
+    }
     setLightingState(prev => ({ ...prev, ...patch }))
   }, [])
 
   const applyLightingPreset = useCallback((preset: LightingMode) => {
     track('lighting_changed',preset)
+    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'lighting_preset', value: preset })
     setLightingState(prev => ({ ...prev, preset }))
   }, [])
 
@@ -412,11 +468,11 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
 
   useEffect(() => {
     const video = sharedVideoRef.current
-    if (!stream || !videoPlaying || !video) {
+    if (!expanded || !stream || !videoPlaying || !video) {
       latestHands.current = []
       setTelemetry(prev => ({
         ...INITIAL_TELEMETRY,
-        renderFps: stream ? prev.renderFps : 0,
+        renderFps: expanded && stream ? prev.renderFps : 0,
       }))
       return
     }
@@ -433,10 +489,13 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
         if (!settingsRef.current.tracking) return
         const hands = counts.read(sample.hands, sample.aspect)
         const now = performance.now() / 1000
-        gestureRuntimeRef.current?.observe(hands, sample.aspect, now * 1000)
+        const nowMs = now * 1000
         if (overlayAspect.current !== sample.aspect) latestHands.current = []
         overlayAspect.current = sample.aspect
-        latestHands.current = updateOverlay(latestHands.current, hands, now * 1000)
+        // Smooth landmarks & stabilize hand identities BEFORE gesture classification so skeleton and anchors stay aligned.
+        latestHands.current = updateOverlay(latestHands.current, hands, nowMs)
+        const activeSmoothedHands = latestHands.current.filter(track => !track.lostAt).map(track => track.hand)
+        gestureRuntimeRef.current?.observe(activeSmoothedHands, sample.aspect, nowMs)
         latestBackend = sample.backend
         if (now - lastReport >= 0.18) {
           lastReport = now
@@ -480,11 +539,11 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
       stop()
       latestHands.current = []
     }
-  }, [stream, videoPlaying, trackingAttempt])
+  }, [expanded, stream, videoPlaying, trackingAttempt])
 
   useEffect(() => {
     const video = sharedVideoRef.current
-    if (!stream || !videoPlaying || !video) {
+    if (!expanded || !stream || !videoPlaying || !video) {
       renderFpsRef.current = 0
       return
     }

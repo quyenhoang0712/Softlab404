@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useI18n } from '../i18n'
 import { createNeutralPose } from './animation/pose'
 const PipDashboard = lazy(() => import('./dashboard/PipDashboard').then(m => ({ default: m.PipDashboard })))
@@ -70,6 +71,7 @@ export function PipCompanion() {
 
   const [stageRect, setStageRect] = useState<StageRect | null>(null)
   const [spatialMap, setSpatialMap] = useState<TerminalSpatialMap | null>(null)
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [fps, setFps] = useState(60)
   const [frame, setFrame] = useState<{ pose: PipPose; timeSec: number; motion: ReturnType<typeof movement.getSnapshot> }>(() => ({
@@ -84,18 +86,27 @@ export function PipCompanion() {
   stageRectRef.current = stageRect
   const lastPointerRef = useRef<{ x: number; y: number; t: number }>({ x: 0, y: 0, t: 0 })
 
-  // Observe `.terminal-window` geometry via ResizeObserver + scroll/resize listeners
+  // Observe active terminal host (Room 01 PIP Terminal dialog when open, otherwise Root `.terminal-window`)
   useEffect(() => {
     let ro: ResizeObserver | null = null
     let observedEl: HTMLElement | null = null
 
     const syncGeometry = () => {
-      const el = document.querySelector<HTMLElement>('.terminal-window')
-      if (!el || el.getAttribute('aria-hidden') === 'true') {
+      const modalHost = document.querySelector<HTMLElement>('[data-pip-terminal-host="true"]')
+      const openDialog = modalHost?.closest<HTMLElement>('dialog[open]') ?? null
+      const rootHost = document.querySelector<HTMLElement>('.terminal-window')
+      const el = openDialog && modalHost
+        ? modalHost
+        : rootHost && rootHost.getAttribute('aria-hidden') !== 'true'
+          ? rootHost
+          : null
+
+      if (!el) {
         if (observedEl) {
           ro?.disconnect()
           observedEl = null
         }
+        setPortalTarget(null)
         setStageRect(null)
         setSpatialMap(null)
         registerSpatialMap(null)
@@ -112,6 +123,7 @@ export function PipCompanion() {
       const r = el.getBoundingClientRect()
       if (r.width <= 0 || r.height <= 0) return
 
+      setPortalTarget(openDialog)
       setStageRect({ left: r.left, top: r.top, width: r.width, height: r.height })
       const map = measureTerminalEnvironment(el)
       setSpatialMap(map)
@@ -120,7 +132,12 @@ export function PipCompanion() {
 
     syncGeometry()
     const mo = new MutationObserver(() => syncGeometry())
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden'] })
+    mo.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'aria-hidden', 'open', 'data-pip-terminal-host'],
+    })
     window.addEventListener('resize', syncGeometry, { passive: true })
     window.addEventListener('scroll', syncGeometry, { passive: true, capture: true })
 
@@ -197,9 +214,11 @@ export function PipCompanion() {
     }
   }, [visible, reducedMotion, machine, movement, playAnimation, followMode, paused, callPipToPoint])
 
-  // Unified 60fps spring + spatial locomotion loop (pauses cleanly when tab is hidden)
+  const inTerminal = Boolean(stageRect && spatialMap)
+
+  // Unified 60fps spring + spatial locomotion loop — pauses completely when Terminal is closed or tab hidden.
   useEffect(() => {
-    if (!visible) return
+    if (!visible || !inTerminal) return
     let rafId = 0
     let lastNow = performance.now()
     let frameCount = 0
@@ -240,7 +259,7 @@ export function PipCompanion() {
 
     rafId = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(rafId)
-  }, [visible, paused, reducedMotion, machine, movement])
+  }, [visible, inTerminal, paused, reducedMotion, machine, movement])
 
   const handleConfirmSpeechCommand = (cmd: string) => {
     dismissSpeech()
@@ -248,12 +267,9 @@ export function PipCompanion() {
     acceptSuggestion(cmd)
   }
 
-  // If Terminal is not visible (e.g. inside Room 01), keep PIP unobtrusively dormant
-  // so Room 01 & camera detection remain 100% undisturbed.
-  const inTerminal = Boolean(stageRect && spatialMap)
   const spriteSize = spatialMap?.isCompact ? 46 : 56
 
-  return (
+  const content = (
     <>
       {visible && inTerminal && stageRect && spatialMap && (
         <div
@@ -335,6 +351,8 @@ export function PipCompanion() {
               pipY={frame.motion.y}
               containerWidth={spatialMap.width}
               containerHeight={spatialMap.height}
+              stageTop={stageRect.top}
+              noGoZones={spatialMap.noGoZones}
               onRunCommand={handleConfirmSpeechCommand}
               onClose={dismissSpeech}
             />
@@ -399,4 +417,6 @@ export function PipCompanion() {
       )}
     </>
   )
+
+  return portalTarget ? createPortal(content, portalTarget) : content
 }

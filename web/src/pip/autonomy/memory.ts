@@ -2,10 +2,48 @@ import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { TeachingActionId } from '../tutor/adaptiveTutor'
 import { DEFAULT_INTERNAL_STATE, type PipInternalState } from './internalState'
 
-export const PIP_MEMORY_SCHEMA_VERSION = 2
+export const PIP_MEMORY_SCHEMA_VERSION = 3
 const MAX_TEACHING_HISTORY = 30
 const MAX_VOLUNTARY_FEEDBACK = 50
 const MAX_DECISION_LOG = 24
+const MAX_ROOM01_RECENT = 20
+const MAX_ROOM01_TRANSITIONS = 32
+
+export interface Room01GestureOutcome {
+  started: number
+  completed: number
+  totalDurationMs: number
+}
+
+export interface Room01ObservationEntry {
+  timestamp: number
+  kind: 'workspace_open' | 'workspace_close' | 'gesture_start' | 'gesture_end' | 'preference'
+  detail: string
+}
+
+export interface Room01MemoryState {
+  totalObservations: number
+  workspaceVisits: Record<string, number>
+  workspaceDurationMs: Record<string, number>
+  transitionCounts: Record<string, number>
+  lastWorkspace: string | null
+  gestureOutcomes: Record<string, Room01GestureOutcome>
+  preferences: Record<string, string | boolean>
+  recentObservations: Room01ObservationEntry[]
+}
+
+export function createInitialRoom01Memory(): Room01MemoryState {
+  return {
+    totalObservations: 0,
+    workspaceVisits: {},
+    workspaceDurationMs: {},
+    transitionCounts: {},
+    lastWorkspace: null,
+    gestureOutcomes: {},
+    preferences: {},
+    recentObservations: [],
+  }
+}
 
 export interface VoluntaryFeedbackRecord {
   timestamp: number
@@ -38,6 +76,7 @@ export interface PipLongTermMemoryState {
   voluntaryFeedback: VoluntaryFeedbackRecord[]
   preferredGuidanceStyle: TeachingActionId
   lastInteractionMs: number
+  room01: Room01MemoryState
 }
 
 export function createInitialLongTermMemory(nowMs = Date.now()): PipLongTermMemoryState {
@@ -57,6 +96,7 @@ export function createInitialLongTermMemory(nowMs = Date.now()): PipLongTermMemo
     voluntaryFeedback: [],
     preferredGuidanceStyle: 'short_hint',
     lastInteractionMs: nowMs,
+    room01: createInitialRoom01Memory(),
   }
 }
 
@@ -102,6 +142,77 @@ export class PipLongTermMemory {
     this.state.internalState = { ...internal }
   }
 
+  private pushRoom01Recent(entry: Room01ObservationEntry): void {
+    this.state.room01.recentObservations.push(entry)
+    if (this.state.room01.recentObservations.length > MAX_ROOM01_RECENT) {
+      this.state.room01.recentObservations.shift()
+    }
+  }
+
+  recordRoom01WorkspaceOpen(workspace: string, nowMs = Date.now()): void {
+    const r = this.state.room01
+    r.totalObservations += 1
+    r.workspaceVisits[workspace] = (r.workspaceVisits[workspace] ?? 0) + 1
+    if (r.lastWorkspace && r.lastWorkspace !== workspace) {
+      const key = `${r.lastWorkspace}->${workspace}`
+      r.transitionCounts[key] = (r.transitionCounts[key] ?? 0) + 1
+      const keys = Object.keys(r.transitionCounts)
+      if (keys.length > MAX_ROOM01_TRANSITIONS) {
+        const weakest = keys.sort((a, b) => r.transitionCounts[a] - r.transitionCounts[b])[0]
+        if (weakest) delete r.transitionCounts[weakest]
+      }
+    }
+    r.lastWorkspace = workspace
+    this.pushRoom01Recent({ timestamp: nowMs, kind: 'workspace_open', detail: workspace })
+    this.state.lastInteractionMs = nowMs
+  }
+
+  recordRoom01WorkspaceClose(workspace: string, durationMs: number, nowMs = Date.now()): void {
+    const r = this.state.room01
+    const safeDur = Math.max(0, Math.min(3_600_000, Math.round(durationMs)))
+    r.totalObservations += 1
+    r.workspaceDurationMs[workspace] = (r.workspaceDurationMs[workspace] ?? 0) + safeDur
+    this.pushRoom01Recent({
+      timestamp: nowMs,
+      kind: 'workspace_close',
+      detail: `${workspace} (${(safeDur / 1000).toFixed(1)}s)`,
+    })
+  }
+
+  recordRoom01GestureOutcome(
+    gestureId: string,
+    phase: 'started' | 'ended',
+    durationMs = 0,
+    reason?: string,
+    nowMs = Date.now(),
+  ): void {
+    const r = this.state.room01
+    r.totalObservations += 1
+    const cur = r.gestureOutcomes[gestureId] ?? { started: 0, completed: 0, totalDurationMs: 0 }
+    if (phase === 'started') {
+      cur.started += 1
+      this.pushRoom01Recent({ timestamp: nowMs, kind: 'gesture_start', detail: gestureId })
+    } else {
+      if (reason === 'released' || durationMs >= 150) cur.completed += 1
+      cur.totalDurationMs += Math.max(0, Math.min(600_000, Math.round(durationMs)))
+      this.pushRoom01Recent({
+        timestamp: nowMs,
+        kind: 'gesture_end',
+        detail: `${gestureId} (${reason ?? 'ended'}, ${(durationMs / 1000).toFixed(1)}s)`,
+      })
+    }
+    r.gestureOutcomes[gestureId] = cur
+    this.state.lastInteractionMs = nowMs
+  }
+
+  recordRoom01Preference(key: string, value: string | boolean, nowMs = Date.now()): void {
+    const r = this.state.room01
+    r.totalObservations += 1
+    r.preferences[key] = value
+    this.pushRoom01Recent({ timestamp: nowMs, kind: 'preference', detail: `${key}=${String(value)}` })
+    this.state.lastInteractionMs = nowMs
+  }
+
   getTopAnchors(limit = 3): { anchor: SpatialAnchorId; visits: number }[] {
     return (Object.entries(this.state.anchorVisits) as [SpatialAnchorId, number][])
       .sort((a, b) => b[1] - a[1])
@@ -145,6 +256,19 @@ export class PipLongTermMemory {
     }
     if (typeof d.lastInteractionMs === 'number') {
       migrated.lastInteractionMs = d.lastInteractionMs
+    }
+    if (d.room01 && typeof d.room01 === 'object') {
+      const r = d.room01
+      migrated.room01 = {
+        totalObservations: typeof r.totalObservations === 'number' ? r.totalObservations : 0,
+        workspaceVisits: r.workspaceVisits && typeof r.workspaceVisits === 'object' ? { ...r.workspaceVisits } : {},
+        workspaceDurationMs: r.workspaceDurationMs && typeof r.workspaceDurationMs === 'object' ? { ...r.workspaceDurationMs } : {},
+        transitionCounts: r.transitionCounts && typeof r.transitionCounts === 'object' ? { ...r.transitionCounts } : {},
+        lastWorkspace: typeof r.lastWorkspace === 'string' ? r.lastWorkspace : null,
+        gestureOutcomes: r.gestureOutcomes && typeof r.gestureOutcomes === 'object' ? structuredClone(r.gestureOutcomes) : {},
+        preferences: r.preferences && typeof r.preferences === 'object' ? { ...r.preferences } : {},
+        recentObservations: Array.isArray(r.recentObservations) ? r.recentObservations.slice(-MAX_ROOM01_RECENT) : [],
+      }
     }
 
     this.state = migrated

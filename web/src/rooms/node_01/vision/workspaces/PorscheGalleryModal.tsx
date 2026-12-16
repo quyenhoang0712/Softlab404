@@ -6,29 +6,25 @@ import { WorkspaceDialog } from './WorkspaceDialog'
 
 const FRAMES = [
   {
-    variant: 0 as const,
-    code: 'PLATE 01 · ARCHIVE-911-RS',
-    title: { en: 'Porsche 911 — Rear Three-Quarter Studio Profile', vi: 'Porsche 911 — Góc ba phần tư sau Studio' },
+    code: '01 / 02',
+    title: { en: 'Porsche 911 — Rear Three-Quarter', vi: 'Porsche 911 — Góc ba phần tư sau' },
     caption: {
-      en: 'Neutral stone-silver lacquer under soft warm directional lighting. Wide haunches and swan-neck wing silhouettes.',
-      vi: 'Tông sơn bạc ấm trung tính dưới ánh sáng định hướng dịu. Hông sau mở rộng và cánh gió cổ thiên nga đặc trưng.',
+      en: 'Stone-silver lacquer under soft warm directional light.',
+      vi: 'Tông sơn bạc ấm dưới ánh sáng định hướng dịu.',
     },
-    specs: 'Flat-6 · Rear-Engine · Silver Stone / Espresso Trim',
   },
   {
-    variant: 1 as const,
-    code: 'PLATE 02 · ARCHIVE-911-MONO',
-    title: { en: 'Porsche 911 — Architectural Side Study', vi: 'Porsche 911 — Nghiên cứu hình khối ngang' },
+    code: '02 / 02',
+    title: { en: 'Porsche 911 — Side Profile Study', vi: 'Porsche 911 — Phác thảo hình khối ngang' },
     caption: {
-      en: 'Minimalist monochrome drafting study celebrating timeless 911 roofline geometry and clean proportion balance.',
-      vi: 'Bản vẽ đơn sắc tối giản tôn vinh đường mái 911 kinh điển và tỷ lệ cân đối Japandi.',
+      en: 'Minimalist monochrome roofline study on warm cream stock.',
+      vi: 'Nghiên cứu đường mái 911 đơn sắc trên nền giấy kem ấm.',
     },
-    specs: '2450mm Wheelbase Concept · Warm Grain Ink on Cream Stock',
   },
 ]
 
 export default function PorscheGalleryModal() {
-  const { lang } = useVision()
+  const { lang, openWorkspace } = useVision()
   const vi = lang === 'vi'
   const [index, setIndex] = useState(0)
   const [dataUrls, setDataUrls] = useState<string[]>([])
@@ -42,8 +38,14 @@ export default function PorscheGalleryModal() {
     })
     setDataUrls(urls)
     return () => {
-      t0.dispose()
-      t1.dispose()
+      ;[t0, t1].forEach(tex => {
+        const img = tex.image as HTMLCanvasElement | undefined
+        if (img && 'width' in img) {
+          img.width = 0
+          img.height = 0
+        }
+        tex.dispose()
+      })
     }
   }, [])
 
@@ -60,55 +62,50 @@ export default function PorscheGalleryModal() {
 
   return (
     <WorkspaceDialog
-      slug="porsche_gallery"
-      title={vi ? 'Bộ sưu tập ảnh Porsche 911' : 'Porsche 911 Photography Gallery'}
-      subtitle={vi ? 'Ấn phẩm ô tô trong kho lưu trữ Softlab' : 'Automotive study prints from the Softlab archive'}
+      title={vi ? 'Kho ảnh Porsche 911' : 'Porsche 911 Print Archive'}
       wide
+      parentAction={{
+        label: vi ? 'Kho ẩn' : 'Archive',
+        onClick: () => openWorkspace('hidden_archive'),
+      }}
     >
-      <div className="ws-split ws-split-media">
-        <div className="ws-card ws-media-stage">
-          {dataUrls[index] && (
-            <img
-              src={dataUrls[index]}
-              alt={frame.title[lang]}
-              className="ws-framed-print is-light-mat"
-            />
-          )}
+      <div className="ws-card ws-media-stage" style={{ minHeight: 380, padding: 20 }}>
+        {dataUrls[index] && (
+          <img
+            src={dataUrls[index]}
+            alt={frame.title[lang]}
+            className="ws-framed-print is-light-mat"
+          />
+        )}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <strong style={{ color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>{frame.title[lang]}</strong>
+          <p className="ws-muted" style={{ margin: '2px 0 0' }}>{frame.caption[lang]}</p>
         </div>
 
-        <aside className="ws-card" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span className="ws-path">{frame.code}</span>
-            <h3>{frame.title[lang]}</h3>
-            <p className="ws-muted" style={{ margin: 0 }}>{frame.caption[lang]}</p>
-            <div className="ws-kv">
-              <span className="ws-kv-k">{vi ? 'Ghi chú' : 'Study'}</span>
-              <span className="ws-kv-v">{frame.specs}</span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-            <button
-              type="button"
-              className="button"
-              onClick={() => setIndex(i => (i + FRAMES.length - 1) % FRAMES.length)}
-              aria-label={vi ? 'Ảnh trước' : 'Previous plate'}
-            >
-              <ChevronLeft size={15} aria-hidden="true" />
-              <span>{vi ? 'Trước' : 'Prev'}</span>
-            </button>
-            <span className="ws-muted">{index + 1} / {FRAMES.length}</span>
-            <button
-              type="button"
-              className="button"
-              onClick={() => setIndex(i => (i + 1) % FRAMES.length)}
-              aria-label={vi ? 'Ảnh tiếp' : 'Next plate'}
-            >
-              <span>{vi ? 'Tiếp' : 'Next'}</span>
-              <ChevronRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </aside>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setIndex(i => (i + FRAMES.length - 1) % FRAMES.length)}
+            aria-label={vi ? 'Ảnh trước' : 'Previous plate'}
+          >
+            <ChevronLeft size={15} aria-hidden="true" />
+            <span>{vi ? 'Trước' : 'Prev'}</span>
+          </button>
+          <span className="ws-path">{frame.code}</span>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setIndex(i => (i + 1) % FRAMES.length)}
+            aria-label={vi ? 'Ảnh tiếp' : 'Next plate'}
+          >
+            <span>{vi ? 'Tiếp' : 'Next'}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </WorkspaceDialog>
   )

@@ -15,6 +15,8 @@ export class GestureProtocolRuntime {
   readonly electricLink = new ElectricLinkController()
   private readonly core: CoreEngine
   private pointerHands = new Set<'Left' | 'Right'>()
+  private pointerCandidateSince = new Map<'Left' | 'Right', number>()
+  private pointerLastSeen = new Map<'Left' | 'Right', number>()
 
   constructor(options?: { core?: CoreEngine; registry?: GestureRegistry }) {
     this.core = options?.core ?? softlabCore
@@ -124,17 +126,35 @@ export class GestureProtocolRuntime {
     const transitions = this.machine.update(features, now)
     const snap = this.machine.getSnapshot(now)
 
-    // Track SGP-001 POINTER independently per hand, yielding to SGP-004 PINCH on the same hand
-    this.pointerHands.clear()
+    // Track SGP-001 POINTER independently per hand with brief anti-flicker hysteresis,
+    // yielding immediately to SGP-004 PINCH on the same hand.
+    const seenPointer = new Set<'Left' | 'Right'>()
     for (const f of features) {
-      if (
-        f.handedness !== '?' &&
-        f.score >= 0.6 &&
-        isPointerPose(f) &&
-        !this.pinch.isPinching(f.handedness) &&
-        !isPinchPoseCandidate(f.hand)
-      ) {
-        this.pointerHands.add(f.handedness)
+      if (f.handedness === '?') continue
+      const label = f.handedness
+      const pinching = this.pinch.isPinching(label) || isPinchPoseCandidate(f.hand)
+      if (!pinching && f.score >= 0.6 && isPointerPose(f)) {
+        seenPointer.add(label)
+        this.pointerLastSeen.set(label, now)
+        const since = this.pointerCandidateSince.get(label) ?? now
+        this.pointerCandidateSince.set(label, since)
+        const crisp = f.score >= 0.85 && f.poseStability >= 0.9
+        if (crisp || now - since >= 60 || this.pointerHands.has(label)) {
+          this.pointerHands.add(label)
+        }
+      } else {
+        this.pointerCandidateSince.delete(label)
+        // Explicit non-pointer pose or active pinch clears Pointer immediately; grace only covers brief unseen gaps.
+        this.pointerHands.delete(label)
+        this.pointerLastSeen.delete(label)
+      }
+    }
+    for (const label of Array.from(this.pointerHands)) {
+      if (seenPointer.has(label)) continue
+      const last = this.pointerLastSeen.get(label) ?? 0
+      if (this.pinch.isPinching(label) || now - last > 110) {
+        this.pointerHands.delete(label)
+        this.pointerLastSeen.delete(label)
       }
     }
 
@@ -206,6 +226,8 @@ export class GestureProtocolRuntime {
     this.emitElectricLinkTransition(this.electricLink.reset(now, 'reset'))
     this.machine.cancel(now, reason)
     this.pointerHands.clear()
+    this.pointerCandidateSince.clear()
+    this.pointerLastSeen.clear()
   }
 
   getSnapshot(now: number): GestureSnapshot {
@@ -263,6 +285,8 @@ export class GestureProtocolRuntime {
     this.emitDualPinchTransitions(this.pinch.consumeDualTransitions())
     this.emitElectricLinkTransition(this.electricLink.reset(now, reason))
     this.pointerHands.clear()
+    this.pointerCandidateSince.clear()
+    this.pointerLastSeen.clear()
     this.extractor.reset()
     this.machine.reset()
   }

@@ -14,17 +14,23 @@ export const halfPi = Math.PI / 2
 function timber() {
   return texture(512, 192, (ctx, w, h) => {
     const next = seeded(2308)
-    ctx.fillStyle = '#f4eddf'
+    const grad = ctx.createLinearGradient(0, 0, 0, h)
+    grad.addColorStop(0, '#f3ebdc')
+    grad.addColorStop(0.5, '#ede3d1')
+    grad.addColorStop(1, '#f5eedf')
+    ctx.fillStyle = grad
     ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 520; i++) {
+    // Subtle organic wood fibers & walnut cathedral grain rings
+    for (let i = 0; i < 620; i++) {
       const y = next() * h,
-        bend = Math.sin(y / 20) * 4,
-        x = next() * 650 - 150
-      ctx.strokeStyle = next() < 0.65 ? 'rgba(77,50,32,.16)' : 'rgba(255,254,241,.55)'
-      ctx.lineWidth = 0.25 + next() * 1.25
+        bend = Math.sin(y / 17 + i * 0.05) * 5.2,
+        x = next() * 680 - 160
+      const dark = next() < 0.68
+      ctx.strokeStyle = dark ? `rgba(68,44,28,${(0.11 + next() * 0.1).toFixed(3)})` : `rgba(255,252,240,${(0.32 + next() * 0.2).toFixed(3)})`
+      ctx.lineWidth = 0.25 + next() * 1.15
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.bezierCurveTo(x + 52, y + bend, x + 88, y - bend, x + 140 + next() * 230, y + bend * 0.3)
+      ctx.bezierCurveTo(x + 56, y + bend, x + 94, y - bend * 0.85, x + 150 + next() * 240, y + bend * 0.25)
       ctx.stroke()
     }
   })
@@ -32,17 +38,23 @@ function timber() {
 
 function weave() {
   const map = texture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#eee9dc'
+    const next = seeded(809)
+    ctx.fillStyle = '#ece6d8'
     ctx.fillRect(0, 0, w, h)
     for (let i = 0; i < w; i += 4) {
-      ctx.fillStyle = 'rgba(85,68,52,.15)'
+      ctx.fillStyle = `rgba(82,65,49,${(0.12 + next() * 0.07).toFixed(3)})`
       ctx.fillRect(i, 0, 1, h)
-      ctx.fillStyle = 'rgba(255,255,255,.8)'
+      ctx.fillStyle = `rgba(255,252,245,${(0.55 + next() * 0.25).toFixed(3)})`
       ctx.fillRect(0, i, w, 1)
+    }
+    // Subtle cross-thread slubs for woven rug & chair fabric depth
+    for (let i = 0; i < 48; i++) {
+      ctx.fillStyle = next() > 0.5 ? 'rgba(72,56,42,0.08)' : 'rgba(255,250,240,0.14)'
+      ctx.fillRect(Math.floor(next() * w), Math.floor(next() * h), 2 + Math.floor(next() * 4), 1)
     }
   })
   map.wrapS = map.wrapT = T.RepeatWrapping
-  map.repeat.set(4, 4)
+  map.repeat.set(5, 5)
   return map
 }
 
@@ -90,11 +102,11 @@ export class Interior {
     leaf: leaf(),
   }
   private finishes = {
-    wood: new T.MeshStandardMaterial({ map: timber(), roughness: 0.67 }),
-    matte: new T.MeshStandardMaterial({ roughness: 0.85 }),
-    metal: new T.MeshStandardMaterial({ roughness: 0.46, metalness: 0.32 }),
-    fabric: new T.MeshStandardMaterial({ map: weave(), roughness: 0.98 }),
-    foliage: new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.75 }),
+    wood: new T.MeshStandardMaterial({ map: timber(), roughness: 0.62, metalness: 0.03 }),
+    matte: new T.MeshStandardMaterial({ roughness: 0.86, metalness: 0.02 }),
+    metal: new T.MeshStandardMaterial({ roughness: 0.38, metalness: 0.44 }),
+    fabric: new T.MeshStandardMaterial({ map: weave(), roughness: 0.96, metalness: 0 }),
+    foliage: new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.72, metalness: 0.02 }),
     niche: new T.MeshStandardMaterial({
       color: '#997658',
       roughness: 0.84,

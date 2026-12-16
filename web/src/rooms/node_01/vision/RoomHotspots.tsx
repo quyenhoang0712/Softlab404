@@ -70,7 +70,6 @@ const MODAL_ARROW_IDS = new Set<InteractiveId>([
   'speakers',
   'clock',
   'notebook',
-  'coffee',
   'hidden_archive',
 ])
 

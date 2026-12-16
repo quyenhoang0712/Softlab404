@@ -1,5 +1,6 @@
 import { ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { rectOverlapsZone, type RectBox } from './spatial/terminalEnvironment'
 
 export interface PipSpeechChoice {
   label: string
@@ -25,14 +26,16 @@ interface FloatingDialogueProps {
   pipY: number
   containerWidth: number
   containerHeight: number
+  stageTop?: number
+  noGoZones?: readonly RectBox[]
   onRunCommand?: (cmd: string) => void
   onClose: () => void
 }
 
 /**
  * Phase 7 & Intro: Minimal Softlab-themed Floating Speech Bubble.
- * Always follows PIP's live coordinates and flips placement dynamically
- * so it never obscures the ASCII logo, command input, or key buttons.
+ * Always follows PIP's live coordinates and chooses a placement that avoids
+ * overlapping terminal text, command input, and control buttons.
  */
 export function FloatingDialogue({
   bubble,
@@ -40,31 +43,44 @@ export function FloatingDialogue({
   pipY,
   containerWidth,
   containerHeight,
+  stageTop = 80,
+  noGoZones = [],
   onRunCommand,
   onClose,
 }: FloatingDialogueProps) {
   const { lang } = useI18n()
 
-  const nearTop = pipY < 72
   const nearRight = pipX > containerWidth * 0.56
   const nearBottom = pipY > containerHeight - 110
+  const hasTopRoom = stageTop + pipY > 88
 
-  let left = pipX
-  let top = pipY - 36
-  let placement: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'top-left'
+  const estW = 240
+  const estH = bubble.choices?.length ? 96 : bubble.command ? 78 : 50
+  const clampedX = Math.max(12, Math.min(containerWidth - 12, pipX))
 
-  if (nearTop) {
-    top = pipY + 34
-    placement = nearRight ? 'bottom-left' : 'bottom-right'
-  } else if (nearBottom) {
-    top = pipY - 38
-    placement = nearRight ? 'top-left' : 'top-right'
-  } else {
-    top = pipY - 34
-    placement = nearRight ? 'top-left' : 'top-right'
+  type Placement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  const candidates: { left: number; top: number; placement: Placement }[] = []
+
+  // Prefer placing ABOVE the roof/PIP when there is viewport headroom so terminal text is never covered.
+  if (hasTopRoom || nearBottom) {
+    candidates.push({ left: clampedX, top: pipY - 36, placement: nearRight ? 'top-left' : 'top-right' })
+    candidates.push({ left: clampedX, top: pipY - 36, placement: nearRight ? 'top-right' : 'top-left' })
   }
+  candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-left' : 'bottom-right' })
+  candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-right' : 'bottom-left' })
 
-  left = Math.max(12, Math.min(containerWidth - 12, left))
+  const bubbleBox = (c: { left: number; top: number; placement: Placement }) => ({
+    x: c.placement.endsWith('left') ? c.left - estW : c.left,
+    y: c.placement.startsWith('top') ? c.top - estH : c.top,
+    width: estW,
+    height: estH,
+  })
+
+  const best =
+    candidates.find(c => !noGoZones.some(z => rectOverlapsZone(bubbleBox(c), z))) ??
+    candidates[0]
+
+  const { left, top, placement } = best
 
   return (
     <div

@@ -64,6 +64,8 @@ export const commands = [
   entry('ml', 'ml feedback', 'feedback', 'Gửi đánh giá', 'Give feedback', ['good','bad']),
   entry('ml', 'ml model', 'model', 'Xem kiến trúc mô hình', 'Inspect the model'),
   entry('ml', 'ml stats', 'stats', 'Xem thống kê', 'Inspect learning statistics'),
+  entry('ml', 'ml memory', 'memory', 'Xem bộ nhớ quan sát Room 01', 'Inspect Room 01 behavioral memory'),
+  entry('ml', 'ml observe', 'observe', 'Xem hoặc bật/tắt quan sát Room 01', 'Inspect or toggle Room 01 observation', ['on', 'off']),
   entry('dev', 'dev status', 'status', 'Xem trạng thái', 'Inspect status'),
   entry('dev', 'dev debug', 'debug', 'Mở bảng chẩn đoán', 'Open diagnostics'),
   entry('dev', 'dev spatial debug', 'debug spatial', 'Bật/tắt lớp tọa độ', 'Toggle the spatial overlay'),

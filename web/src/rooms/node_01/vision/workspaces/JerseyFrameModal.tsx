@@ -4,7 +4,7 @@ import { useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
 
 export default function JerseyFrameModal() {
-  const { lang } = useVision()
+  const { lang, openWorkspace } = useVision()
   const vi = lang === 'vi'
   const [dataUrl, setDataUrl] = useState('')
 
@@ -14,47 +14,39 @@ export default function JerseyFrameModal() {
     if (canvas && 'toDataURL' in canvas) {
       setDataUrl(canvas.toDataURL('image/png'))
     }
-    return () => tex.dispose()
+    return () => {
+      if (canvas && 'width' in canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
+      tex.dispose()
+    }
   }, [])
 
   return (
     <WorkspaceDialog
-      slug="wall / bruno_8_jersey"
-      title={vi ? 'Áo Đấu Manchester United — Bruno #8' : 'Manchester United — Bruno #8 Framed Kit'}
-      subtitle={vi ? 'Khung áo số 8 B. Fernandes trong kho lưu trữ Softlab' : 'Framed match kit from the Softlab archive'}
+      title={vi ? 'Kho áo đấu · Bruno #8' : 'Kit Archive · Bruno #8'}
+      compact
+      parentAction={{
+        label: vi ? 'Kho ẩn' : 'Archive',
+        onClick: () => openWorkspace('hidden_archive'),
+      }}
     >
-      <div className="ws-split ws-split-media-narrow">
-        <div className="ws-card ws-media-stage">
-          {dataUrl && (
-            <img
-              src={dataUrl}
-              alt="Manchester United Bruno Fernandes #8 jersey shadowbox frame"
-              className="ws-framed-print is-walnut-frame"
-            />
-          )}
-        </div>
+      <div className="ws-card ws-media-stage" style={{ minHeight: 360, padding: 18 }}>
+        {dataUrl && (
+          <img
+            src={dataUrl}
+            alt="Manchester United Bruno Fernandes #8 framed kit"
+            className="ws-framed-print is-walnut-frame"
+          />
+        )}
+      </div>
 
-        <aside className="ws-card">
-          <span className="ws-path">OLD TRAFFORD · CAPTAIN</span>
-          <h3>B. FERNANDES · #8</h3>
-          <div className="ws-kv-list">
-            <div className="ws-kv">
-              <span className="ws-kv-k">{vi ? 'Câu lạc bộ' : 'Club'}</span>
-              <span className="ws-kv-v">Manchester United</span>
-            </div>
-            <div className="ws-kv">
-              <span className="ws-kv-k">{vi ? 'Tên in áo' : 'Shirt Name'}</span>
-              <span className="ws-kv-v">B. FERNANDES</span>
-            </div>
-            <div className="ws-kv">
-              <span className="ws-kv-k">{vi ? 'Số áo' : 'Squad Number'}</span>
-              <span className="ws-kv-v">#8</span>
-            </div>
-          </div>
-          <p className="ws-note" style={{ marginTop: 6 }}>
-            dm mặt quắp tai dơi, dm MU
-          </p>
-        </aside>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <span className="ws-muted" style={{ fontSize: 'var(--text-sm)' }}>
+          Manchester United · B. Fernandes #8
+        </span>
+        <span className="ws-path">WALNUT FRAME</span>
       </div>
     </WorkspaceDialog>
   )

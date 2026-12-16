@@ -1,4 +1,64 @@
 import type { Lang } from '../../i18n'
+import type { Room01MemoryState } from './memory'
+
+const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = {
+  vision_workspace: { en: 'Vision Studio', vi: 'Vision Studio' },
+  cv_library: { en: 'Vision Library', vi: 'Thư viện CV' },
+  vehicle_vision: { en: 'Vehicle Vision', vi: 'Porsche 3D' },
+  music_player: { en: 'Music Player', vi: 'Trình phát nhạc' },
+  lighting_panel: { en: 'Room Lighting', vi: 'Ánh sáng phòng' },
+  clock_panel: { en: 'Desk Clock', vi: 'Đồng hồ' },
+  changelog: { en: 'Deployment Journal', vi: 'Nhật ký triển khai' },
+  hidden_archive: { en: 'Hidden Archive', vi: 'Kho lưu trữ ẩn' },
+  porsche_gallery: { en: 'Porsche Gallery', vi: 'Kho ảnh 911' },
+  jersey_display: { en: 'Kit Archive', vi: 'Kho áo đấu' },
+}
+
+/**
+ * Generates a grounded contextual observation line strictly from actual Room 01 memory.
+ * Returns null when no real Room 01 observations exist (never fabricates memories).
+ */
+export function buildRoom01ContextualLine(room01: Room01MemoryState, lang: Lang): string | null {
+  if (room01.totalObservations <= 0) return null
+  const vi = lang === 'vi'
+
+  const topWs = Object.entries(room01.workspaceVisits)
+    .filter(([k]) => k !== 'dev_terminal')
+    .sort((a, b) => b[1] - a[1])[0]
+  if (topWs && topWs[1] >= 2) {
+    const label = WORKSPACE_NAMES[topWs[0]]?.[lang] ?? topWs[0]
+    return vi
+      ? `Bạn ghé ${label} ${topWs[1]} lần rồi đấy.`
+      : `You’ve visited ${label} ${topWs[1]} times already.`
+  }
+
+  const gestures = Object.entries(room01.gestureOutcomes).filter(([, g]) => g.completed > 0)
+  if (gestures.length > 0) {
+    const [gid, g] = gestures[0]
+    return vi
+      ? `Cử chỉ ${gid} vừa rồi khá mượt (${g.completed} lần).`
+      : `Clean ${gid} gesture tracking (${g.completed} completed).`
+  }
+
+  const topSeq = Object.entries(room01.transitionCounts).sort((a, b) => b[1] - a[1])[0]
+  if (topSeq) {
+    const [from, to] = topSeq[0].split('->')
+    const fromLabel = WORKSPACE_NAMES[from]?.[lang] ?? from
+    const toLabel = WORKSPACE_NAMES[to]?.[lang] ?? to
+    return vi
+      ? `Tôi thấy bạn đi từ ${fromLabel} sang ${toLabel}.`
+      : `Noticed you moving from ${fromLabel} to ${toLabel}.`
+  }
+
+  if (room01.preferences.lighting_preset === 'night') {
+    return vi ? 'Ánh đèn đêm trong phòng khá ấm áp đấy.' : 'Night lighting suits this room nicely.'
+  }
+  if (room01.lastWorkspace && room01.lastWorkspace !== 'dev_terminal') {
+    const label = WORKSPACE_NAMES[room01.lastWorkspace]?.[lang] ?? room01.lastWorkspace
+    return vi ? `Vừa xem ${label} xong à?` : `Just checked ${label}?`
+  }
+  return null
+}
 
 const lines = {
   typo: [['Khoan, để tôi chỉ chỗ này.', 'Wait, let me show you.'], ['Suýt đúng rồi!', 'Almost had it!']],

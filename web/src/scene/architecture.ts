@@ -91,8 +91,8 @@ function windowWall(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
     )
   }
   trim(cy + h / 2 + 0.035, z, 0.08, w + 0.16, 0.21, walnut)
-  return (part: Daypart) => {
-    paintView(ctx, part)
+  return (part: Daypart, timeSec = 0) => {
+    paintView(ctx, part, timeSec)
     view.needsUpdate = true
   }
 }
@@ -208,13 +208,15 @@ export function architecture(scene: Interior) {
 
 export function shadows(scene: Interior) {
   const texture = shadowMap()
-  const mat = new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.84 })
+  const mat = new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.78 })
   const ground = (at: V3, w: number, d: number) => {
     const p = picture(scene.root, [w, d], at, [-halfPi, 0, 0], mat)
     p.raycast = () => {}
   }
-  ground([chairPosition[0], 0.01, chairPosition[2]], 1.46, 1.31)
-  ground([-1.36, 0.011, -1.9], 4.65, 2.08)
-  ground([3.23, 0.012, -0.66], 1.05, 0.92)
+  ground([chairPosition[0], 0.01, chairPosition[2]], 1.48, 1.34)
+  ground([-1.36, 0.011, -1.9], 4.7, 2.12)
+  ground([-3.42, 0.011, 1.73], 0.88, 2.48) // left bookcase contact shadow
+  ground([1.44, 0.011, -2.48], 1.52, 0.84) // back bookcase contact shadow
+  ground([3.23, 0.012, -0.66], 1.08, 0.96) // floor plant contact shadow
   ground([0.26, -0.405, 0.29], 10.4, 8.4)
 }

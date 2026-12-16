@@ -41,8 +41,9 @@ const skies: Record<Daypart, Sky> = {
   },
 }
 
-// Paint the same valley at each hour. Coordinates are in a 600 × 400 view.
-export function paintView(ctx: CanvasRenderingContext2D, part: Daypart) {
+// Paint the same valley at each hour with gentle drifting clouds, twinkling stars,
+// and occasional lightweight rain streaks. Coordinates are in a 600 × 400 view.
+export function paintView(ctx: CanvasRenderingContext2D, part: Daypart, timeSec = 0) {
   const sky = skies[part]
   const w = 600, h = 400
   const gradient = ctx.createLinearGradient(0, 0, 0, h * .78)
@@ -64,10 +65,14 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart) {
       const sx = ((i * 173 + i * i * 13) % 599)
       const sy = 8 + (i * 67 % 220)
       if (Math.hypot(sx - x, sy - y) < r * 1.4) continue
+      const twinkle = 0.55 + 0.45 * Math.sin(timeSec * (0.9 + (i % 5) * 0.25) + i * 1.7)
+      ctx.save()
+      ctx.globalAlpha = twinkle
       ctx.fillStyle = i % 4 === 0 ? '#fff4da' : '#c8d0e5'
       ctx.beginPath()
-      ctx.arc(sx, sy, i % 4 === 0 ? 2.2 : 1.25, 0, 2 * Math.PI)
+      ctx.arc(sx, sy, i % 4 === 0 ? 2.1 : 1.25, 0, 2 * Math.PI)
       ctx.fill()
+      ctx.restore()
     }
   }
   ctx.fillStyle = color
@@ -88,8 +93,9 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart) {
     ctx.save()
     ctx.fillStyle = sky.haze
     const cloud = (left: number, base: number, scale: number) => {
+      const wrapped = ((left % 760) + 760) % 760 - 140
       ctx.save()
-      ctx.translate(left, base)
+      ctx.translate(wrapped, base)
       ctx.scale(scale, scale * (part === 'day' ? 1 : .49))
       ctx.beginPath()
       ctx.moveTo(0, 0)
@@ -101,9 +107,10 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart) {
       ctx.fill()
       ctx.restore()
     }
-    ctx.globalAlpha = part === 'day' ? .90 : .55
-    cloud(33, part === 'sunset' ? 130 : 102, 1.18)
-    cloud(325, 158, .72)
+    ctx.globalAlpha = part === 'day' ? .88 : .54
+    cloud(33 + timeSec * 4.5, part === 'sunset' ? 130 : 102, 1.18)
+    cloud(325 + timeSec * 3.1, 158, .72)
+    cloud(520 + timeSec * 2.2, 86, .58)
     ctx.restore()
   }
 
@@ -147,6 +154,24 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart) {
     ctx.fill()
   }
   ridge(sky.trees, 335, [[92, 326, 176, 373, 296, 363], [437, 354, 502, 326, 600, 335]])
+
+  // Occasional lightweight passing rain shower (~20s every 110s, soft diagonal streaks)
+  const cycle = timeSec % 110
+  if (cycle > 72 && cycle < 94) {
+    const fade = Math.min(1, (cycle - 72) / 3, (94 - cycle) / 3)
+    ctx.save()
+    ctx.strokeStyle = part === 'night' ? `rgba(214, 222, 244, ${(0.22 * fade).toFixed(3)})` : `rgba(255, 248, 236, ${(0.24 * fade).toFixed(3)})`
+    ctx.lineWidth = 1.1
+    ctx.beginPath()
+    for (let i = 0; i < 36; i++) {
+      const rx = ((i * 53 + timeSec * 120) % (w + 40)) - 20
+      const ry = ((i * 89 + timeSec * 360) % (h + 40)) - 20
+      ctx.moveTo(rx, ry)
+      ctx.lineTo(rx - 5, ry + 16)
+    }
+    ctx.stroke()
+    ctx.restore()
+  }
 }
 
 function wallProfile(w: number, h: number) {

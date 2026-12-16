@@ -56,15 +56,27 @@ interface PinchTrackState {
 
 /**
  * Computes thumb tip (landmark 4) to index fingertip (landmark 8) distance
- * normalized by palm width (landmark 5 to 17) in frame-height coordinates.
+ * normalized by rotation-robust palm scale (max of palm width 5-17 and 0.72 * palm length 0-9)
+ * in frame-height coordinates so side-angle pinches do not collapse the denominator.
  */
 export function computePinchRatio(hand: Hand): number {
-  const palmWidth = Math.max(1e-6, dist(hand.p[5], hand.p[17]))
-  return dist(hand.p[4], hand.p[8]) / palmWidth
+  const palmWidth = dist(hand.p[5], hand.p[17])
+  const palmLength = dist(hand.p[0], hand.p[9])
+  const palmScale = Math.max(palmWidth, palmLength * 0.72, 1e-6)
+  return dist(hand.p[4], hand.p[8]) / palmScale
+}
+
+function isClosedFistFalsePinch(hand: Hand): boolean {
+  const p = hand.p
+  const indexTipDist = dist(p[8], p[0])
+  const indexMcpDist = dist(p[5], p[0])
+  // In a tightly curled fist, index tip folds behind/at knuckle radius rather than extending to meet the thumb.
+  return indexTipDist < indexMcpDist * 1.05
 }
 
 export function isPinchPoseCandidate(hand: Hand): boolean {
-  if (hand.label === '?' || hand.score < 0.6 || hand.width < 0.025) return false
+  if (hand.label === '?' || hand.score < 0.6 || hand.palm < 0.032) return false
+  if (isClosedFistFalsePinch(hand)) return false
   return computePinchRatio(hand) <= PINCH_ACTIVATE_THRESHOLD
 }
 
@@ -145,11 +157,12 @@ export class PinchTracker {
     const seen = new Set<'Left' | 'Right'>()
 
     for (const hand of hands) {
-      if (hand.label === '?' || hand.score < 0.6 || hand.width < 0.025) continue
+      if (hand.label === '?' || hand.score < 0.6 || hand.palm < 0.032) continue
       const label = hand.label
       seen.add(label)
 
-      const rawRatio = computePinchRatio(hand)
+      // Closed fist is treated as open/non-pinch ratio so it can never activate or sustain a false pinch.
+      const rawRatio = isClosedFistFalsePinch(hand) ? 1 : computePinchRatio(hand)
       const rawMid = lerp(hand.p[4], hand.p[8], 0.5)
       let track = this.tracks.get(label)
 

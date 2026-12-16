@@ -13,7 +13,8 @@ export function WorkspaceModal() {
 
   useEffect(() => {
     if (!expanded) return
-    dialog.current?.showModal()
+    const el = dialog.current
+    if (el && !el.open) el.showModal()
     let owned = false
     function changed() {
       const active = document.fullscreenElement === surface.current && Boolean(surface.current)
@@ -25,6 +26,7 @@ export function WorkspaceModal() {
     document.addEventListener('fullscreenchange', changed)
     return () => {
       document.removeEventListener('fullscreenchange', changed)
+      if (el?.open) el.close()
       setNative(false)
       setNotice('')
       keepStudio.current = false

@@ -39,9 +39,9 @@ export function makeRoom() {
   taskChair(scene)
   const equipment = workstation(scene)
   floorRug(scene)
-  tree(scene, [3.23, 0.01, -0.66], 1.1, 21)
+  const floorCanopy = tree(scene, [3.23, 0.01, -0.66], 1.1, 21)
   // A small ceramic planter sits on the free return, under the window.
-  tree(scene, [-3.43, 0.99, -2.46], 0.32, 87)
+  const deskCanopy = tree(scene, [-3.43, 0.99, -2.46], 0.32, 87)
   shadows(scene)
-  return { ...scene.finish(), ...equipment, updateWindow }
+  return { ...scene.finish(), ...equipment, canopies: [floorCanopy, deskCanopy], updateWindow }
 }

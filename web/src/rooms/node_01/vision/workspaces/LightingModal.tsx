@@ -1,46 +1,55 @@
+import { RotateCcw } from 'lucide-react'
 import { LightingSelect } from '../LightingSelect'
-import { useVision } from '../VisionContext'
+import { DEFAULT_LIGHTING, useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
 
 export default function LightingModal() {
-  const { lang, lighting, setLighting } = useVision()
+  const { lang, lighting, setLighting, applyLightingPreset } = useVision()
   const vi = lang === 'vi'
 
   return (
     <WorkspaceDialog
-      slug="desk_lighting"
-      title={vi ? 'Điều khiển Ánh sáng Phòng' : 'Room Lighting Controls'}
-      subtitle={vi ? 'Cập nhật ánh sáng 3D tức thì mà không làm đổi góc camera' : 'Adjust studio mood & desk lights live without shifting camera'}
+      title={vi ? 'Ánh sáng Phòng' : 'Room Lighting'}
+      compact
+      headerExtra={
+        <button
+          type="button"
+          className="ws-chip"
+          onClick={() => {
+            applyLightingPreset(DEFAULT_LIGHTING.preset)
+            setLighting({
+              lightBarOn: DEFAULT_LIGHTING.lightBarOn,
+              deskLampOn: DEFAULT_LIGHTING.deskLampOn,
+              brightness: DEFAULT_LIGHTING.brightness,
+              warmth: DEFAULT_LIGHTING.warmth,
+            })
+          }}
+          title={vi ? 'Đặt lại mặc định' : 'Reset lighting'}
+        >
+          <RotateCcw size={13} aria-hidden="true" />
+          <span>{vi ? 'Mặc định' : 'Reset'}</span>
+        </button>
+      }
     >
-      <div className="ws-grid">
-        <div className="ws-card">
-          <h4>{vi ? 'Ánh sáng trong phòng' : 'Room lighting'}</h4>
+      <div className="ws-card">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
           <LightingSelect />
-          <p className="ws-muted" style={{ margin: 0 }}>
-            {vi ? 'Chế độ tự động dùng giờ địa phương trên thiết bị.' : 'Auto follows the local time on your device.'}
-          </p>
-        </div>
-
-        <div className="ws-card">
-          <h4>{vi ? 'Công tắc đèn bàn' : 'Individual Fixtures'}</h4>
           <div className="ws-chip-row">
-            <button
-              type="button"
-              className="ws-chip"
-              aria-pressed={lighting.lightBarOn}
-              onClick={() => setLighting({ lightBarOn: !lighting.lightBarOn })}
-            >
-              {vi ? 'Đèn thanh Monitor: ' : 'Monitor Light Bar: '}
-              {lighting.lightBarOn ? 'ON' : 'OFF'}
-            </button>
             <button
               type="button"
               className="ws-chip"
               aria-pressed={lighting.deskLampOn}
               onClick={() => setLighting({ deskLampOn: !lighting.deskLampOn })}
             >
-              {vi ? 'Đèn bàn ấm: ' : 'Desk Lamp: '}
-              {lighting.deskLampOn ? 'ON' : 'OFF'}
+              {vi ? 'Đèn bàn' : 'Desk Lamp'}: {lighting.deskLampOn ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              className="ws-chip"
+              aria-pressed={lighting.lightBarOn}
+              onClick={() => setLighting({ lightBarOn: !lighting.lightBarOn })}
+            >
+              {vi ? 'Thanh đèn' : 'Light Bar'}: {lighting.lightBarOn ? 'ON' : 'OFF'}
             </button>
           </div>
         </div>
@@ -49,7 +58,7 @@ export default function LightingModal() {
       <div className="ws-card">
         <div className="ws-range-row">
           <div className="ws-range-label">
-            <label htmlFor="lighting-brightness">{vi ? 'Cường độ sáng tổng thể' : 'Room Brightness'}</label>
+            <label htmlFor="lighting-brightness">{vi ? 'Độ sáng' : 'Brightness'}</label>
             <span>{Math.round(lighting.brightness * 100)}%</span>
           </div>
           <input
@@ -66,7 +75,7 @@ export default function LightingModal() {
 
         <div className="ws-range-row">
           <div className="ws-range-label">
-            <label htmlFor="lighting-warmth">{vi ? 'Nhiệt độ màu ấm (4200K → 2700K)' : 'Warm Color Temperature (4200K → 2700K)'}</label>
+            <label htmlFor="lighting-warmth">{vi ? 'Nhiệt độ màu' : 'Warmth'}</label>
             <span>{Math.round(4200 - lighting.warmth * 1500)} K</span>
           </div>
           <input

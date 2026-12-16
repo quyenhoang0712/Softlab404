@@ -20,26 +20,133 @@ export function seeded(seed: number) {
   }
 }
 
-export function laptopScreen() {
-  return texture(384, 240, (ctx, w, h) => {
-    ctx.fillStyle = '#1e1915'
+export interface AnimatedScreenTexture {
+  texture: T.CanvasTexture
+  update: (tick: number, meta?: { obs?: number; rewards?: number; anim?: string }) => void
+}
+
+/**
+ * MacBook 3D screen: renders the PIP character silhouette + actual PIP learning counters.
+ * Zero fake metrics; updates on low-frequency ambient ticks without React re-renders.
+ */
+export function createPipLaptopTexture(): AnimatedScreenTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 240
+  const tex = new T.CanvasTexture(canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+
+  const update = (tick: number, meta?: { obs?: number; rewards?: number; anim?: string }) => {
+    const ctx = canvas.getContext('2d')!
+    const w = 384, h = 240
+    ctx.fillStyle = '#191512'
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#29221c'
+    ctx.fillStyle = '#241e19'
     ctx.fillRect(0, 0, w, 28)
-    ctx.fillStyle = '#a68a64'
-    ctx.font = '600 13px ui-monospace, Menlo, monospace'
-    ctx.fillText('>_ dev_terminal // softlab', 16, 19)
-    ctx.fillStyle = '#87947d'
-    ctx.fillText('[ OK ] ssd_01 mounted (/datasets)', 18, 62)
-    ctx.fillStyle = '#d8c3a5'
-    ctx.fillText('usb-c -> main_monitor active', 18, 88)
-    ctx.fillStyle = 'rgba(216, 195, 165, 0.16)'
-    ctx.fillRect(18, 110, w - 36, 1)
-    ctx.fillStyle = 'rgba(216, 195, 165, 0.35)'
-    for (let i = 0; i < 4; i++) {
-      ctx.fillRect(18, 128 + i * 20, 140 + ((i * 53) % 150), 7)
+    ctx.fillStyle = '#d9c4a5'
+    ctx.font = '600 12px ui-monospace, Menlo, monospace'
+    ctx.fillText('>_ pip_terminal // node_01', 14, 18)
+
+    // Minimal PIP Bit character on the left (matching cream/sage Bit silhouette)
+    const blink = tick % 19 === 0
+    const bob = Math.round(Math.sin(tick * 0.45) * 2)
+    const px = 38, py = 62 + bob
+    ctx.fillStyle = '#e3cfb1'
+    ctx.fillRect(px, py, 56, 46)
+    ctx.fillStyle = '#c8b291'
+    ctx.fillRect(px - 6, py + 12, 6, 16)
+    ctx.fillRect(px + 56, py + 12, 6, 16)
+    ctx.fillRect(px + 10, py + 46, 11, 8)
+    ctx.fillRect(px + 35, py + 46, 11, 8)
+    ctx.fillStyle = '#29241e'
+    if (blink) {
+      ctx.fillRect(px + 15, py + 21, 7, 2)
+      ctx.fillRect(px + 34, py + 21, 7, 2)
+    } else {
+      ctx.fillRect(px + 16, py + 15, 5, 13)
+      ctx.fillRect(px + 35, py + 15, 5, 13)
     }
-  })
+
+    // Actual PIP learning status (never fabricated)
+    const obs = meta?.obs ?? 0
+    const rewards = meta?.rewards ?? 0
+    const anim = meta?.anim ?? 'idle'
+    ctx.fillStyle = '#91a187'
+    ctx.font = '600 12px ui-monospace, Menlo, monospace'
+    ctx.fillText(`PIP · ${anim}`, 116, 74)
+    ctx.fillStyle = '#baa78c'
+    ctx.font = '500 11px ui-monospace, Menlo, monospace'
+    ctx.fillText(`room01 obs : ${obs}`, 116, 98)
+    ctx.fillText(`rewards    : ${rewards}`, 116, 116)
+
+    ctx.fillStyle = 'rgba(217, 196, 165, 0.16)'
+    ctx.fillRect(16, 140, w - 32, 1)
+
+    ctx.fillStyle = '#d9c4a5'
+    const cursor = tick % 2 === 0 ? '_' : ' '
+    ctx.fillText(`pip@node_01:~$ ${cursor}`, 16, 168)
+    ctx.fillStyle = 'rgba(186, 167, 140, 0.5)'
+    ctx.fillText('indexeddb · local ml active', 16, 194)
+    tex.needsUpdate = true
+  }
+
+  update(0)
+  return { texture: tex, update }
+}
+
+/**
+ * Secondary vertical/side monitor: minimal SoftLab terminal with blinking cursor.
+ */
+export function createSecondaryTerminalTexture(): AnimatedScreenTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 288
+  const tex = new T.CanvasTexture(canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+
+  const update = (tick: number) => {
+    const ctx = canvas.getContext('2d')!
+    const w = 512, h = 288
+    ctx.fillStyle = '#171410'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#221d18'
+    ctx.fillRect(0, 0, w, 30)
+    ctx.fillStyle = '#baa78c'
+    ctx.font = '600 13px ui-monospace, Menlo, monospace'
+    ctx.fillText('softlab · node_01 / shell', 16, 20)
+
+    ctx.fillStyle = '#91a187'
+    ctx.fillText('[ OK ] core_engine v1 ready', 18, 66)
+    ctx.fillStyle = '#d9c4a5'
+    ctx.fillText('[ OK ] gesture_protocol v1', 18, 92)
+    ctx.fillStyle = '#baa78c'
+    ctx.fillText('[ OK ] pip_memory synced', 18, 118)
+
+    ctx.fillStyle = 'rgba(217, 196, 165, 0.14)'
+    ctx.fillRect(18, 138, w - 36, 1)
+
+    ctx.fillStyle = '#e8dece'
+    ctx.fillText('guest@softlab:~$ status', 18, 168)
+    ctx.fillStyle = '#8f806e'
+    ctx.fillText('  room: node_01 · mode: local', 18, 194)
+
+    ctx.fillStyle = '#e8dece'
+    ctx.fillText('guest@softlab:~$', 18, 228)
+    if (tick % 2 === 0) {
+      ctx.fillStyle = '#d9c4a5'
+      ctx.fillRect(160, 215, 9, 15)
+    }
+    tex.needsUpdate = true
+  }
+
+  update(0)
+  return { texture: tex, update }
+}
+
+export function laptopScreen() {
+  return createPipLaptopTexture().texture
 }
 
 export function createClockTexture() {

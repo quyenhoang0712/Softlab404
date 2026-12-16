@@ -44,7 +44,7 @@ export function startTracking(
   let detector: HandLandmarker | null = null
   let sdk: typeof import('./detector') | undefined
   let stopped = false, ready = false, pending = false, usingMain = false
-  let handle = 0, timeSent = 0, lastVideoTime = -1, lastFrame = 0, fps = 0, aspect = 1, latencyMs = 0
+  let handle = 0, timeSent = 0, lastVideoTime = -1, lastTimestamp = 0, lastFrame = 0, fps = 0, aspect = 1, latencyMs = 0
   const videoCallback = typeof video.requestVideoFrameCallback === 'function'
 
   function currentBackend() {
@@ -117,6 +117,9 @@ export function startTracking(
       video.currentTime === lastVideoTime || now - timeSent < profile.minIntervalMs) return
     lastVideoTime = video.currentTime
     timeSent = performance.now()
+    // MediaPipe VIDEO mode requires strictly monotonically increasing integer ms timestamps.
+    const timestamp = Math.max(lastTimestamp + 1, Math.round(now))
+    lastTimestamp = timestamp
     pending = true
     aspect = video.videoWidth / video.videoHeight
     const scale = Math.min(1, profile.maxInputEdge / Math.max(video.videoWidth, video.videoHeight))
@@ -129,10 +132,10 @@ export function startTracking(
         const target = worker
         void createImageBitmap(input).then(bitmap => {
           if (stopped || target !== worker) { bitmap.close(); return }
-          target.postMessage({ type: 'frame', bitmap, timestamp: now }, [bitmap])
+          target.postMessage({ type: 'frame', bitmap, timestamp }, [bitmap])
         }).catch(mainFallback)
       } else if (detector && sdk) {
-        deliver(sdk.unpack(detector.detectForVideo(input, now)))
+        deliver(sdk.unpack(detector.detectForVideo(input, timestamp)))
       }
     } catch {
       if (usingMain) fail()

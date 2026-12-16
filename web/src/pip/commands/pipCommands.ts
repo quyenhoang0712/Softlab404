@@ -1,6 +1,7 @@
 import type { Lang } from '../../i18n'
 import type { TerminalLine } from '../../terminal/commands'
 import { isPipAnimationId } from '../animation/animations'
+import { createInitialRoom01Memory } from '../autonomy/memory'
 import type { PipContextValue } from '../PipContext'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../types'
 
@@ -232,16 +233,87 @@ export function executePipCommand(
       return res.lines
     }
 
-    case 'status':
+    case 'status': {
+      const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
       return [
         { text: lang === 'vi' ? 'trạng thái PIP:' : 'PIP status:', tone: 'sand' },
         { text: `  visible      ${pip.visible ? 'yes' : 'no'}`, tone: pip.visible ? 'sage' : 'amber' },
         { text: `  animation    ${pip.currentAnimation}` },
-        { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'}` },
+        { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'} · room01 observe: ${pip.roomObserveEnabled === false ? 'off' : 'on'}` },
         { text: `  motion       ${pip.paused ? 'paused' : pip.reducedMotion ? 'reduced-motion' : 'active (spring 60fps)'}` },
         { text: `  theme        ${pip.theme}` },
-        { text: `  samples      ${snap.sampleCount} (storage: ${snap.storageBackend})` },
+        { text: `  samples      ${snap.sampleCount} actual rewards (storage: ${snap.storageBackend})` },
+        { text: `  room01 obs   ${r01.totalObservations} observations · last workspace: ${r01.lastWorkspace ?? 'none'}` },
       ]
+    }
+
+    case 'memory': {
+      const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
+      const topWorkspaces = Object.entries(r01.workspaceVisits)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+      const topTransitions = Object.entries(r01.transitionCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+      const gestures = Object.entries(r01.gestureOutcomes)
+      const prefs = Object.entries(r01.preferences)
+      const lines: LineOut[] = [
+        { text: lang === 'vi' ? 'bộ nhớ Room 01 của PIP (lưu cục bộ, tách riêng khỏi reward):' : 'PIP Room 01 memory (local, separated from actual rewards):', tone: 'sand' },
+        { text: `  observations ${r01.totalObservations} passive events · actual reward samples: ${snap.sampleCount}`, tone: 'sage' },
+      ]
+      if (topWorkspaces.length) {
+        lines.push({ text: lang === 'vi' ? '  không gian hay dùng:' : '  top workspaces:' })
+        for (const [ws, count] of topWorkspaces) {
+          const avgSec = ((r01.workspaceDurationMs[ws] ?? 0) / Math.max(1, count) / 1000).toFixed(1)
+          lines.push({ text: `    ${ws.padEnd(18, ' ')} visits=${count} · avg=${avgSec}s`, tone: 'muted' })
+        }
+      } else {
+        lines.push({ text: lang === 'vi' ? '  chưa có lượt truy cập không gian nào trong Room 01.' : '  no Room 01 workspace visits observed yet.', tone: 'muted' })
+      }
+      if (topTransitions.length) {
+        lines.push({ text: `  sequences    ${topTransitions.map(([seq, n]) => `${seq} (${n})`).join(', ')}` })
+      }
+      if (gestures.length) {
+        lines.push({
+          text: `  gestures     ${gestures.map(([id, g]) => `${id}: ${g.completed}/${g.started}`).join(' · ')}`,
+        })
+      }
+      if (prefs.length) {
+        lines.push({
+          text: `  preferences  ${prefs.map(([k, v]) => `${k}=${String(v)}`).join(' · ')}`,
+          tone: 'muted',
+        })
+      }
+      return lines
+    }
+
+    case 'observe': {
+      if (arg1 === 'on' || arg1 === 'off') {
+        const next = arg1 === 'on'
+        pip.setRoomObserveEnabled(next)
+        return [{
+          text: lang === 'vi'
+            ? `[ OK ] quan sát Room 01 qua Core Event Bus: ${next ? 'bật' : 'tắt'}.`
+            : `[ OK ] Room 01 Core Event Bus observation: ${next ? 'on' : 'off'}.`,
+          tone: next ? 'sage' : 'amber',
+        }]
+      }
+      const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
+      const recent = r01.recentObservations.slice(-6).reverse()
+      const lines: LineOut[] = [
+        { text: lang === 'vi' ? 'trạng thái quan sát Room 01:' : 'Room 01 observation stream:', tone: 'sand' },
+        { text: `  bus watch    ${pip.roomObserveEnabled ? 'active' : 'paused'} · total=${r01.totalObservations} (excludes demo, frames, landmarks)`, tone: pip.roomObserveEnabled ? 'sage' : 'amber' },
+      ]
+      if (!recent.length) {
+        lines.push({ text: lang === 'vi' ? '  chưa ghi nhận sự kiện Room 01 nào.' : '  no Room 01 observations recorded yet.', tone: 'muted' })
+      } else {
+        for (const item of recent) {
+          const ts = new Date(item.timestamp).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', { hour12: false })
+          lines.push({ text: `  [${ts}] ${item.kind.padEnd(15, ' ')} ${item.detail}`, tone: 'muted' })
+        }
+      }
+      return lines
+    }
 
     case 'learn': {
       const res = pip.runLearn()
@@ -339,10 +411,11 @@ export function executePipCommand(
     case 'stats': {
       const bkt = pip.tutor.getBktSnapshot()
       const teach = pip.tutor.teaching.getStats()
+      const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
       return [
         { text: lang === 'vi' ? 'thống kê học thực tế của PIP:' : 'PIP empirical learning stats:', tone: 'sand' },
-        { text: `  samples      ${snap.sampleCount} (maturity: ${snap.maturityProgress}%)` },
-        { text: `  rewards      mean=${snap.meanReward.toFixed(3)} · cumulative=${snap.cumulativeReward.toFixed(2)}` },
+        { text: `  rewards      ${snap.sampleCount} actual samples (maturity: ${snap.maturityProgress}%) · mean=${snap.meanReward.toFixed(3)} · cum=${snap.cumulativeReward.toFixed(2)}` },
+        { text: `  room01 obs   ${r01.totalObservations} passive observations · workspaces=${Object.keys(r01.workspaceVisits).length} · gestures=${Object.keys(r01.gestureOutcomes).length}` },
         { text: `  tutor BKT    level=${bkt.estimatedLevel} · mean P(L)=${Math.round(bkt.overallMastery * 100)}% · lessons=${pip.tutor.getCompletedLessonIds().length}/9 · teach_updates=${teach.sampleCount}` },
         {
           text: `  suggestions  accepted=${snap.suggestionsAccepted} · dismissed=${snap.suggestionsDismissed} · shown=${snap.suggestionsShown}`,

@@ -6,7 +6,7 @@ export async function createDetector(root: string) {
   return HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: root + 'hand_landmarker.task', delegate: 'CPU' },
     runningMode: 'VIDEO', numHands: 2,
-    minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5,
+    minHandDetectionConfidence: .65, minHandPresenceConfidence: .6, minTrackingConfidence: .6,
   })
 }
 

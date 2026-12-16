@@ -12,6 +12,13 @@ import { INTERACTIVE_REGISTRY, type InteractiveId } from '../rooms/node_01/visio
 import { SpatialReconstructionController } from './SpatialReconstruction'
 import { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
+import { usePip } from '../pip'
+
+interface PipScreenMeta {
+  obs: number
+  rewards: number
+  anim: string
+}
 
 export type View = 'room' | 'focusing' | 'focused' | 'returning'
 export type RoomCommand = 'closer' | 'farther' | 'reset'
@@ -74,16 +81,18 @@ function SceneContent({
   activeHotspotId = null,
   screenRef,
   domHoverSetterRef,
+  pipMetaRef,
   onMonitorHover,
   onHoverInteractive,
   onSelectInteractive,
-  onFocusMonitor,
+  onFocusMonitor: _onFocusMonitor,
   onArrive,
   onZoom,
   onReady,
 }: SceneProps & {
   screenRef: RefObject<HTMLDivElement | null>
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
+  pipMetaRef: RefObject<PipScreenMeta>
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl } = useThree()
   const camera = rawCamera as T.OrthographicCamera
@@ -100,15 +109,34 @@ function SceneContent({
   const lampLightRef = useRef<T.PointLight>(null)
   const barLightRef = useRef<T.PointLight>(null)
 
-  const { room, updateWindow, clockFace, lampBulb, laptopDisplay, steamGroup, secondaryDisplay, cabinetLighting, shelfWash } = useMemo(makeRoom, [])
+  const {
+    room,
+    updateWindow,
+    clockFace,
+    lampBulb,
+    laptopDisplay,
+    laptopScreenCtrl,
+    steamGroup,
+    secondaryDisplay,
+    secondaryScreenCtrl,
+    statusLedMat,
+    canopies,
+    cabinetLighting,
+    shelfWash,
+  } = useMemo(makeRoom, [])
   const { monitor, display, lightBarStrip } = useMemo(makeMonitor, [])
   const projected = useMemo(() => new T.Vector3(), [])
   const reconControllerRef = useRef<SpatialReconstructionController | null>(null)
   const hoverHighlightRef = useRef<HoverHighlightController | null>(null)
 
-  const screenCorners = useMemo(() => [
-    new T.Vector3(-.805, .43, .046), new T.Vector3(.805, .43, .046), new T.Vector3(-.805, -.43, .046),
-  ].map(v => monitor.localToWorld(v)), [monitor])
+  const screenCorners = useMemo(() => {
+    monitor.updateMatrixWorld(true)
+    return [
+      new T.Vector3(-.805, .43, .046),
+      new T.Vector3(.805, .43, .046),
+      new T.Vector3(-.805, -.43, .046),
+    ].map(v => monitor.localToWorld(v))
+  }, [monitor])
   const screenPoints = useMemo(() => screenCorners.map(() => new T.Vector2()), [screenCorners])
   const { lightBarOn, deskLampOn, warmth, brightness } = vision.lighting
   const mood = roomLight[vision.daypart]
@@ -197,29 +225,75 @@ function SceneContent({
     invalidate()
   }, [mood, lightBarOn, deskLampOn, brightness, warmColor, lampBulb, lightBarStrip, shelfWash, cabinetLighting, invalidate])
 
-  // Gentle coffee steam drift while visible, unpaused, and tab visible
+  // Unified low-frequency ambient micro-animation loop (~7 Hz, zero per-frame allocations).
+  // Pauses completely when room is hidden, paused, decorativePaused, reduced-motion, or tab hidden.
   useEffect(() => {
     if (!visible || paused || vision.decorativePaused || reducedMotion()) {
       steamGroup.visible = !vision.decorativePaused
+      canopies.forEach(c => { c.rotation.set(0, 0, 0) })
+      statusLedMat.emissiveIntensity = 0.75
+      updateWindow(vision.daypart, 0)
+      laptopScreenCtrl.update(0, pipMetaRef.current)
+      secondaryScreenCtrl.update(0)
       invalidate()
       return
     }
     steamGroup.visible = true
-    let phase = 0
+    let tickCount = 0
+    const startMs = performance.now()
     const timer = window.setInterval(() => {
       if (document.hidden) return
-      phase += 0.18
+      tickCount += 1
+      const tSec = (performance.now() - startMs) / 1000
+
+      // 1) Rising coffee steam wisps (independent phases)
       steamGroup.children.forEach((child, idx) => {
         const mesh = child as T.Mesh
-        mesh.position.y = 0.172 + idx * 0.025 + Math.sin(phase + idx * 1.4) * 0.012
-        mesh.position.x = (idx - 1) * 0.021 + Math.cos(phase * 0.8 + idx) * 0.008
+        const p = tSec * 1.15 + idx * 1.55
+        mesh.position.y = 0.172 + idx * 0.024 + Math.sin(p) * 0.013
+        mesh.position.x = (idx - 1) * 0.021 + Math.cos(p * 0.72 + idx) * 0.009
         const mat = mesh.material as T.MeshBasicMaterial
-        mat.opacity = 0.14 + (Math.sin(phase + idx * 1.2) + 1) * 0.06
+        mat.opacity = 0.12 + (Math.sin(p + 0.6) + 1) * 0.055
       })
+
+      // 2) Gentle non-synchronized plant canopy sway
+      if (canopies[0]) {
+        canopies[0].rotation.z = Math.sin(tSec * 0.65) * 0.014
+        canopies[0].rotation.x = Math.cos(tSec * 0.48) * 0.009
+      }
+      if (canopies[1]) {
+        canopies[1].rotation.z = Math.sin(tSec * 0.88 + 1.8) * 0.012
+        canopies[1].rotation.x = Math.cos(tSec * 0.61 + 0.9) * 0.008
+      }
+
+      // 3) Subtle compute node LED breathing
+      statusLedMat.emissiveIntensity = 0.55 + (Math.sin(tSec * 1.45) + 1) * 0.35
+
+      // 4) Every ~560ms: dynamic window clouds/stars/rain, secondary terminal cursor, and PIP MacBook status
+      if (tickCount % 4 === 0) {
+        const step = tickCount / 4
+        updateWindow(vision.daypart, tSec)
+        secondaryScreenCtrl.update(step)
+        laptopScreenCtrl.update(step, pipMetaRef.current)
+      }
+
       invalidate()
-    }, 150)
+    }, 140)
     return () => window.clearInterval(timer)
-  }, [visible, paused, vision.decorativePaused, steamGroup, invalidate])
+  }, [
+    visible,
+    paused,
+    vision.decorativePaused,
+    vision.daypart,
+    steamGroup,
+    canopies,
+    statusLedMat,
+    updateWindow,
+    laptopScreenCtrl,
+    secondaryScreenCtrl,
+    pipMetaRef,
+    invalidate,
+  ])
 
   // Spatial Reconstruction lifecycle: non-destructive overlay & material restoration.
   useEffect(() => {
@@ -527,7 +601,7 @@ function SceneContent({
     <primitive
       object={room}
       onPointerMove={(event: { pointerType?: string; object: T.Object3D; point: T.Vector3; stopPropagation: () => void }) => {
-        if (event.pointerType === 'touch' || view !== 'room' || paused || revealStage !== 'active') return
+        if (event.pointerType === 'touch' || (view !== 'room' && view !== 'focused') || paused || revealStage !== 'active') return
         const id = findInteractiveId(event.object)
         if (id) event.stopPropagation()
         updateHoveredObject(id)
@@ -549,7 +623,7 @@ function SceneContent({
     <primitive
       object={monitor}
       onPointerMove={(event: { pointerType?: string; object: T.Object3D; point: T.Vector3; stopPropagation: () => void }) => {
-        if (event.pointerType === 'touch' || view !== 'room' || paused || revealStage !== 'active') return
+        if (event.pointerType === 'touch' || (view !== 'room' && view !== 'focused') || paused || revealStage !== 'active') return
         event.stopPropagation()
         const id = findInteractiveId(event.object)
         if (id === 'lighting_bar') {
@@ -566,7 +640,7 @@ function SceneContent({
       }}
       onClick={(event: { pointerType?: string; delta: number; object: T.Object3D; point: T.Vector3; stopPropagation: () => void }) => {
         const maxDelta = event.pointerType === 'touch' || coarsePointer() ? 8 : 4
-        if (event.delta > maxDelta || view !== 'room' || paused || revealStage !== 'active') return
+        if (event.delta > maxDelta || (view !== 'room' && view !== 'focused') || paused || revealStage !== 'active') return
         event.stopPropagation()
         const id = findInteractiveId(event.object)
         if (id === 'lighting_bar') {
@@ -575,7 +649,8 @@ function SceneContent({
           return
         }
         setHover(false)
-        onFocusMonitor()
+        updateHoveredObject(null)
+        onSelectInteractive?.('main_computer')
       }}
     />
 
@@ -607,6 +682,17 @@ function SceneContent({
 export default function RoomScene(props: SceneProps) {
   const screenRef = useRef<HTMLDivElement>(null)
   const domHoverSetterRef = useRef<((hovered: boolean) => void) | null>(null)
+  const pip = usePip()
+  const pipMetaRef = useRef<PipScreenMeta>({
+    obs: pip.longTermMemory.room01.totalObservations,
+    rewards: pip.snapshot.sampleCount,
+    anim: pip.currentAnimation,
+  })
+  pipMetaRef.current = {
+    obs: pip.longTermMemory.room01.totalObservations,
+    rewards: pip.snapshot.sampleCount,
+    anim: pip.currentAnimation,
+  }
   const active = !props.paused || props.vision.activeWorkspace === 'lighting_panel'
   const coarse = typeof window !== 'undefined' && coarsePointer()
 
@@ -625,13 +711,16 @@ export default function RoomScene(props: SceneProps) {
       }}
       aria-label="softlab interactive 3D workspace"
     >
-      <SceneContent {...props} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} />
+      <SceneContent {...props} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} />
     </Canvas>
-    <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false}>
+    <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || props.revealStage !== 'active'}>
       <MonitorOS
         vision={props.vision}
         onHoverChange={hovered => {
           domHoverSetterRef.current?.(hovered)
+        }}
+        onActivate={() => {
+          props.onSelectInteractive?.('main_computer')
         }}
       />
     </div>

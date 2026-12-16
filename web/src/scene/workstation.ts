@@ -1,45 +1,13 @@
 import * as T from 'three'
 import { Interior, halfPi, iron, placement, walnut } from './interior'
 import { Model, picture, type V3 } from './geometry'
-import { texture } from './artwork'
+import { createSecondaryTerminalTexture } from './artwork'
 import { buildCoffeeMug, buildDeskLamp, buildLaptopSetup, buildNotebookAndPen, buildRetroClock, buildSpeakers } from './deskObjects'
 
 import {
   deskHeight, monitorPosition, monitorYaw, monitorScale, secondaryPosition, secondaryYaw, lampPosition,
   laptopFoot, laptopRise, laptopYaw, miniPosition, clockPosition, notebookPosition, coffeePosition, speakerLeft, speakerRight, offset,
 } from './workstationLayout'
-
-function terminalDisplay() {
-  return texture(512, 288, (ctx, w, h) => {
-    ctx.fillStyle = '#242b28'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#37413b'
-    ctx.fillRect(0, 0, w, 26)
-    ctx.font = '14px monospace'
-    ctx.fillStyle = '#ddd7bd'
-    ctx.fillText('vision.py    /    workspace', 18, 18)
-    ctx.fillStyle = '#2e3732'
-    ctx.fillRect(0, 26, 67, h)
-    const lines = [
-      'import cv2',
-      'from vision import tracker',
-      '',
-      'with Camera() as stream:',
-      '    for frame in stream:',
-      '        hands = tracker(frame)',
-      '        render(hands)',
-      '',
-      '> pipeline ready',
-    ]
-    ctx.font = '15px monospace'
-    lines.forEach((line, i) => {
-      ctx.fillStyle = '#928d76'
-      ctx.fillText(String(i + 1).padStart(2, '0'), 22, 55 + 23 * i)
-      ctx.fillStyle = ['#d3ae80', '#a0b9a5', '#e5d6bd'][i % 3]
-      ctx.fillText(line, 81, 55 + 23 * i)
-    })
-  })
-}
 
 export function workstation(scene: Interior) {
   // Butt-jointed tops meet over the left pedestal. The rear apron conceals the power channel.
@@ -91,8 +59,14 @@ export function workstation(scene: Interior) {
       [0.17, 0.14, 0.11 + caseBack + 0.006], undefined, stand)
   }
 
-  const map = terminalDisplay()
-  const screen = new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#e7ecd8', emissiveIntensity: 0.43, roughness: 0.74 })
+  const secondaryScreenCtrl = createSecondaryTerminalTexture()
+  const screen = new T.MeshStandardMaterial({
+    map: secondaryScreenCtrl.texture,
+    emissiveMap: secondaryScreenCtrl.texture,
+    emissive: '#e7ecd8',
+    emissiveIntensity: 0.45,
+    roughness: 0.34,
+  })
   const secondary = displayHousing(screen, secondaryPosition, secondaryYaw)
   secondary.userData.interactiveId = 'macbook'
   scene.root.add(secondary)
@@ -103,7 +77,16 @@ export function workstation(scene: Interior) {
   for (const x of [-0.068, -0.018]) {
     scene.part('block', 'matte', '#343a35', [x, 0.060, 0.152], [0.031, 0.010, 0.002], undefined, mini, 'compute_node')
   }
-  scene.part('ball', 'matte', '#efebdc', [0.104, 0.060, 0.153], [0.006, 0.006, 0.002], undefined, mini, 'compute_node')
+  const statusLedMat = new T.MeshStandardMaterial({
+    color: '#d9c4a5',
+    emissive: '#91a187',
+    emissiveIntensity: 0.9,
+    roughness: 0.3,
+  })
+  const ledMesh = new T.Mesh(new T.SphereGeometry(0.0055, 8, 6), statusLedMat)
+  ledMesh.position.set(miniPosition[0] + 0.104, miniPosition[1] + 0.060, miniPosition[2] + 0.154)
+  ledMesh.raycast = () => {}
+  scene.root.add(ledMesh)
 
   const riser = placement(laptopFoot, laptopYaw)
   scene.part('board', 'metal', '#999d97', [0, 0.011, 0], [0.41, 0.022, 0.32], undefined, riser, 'macbook')
@@ -111,7 +94,7 @@ export function workstation(scene: Interior) {
     scene.rod([x, 0.019, 0.11], [x, laptopRise - 0.017, -0.09], 0.032, '#90958e', riser)
     scene.part('board', 'metal', '#bdbeb8', [x, laptopRise - 0.013, 0], [0.065, 0.026, 0.34], undefined, riser, 'macbook')
   }
-  const { laptop, laptopDisplay } = buildLaptopSetup(offset(laptopFoot, 0, laptopRise, 0), laptopYaw)
+  const { laptop, laptopDisplay, laptopScreenCtrl } = buildLaptopSetup(offset(laptopFoot, 0, laptopRise, 0), laptopYaw)
   const { lampGroup, bulbMat } = buildDeskLamp(lampPosition, 0.85)
   const { clockGroup, clockFace } = buildRetroClock(clockPosition, 0)
   const speakers = buildSpeakers([
@@ -121,7 +104,16 @@ export function workstation(scene: Interior) {
   const notebook = buildNotebookAndPen(notebookPosition, 1.03)
   const { cupGroup, steamGroup } = buildCoffeeMug(coffeePosition, -0.35)
   scene.root.add(cupGroup, laptop, lampGroup, clockGroup, speakers, notebook)
-  return { steamGroup, laptopDisplay, lampBulb: bulbMat, clockFace, secondaryDisplay: screen }
+  return {
+    steamGroup,
+    laptopDisplay,
+    laptopScreenCtrl,
+    secondaryDisplay: screen,
+    secondaryScreenCtrl,
+    statusLedMat,
+    lampBulb: bulbMat,
+    clockFace,
+  }
 }
 
 function displayHousing(display: T.Material, at: V3, yaw: number) {

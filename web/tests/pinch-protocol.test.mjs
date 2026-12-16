@@ -24,6 +24,7 @@ const {
   skeleton,
   drawElectricLink,
   computePinchRatio,
+  PINCH_ACTIVATE_THRESHOLD,
   GestureProtocolRuntime,
   createCoreEngine,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
@@ -338,4 +339,30 @@ test('SGP-006 ELECTRIC_LINK activates on anchor contact, renders burst & fractal
   const fading = rt.getElectricLinkRenderState(740)
   assert.ok(fading && fading.phase === 'FADING' && fading.fadeAlpha > 0 && fading.fadeAlpha < 1)
   assert.equal(rt.getElectricLinkRenderState(1100), null)
+})
+
+test('Pinch handles side-angle foreshortening, rejects closed fists, and Pointer filters single-frame flicker', () => {
+  const core = createCoreEngine()
+  const rt = new GestureProtocolRuntime({ core })
+
+  // 1) Side-angle foreshortened palm (width 5-17 collapsed to 0.03 while palm length 0-9 remains intact)
+  const sidePinch = makePinchHand({ label: 'Right', ratio: 0.10 })
+  sidePinch.p[17] = { x: sidePinch.p[5].x + 0.03, y: sidePinch.p[5].y + 0.01 }
+  sidePinch.width = Math.hypot(sidePinch.p[5].x - sidePinch.p[17].x, sidePinch.p[5].y - sidePinch.p[17].y)
+  assert.ok(computePinchRatio(sidePinch) < PINCH_ACTIVATE_THRESHOLD)
+
+  // 2) Closed fist (index tip folded behind/at index MCP radius) must NOT trigger Pinch
+  const fist = makePinchHand({ label: 'Left', ratio: 0.10 })
+  fist.p[8] = { x: fist.p[5].x, y: fist.p[5].y + 0.01 }
+  fist.p[4] = { x: fist.p[5].x + 0.005, y: fist.p[5].y + 0.01 }
+  for (let t = 0; t <= 160; t += 20) rt.observe([fist], 16 / 9, t)
+  assert.equal(rt.getPinchAnchor(fist), null)
+
+  // 3) Marginal-confidence single-frame noisy pointer does not flicker ON; sustained (>60ms) activates
+  const ptr = makePinchHand({ label: 'Right', ratio: 0.48, score: 0.72 })
+  rt.observe([ptr], 16 / 9, 200)
+  assert.equal(rt.isPointerHand(ptr), false)
+  rt.observe([ptr], 16 / 9, 240)
+  rt.observe([ptr], 16 / 9, 280)
+  assert.equal(rt.isPointerHand(ptr), true)
 })

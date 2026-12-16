@@ -1,10 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { build } from 'esbuild'
 import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY } from '../src/rooms/node_01/vision/interactions.ts'
 import {
   autocompleteDevCommand,
   executeDevCommand,
 } from '../src/rooms/node_01/vision/workspaces/devTerminalEngine.ts'
+import { BUILTIN_TRACKS, musicEngine } from '../src/rooms/node_01/vision/workspaces/musicEngine.ts'
+import { ROOM_01_RELEASES } from '../src/config/releases.ts'
+
+const { outputFiles } = await build({
+  entryPoints: ['./src/pip/autonomy/memory.ts'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+})
+const { PipLongTermMemory } = await import(
+  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
+)
 
 test('interactive registry contains the active studio’s bilingual objects with valid workspaces', () => {
   const activeIds = INTERACTIVE_LIST.map(item => item.id).sort()
@@ -22,7 +35,7 @@ test('interactive registry contains the active studio’s bilingual objects with
   assert.equal(INTERACTIVE_REGISTRY.compute_node.workspace, 'vehicle_vision')
 })
 
-test('dev terminal engine handles whitelisted commands, blocks arbitrary commands, and autocompletes', () => {
+test('dev terminal engine handles whitelisted commands, updated protocol outputs, and blocks arbitrary commands', () => {
   const snapshot = {
     cameraStatus: 'idle',
     modelStatus: 'idle',
@@ -40,9 +53,79 @@ test('dev terminal engine handles whitelisted commands, blocks arbitrary command
   const models = executeDevCommand('models', 'en', snapshot)
   assert.equal(models.type, 'append')
   assert.ok(models.lines.some(l => l.text.includes('MediaPipe HandLandmarker')))
+  assert.ok(models.lines.some(l => l.text.includes('PIP Local ML')))
   assert.ok(models.lines.some(l => l.text.includes('YOLO11n')))
+
+  const vision = executeDevCommand('vision', 'en', snapshot)
+  assert.equal(vision.type, 'append')
+  assert.ok(vision.lines.some(l => l.text.includes('DUAL_PINCH') && l.text.includes('ELECTRIC_LINK')))
 
   const blocked = executeDevCommand('rm -rf /', 'en', snapshot)
   assert.equal(blocked.type, 'append')
   assert.ok(blocked.lines[0].text.includes('not in sandbox whitelist'))
+})
+
+test('musicEngine preserves playlist state, track selection, volume, and cleans up on stop', () => {
+  musicEngine.stopAndCleanup()
+  const initial = musicEngine.getSnapshot()
+  assert.equal(initial.tracks.length, BUILTIN_TRACKS.length)
+  assert.equal(initial.index, 0)
+  assert.equal(initial.playing, false)
+
+  musicEngine.selectTrack(2, false)
+  assert.equal(musicEngine.getSnapshot().index, 2)
+
+  musicEngine.setVolume(0.75)
+  assert.equal(musicEngine.getSnapshot().volume, 0.75)
+  assert.equal(musicEngine.getSnapshot().muted, false)
+
+  musicEngine.toggleMute()
+  assert.equal(musicEngine.getSnapshot().muted, true)
+
+  musicEngine.stopAndCleanup()
+  assert.equal(musicEngine.getSnapshot().index, 0)
+  assert.equal(musicEngine.getSnapshot().playing, false)
+})
+
+test('PipLongTermMemory learns Room 01 workspace visits, durations, transitions, gestures, preferences, and migrates legacy payloads', () => {
+  const mem = new PipLongTermMemory(1000)
+  // Legacy schema v2 payload without room01 slice must migrate non-destructively
+  assert.equal(mem.importState({ memorySchemaVersion: 2, anchorVisits: { top_right: 5 } }), true)
+  assert.equal(mem.getState().anchorVisits.top_right, 5)
+  assert.equal(mem.getState().room01.totalObservations, 0)
+
+  mem.recordRoom01WorkspaceOpen('cv_library', 2000)
+  mem.recordRoom01WorkspaceClose('cv_library', 4200, 6200)
+  mem.recordRoom01WorkspaceOpen('vehicle_vision', 7000)
+  mem.recordRoom01GestureOutcome('SGP-004', 'started', 0, undefined, 8000)
+  mem.recordRoom01GestureOutcome('SGP-004', 'ended', 1200, 'released', 9200)
+  mem.recordRoom01Preference('clock24h', false, 9500)
+
+  const state = mem.getState().room01
+  assert.equal(state.totalObservations, 6)
+  assert.equal(state.workspaceVisits.cv_library, 1)
+  assert.equal(state.workspaceDurationMs.cv_library, 4200)
+  assert.equal(state.transitionCounts['cv_library->vehicle_vision'], 1)
+  assert.equal(state.gestureOutcomes['SGP-004'].started, 1)
+  assert.equal(state.gestureOutcomes['SGP-004'].completed, 1)
+  assert.equal(state.preferences.clock24h, false)
+  assert.equal(state.recentObservations.length, 6)
+})
+
+test('ROOM_01_RELEASES deployment manifest is reverse-chronological, deployed-only, and categorized', () => {
+  const validCategories = new Set(['Added', 'Improved', 'Fixed', 'Removed'])
+  assert.ok(ROOM_01_RELEASES.length >= 4)
+  for (let i = 0; i < ROOM_01_RELEASES.length; i++) {
+    const r = ROOM_01_RELEASES[i]
+    assert.equal(r.status, 'deployed')
+    assert.ok(r.title.en.length > 0 && r.title.vi.length > 0)
+    assert.ok(r.changes.length > 0)
+    for (const c of r.changes) {
+      assert.ok(validCategories.has(c.category))
+      assert.ok(c.text.en.length > 0 && c.text.vi.length > 0)
+    }
+    if (i > 0) {
+      assert.ok(ROOM_01_RELEASES[i - 1].date >= r.date, 'releases must be reverse chronological')
+    }
+  }
 })

@@ -99,15 +99,15 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
   const h = Math.max(240, hostRect.height)
   const isCompact = w < 520
 
-  const chromeRect = relRect(hostEl.querySelector('.terminal-chrome'), hostRect, 'title_bar')
-  const footerRect = relRect(hostEl.querySelector('.terminal-footer'), hostRect, 'footer')
-  const inputRect = relRect(hostEl.querySelector('#terminal-cmd'), hostRect, 'command_input')
-  const bodyRect = relRect(hostEl.querySelector('.terminal-body'), hostRect, 'content_body')
+  const chromeRect = relRect(hostEl.querySelector('.terminal-chrome, .ws-head'), hostRect, 'title_bar')
+  const footerRect = relRect(hostEl.querySelector('.terminal-footer, .ws-dev-form'), hostRect, 'footer')
+  const inputRect = relRect(hostEl.querySelector('#terminal-cmd, .ws-dev-input'), hostRect, 'command_input')
+  const bodyRect = relRect(hostEl.querySelector('.terminal-body, .ws-dev-log'), hostRect, 'content_body')
   const joinRect = relRect(hostEl.querySelector('.enter-node-btn'), hostRect, 'join_btn')
 
   // Locate the 'help' quick command chip by text content
   let helpRect: RectBox | null = null
-  const chips = hostEl.querySelectorAll('.quick-commands .chip-btn')
+  const chips = hostEl.querySelectorAll('.quick-commands .chip-btn, .ws-chip-row .ws-chip')
   for (const chip of chips) {
     if (chip.textContent?.trim().toLowerCase() === 'help') {
       helpRect = relRect(chip, hostRect, 'help_btn')
@@ -116,7 +116,7 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
   }
 
   // Locate the latest error line inside terminal-body (if visible)
-  const errorLines = hostEl.querySelectorAll('.terminal-body .tone-error, .terminal-body .tone-amber')
+  const errorLines = hostEl.querySelectorAll('.terminal-body .tone-error, .terminal-body .tone-amber, .ws-dev-log .is-error')
   const lastErrEl = errorLines.length > 0 ? errorLines[errorLines.length - 1] : null
   const errRect = relRect(lastErrEl, hostRect, 'error_line')
 
@@ -207,23 +207,53 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
   }
 
   const noGoZones: RectBox[] = []
+  if (chromeRect) {
+    noGoZones.push({
+      x: chromeRect.x,
+      y: chromeRect.y,
+      width: chromeRect.width,
+      height: chromeRect.height,
+      label: 'title_bar',
+    })
+  }
+  const chipsContainer = relRect(hostEl.querySelector('.quick-commands, .ws-chip-row'), hostRect, 'quick_controls')
+  if (chipsContainer) {
+    noGoZones.push({
+      x: chipsContainer.x - 4,
+      y: chipsContainer.y - 4,
+      width: chipsContainer.width + 8,
+      height: chipsContainer.height + 8,
+      label: 'quick_controls',
+    })
+  }
   if (inputRect) {
     noGoZones.push({
-      x: inputRect.x - 4,
-      y: inputRect.y - 4,
-      width: Math.max(40, inputRect.width - 36),
-      height: inputRect.height + 8,
+      x: inputRect.x - 6,
+      y: inputRect.y - 6,
+      width: inputRect.width + 12,
+      height: inputRect.height + 12,
       label: 'command_input_text',
     })
   }
   if (bodyRect) {
     noGoZones.push({
-      x: bodyRect.x + 12,
-      y: bodyRect.y + 16,
-      width: Math.max(40, bodyRect.width - 76),
-      height: Math.max(40, bodyRect.height - 44),
+      x: bodyRect.x,
+      y: bodyRect.y,
+      width: bodyRect.width,
+      height: bodyRect.height,
       label: 'terminal_reading_area',
     })
+  }
+
+  // Keep interior anchors out of occupied text/input regions so PIP never covers text.
+  const bodyEl = hostEl.querySelector<HTMLElement>('.terminal-body, .ws-dev-log')
+  const bodyOccupied = Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight * 0.65)
+  if (bodyOccupied) {
+    anchors.title_peek.y = topY
+    anchors.title_peek.surface = 'top'
+    anchors.input_edge.x = w + (isCompact ? -18 : 10)
+    anchors.input_edge.surface = 'right_wall'
+    anchors.error_spot.x = w + (isCompact ? -18 : 10)
   }
 
   return {
@@ -234,6 +264,24 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     noGoZones,
     neighbors: SPATIAL_GRAPH,
   }
+}
+
+export function rectOverlapsZone(
+  a: { x: number; y: number; width: number; height: number },
+  b: RectBox,
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
+export function isPointSafeFromNoGo(
+  x: number,
+  y: number,
+  noGoZones: readonly RectBox[],
+  halfW = 24,
+  halfH = 24,
+): boolean {
+  const box = { x: x - halfW, y: y - halfH, width: halfW * 2, height: halfH * 2 }
+  return !noGoZones.some(z => rectOverlapsZone(box, z))
 }
 
 /**

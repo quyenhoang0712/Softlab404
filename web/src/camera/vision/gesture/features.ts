@@ -7,7 +7,7 @@ function extractLongFinger(hand: Hand, base: number): FingerFeature {
   const dipAngle = angle(pip, dip, tip)
   const normalizedReach = (dist(tip, hand.p[0]) - dist(pip, hand.p[0])) / Math.max(1e-6, hand.palm)
   return {
-    straight: pipAngle > 153 && dipAngle > 145 && normalizedReach > 0.18,
+    straight: pipAngle > 148 && dipAngle > 140 && normalizedReach > 0.16,
     curled: (pipAngle < 132 || dipAngle < 125) && normalizedReach < 0.15,
     pipAngle,
     dipAngle,
@@ -102,7 +102,16 @@ export function extractHandFeatures(
 }
 
 export function isPointerPose(f: HandFeatures): boolean {
-  return f.fingers.index.straight && f.fingers.middle.curled && f.fingers.ring.curled && f.fingers.pinky.curled
+  const p = f.hand.p
+  const indexReach = dist(p[8], p[0])
+  const middleReach = dist(p[12], p[0])
+  return (
+    f.fingers.index.straight &&
+    f.fingers.middle.curled &&
+    f.fingers.ring.curled &&
+    f.fingers.pinky.curled &&
+    indexReach > middleReach + 0.12 * f.palmScale
+  )
 }
 
 export function isOpenPalmPose(f: HandFeatures): boolean {
