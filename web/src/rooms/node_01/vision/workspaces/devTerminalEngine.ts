@@ -116,9 +116,9 @@ export function executeDevCommand(
       break
     case 'python':
       out = [
-        { kind: 'accent', text: vi ? 'Môi trường Python Desktop (chạy cục bộ, không mô phỏng giả):' : 'Python desktop environment (local repo entrypoint, not browser-emulated):' },
-        { kind: 'out', text: '  ./.venv/bin/python desktop/main.py' },
-        { kind: 'muted', text: 'Modules: desktop/hand_tracking.py, desktop/heart_effects.py, desktop/energy_box_effects.py, desktop/portal_effects.py, desktop/butterfly_effects.py' },
+        { kind: 'accent', text: vi ? 'Python trong repo (chỉ dùng offline, không chạy trên trình duyệt):' : 'Python in this repo (offline only, never runs in the browser):' },
+        { kind: 'out', text: vi ? '  ml/pip_tutor/  pipeline huấn luyện bộ phân loại ý định của PIP' : '  ml/pip_tutor/  training pipeline for the PIP intent classifier' },
+        { kind: 'muted', text: vi ? '  Nhận diện tay chạy hoàn toàn trên trình duyệt. Bản desktop Python cũ được lưu ở git tag desktop-final.' : '  Hand tracking runs fully in the browser. The old Python desktop app is archived at git tag desktop-final.' },
       ]
       break
     case 'vision':
@@ -145,9 +145,8 @@ export function executeDevCommand(
     case 'models':
       out = [
         { kind: 'accent', text: vi ? 'Mô hình đang hoạt động:' : 'Active repository models:' },
-        { kind: 'out', text: '  1. MediaPipe HandLandmarker (21-point hand pose, Web Worker)' },
-        { kind: 'out', text: '  2. PIP Local ML (TF-IDF Intent Classifier + LinUCB + BKT, IndexedDB)' },
-        { kind: 'out', text: '  3. YOLO11n (yolo11n.pt — Python desktop detection pipeline)' },
+        { kind: 'out', text: '  1. MediaPipe HandLandmarker (web/models/hand_landmarker.task, 21-point hand pose, Web Worker)' },
+        { kind: 'out', text: '  2. PIP Local ML (TF-IDF Intent Classifier + LinUCB + BKT, IndexedDB; trained in ml/pip_tutor/)' },
       ]
       break
     case 'version':

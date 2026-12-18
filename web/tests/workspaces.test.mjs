@@ -54,7 +54,13 @@ test('dev terminal engine handles whitelisted commands, updated protocol outputs
   assert.equal(models.type, 'append')
   assert.ok(models.lines.some(l => l.text.includes('MediaPipe HandLandmarker')))
   assert.ok(models.lines.some(l => l.text.includes('PIP Local ML')))
-  assert.ok(models.lines.some(l => l.text.includes('YOLO11n')))
+  assert.ok(models.lines.some(l => l.text.includes('web/models/hand_landmarker.task')))
+  assert.ok(!models.lines.some(l => /yolo/i.test(l.text)))
+
+  const python = executeDevCommand('python', 'en', snapshot)
+  assert.ok(python.lines.some(l => l.text.includes('ml/pip_tutor/')))
+  assert.ok(python.lines.some(l => l.text.includes('desktop-final')))
+  assert.ok(!python.lines.some(l => l.text.includes('desktop/')))
 
   const vision = executeDevCommand('vision', 'en', snapshot)
   assert.equal(vision.type, 'append')
