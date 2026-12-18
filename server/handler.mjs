@@ -279,7 +279,7 @@ export function createHandler(env = process.env, { sql: localDb, verifyPassword 
       if (!(e instanceof HttpError)) {
         // Only the error code and message: never the request, env vars or connection string.
         console.error('[softlab] unexpected API error', {
-          path,
+          path: String(req.url || '').split('?')[0],
           code: e?.code ?? null,
           message: String(e?.message ?? e).replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]').slice(0, 300),
         })
