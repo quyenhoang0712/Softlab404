@@ -11,7 +11,7 @@ const sdk = dirname(createRequire(import.meta.url).resolve('@mediapipe/tasks-vis
 await mkdir(runtime, { recursive: true })
 await Promise.all([
   cp(resolve(sdk, 'wasm'), resolve(runtime, 'wasm'), { recursive: true }),
-  cp(resolve(root, '../hand_landmarker.task'), resolve(runtime, 'hand_landmarker.task')),
+  cp(resolve(root, 'models/hand_landmarker.task'), resolve(runtime, 'hand_landmarker.task')),
   build({
     entryPoints: [resolve(root, 'src/camera/vision/tracker.worker.ts')],
     outfile: resolve(runtime, 'tracker.js'),

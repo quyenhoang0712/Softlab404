@@ -1,8 +1,0 @@
-# Verified on Python 3.12 and macOS Apple Silicon.
-ultralytics==8.4.215
-opencv-python==5.1.0.95
-# This Tasks release lets Ultralytics and MediaPipe share one OpenCV distribution.
-mediapipe==0.10.31
-torch==2.15.0
-torchvision==0.29.2
-numpy==2.3.5

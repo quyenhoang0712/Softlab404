@@ -6,7 +6,7 @@ Verified on 3 December 2026 with isolated PostgreSQL and GoTrue containers. Brow
 | --- | --- |
 | PostgreSQL, GoTrue, schema and API suite | 7 passed before UI integration and 7 after. The lifecycle test exercised all reports, exports, duplicate-event handling, active expiry, RLS permissions, session replay, other-session revocation and authentication throttling. |
 | Frontend unit tests | 20 passed, including private guest routing and the root command allowlist. |
-| Python regression suite | 41 passed. |
+| Python regression suite | 41 passed. (Desktop Python suite, since removed; preserved at git tag `desktop-final`.) |
 | Production build | TypeScript and Vite passed. |
 | Desktop and mobile | Chromium desktop in English and an emulated iPhone in Vietnamese visited all 13 views. The original Terminal window and header remained mounted across sign-in and sign-out. A shortened mobile viewport kept the focused prompt visible. |
 | Commands | Tested navigation, help, invalid input, refresh, clear, logout and exit. Commands and sidebar selected the same routes. The workspace and prompt survived clearing console output. |

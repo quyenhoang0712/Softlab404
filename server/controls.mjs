@@ -1,6 +1,6 @@
-import { TOPICS } from '../web/src/config/libraryTopics.ts'
-import { TOOL_REGISTRY } from '../web/src/config/system.ts'
-import { ROOM_REGISTRY } from '../web/src/rooms/registry.ts'
+import { TOPICS } from '../shared/libraryTopics.mjs'
+import { TOOL_REGISTRY } from '../shared/tools.mjs'
+import { ROOM_REGISTRY } from '../shared/rooms.mjs'
 import { fields, requireValue } from './validation.mjs'
 
 const implementedRooms = ROOM_REGISTRY.filter((room) => room.implemented).map((room) => room.id)

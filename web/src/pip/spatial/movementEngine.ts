@@ -1,11 +1,63 @@
 import type { PipAnimationId } from '../types'
-import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/spring'
+import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/spring.ts'
 import {
   findSpatialPath,
   isPointSafeFromNoGo,
+  type RectBox,
   type SpatialAnchorId,
   type TerminalSpatialMap,
-} from './terminalEnvironment'
+} from './terminalEnvironment.ts'
+
+/**
+ * Exact continuous swept-AABB vs segment collision test (Liang-Barsky / Slab method).
+ * Expands the obstacle rect by PIP's actual collision half-extents (halfW, halfH)
+ * so no thin obstacle between endpoints can ever be missed.
+ */
+export function segmentIntersectsExpandedBox(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  zone: RectBox,
+  halfW = 28,
+  halfH = 28,
+): boolean {
+  const minX = zone.x - halfW
+  const maxX = zone.x + zone.width + halfW
+  const minY = zone.y - halfH
+  const maxY = zone.y + zone.height + halfH
+
+  const dx = x1 - x0
+  const dy = y1 - y0
+  let tMin = 0
+  let tMax = 1
+
+  if (Math.abs(dx) < 1e-8) {
+    if (x0 < minX || x0 > maxX) return false
+  } else {
+    const invD = 1 / dx
+    let t1 = (minX - x0) * invD
+    let t2 = (maxX - x0) * invD
+    if (t1 > t2) [t1, t2] = [t2, t1]
+    tMin = Math.max(tMin, t1)
+    tMax = Math.min(tMax, t2)
+    if (tMin > tMax) return false
+  }
+
+  if (Math.abs(dy) < 1e-8) {
+    if (y0 < minY || y0 > maxY) return false
+  } else {
+    const invD = 1 / dy
+    let t1 = (minY - y0) * invD
+    let t2 = (maxY - y0) * invD
+    if (t1 > t2) [t1, t2] = [t2, t1]
+    tMin = Math.max(tMin, t1)
+    tMax = Math.min(tMax, t2)
+    if (tMin > tMax) return false
+  }
+
+  return tMin <= tMax && tMax >= 0 && tMin <= 1
+}
 
 export type LocomotionMode =
   | 'resting'
@@ -77,15 +129,21 @@ export class PipSpatialMovementEngine {
       this.initialized = true
       return
     }
-    // Keep anchored position aligned when Terminal resizes; retreat to nearest safe edge if current spot overlaps text/controls.
+    // Keep anchored position aligned when Terminal resizes; retreat only to a verified safe edge.
     if (!this.segment) {
       let a = map.anchors[this.currentAnchor]
       if (!isPointSafeFromNoGo(a.x, a.y, map.noGoZones)) {
-        const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_left', 'top_center', 'behind_edge']
-        const safeId = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? 'top_right'
-        this.currentAnchor = safeId
-        this.targetAnchor = safeId
-        a = map.anchors[safeId]
+        const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_center', 'top_left', 'behind_edge']
+        const safeId = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones))
+        if (safeId) {
+          this.currentAnchor = safeId
+          this.targetAnchor = safeId
+          a = map.anchors[safeId]
+          this.xSpring.value = a.x
+          this.ySpring.value = a.y
+        }
+        // If no fallback anchor is safe, pause without jumping into an unsafe spot.
+        return
       }
       this.xSpring.value = a.x
       this.ySpring.value = a.y
@@ -114,29 +172,72 @@ export class PipSpatialMovementEngine {
     },
   ): { animationHint: PipAnimationId; path: SpatialAnchorId[] } {
     this.syncMap(map)
-    const path = findSpatialPath(this.currentAnchor, destination, map.neighbors)
-    this.targetAnchor = destination
+    // Ensure destination is verified safe; NEVER fall back blindly to an unverified anchor.
+    let safeDest: SpatialAnchorId | null = destination
+    if (!isPointSafeFromNoGo(map.anchors[safeDest].x, map.anchors[safeDest].y, map.noGoZones)) {
+      const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_center', 'top_left', 'behind_edge']
+      safeDest = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? null
+    }
+    if (!safeDest) {
+      // No safe destination available right now: pause movement safely without crossing content.
+      this.segment = null
+      this.segmentQueue = []
+      this.mode = 'resting'
+      return { animationHint: 'idle', path: [this.currentAnchor] }
+    }
+
+    // Filter graph edges whose swept-AABB travel segment would intersect any no-go zone.
+    const safeNeighbors = {} as Record<SpatialAnchorId, SpatialAnchorId[]>
+    for (const [key, list] of Object.entries(map.neighbors) as [SpatialAnchorId, SpatialAnchorId[]][]) {
+      const fromA = map.anchors[key]
+      safeNeighbors[key] = list.filter(nextId => {
+        const toA = map.anchors[nextId]
+        return this.isSegmentSafe(fromA.x, fromA.y, toA.x, toA.y, map.noGoZones)
+      })
+    }
+
+    const path = findSpatialPath(this.currentAnchor, safeDest, safeNeighbors)
+    if (path.length <= 1 && this.currentAnchor !== safeDest && !opts?.reducedMotion) {
+      // No collision-free path exists from currentAnchor to safeDest right now: hold safely.
+      this.segment = null
+      this.segmentQueue = []
+      this.mode = 'resting'
+      return { animationHint: 'idle', path: [this.currentAnchor] }
+    }
+    this.targetAnchor = safeDest
     this.activePath = path
     this.onArriveCallback = opts?.onArrive ?? null
 
-    // Reduced motion: snap gently to destination without multi-hop travel
+    // Reduced motion: snap gently to verified safe destination without multi-hop travel
     if (opts?.reducedMotion || path.length <= 1) {
-      const dest = map.anchors[destination]
-      this.currentAnchor = destination
+      const dest = map.anchors[safeDest]
+      this.currentAnchor = safeDest
       this.segment = null
       this.segmentQueue = []
       this.xSpring = { value: dest.x, velocity: 0 }
       this.ySpring = { value: dest.y, velocity: 0 }
-      this.applyAnchorPosture(destination, map)
+      this.applyAnchorPosture(safeDest, map)
       const cb = this.onArriveCallback
       this.onArriveCallback = null
       cb?.()
-      return { animationHint: this.idleAnimationForAnchor(destination), path }
+      return { animationHint: this.idleAnimationForAnchor(safeDest), path }
     }
 
     this.segmentQueue = path.slice(1)
     const anim = this.startNextSegment(map, Boolean(opts?.urgent))
     return { animationHint: anim, path }
+  }
+
+  /** Continuous swept-AABB collision check along a movement segment (half-extents = 28×28). */
+  private isSegmentSafe(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    noGoZones: TerminalSpatialMap['noGoZones'],
+  ): boolean {
+    if (!noGoZones.length) return true
+    return !noGoZones.some(z => segmentIntersectsExpandedBox(x0, y0, x1, y1, z, 28, 28))
   }
 
   /**

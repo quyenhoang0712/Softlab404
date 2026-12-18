@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { CornerDownLeft, ArrowLeft, ArrowRight, Volume2, VolumeX } from 'lucide-react'
 import { getSessionIdentity, SYSTEM_CONFIG } from '../config/system'
+import { detectRuntimeEnvironment } from './runtimeEnv'
 import { useI18n } from '../i18n'
 import { executePipCommand, PipLoader, usePip } from '../pip'
 import { applyRoomOverrides, isRoomAvailable, resolveRoomTarget, type RoomId } from '../rooms/registry'
@@ -492,23 +493,28 @@ export function TerminalWindow({
     }
   }
 
+  const runtimeEnv = useMemo(
+    () => detectRuntimeEnvironment(typeof window !== 'undefined' ? window.location.hostname : undefined),
+    [],
+  )
+
   const suggestion = dismissed || searchHistory ? '' : getInlineSuggestion(input)
   const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map(line => {
     if (line.startsWith('[ API ]')) {
       if (config.state === 'local' || config.state === 'lite') {
         return lang === 'vi'
-          ? '[ OK ] môi trường cục bộ đã sẵn sàng'
-          : '[ OK ] local environment ready'
+          ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng`
+          : `[ OK ] ${runtimeEnv} environment ready`
       }
       if (config.state === 'ready') {
         return lang === 'vi'
-          ? '[ OK ] máy chủ điều khiển (API) đã kết nối'
-          : '[ OK ] control API connected'
+          ? `[ OK ] ${runtimeEnv} · máy chủ điều khiển (API) đã kết nối`
+          : `[ OK ] ${runtimeEnv} · control API connected`
       }
       if (config.state === 'error') {
         return lang === 'vi'
-          ? "[ OK ] môi trường cục bộ đã sẵn sàng · gõ 'status' để xem dịch vụ"
-          : "[ OK ] local environment ready · type 'status' for service status"
+          ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng (API ngoại tuyến) · gõ 'status' để xem dịch vụ`
+          : `[ OK ] ${runtimeEnv} workspace ready (API offline) · type 'status' for service status`
       }
       return line
     }
@@ -521,15 +527,15 @@ export function TerminalWindow({
     if (phase === 'materials') return t.terminal.mapping
     if (phase === 'lighting') return t.terminal.calibrating
     if (phase === 'failed') return 'error'
-    if (config.state === 'local' || config.state === 'lite') return lang === 'vi' ? 'cục bộ · sẵn sàng' : 'local · ready'
-    if (config.state === 'loading') return lang === 'vi' ? 'đang kiểm tra api' : 'checking api'
+    if (config.state === 'local' || config.state === 'lite') return lang === 'vi' ? `${runtimeEnv} · sẵn sàng` : `${runtimeEnv} · ready`
+    if (config.state === 'loading') return lang === 'vi' ? `${runtimeEnv} · đang kiểm tra api` : `${runtimeEnv} · checking api`
     if (config.state === 'error') {
-      if (config.health.api === 'timeout') return lang === 'vi' ? 'cục bộ · cloud timeout' : 'local · cloud timeout'
-      if (config.health.api === 'degraded') return lang === 'vi' ? 'cục bộ · cloud ngoại tuyến' : 'local · cloud offline'
-      return lang === 'vi' ? 'cục bộ · api ngoại tuyến' : 'local · api offline'
+      if (config.health.api === 'timeout') return lang === 'vi' ? `${runtimeEnv} · api timeout` : `${runtimeEnv} · degraded`
+      if (config.health.api === 'degraded') return lang === 'vi' ? `${runtimeEnv} · gián đoạn` : `${runtimeEnv} · degraded`
+      return lang === 'vi' ? `${runtimeEnv} · api ngoại tuyến` : `${runtimeEnv} · api offline`
     }
-    return t.terminal.connectedReady
-  }, [phase, t, config.state, config.health.api, lang])
+    return lang === 'vi' ? `${runtimeEnv} · trực tuyến` : `${runtimeEnv} · online`
+  }, [phase, t, config.state, config.health.api, lang, runtimeEnv])
 
   const statusClass =
     phase === 'failed'

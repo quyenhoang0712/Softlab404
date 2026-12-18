@@ -61,6 +61,7 @@ let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let cleanupSynth: (() => void) | null = null
 let audioEl: HTMLAudioElement | null = null
+let playbackToken = 0
 const localUrls: string[] = []
 
 function emit() {
@@ -69,6 +70,7 @@ function emit() {
 }
 
 function stopActivePlayback() {
+  playbackToken += 1
   cleanupSynth?.()
   cleanupSynth = null
   if (audioEl) {
@@ -79,6 +81,7 @@ function stopActivePlayback() {
 
 function startActivePlayback() {
   stopActivePlayback()
+  const token = playbackToken
   const track = state.tracks[state.index] ?? state.tracks[0]
   if (!state.playing || !track) return
 
@@ -89,6 +92,7 @@ function startActivePlayback() {
     audioEl = audio
 
     const syncDuration = () => {
+      if (token !== playbackToken) return
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         const dur = Math.round(audio.duration)
         state.tracks = state.tracks.map(t => (t.id === track.id ? { ...t, durationSec: dur } : t))
@@ -97,10 +101,12 @@ function startActivePlayback() {
       }
     }
     const onTime = () => {
+      if (token !== playbackToken) return
       state.elapsed = audio.currentTime
       emit()
     }
     const onEnded = () => {
+      if (token !== playbackToken) return
       if (!state.repeat) {
         state.elapsed = 0
         state.index = (state.index + 1) % state.tracks.length
@@ -108,13 +114,20 @@ function startActivePlayback() {
         startActivePlayback()
       }
     }
+    const onError = () => {
+      if (token !== playbackToken) return
+      state.playing = false
+      emit()
+    }
     audio.addEventListener('loadedmetadata', syncDuration)
     audio.addEventListener('timeupdate', onTime)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onError)
     if (state.elapsed > 0 && state.elapsed < track.durationSec) {
       audio.currentTime = state.elapsed
     }
     void audio.play().catch(() => {
+      if (token !== playbackToken) return
       state.playing = false
       emit()
     })
@@ -122,6 +135,7 @@ function startActivePlayback() {
       audio.removeEventListener('loadedmetadata', syncDuration)
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onError)
       audio.pause()
     }
     return
@@ -134,7 +148,13 @@ function startActivePlayback() {
     return
   }
   ctx = ctx ?? new AudioCtor()
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {
+      if (token !== playbackToken) return
+      state.playing = false
+      emit()
+    })
+  }
 
   const masterGain = ctx.createGain()
   masterGain.gain.value = state.muted ? 0 : state.volume * 0.24
@@ -292,6 +312,9 @@ export const musicEngine = {
         }
         probe.src = ''
       }, { once: true })
+      probe.addEventListener('error', () => {
+        probe.src = ''
+      }, { once: true })
     }
     const firstNewIdx = state.tracks.length
     state.tracks = [...state.tracks, ...nextTracks]
@@ -305,7 +328,7 @@ export const musicEngine = {
     state.playing = false
     state.elapsed = 0
     if (ctx) {
-      void ctx.close()
+      void ctx.close().catch(() => {})
       ctx = null
     }
     localUrls.splice(0).forEach(u => URL.revokeObjectURL(u))
