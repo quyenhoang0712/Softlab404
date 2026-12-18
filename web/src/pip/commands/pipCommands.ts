@@ -400,8 +400,12 @@ export function executePipCommand(
       return [
         { text: lang === 'vi' ? 'thông tin mô hình ML của PIP:' : 'PIP ML model specification:', tone: 'sand' },
         { text: `  bandit       ${snap.architecture} (${snap.modelVersion})` },
-        { text: `  intent clf   ${intentMeta.selectedModel} TF-IDF word+char (${intentMeta.modelVersion} · ${intentMeta.labelCount} intents · ${intentMeta.featureCount} feats)` },
-        { text: `  intent eval  val_F1=${intentMeta.validationMacroF1} · test_F1=${intentMeta.testMacroF1} · test_acc=${intentMeta.testAccuracy} (synthetic offline split)` },
+        ...(intentMeta
+          ? [
+              { text: `  intent clf   ${intentMeta.selectedModel} TF-IDF word+char (${intentMeta.modelVersion} · ${intentMeta.labelCount} intents · ${intentMeta.featureCount} feats)` },
+              { text: `  intent eval  val_F1=${intentMeta.validationMacroF1} · test_F1=${intentMeta.testMacroF1} · test_acc=${intentMeta.testAccuracy} (synthetic offline split)` },
+            ]
+          : [{ text: lang === 'vi' ? '  intent clf   đang tải mô hình…' : '  intent clf   model loading…', tone: 'muted' as const }]),
         { text: `  knowledge    Bayesian Knowledge Tracing (6 skill groups) + Adaptive Teaching LinUCB` },
         { text: `  hyperparams  alpha=${snap.alpha} · ridge lambda=${snap.lambda} · ||theta||2=${snap.parameterL2Norm.toFixed(4)}` },
         { text: `  persistence  ${snap.storageBackend} (on-device, zero PII)`, tone: 'sage' },

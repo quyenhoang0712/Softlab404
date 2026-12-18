@@ -10,6 +10,10 @@ import { measureTerminalEnvironment, type TerminalSpatialMap } from './spatial/t
 import { PipCharacterSvg } from './svg/PipCharacterSvg'
 import type { PipPose } from './types'
 import './pip.css'
+import { loadIntentModel } from './tutor/intentClassifier'
+
+/** Start fetching the intent model as soon as the user interacts with PIP. */
+const warmIntentModel = () => { loadIntentModel().catch(() => {}) }
 
 interface StageRect {
   left: number
@@ -300,7 +304,7 @@ export function PipCompanion() {
               transform: `translate3d(${frame.motion.x}px, ${frame.motion.y}px, 0) translate(-50%, -50%) rotate(${frame.motion.wallTiltDeg}deg) scaleX(${frame.motion.facing})`,
             }}
             onMouseDown={e => e.preventDefault()}
-            onPointerEnter={() => handleHoverPip()}
+            onPointerEnter={() => { warmIntentModel(); handleHoverPip() }}
             onPointerMove={e => {
               // Gentle head-patting detection via back-and-forth mouse strokes over PIP's top half
               const rect = e.currentTarget.getBoundingClientRect()
@@ -322,7 +326,7 @@ export function PipCompanion() {
                 tr.lastX = e.clientX
               }
             }}
-            onClick={handlePetClick}
+            onClick={() => { warmIntentModel(); handlePetClick() }}
             onContextMenu={e => {
               e.preventDefault()
               setContextMenu({ x: frame.motion.x, y: frame.motion.y })
@@ -404,7 +408,7 @@ export function PipCompanion() {
             top: `${stageRect.top - 12}px`,
           }}
           onMouseDown={e => e.preventDefault()}
-          onClick={showPip}
+          onClick={() => { warmIntentModel(); showPip() }}
           title={lang === 'vi' ? 'Gọi PIP quay lại (pip show)' : 'Call PIP back (pip show)'}
           aria-label={lang === 'vi' ? 'Gọi PIP quay lại' : 'Call PIP back'}
         />
