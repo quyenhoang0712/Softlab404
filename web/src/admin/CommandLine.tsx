@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CornerDownLeft } from 'lucide-react'
+import { CornerDownLeft, X } from 'lucide-react'
 import { adminCommands, parseAdminCommand } from './commands'
 import { adminCopy, type AdminLang, type Page } from './i18n'
 
@@ -8,17 +8,19 @@ export default function CommandLine({
   navigate,
   refresh,
   logout,
+  onClose,
 }: {
   lang: AdminLang
   navigate: (page: Page) => void
   refresh: () => void
   logout: () => Promise<void>
+  onClose?: () => void
 }) {
   const [input, setInput] = useState('')
   const [lines, setLines] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (window.matchMedia('(pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true })
+    inputRef.current?.focus({ preventScroll: true })
   }, [])
   const vi = lang === 'vi'
   function run(event: FormEvent) {
@@ -79,6 +81,11 @@ export default function CommandLine({
         <button aria-label={vi ? 'Chạy lệnh' : 'Run command'}>
           <CornerDownLeft size={15} />
         </button>
+        {onClose && (
+          <button type="button" aria-label={vi ? 'Đóng dòng lệnh' : 'Close command line'} onClick={onClose}>
+            <X size={15} />
+          </button>
+        )}
       </form>
     </section>
   )

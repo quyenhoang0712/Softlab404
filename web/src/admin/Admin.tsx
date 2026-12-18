@@ -27,13 +27,22 @@ import {
   Users,
   Wrench,
   X,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { adminCopy, pages, type AdminLang, type Page } from './i18n'
 import CommandLine from './CommandLine'
+import { auditTone, sectionCopy, sectionOf, sections, uiCopy, type SectionId } from './sections'
 import './admin.css'
 import './terminal.css'
 
-const icons: Record<Page, typeof LayoutDashboard> = {
+const sectionIcons: Record<SectionId, typeof LayoutDashboard> = {
+  overview: LayoutDashboard,
+  analytics: BarChart3,
+  lab: SlidersHorizontal,
+  errors: CircleAlert,
+  settings: Settings2,
+}
+const tabIcons: Partial<Record<Page, typeof LayoutDashboard>> = {
   overview: LayoutDashboard,
   live: Radio,
   visitors: Users,
@@ -44,13 +53,59 @@ const icons: Record<Page, typeof LayoutDashboard> = {
   tools: Wrench,
   terminal: SquareTerminal,
   journey: ListTree,
-  errors: CircleAlert,
-  settings: Settings2,
-  security: ShieldCheck,
   availability: Layers3,
-  features: Wrench,
   assistant: SquareTerminal,
   library: BookOpen,
+  features: Wrench,
+  settings: Settings2,
+  security: ShieldCheck,
+}
+
+const AUDIT_PREVIEW = 10
+
+function AuditLog({ rows, lang }: { rows: Row[]; lang: AdminLang }) {
+  const t = adminCopy[lang],
+    u = uiCopy[lang]
+  const [expanded, setExpanded] = useState(false)
+  const visible = expanded ? rows : rows.slice(0, AUDIT_PREVIEW)
+  return (
+    <section className="panel system-log">
+      <h2>{t.tableNames.audit}</h2>
+      {!rows.length ? (
+        <p className="empty">{t.common.noActivity}</p>
+      ) : (
+        <>
+          <div className="scroll-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>{u.actor}</th>
+                  <th>{u.action}</th>
+                  <th>{u.time}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((r, i) => (
+                  <tr key={i}>
+                    <td>{format('actor', r.actor, lang)}</td>
+                    <td>
+                      <span className={'audit-badge is-' + auditTone(String(r.action))}>{String(r.action)}</span>
+                    </td>
+                    <td>{format('created_at', r.created_at, lang)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > AUDIT_PREVIEW && (
+            <button type="button" className="show-more" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? u.showLess : u.showMore(rows.length - AUDIT_PREVIEW)}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
 }
 
 type Row = Record<string, number | string | null>
@@ -371,7 +426,8 @@ export default function Admin({lang, onGuest, onRoot}: {
     [result, setData] = useState<(Report & { query: string }) | null>(null),
     [error, setError] = useState(''),
     [secStatus, setSecStatus] = useState(''),
-    [checking, setChecking] = useState(0)
+    [checking, setChecking] = useState(0),
+    [consoleOpen, setConsoleOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const fallbackError = useRef(t.common.serviceUnavailable)
   fallbackError.current = t.common.serviceUnavailable
@@ -436,8 +492,12 @@ export default function Admin({lang, onGuest, onRoot}: {
     return () => window.removeEventListener('keydown', close)
   }, [drawer])
   const management = managementPages.some(item => item === page)
-  const dated = !management && !['live', 'settings'].includes(page)
-  const params = new URLSearchParams({ page, period: dated ? period : '7', ...range }).toString()
+  const dated = !management && !['live', 'settings', 'security'].includes(page)
+  const params = new URLSearchParams({
+    page,
+    period: dated ? period : page === 'security' ? '90' : '7',
+    ...(dated ? range : {}),
+  }).toString()
   const data = result?.query === params ? result : null
   useEffect(() => {
     if (!authenticated) return
@@ -559,9 +619,11 @@ export default function Admin({lang, onGuest, onRoot}: {
     }
   }
 
-  const label = t.pages[page].label,
-    group = pages.indexOf(page) < 10 ? t.analyticsGroup : t.systemGroup
-  const exportable = ['overview', 'visitors', 'sources', 'geography', 'devices', 'rooms', 'tools', 'terminal', 'journey', 'errors', 'security'].includes(page)
+  const section = sectionOf(page),
+    label = t.pages[page].label,
+    group = sectionCopy[lang][section.id],
+    u = uiCopy[lang]
+  const exportable = ['overview', 'visitors', 'sources', 'geography', 'devices', 'rooms', 'tools', 'terminal', 'journey', 'errors'].includes(page)
   const terminalStats =
     page === 'terminal' && data?.tables.commands
       ? {
@@ -583,25 +645,25 @@ export default function Admin({lang, onGuest, onRoot}: {
           </button>
         </div>
         <nav>
-          {pages.map((id, i) => {
-            const Icon = icons[id]
+          {sections.map((s) => {
+            const Icon = sectionIcons[s.id]
+            const target = s.id === section.id ? page : s.pages[0]
             return (
-              <div key={id}>
-                {(i === 0 || i === 10) && <h3>{i === 0 ? t.analyticsGroup : t.systemGroup}</h3>}
-                <a
-                  href={'/admin/' + id}
-                  aria-current={page === id ? 'page' : undefined}
-                  onClick={(e) => {
-                    if (!e.metaKey && !e.ctrlKey) {
-                      e.preventDefault()
-                      navigate(id)
-                    }
-                  }}
-                >
-                  <Icon size={16} />
-                  {t.pages[id].label}
-                </a>
-              </div>
+              <a
+                key={s.id}
+                href={'/admin/' + target}
+                aria-current={s.id === section.id ? 'page' : undefined}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey) {
+                    e.preventDefault()
+                    e.currentTarget.blur()
+                    navigate(target)
+                  }
+                }}
+              >
+                <Icon size={16} />
+                {sectionCopy[lang][s.id]}
+              </a>
             )
           })}
         </nav>
@@ -661,6 +723,29 @@ export default function Admin({lang, onGuest, onRoot}: {
               </div>
             )}
           </div>
+          {section.pages.length > 1 && (
+            <nav className="section-tabs" aria-label={u.sectionTabs}>
+              {section.pages.map((id) => {
+                const TabIcon = tabIcons[id]
+                return (
+                  <a
+                    key={id}
+                    href={'/admin/' + id}
+                    aria-current={page === id ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey) {
+                        e.preventDefault()
+                        navigate(id)
+                      }
+                    }}
+                  >
+                    {TabIcon && <TabIcon size={14} />}
+                    {t.pages[id].label}
+                  </a>
+                )
+              })}
+            </nav>
+          )}
           {dated && period === 'custom' && (
             <div className="custom">
               <label>
@@ -774,27 +859,17 @@ export default function Admin({lang, onGuest, onRoot}: {
                 </div>
               )}
               {page === 'security' && (
-                <section className="panel posture security-card">
-                  <div className="panel-head">
-                    <h2>{t.security.sessionTitle}</h2>
-                    <button type="button" onClick={revokeOthers}>
-                      {t.security.revokeOthers}
-                    </button>
-                  </div>
-                  <dl className="kv-list">
-                    <div>
-                      <dt>{t.security.expiresLabel}</dt>
-                      <dd>{expiresAt ? format('expires', expiresAt, lang) : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>{t.security.activeSessionsLabel}</dt>
-                      <dd>{data.active ?? '—'}</dd>
-                    </div>
-                  </dl>
+                <section className="panel security-line">
+                  <ShieldCheck size={16} />
+                  <span>{u.openSessions(data.active ?? 0)}</span>
+                  {expiresAt && <small>· {t.security.expiresLabel}: {format('expires', expiresAt, lang)}</small>}
+                  <button type="button" onClick={revokeOthers}>
+                    {t.security.revokeOthers}
+                  </button>
                   {secStatus && (
-                    <p className="status-note" role="status">
+                    <span className="status-note" role="status">
                       {secStatus}
-                    </p>
+                    </span>
                   )}
                 </section>
               )}
@@ -810,9 +885,13 @@ export default function Admin({lang, onGuest, onRoot}: {
                 <div className={page === 'overview' ? 'tables paired' : 'tables'}>
                   {Object.entries(data.tables)
                     .filter(([k]) => page !== 'overview' || k !== 'daily')
-                    .map(([title, rows]) => (
-                      <DataTable key={title} title={title} rows={rows} lang={lang} />
-                    ))}
+                    .map(([title, rows]) =>
+                      title === 'audit' ? (
+                        <AuditLog key={title} rows={rows} lang={lang} />
+                      ) : (
+                        <DataTable key={title} title={title} rows={rows} lang={lang} />
+                      ),
+                    )}
                 </div>
               )}
               {dated && (
@@ -825,6 +904,14 @@ export default function Admin({lang, onGuest, onRoot}: {
           )}
         </article>
       </main>
-    </div><CommandLine lang={lang} navigate={navigate} refresh={()=>refresh(v=>v+1)} logout={logout}/></>
+    </div>
+    {consoleOpen ? (
+      <CommandLine lang={lang} navigate={navigate} refresh={() => refresh((v) => v + 1)} logout={logout} onClose={() => setConsoleOpen(false)} />
+    ) : (
+      <button type="button" className="root-console-toggle" aria-label={u.openConsole} onClick={() => setConsoleOpen(true)}>
+        <SquareTerminal size={13} />
+        root@softlab:~#
+      </button>
+    )}</>
   )
 }

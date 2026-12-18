@@ -274,10 +274,12 @@ body:has(.ac) {
   font-size: 13px;
   text-align: left;
 }
-.ac nav a:hover,
-.ac footer a:hover,
-.ac footer button:hover {
-  background: var(--admin-surface-hover,#22242a);
+@media (hover: hover) {
+  .ac nav a:not([aria-current]):hover,
+  .ac footer a:hover,
+  .ac footer button:hover {
+    background: var(--admin-surface-hover,#22242a);
+  }
 }
 .ac nav a[aria-current] {
   background: var(--admin-surface-active,#2c283a);
