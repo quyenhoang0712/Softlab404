@@ -276,6 +276,14 @@ export function createHandler(env = process.env, { sql: localDb, verifyPassword 
         comparisonAvailable: range.previous >= cutoff,
       })
     } catch (e) {
+      if (!(e instanceof HttpError)) {
+        // Only the error code and message: never the request, env vars or connection string.
+        console.error('[softlab] unexpected API error', {
+          path,
+          code: e?.code ?? null,
+          message: String(e?.message ?? e).replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]').slice(0, 300),
+        })
+      }
       if (e.status === 429) res.setHeader('Retry-After', String(e.retryAfter || 600))
       send(e instanceof HttpError ? e.status : 503, {
         error: e instanceof HttpError ? e.message : 'Service temporarily unavailable',

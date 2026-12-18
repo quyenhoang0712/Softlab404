@@ -2,9 +2,31 @@ import postgres from 'postgres'
 import { TOOL_REGISTRY } from '../shared/tools.mjs'
 import { requireValue } from './validation.mjs'
 let pool
+const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
+/**
+ * Normalise a CA bundle pasted into a hosting dashboard: literal "\n" escapes,
+ * CRLF, surrounding quotes or whitespace. Returns only the PEM certificate
+ * blocks, or undefined when none are present.
+ */
+export function normalizeCaPem(raw) {
+  if (!raw) return undefined
+  const text = String(raw).replaceAll('\\r', '').replaceAll('\\n', '\n').replaceAll('\r', '')
+  const blocks = text.match(PEM_BLOCK)
+  if (!blocks) return undefined
+  return blocks
+    .map(block => {
+      const body = block
+        .replace('-----BEGIN CERTIFICATE-----', '')
+        .replace('-----END CERTIFICATE-----', '')
+        .replace(/[^A-Za-z0-9+/=]/g, '')
+      return `-----BEGIN CERTIFICATE-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----`
+    })
+    .join('\n')
+}
 export function database(env) {
   requireValue(env.DATABASE_URL, 503, 'Database is not configured')
   if (!pool) {
+    const ca = normalizeCaPem(env.DATABASE_CA_PEM)
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(env.DATABASE_URL).hostname)
     pool = postgres(env.DATABASE_URL, {
       max: 2,
@@ -15,7 +37,7 @@ export function database(env) {
         ? false
         : {
             rejectUnauthorized: true,
-            ...(env.DATABASE_CA_PEM ? { ca: env.DATABASE_CA_PEM.replaceAll('\\n', '\n') } : {}),
+            ...(ca ? { ca } : {}),
           },
       onnotice: () => {},
     })
