@@ -3,6 +3,8 @@ import { SPRING_PRESETS, stepSpring, type SpringState } from '../animation/sprin
 import {
   findSpatialPath,
   isPointSafeFromNoGo,
+  PIP_COLLISION_HALF,
+  SAFE_FALLBACK_ANCHORS,
   type RectBox,
   type SpatialAnchorId,
   type TerminalSpatialMap,
@@ -19,8 +21,8 @@ export function segmentIntersectsExpandedBox(
   x1: number,
   y1: number,
   zone: RectBox,
-  halfW = 28,
-  halfH = 28,
+  halfW = PIP_COLLISION_HALF,
+  halfH = PIP_COLLISION_HALF,
 ): boolean {
   const minX = zone.x - halfW
   const maxX = zone.x + zone.width + halfW
@@ -59,6 +61,37 @@ export function segmentIntersectsExpandedBox(
   return tMin <= tMax && tMax >= 0 && tMin <= 1
 }
 
+function segmentClear(x0: number, y0: number, x1: number, y1: number, zones: readonly RectBox[]): boolean {
+  return !zones.some(z => segmentIntersectsExpandedBox(x0, y0, x1, y1, z))
+}
+
+/**
+ * Plan a collision-free route between two points around the Terminal frame.
+ * Returns [] for a clear straight line, [corner] for an L-shaped route around a frame
+ * corner (e.g. roof -> side wall), or null when neither is collision-free.
+ */
+export function planEdgeRoute(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  zones: readonly RectBox[],
+): { x: number; y: number }[] | null {
+  if (!zones.length || segmentClear(from.x, from.y, to.x, to.y, zones)) return []
+  const corners = [
+    { x: to.x, y: from.y },
+    { x: from.x, y: to.y },
+  ]
+  for (const c of corners) {
+    if (
+      isPointSafeFromNoGo(c.x, c.y, zones) &&
+      segmentClear(from.x, from.y, c.x, c.y, zones) &&
+      segmentClear(c.x, c.y, to.x, to.y, zones)
+    ) {
+      return [c]
+    }
+  }
+  return null
+}
+
 export type LocomotionMode =
   | 'resting'
   | 'walking'
@@ -95,6 +128,8 @@ interface SegmentPlan {
   durationSec: number
   elapsedSec: number
   jumpHeight: number
+  /** Optional frame-corner waypoint for L-shaped routes. */
+  via: { x: number; y: number } | null
 }
 
 /**
@@ -133,8 +168,7 @@ export class PipSpatialMovementEngine {
     if (!this.segment) {
       let a = map.anchors[this.currentAnchor]
       if (!isPointSafeFromNoGo(a.x, a.y, map.noGoZones)) {
-        const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_center', 'top_left', 'behind_edge']
-        const safeId = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones))
+        const safeId = SAFE_FALLBACK_ANCHORS.find(id => map.anchors[id] && isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones))
         if (safeId) {
           this.currentAnchor = safeId
           this.targetAnchor = safeId
@@ -175,14 +209,15 @@ export class PipSpatialMovementEngine {
     // Ensure destination is verified safe; NEVER fall back blindly to an unverified anchor.
     let safeDest: SpatialAnchorId | null = destination
     if (!isPointSafeFromNoGo(map.anchors[safeDest].x, map.anchors[safeDest].y, map.noGoZones)) {
-      const safeFallbacks: SpatialAnchorId[] = ['top_right', 'top_center', 'top_left', 'behind_edge']
-      safeDest = safeFallbacks.find(id => isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? null
+      safeDest = SAFE_FALLBACK_ANCHORS.find(id => map.anchors[id] && isPointSafeFromNoGo(map.anchors[id].x, map.anchors[id].y, map.noGoZones)) ?? null
     }
     if (!safeDest) {
-      // No safe destination available right now: pause movement safely without crossing content.
+      // No safe destination available right now: pause movement safely without crossing content,
+      // but still resolve the caller so intro steps and speech bubbles never hang.
       this.segment = null
       this.segmentQueue = []
       this.mode = 'resting'
+      this.resolveBlocked(opts?.onArrive)
       return { animationHint: 'idle', path: [this.currentAnchor] }
     }
 
@@ -190,18 +225,17 @@ export class PipSpatialMovementEngine {
     const safeNeighbors = {} as Record<SpatialAnchorId, SpatialAnchorId[]>
     for (const [key, list] of Object.entries(map.neighbors) as [SpatialAnchorId, SpatialAnchorId[]][]) {
       const fromA = map.anchors[key]
-      safeNeighbors[key] = list.filter(nextId => {
-        const toA = map.anchors[nextId]
-        return this.isSegmentSafe(fromA.x, fromA.y, toA.x, toA.y, map.noGoZones)
-      })
+      safeNeighbors[key] = list.filter(nextId => planEdgeRoute(fromA, map.anchors[nextId], map.noGoZones) !== null)
     }
 
     const path = findSpatialPath(this.currentAnchor, safeDest, safeNeighbors)
     if (path.length <= 1 && this.currentAnchor !== safeDest && !opts?.reducedMotion) {
-      // No collision-free path exists from currentAnchor to safeDest right now: hold safely.
+      // No collision-free path exists from currentAnchor to safeDest right now: hold safely,
+      // and still resolve the caller so dependent flows (intro, speech) continue.
       this.segment = null
       this.segmentQueue = []
       this.mode = 'resting'
+      this.resolveBlocked(opts?.onArrive)
       return { animationHint: 'idle', path: [this.currentAnchor] }
     }
     this.targetAnchor = safeDest
@@ -228,16 +262,10 @@ export class PipSpatialMovementEngine {
     return { animationHint: anim, path }
   }
 
-  /** Continuous swept-AABB collision check along a movement segment (half-extents = 28×28). */
-  private isSegmentSafe(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    noGoZones: TerminalSpatialMap['noGoZones'],
-  ): boolean {
-    if (!noGoZones.length) return true
-    return !noGoZones.some(z => segmentIntersectsExpandedBox(x0, y0, x1, y1, z, 28, 28))
+  /** Resolve a blocked navigation request: drop any stale callback and notify the caller. */
+  private resolveBlocked(onArrive?: () => void): void {
+    this.onArriveCallback = null
+    onArrive?.()
   }
 
   /**
@@ -291,6 +319,22 @@ export class PipSpatialMovementEngine {
       // Smooth S-curve progress for walking/climbing, anticipation+arc for jumping
       let targetX = this.segment.startX + (this.segment.endX - this.segment.startX) * u
       let targetY = this.segment.startY + (this.segment.endY - this.segment.startY) * u
+      const via = this.segment.via
+      if (via) {
+        // Walk the L-shaped route around the frame corner at constant speed.
+        const l1 = Math.hypot(via.x - this.segment.startX, via.y - this.segment.startY)
+        const l2 = Math.hypot(this.segment.endX - via.x, this.segment.endY - via.y)
+        const d = u * (l1 + l2)
+        if (d <= l1 && l1 > 0) {
+          const k = d / l1
+          targetX = this.segment.startX + (via.x - this.segment.startX) * k
+          targetY = this.segment.startY + (via.y - this.segment.startY) * k
+        } else {
+          const k = l2 > 0 ? (d - l1) / l2 : 1
+          targetX = via.x + (this.segment.endX - via.x) * k
+          targetY = via.y + (this.segment.endY - via.y) * k
+        }
+      }
 
       if (this.segment.mode === 'jumping') {
         // Parabolic jump arc with brief 15% crouch anticipation
@@ -363,7 +407,11 @@ export class PipSpatialMovementEngine {
     const toA = map.anchors[nextId]
     const dx = toA.x - fromA.x
     const dy = toA.y - fromA.y
-    const dist = Math.hypot(dx, dy)
+    const route = planEdgeRoute(fromA, toA, map.noGoZones) ?? []
+    const via = route[0] ?? null
+    const dist = via
+      ? Math.hypot(via.x - fromA.x, via.y - fromA.y) + Math.hypot(toA.x - via.x, toA.y - via.y)
+      : Math.hypot(dx, dy)
 
     if (Math.abs(dx) > 4) {
       this.facing = dx >= 0 ? 1 : -1
@@ -387,6 +435,12 @@ export class PipSpatialMovementEngine {
       jumpHeight = Math.min(48, Math.max(20, dist * 0.24))
     }
 
+    if (via && segMode === 'jumping') {
+      // Corner routes hug the frame; a parabolic arc would leave the route, so climb instead.
+      segMode = 'climbing'
+      jumpHeight = 0
+    }
+
     const speedPxPerSec = segMode === 'running' ? 290 : segMode === 'sliding' ? 240 : segMode === 'jumping' ? 250 : 165
     const durationSec = Math.max(0.32, Math.min(1.65, dist / speedPxPerSec))
 
@@ -402,6 +456,7 @@ export class PipSpatialMovementEngine {
       durationSec,
       elapsedSec: 0,
       jumpHeight,
+      via,
     }
 
     if (segMode === 'jumping') return 'jump'

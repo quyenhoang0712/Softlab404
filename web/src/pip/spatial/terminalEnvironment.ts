@@ -72,6 +72,31 @@ export const SPATIAL_GRAPH: Record<SpatialAnchorId, readonly SpatialAnchorId[]> 
   behind_edge: ['top_right', 'right_mid'],
 }
 
+/**
+ * Collision half-extent of PIP's body (the 56px sprite has transparent margins).
+ * Shared by anchor checks and swept edge checks so both agree on what "safe" means.
+ */
+export const PIP_COLLISION_HALF = 20
+
+/**
+ * Width of the Terminal frame band (border + padding) PIP may overlap while perching.
+ * No-go zones are clipped to the content box inset by this band, so PIP can sit on the
+ * frame edge without ever covering text, input or controls.
+ */
+export const PIP_FRAME_BAND = 16
+
+/** Ordered fallback anchors on the outer ring, used when a requested anchor is unsafe. */
+export const SAFE_FALLBACK_ANCHORS: readonly SpatialAnchorId[] = [
+  'top_right',
+  'top_center',
+  'top_left',
+  'behind_edge',
+  'right_mid',
+  'left_mid',
+  'bottom_right',
+  'bottom_left',
+]
+
 function relRect(el: Element | null, hostRect: DOMRect, label: string): RectBox | null {
   if (!el) return null
   const r = el.getBoundingClientRect()
@@ -124,7 +149,11 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
   const topY = -footClearance // perched right on top edge of the Terminal frame
   const chromeBottomY = chromeRect ? chromeRect.y + chromeRect.height - 6 : 36
   const footerTopY = footerRect ? footerRect.y - 20 : h - 78
-  const bottomY = h - 18
+  // Below the bottom frame edge, clear of the content box (non-compact) so PIP sits on the frame.
+  const bottomY = isCompact ? h - 18 : h - PIP_FRAME_BAND + PIP_COLLISION_HALF + 4
+  // Outer ring x positions for the side walls (non-compact).
+  const leftWallX = isCompact ? 18 : -10
+  const rightWallX = isCompact ? w - 24 : w + 10
 
   const padX = isCompact ? 34 : 46
 
@@ -135,14 +164,14 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     title_peek: {
       id: 'title_peek',
       x: clamp(w * 0.52, padX + 40, w - padX - 40),
-      y: chromeBottomY,
+      y: isCompact ? chromeBottomY : topY,
       surface: 'peek_top',
       label: 'Title Bar Peek',
       safeRest: false,
     },
     left_mid: {
       id: 'left_mid',
-      x: isCompact ? 18 : -10,
+      x: leftWallX,
       y: clamp(h * 0.44, 72, h - 90),
       surface: 'left_wall',
       label: 'Left Edge',
@@ -150,7 +179,7 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     },
     right_mid: {
       id: 'right_mid',
-      x: isCompact ? w - 24 : w + 10,
+      x: rightWallX,
       y: clamp(h * 0.42, 72, h - 90),
       surface: 'right_wall',
       label: 'Right Edge',
@@ -158,12 +187,13 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     },
     bottom_left: { id: 'bottom_left', x: padX, y: bottomY, surface: 'corner', label: 'Bottom Left Corner', safeRest: true },
     bottom_right: { id: 'bottom_right', x: w - padX, y: bottomY, surface: 'corner', label: 'Bottom Right Corner', safeRest: true },
-    footer_left: { id: 'footer_left', x: padX + 16, y: footerTopY, surface: 'bottom', label: 'Footer Left', safeRest: true },
-    footer_right: { id: 'footer_right', x: w - padX - 16, y: footerTopY, surface: 'bottom', label: 'Footer Right', safeRest: true },
+    footer_left: { id: 'footer_left', x: padX + 16, y: isCompact ? footerTopY : bottomY, surface: 'bottom', label: 'Footer Left', safeRest: true },
+    footer_right: { id: 'footer_right', x: w - padX - 16, y: isCompact ? footerTopY : bottomY, surface: 'bottom', label: 'Footer Right', safeRest: true },
     help_btn: {
       id: 'help_btn',
       x: helpRect ? clamp(helpRect.x + helpRect.width * 0.5, 34, w - 34) : padX + 24,
-      y: helpRect ? helpRect.y - footClearance : footerTopY,
+      // Non-compact: stand on the bottom frame right below the help chip and point up at it.
+      y: !isCompact ? bottomY : helpRect ? helpRect.y - footClearance : footerTopY,
       surface: 'bottom',
       label: 'Help Button',
       safeRest: false,
@@ -171,7 +201,7 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     join_btn: {
       id: 'join_btn',
       x: joinRect ? clamp(joinRect.x + joinRect.width * 0.5, 44, w - 44) : w - padX - 40,
-      y: joinRect ? joinRect.y - footClearance : footerTopY,
+      y: !isCompact ? bottomY : joinRect ? joinRect.y - footClearance : footerTopY,
       surface: 'bottom',
       label: 'Join Room 01 Button',
       safeRest: false,
@@ -179,15 +209,16 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     input_edge: {
       id: 'input_edge',
       // Sit at the far right margin of the prompt row so it NEVER covers typed text or steals focus
-      x: inputRect ? clamp(inputRect.x + inputRect.width - 18, w * 0.65, w - 36) : w - 44,
+      // Non-compact: cling to the right wall level with the prompt row, never over typed text.
+      x: !isCompact ? rightWallX : inputRect ? clamp(inputRect.x + inputRect.width - 18, w * 0.65, w - 36) : w - 44,
       y: inputRect ? clamp(inputRect.y - footClearance, 68, h - 95) : footerTopY - 34,
-      surface: 'bottom',
+      surface: isCompact ? 'bottom' : 'right_wall',
       label: 'Command Input Edge',
       safeRest: true,
     },
     error_spot: {
       id: 'error_spot',
-      x: w - (isCompact ? 30 : 38),
+      x: isCompact ? w - 30 : rightWallX,
       y:
         errRect && bodyRect
           ? clamp(errRect.y + errRect.height * 0.5, bodyRect.y + 24, bodyRect.y + bodyRect.height - 24)
@@ -245,6 +276,24 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
     })
   }
 
+  // Non-compact: clip every zone to the content box inset by the frame band, so PIP may
+  // perch on the frame border/padding while still never covering text, input or controls.
+  if (!isCompact) {
+    const minX = PIP_FRAME_BAND
+    const minY = PIP_FRAME_BAND
+    const maxX = w - PIP_FRAME_BAND
+    const maxY = h - PIP_FRAME_BAND
+    for (let i = noGoZones.length - 1; i >= 0; i--) {
+      const z = noGoZones[i]
+      const x0 = Math.max(z.x, minX)
+      const y0 = Math.max(z.y, minY)
+      const x1 = Math.min(z.x + z.width, maxX)
+      const y1 = Math.min(z.y + z.height, maxY)
+      if (x1 <= x0 || y1 <= y0) noGoZones.splice(i, 1)
+      else noGoZones[i] = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, label: z.label }
+    }
+  }
+
   // Keep interior anchors out of occupied text/input regions so PIP never covers text.
   const bodyEl = hostEl.querySelector<HTMLElement>('.terminal-body, .ws-dev-log')
   const bodyOccupied = Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight * 0.65)
@@ -277,8 +326,8 @@ export function isPointSafeFromNoGo(
   x: number,
   y: number,
   noGoZones: readonly RectBox[],
-  halfW = 24,
-  halfH = 24,
+  halfW = PIP_COLLISION_HALF,
+  halfH = PIP_COLLISION_HALF,
 ): boolean {
   const box = { x: x - halfW, y: y - halfH, width: halfW * 2, height: halfH * 2 }
   return !noGoZones.some(z => rectOverlapsZone(box, z))
