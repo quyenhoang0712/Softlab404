@@ -20,6 +20,8 @@ const { outputFiles } = await build({
   bundle: true,
   write: false,
   format: 'esm',
+  // Inline the lazily imported intent model so the data: URL module is self-contained.
+  splitting: false,
 })
 
 const {
@@ -32,7 +34,13 @@ const {
   AdaptiveTeachingEngine,
   INTERACTIVE_LESSONS,
   PipTutorEngine,
+  loadIntentModel,
+  isIntentModelReady,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+
+// The intent model is now lazy-loaded in the browser; load it before any test runs.
+await loadIntentModel()
+assert.equal(isIntentModelReady(), true)
 
 test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across all 25 parity cases', () => {
   const parityPath = path.resolve(process.cwd(), '../ml/pip_tutor/data/parity_cases.json')

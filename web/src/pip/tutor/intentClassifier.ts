@@ -1,4 +1,3 @@
-import rawModel from './intentModel.json'
 
 export type TutorIntentId =
   | 'advanced_usage'
@@ -55,9 +54,57 @@ export interface IntentPrediction {
   rejected: boolean
   topAlternatives: { intent: TutorIntentId; score: number }[]
   latencyMs: number
+  /** False while the intent model is still loading; the prediction is then a safe 'unknown_unsupported'. */
+  modelReady: boolean
 }
 
-const MODEL = rawModel as unknown as ExportedIntentModel
+let MODEL: ExportedIntentModel | null = null
+let loading: Promise<void> | null = null
+
+/** True once the lazily loaded intent model is available for inference. */
+export function isIntentModelReady(): boolean {
+  return MODEL !== null
+}
+
+/**
+ * Load the ~640 kB intent model on demand. Concurrent callers share one in-flight
+ * request; a failed load clears the cache so a later call can retry.
+ */
+export function loadIntentModel(): Promise<void> {
+  if (MODEL) return Promise.resolve()
+  if (!loading) {
+    loading = import('./intentModel.json')
+      .then(mod => {
+        MODEL = (mod.default ?? mod) as unknown as ExportedIntentModel
+      })
+      .catch(error => {
+        loading = null
+        throw error
+      })
+  }
+  return loading
+}
+
+/** Warm the model once the browser is idle (setTimeout fallback for Safari). */
+export function scheduleIntentModelPreload(timeoutMs = 2000): void {
+  if (MODEL || loading || typeof window === 'undefined') return
+  const start = () => { loadIntentModel().catch(() => {}) }
+  const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+  if (typeof ric === 'function') ric(start, { timeout: timeoutMs })
+  else setTimeout(start, 200)
+}
+
+function notReadyPrediction(): IntentPrediction {
+  return {
+    intent: 'unknown_unsupported',
+    confidence: 0,
+    rawTopIntent: 'unknown_unsupported',
+    rejected: true,
+    topAlternatives: [],
+    latencyMs: 0,
+    modelReady: false,
+  }
+}
 
 /**
  * Deterministic preprocessing matching Python `preprocess_text()` 1:1.
@@ -84,10 +131,15 @@ function softmax(logits: number[]): number[] {
  * Logistic Regression intent classifier. Runs 100% locally in < 1ms.
  */
 export function classifyTutorIntent(rawInput: string): IntentPrediction {
+  if (!MODEL) {
+    loadIntentModel().catch(() => {})
+    return notReadyPrediction()
+  }
+  const model = MODEL
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const s = preprocessTutorText(rawInput)
-  const wv = MODEL.wordVectorizer
-  const cv = MODEL.charVectorizer
+  const wv = model.wordVectorizer
+  const cv = model.charVectorizer
   const wDim = wv.idf.length
 
   // 1. Word 1-2 grams
@@ -154,10 +206,10 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
   }
 
   // 3. Linear dot product per class
-  const logits: number[] = new Array(MODEL.labels.length)
-  for (let c = 0; c < MODEL.labels.length; c++) {
-    let score = MODEL.bias[c]
-    const row = MODEL.weights[c]
+  const logits: number[] = new Array(model.labels.length)
+  for (let c = 0; c < model.labels.length; c++) {
+    let score = model.bias[c]
+    const row = model.weights[c]
     const idxs = row.i
     const vals = row.v
     for (let k = 0; k < idxs.length; k++) {
@@ -171,11 +223,11 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
 
   const probs = softmax(logits)
   const ranked = probs
-    .map((score, idx) => ({ intent: MODEL.labels[idx], score }))
+    .map((score, idx) => ({ intent: model.labels[idx], score }))
     .sort((a, b) => b.score - a.score)
 
   const top = ranked[0]
-  const rejected = top.score < MODEL.confidenceThreshold
+  const rejected = top.score < model.confidenceThreshold
   const finalIntent: TutorIntentId = rejected ? 'unknown_unsupported' : top.intent
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
 
@@ -189,10 +241,12 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
       score: Number(r.score.toFixed(4)),
     })),
     latencyMs: Number((t1 - t0).toFixed(3)),
+    modelReady: true,
   }
 }
 
 export function getIntentModelMetadata() {
+  if (!MODEL) return null
   return {
     modelVersion: MODEL.modelVersion,
     selectedModel: MODEL.selectedModel,

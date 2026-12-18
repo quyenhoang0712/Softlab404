@@ -37,6 +37,7 @@ import { PipLivingBehaviorPlanner } from './spatial/livingBehavior'
 import { PipSpatialMovementEngine } from './spatial/movementEngine'
 import type { SpatialAnchorId, TerminalSpatialMap } from './spatial/terminalEnvironment'
 import { PipTutorEngine, type SerializedTutorState } from './tutor/tutorEngine'
+import { scheduleIntentModelPreload } from './tutor/intentClassifier'
 import type { Lang } from '../i18n'
 import type {
   PipAnimationId,
@@ -263,6 +264,11 @@ export function PipProvider({ children }: { children: ReactNode }) {
     })
     syncSnapshot()
   }, [syncSnapshot])
+
+  // Fetch the lazily split intent model once the browser is idle after page load
+  useEffect(() => {
+    scheduleIntentModelPreload()
+  }, [])
 
   // Hydrate persisted ML + Tutor BKT + Long-Term Memory (non-destructive migration)
   useEffect(() => {
