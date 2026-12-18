@@ -406,3 +406,7 @@
 .root-console-toggle:focus-visible {
   opacity: 1;
 }
+/* Keep the last rows clear of the floating console toggle */
+.admin-terminal .ac main > article {
+  padding-bottom: 64px;
+}
