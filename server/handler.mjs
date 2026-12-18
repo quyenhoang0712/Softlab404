@@ -72,6 +72,17 @@ async function cloudPassword(env, local, email, password) {
   return auth.ok ? (await auth.json()).user : null
 }
 
+/** Log a server-side failure: path, reason/code and a redacted message only (never env, headers or URLs). */
+export function logServerError(req, e) {
+  console.error('[softlab] API error', {
+    path: String(req?.url || '').split('?')[0],
+    code: e?.code ?? (e instanceof HttpError ? `HTTP_${e.status}` : null),
+    message: String(e?.message ?? e)
+      .replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]')
+      .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+      .slice(0, 300),
+  })
+}
 export function createHandler(env = process.env, { sql: localDb, verifyPassword } = {}) {
   return async function handle(req, res) {
     res.setHeader('Cache-Control', 'private, no-store')
@@ -133,6 +144,7 @@ export function createHandler(env = process.env, { sql: localDb, verifyPassword 
       if (path === '/api/site/config') {
         method('GET')
         if (!localDb && !env.DATABASE_URL) {
+          logServerError(req, { code: 'CLOUD_NOT_CONFIGURED', message: 'DATABASE_URL is not set' })
           return send(503, { error: 'Database is not configured', code: 'CLOUD_NOT_CONFIGURED' })
         }
         return send(200, await readControls(localDb ?? database(env), true))
@@ -276,14 +288,7 @@ export function createHandler(env = process.env, { sql: localDb, verifyPassword 
         comparisonAvailable: range.previous >= cutoff,
       })
     } catch (e) {
-      if (!(e instanceof HttpError)) {
-        // Only the error code and message: never the request, env vars or connection string.
-        console.error('[softlab] unexpected API error', {
-          path: String(req.url || '').split('?')[0],
-          code: e?.code ?? null,
-          message: String(e?.message ?? e).replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]').slice(0, 300),
-        })
-      }
+      if (!(e instanceof HttpError) || e.status >= 500) logServerError(req, e)
       if (e.status === 429) res.setHeader('Retry-After', String(e.retryAfter || 600))
       send(e instanceof HttpError ? e.status : 503, {
         error: e instanceof HttpError ? e.message : 'Service temporarily unavailable',

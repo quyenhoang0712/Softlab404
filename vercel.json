@@ -4,6 +4,11 @@
   "installCommand": "npm ci && cd web && npm ci",
   "buildCommand": "cd web && npm run build",
   "outputDirectory": "web/dist",
+  "functions": {
+    "api/**/*.js": {
+      "includeFiles": "server/certs/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api(?:/|$)|assets/|hand-vision/|favicon\\.svg).*)",

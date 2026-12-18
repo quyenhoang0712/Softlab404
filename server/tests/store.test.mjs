@@ -41,3 +41,34 @@ test('handler logs unexpected DB errors (code + message only) and still answers 
   assert.deepEqual(logged[0][1], { path: '/api/site/config', code: 'SELF_SIGNED_CERT_IN_CHAIN', message: 'self-signed certificate in certificate chain' })
   assert.ok(!JSON.stringify(logged).includes('secret'))
 })
+
+test('Supabase hosts fall back to the bundled CA when DATABASE_CA_PEM is missing or invalid', async () => {
+  const { resolveCa, isSupabaseHost } = await import('../store.mjs')
+  const host = 'aws-0-ap-northeast-2.pooler.supabase.com'
+  assert.ok(isSupabaseHost(host) && isSupabaseHost('db.abc.supabase.co'))
+  assert.ok(!isSupabaseHost('evilsupabase.com') && !isSupabaseHost('example.com'))
+  for (const value of [undefined, '', '"garbage"']) {
+    assert.match(resolveCa({ DATABASE_CA_PEM: value }, host), /^-----BEGIN CERTIFICATE-----\n/)
+  }
+  assert.equal(resolveCa({ DATABASE_CA_PEM: pem }, host), pem)
+  assert.equal(resolveCa({}, 'db.example.com'), undefined)
+})
+
+test('5xx HttpErrors are logged too', async () => {
+  const { createHandler } = await import('../handler.mjs')
+  const { HttpError } = await import('../validation.mjs')
+  const sql = () => { throw new HttpError(503, 'Analytics environment is not configured') }
+  const handle = createHandler({ DATABASE_URL: 'postgresql://u:secret@db.invalid/postgres' }, { sql })
+  const logged = []
+  const original = console.error
+  console.error = (...args) => logged.push(args)
+  const res = { headers: {}, statusCode: 0, body: '', setHeader(k, v) { this.headers[k] = v }, end(b) { this.body = b } }
+  try {
+    await handle({ method: 'GET', url: '/api/site/config', headers: {}, socket: { remoteAddress: '127.0.0.1' } }, res)
+  } finally {
+    console.error = original
+  }
+  assert.equal(res.statusCode, 503)
+  assert.deepEqual(logged[0][1], { path: '/api/site/config', code: 'HTTP_503', message: 'Analytics environment is not configured' })
+  assert.ok(!JSON.stringify(logged).includes('secret'))
+})

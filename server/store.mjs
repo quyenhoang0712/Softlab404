@@ -1,4 +1,5 @@
 import postgres from 'postgres'
+import { readFileSync } from 'node:fs'
 import { TOOL_REGISTRY } from '../shared/tools.mjs'
 import { requireValue } from './validation.mjs'
 let pool
@@ -23,11 +24,28 @@ export function normalizeCaPem(raw) {
     })
     .join('\n')
 }
+// Public Supabase root CA (not a secret), bundled so TLS verification works
+// even when DATABASE_CA_PEM is missing or was pasted incorrectly.
+let bundledSupabaseCa
+function supabaseCa() {
+  bundledSupabaseCa ??= normalizeCaPem(
+    readFileSync(new URL('./certs/supabase-prod-ca-2021.crt', import.meta.url), 'utf8'),
+  )
+  return bundledSupabaseCa
+}
+export function isSupabaseHost(hostname) {
+  return /(^|\.)supabase\.(com|co)$/i.test(hostname)
+}
+/** CA to trust for a connection: DATABASE_CA_PEM if valid, else the bundled Supabase CA for Supabase hosts. */
+export function resolveCa(env, hostname) {
+  return normalizeCaPem(env.DATABASE_CA_PEM) ?? (isSupabaseHost(hostname) ? supabaseCa() : undefined)
+}
 export function database(env) {
   requireValue(env.DATABASE_URL, 503, 'Database is not configured')
   if (!pool) {
-    const ca = normalizeCaPem(env.DATABASE_CA_PEM)
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(env.DATABASE_URL).hostname)
+    const { hostname } = new URL(env.DATABASE_URL)
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+    const ca = local ? undefined : resolveCa(env, hostname)
     pool = postgres(env.DATABASE_URL, {
       max: 2,
       prepare: false,
