@@ -14,6 +14,8 @@ export interface DeploymentRelease {
   status: 'deployed'
   title: Record<Lang, string>
   changes: readonly ReleaseChange[]
+  /** True for entries generated at build time from git history. */
+  auto?: boolean
 }
 
 /**
@@ -159,3 +161,12 @@ export const ROOM_01_RELEASES: readonly DeploymentRelease[] = [
     ],
   },
 ] as const
+
+/** Auto-generated entries (newest first) followed by the curated history. */
+export function mergeReleases(
+  auto: readonly DeploymentRelease[],
+  curated: readonly DeploymentRelease[] = ROOM_01_RELEASES,
+): DeploymentRelease[] {
+  const known = new Set(curated.map(r => r.commit))
+  return [...auto.filter(r => !known.has(r.commit)), ...curated]
+}

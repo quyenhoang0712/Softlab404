@@ -1,4 +1,5 @@
-import { ROOM_01_RELEASES, type ReleaseChangeCategory } from '../../../../config/releases'
+import autoReleases from 'virtual:deployment-log'
+import { mergeReleases, type ReleaseChangeCategory } from '../../../../config/releases'
 import { useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
 
@@ -12,14 +13,16 @@ const CATEGORY_LABEL: Record<ReleaseChangeCategory, { en: string; vi: string; to
 export default function ChangelogModal() {
   const { lang } = useVision()
   const vi = lang === 'vi'
-  const deployed = ROOM_01_RELEASES.filter(r => r.status === 'deployed')
+  const deployed = mergeReleases(autoReleases).filter(r => r.status === 'deployed')
+  const autoCount = deployed.filter(r => r.auto).length
 
   return (
     <WorkspaceDialog
       title={vi ? 'Nhật ký Triển khai' : 'Deployment Journal'}
       headerExtra={
         <span className="ws-path">
-          {deployed[0]?.version ?? 'v1.0.0'} · {deployed.length} {vi ? 'bản phát hành' : 'releases'}
+          {deployed[0]?.version ?? 'v1.0.0'} · {deployed.length - autoCount} {vi ? 'bản phát hành' : 'releases'}
+          {autoCount > 0 && <> · {autoCount} {vi ? 'cập nhật mới' : autoCount === 1 ? 'update' : 'updates'}</>}
         </span>
       }
     >

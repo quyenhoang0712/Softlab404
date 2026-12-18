@@ -135,3 +135,42 @@ test('ROOM_01_RELEASES deployment manifest is reverse-chronological, deployed-on
     }
   }
 })
+
+test('deployment log groups post-baseline commits by date, skips merges and maps conventional types', async () => {
+  const { buildAutoReleases, classifyCommit, collectDeploymentLog } = await import('../scripts/deployment-log.mjs')
+  const { mergeReleases } = await import('../src/config/releases.ts')
+  assert.deepEqual(classifyCommit('feat(room): add clock'), { category: 'Added', text: 'Add clock' })
+  assert.equal(classifyCommit('fix: x').category, 'Fixed')
+  for (const t of ['perf', 'refactor', 'style', 'docs', 'chore', 'build']) {
+    assert.equal(classifyCommit(`${t}: x`).category, 'Improved')
+  }
+  assert.equal(classifyCommit('Plain message').category, 'Improved')
+
+  const auto = buildAutoReleases([
+    { sha: 'aaa1111', date: '2026-12-19', subject: 'feat: newest' },
+    { sha: 'bbb2222', date: '2026-12-19', subject: "Merge branch 'x'" },
+    { sha: 'ccc3333', date: '2026-12-18', subject: 'Merge pull request #1 from a/b' },
+    { sha: 'ddd4444', date: '2026-12-18', subject: 'fix(pip): older' },
+  ])
+  assert.equal(auto.length, 2)
+  assert.equal(auto[0].commit, 'aaa1111')
+  assert.equal(auto[0].title.en, 'Latest Updates')
+  assert.equal(auto[0].changes.length, 1)
+  assert.equal(auto[1].changes[0].category, 'Fixed')
+
+  const merged = mergeReleases(auto)
+  assert.equal(merged.length, auto.length + ROOM_01_RELEASES.length)
+  for (let i = 1; i < merged.length; i++) assert.ok(merged[i - 1].date >= merged[i].date)
+
+  // No git repository: falls back to Vercel env vars, never throws.
+  const dir = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'nogit-'))
+  assert.deepEqual(collectDeploymentLog({ cwd: dir, env: {} }), [])
+  const fromEnv = collectDeploymentLog({
+    cwd: dir,
+    env: { VERCEL_GIT_COMMIT_SHA: '0123456789abcdef', VERCEL_GIT_COMMIT_MESSAGE: 'perf: faster\n\nbody' },
+    now: new Date('2026-12-20T00:00:00Z'),
+  })
+  assert.equal(fromEnv.length, 1)
+  assert.equal(fromEnv[0].commit, '0123456')
+  assert.deepEqual(fromEnv[0].changes, [{ category: 'Improved', text: { en: 'Faster', vi: 'Faster' } }])
+})
