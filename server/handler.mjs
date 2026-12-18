@@ -1,6 +1,6 @@
 import { readControls, updateControls } from './controls.mjs'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { database, ingest, takeLimit } from './store.mjs'
+import { database, ingest, resetDatabase, takeLimit } from './store.mjs'
 import { batch, dateRange, fields, HttpError, requireValue } from './validation.mjs'
 import { report, csv } from './reports.mjs'
 
@@ -83,12 +83,35 @@ export function logServerError(req, e) {
       .slice(0, 300),
   })
 }
-export function createHandler(env = process.env, { sql: localDb, verifyPassword } = {}) {
+export const REQUEST_DEADLINE_MS = 9000
+export function createHandler(env = process.env, { sql: localDb, verifyPassword, deadlineMs = REQUEST_DEADLINE_MS } = {}) {
+  const run = createRun(env, localDb, verifyPassword)
+  // Never leave a request pending: answer 504 if the work outlives the deadline.
   return async function handle(req, res) {
+    let timer
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), deadlineMs)
+    })
+    try {
+      const outcome = await Promise.race([run(req, res), deadline])
+      if (outcome === 'timeout' && !res.writableEnded) {
+        logServerError(req, { code: 'REQUEST_TIMEOUT', message: `No response within ${deadlineMs} ms` })
+        if (!localDb) resetDatabase()
+        res.statusCode = 504
+        res.end(JSON.stringify({ error: 'Service timed out. Please retry.' }))
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+function createRun(env, localDb, verifyPassword) {
+  return async function run(req, res) {
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     const send = (status, data) => {
+      if (res.writableEnded) return
       res.statusCode = status
       res.end(data === undefined ? undefined : JSON.stringify(data))
     }
@@ -270,6 +293,7 @@ export function createHandler(env = process.env, { sql: localDb, verifyPassword 
       if (path.endsWith('/export')) {
         const [table, cols] = exportsByPage[page]
         await sql`insert into softlab.admin_audit_logs(user_id,action) values(${admin.user_id},${'export_' + page})`
+        if (res.writableEnded) return
         res.setHeader('Content-Type', 'text/csv; charset=utf-8')
         res.setHeader('Content-Disposition', 'attachment; filename="softlab-' + page + '.csv"')
         return res.end(csv(data.tables[table], cols))

@@ -72,3 +72,23 @@ test('5xx HttpErrors are logged too', async () => {
   assert.deepEqual(logged[0][1], { path: '/api/site/config', code: 'HTTP_503', message: 'Analytics environment is not configured' })
   assert.ok(!JSON.stringify(logged).includes('secret'))
 })
+
+test('a hung request is answered with 504 at the deadline instead of staying pending', async () => {
+  const { createHandler } = await import('../handler.mjs')
+  const never = () => new Promise(() => {})
+  const handle = createHandler({ DATABASE_URL: 'postgresql://u:secret@db.invalid/postgres' }, { sql: never, deadlineMs: 50 })
+  const logged = []
+  const original = console.error
+  console.error = (...args) => logged.push(args)
+  const res = { headers: {}, statusCode: 0, body: '', writableEnded: false, setHeader(k, v) { this.headers[k] = v }, end(b) { this.body = b; this.writableEnded = true } }
+  const started = Date.now()
+  try {
+    await handle({ method: 'GET', url: '/api/site/config', headers: {}, socket: { remoteAddress: '127.0.0.1' } }, res)
+  } finally {
+    console.error = original
+  }
+  assert.ok(Date.now() - started < 1000)
+  assert.equal(res.statusCode, 504)
+  assert.deepEqual(JSON.parse(res.body), { error: 'Service timed out. Please retry.' })
+  assert.equal(logged[0][1].code, 'REQUEST_TIMEOUT')
+})

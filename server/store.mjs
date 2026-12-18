@@ -49,6 +49,9 @@ export function database(env) {
     pool = postgres(env.DATABASE_URL, {
       max: 2,
       prepare: false,
+      // Supabase's transaction pooler (Supavisor) does not reliably handle several
+      // pipelined statements on one client connection: send one query at a time.
+      max_pipeline: local ? 100 : 0,
       connect_timeout: 5,
       idle_timeout: 20,
       ssl: local
@@ -61,6 +64,12 @@ export function database(env) {
     })
   }
   return pool
+}
+/** Drop the shared pool (e.g. after a timeout) so the next request opens fresh connections. */
+export function resetDatabase() {
+  const stale = pool
+  pool = undefined
+  stale?.end({ timeout: 0 }).catch(() => {})
 }
 export async function takeLimit(sql, key, limit, seconds) {
   const [row] = await sql`insert into softlab.request_limits as r(bucket,hits,expires_at)
