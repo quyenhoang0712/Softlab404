@@ -5,3 +5,4 @@ web/public/hand-vision/
 .env*
 artifacts/
 /scripts/
+/ml/
