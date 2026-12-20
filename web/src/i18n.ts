@@ -83,6 +83,7 @@ export interface Dictionary {
     exitFullscreen: string
     fullscreenUnavailable: string
     loadingRoom: string
+    loadingRoomLabel: string
     focusMonitor: string
     returnToRoom: string
     openStudio: string
@@ -306,6 +307,7 @@ const en: Dictionary = {
     exitFullscreen: 'Exit fullscreen',
     fullscreenUnavailable: 'Fullscreen mode is unavailable in this browser.',
     loadingRoom: 'loading',
+    loadingRoomLabel: 'Loading room…',
     focusMonitor: 'focus monitor',
     returnToRoom: 'return to room',
     openStudio: 'open studio',
@@ -533,6 +535,7 @@ const vi: Dictionary = {
     exitFullscreen: 'Thoát toàn màn hình',
     fullscreenUnavailable: 'Trình duyệt chưa hỗ trợ chế độ toàn màn hình.',
     loadingRoom: 'đang tải',
+    loadingRoomLabel: 'Đang tải phòng…',
     focusMonitor: 'soi màn hình',
     returnToRoom: 'về góc phòng',
     openStudio: 'mở studio',

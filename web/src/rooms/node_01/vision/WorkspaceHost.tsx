@@ -1,16 +1,17 @@
-import { Component, Suspense, lazy, type ReactNode } from 'react'
+import { Component, Suspense, useState, type ReactNode } from 'react'
+import { retryableLazy } from '../../../utils/retryableLazy'
 import { useVision } from './VisionContext'
 
-const DevTerminalModal = lazy(() => import('./workspaces/DevTerminalModal'))
-const CVLibraryModal = lazy(() => import('./workspaces/CVLibraryModal'))
-const PorscheGalleryModal = lazy(() => import('./workspaces/PorscheGalleryModal'))
-const VehicleVisionModal = lazy(() => import('./workspaces/VehicleVisionModal'))
-const JerseyFrameModal = lazy(() => import('./workspaces/JerseyFrameModal'))
-const MusicPlayerModal = lazy(() => import('./workspaces/MusicPlayerModal'))
-const ClockModal = lazy(() => import('./workspaces/ClockModal'))
-const LightingModal = lazy(() => import('./workspaces/LightingModal'))
-const ChangelogModal = lazy(() => import('./workspaces/ChangelogModal'))
-const HiddenArchiveModal = lazy(() => import('./workspaces/HiddenArchiveModal'))
+const loadDevTerminalModal = retryableLazy(() => import('./workspaces/DevTerminalModal'))
+const loadCVLibraryModal = retryableLazy(() => import('./workspaces/CVLibraryModal'))
+const loadPorscheGalleryModal = retryableLazy(() => import('./workspaces/PorscheGalleryModal'))
+const loadVehicleVisionModal = retryableLazy(() => import('./workspaces/VehicleVisionModal'))
+const loadJerseyFrameModal = retryableLazy(() => import('./workspaces/JerseyFrameModal'))
+const loadMusicPlayerModal = retryableLazy(() => import('./workspaces/MusicPlayerModal'))
+const loadClockModal = retryableLazy(() => import('./workspaces/ClockModal'))
+const loadLightingModal = retryableLazy(() => import('./workspaces/LightingModal'))
+const loadChangelogModal = retryableLazy(() => import('./workspaces/ChangelogModal'))
+const loadHiddenArchiveModal = retryableLazy(() => import('./workspaces/HiddenArchiveModal'))
 
 function WorkspaceLoadingFallback({ lang }: { lang: 'en' | 'vi' }) {
   return (
@@ -25,6 +26,7 @@ interface ErrorBoundaryProps {
   workspaceKey: string
   lang: 'en' | 'vi'
   onClose: () => void
+  onRetry: () => void
   children: ReactNode
 }
 
@@ -49,8 +51,19 @@ export class WorkspaceErrorBoundary extends Component<ErrorBoundaryProps, ErrorB
     if (this.state.hasError) {
       const vi = this.props.lang === 'vi'
       return (
-        <div className="ws-loading-pill" role="alert">
+        <div className="ws-loading-pill is-error" role="alert">
           <span>{vi ? 'Không thể mở workspace này.' : 'Unable to load this workspace.'}</span>
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary"
+            style={{ marginLeft: 10, padding: '2px 10px', fontSize: '0.72rem' }}
+            onClick={() => {
+              this.setState({ hasError: false })
+              this.props.onRetry()
+            }}
+          >
+            {vi ? 'Thử lại' : 'Retry'}
+          </button>
           <button
             type="button"
             className="ui-btn ui-btn--secondary"
@@ -71,10 +84,23 @@ export class WorkspaceErrorBoundary extends Component<ErrorBoundaryProps, ErrorB
 
 export function WorkspaceHost({ onExitRoom }: { onExitRoom: () => void }) {
   const { activeWorkspace, closeWorkspace, lang } = useVision()
+  // Bumped by Retry: every workspace chunk is then imported afresh.
+  const [attempt, setAttempt] = useState(0)
   if (!activeWorkspace || activeWorkspace === 'vision_workspace' || activeWorkspace === 'coffee_break') return null
 
+  const DevTerminalModal = loadDevTerminalModal(attempt)
+  const CVLibraryModal = loadCVLibraryModal(attempt)
+  const PorscheGalleryModal = loadPorscheGalleryModal(attempt)
+  const VehicleVisionModal = loadVehicleVisionModal(attempt)
+  const JerseyFrameModal = loadJerseyFrameModal(attempt)
+  const MusicPlayerModal = loadMusicPlayerModal(attempt)
+  const ClockModal = loadClockModal(attempt)
+  const LightingModal = loadLightingModal(attempt)
+  const ChangelogModal = loadChangelogModal(attempt)
+  const HiddenArchiveModal = loadHiddenArchiveModal(attempt)
+
   return (
-    <WorkspaceErrorBoundary workspaceKey={activeWorkspace} lang={lang} onClose={closeWorkspace}>
+    <WorkspaceErrorBoundary workspaceKey={activeWorkspace} lang={lang} onClose={closeWorkspace} onRetry={() => setAttempt(n => n + 1)}>
       <Suspense fallback={<WorkspaceLoadingFallback lang={lang} />}>
         {activeWorkspace === 'dev_terminal' && <DevTerminalModal onExitRoom={onExitRoom} />}
         {activeWorkspace === 'cv_library' && <CVLibraryModal />}

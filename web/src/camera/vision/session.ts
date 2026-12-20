@@ -29,6 +29,9 @@ export function computeInferenceProfile(opts: {
   return { maxInputEdge, minIntervalMs }
 }
 
+/** How long the hand model may take to load before tracking reports an error. */
+export const MODEL_LOAD_TIMEOUT_MS = 22_000
+
 export function startTracking(
   video: HTMLVideoElement,
   onHands: (sample: TrackingSample) => void,
@@ -43,7 +46,7 @@ export function startTracking(
   let worker: Worker | null = null
   let detector: HandLandmarker | null = null
   let sdk: typeof import('./detector') | undefined
-  let stopped = false, ready = false, pending = false, usingMain = false
+  let stopped = false, ready = false, pending = false, usingMain = false, gaveUp = false
   let handle = 0, timeSent = 0, lastVideoTime = -1, lastTimestamp = 0, lastFrame = 0, fps = 0, aspect = 1, latencyMs = 0
   const videoCallback = typeof video.requestVideoFrameCallback === 'function'
 
@@ -73,6 +76,7 @@ export function startTracking(
   }
 
   function fail() {
+    window.clearTimeout(loadTimer)
     ready = false
     pending = false
     detector?.close()
@@ -91,10 +95,9 @@ export function startTracking(
       sdk = await import('./detector')
       if (stopped) return
       const instance = await sdk.createDetector(root)
-      if (stopped) { instance.close(); return }
+      if (stopped || gaveUp) { instance.close(); return }
       detector = instance
-      ready = true
-      onState('ready', currentBackend())
+      markReady()
     } catch {
       fail()
     }
@@ -143,12 +146,28 @@ export function startTracking(
     }
   }
 
+  function markReady() {
+    window.clearTimeout(loadTimer)
+    ready = true
+    onState('ready', currentBackend())
+  }
+
+  // The model and WASM (~17 MB) may hang on a poor network: give up and let the user retry.
+  const loadTimer = window.setTimeout(() => {
+    if (stopped || ready) return
+    gaveUp = true
+    usingMain = true
+    worker?.terminate()
+    worker = null
+    fail()
+  }, MODEL_LOAD_TIMEOUT_MS)
+
   try {
     if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function') {
       worker = new Worker(root + 'tracker.js')
       worker.onmessage = ({ data }: MessageEvent<Result>) => {
         if (stopped || usingMain) return
-        if (data.type === 'ready') { ready = true; onState('ready', currentBackend()) }
+        if (data.type === 'ready') markReady()
         else if (data.type === 'hands') deliver(data.hands)
         else void mainFallback()
       }
@@ -163,6 +182,7 @@ export function startTracking(
   schedule()
   return () => {
     stopped = true
+    window.clearTimeout(loadTimer)
     if (videoCallback) video.cancelVideoFrameCallback(handle)
     else cancelAnimationFrame(handle)
     worker?.terminate()

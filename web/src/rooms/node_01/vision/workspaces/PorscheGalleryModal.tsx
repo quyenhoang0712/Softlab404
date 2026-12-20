@@ -69,7 +69,8 @@ export default function PorscheGalleryModal() {
         onClick: () => openWorkspace('hidden_archive'),
       }}
     >
-      <div className="ws-card ws-media-stage" style={{ minHeight: 380, padding: 20 }}>
+      <div className="ws-card ws-media-stage" style={{ minHeight: 380, padding: 20 }} aria-busy={!dataUrls[index]}>
+        {!dataUrls[index] && <div className="ws-media-shimmer" aria-hidden="true" />}
         {dataUrls[index] && (
           <img
             src={dataUrls[index]}

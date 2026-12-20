@@ -32,7 +32,8 @@ export default function JerseyFrameModal() {
         onClick: () => openWorkspace('hidden_archive'),
       }}
     >
-      <div className="ws-card ws-media-stage" style={{ minHeight: 360, padding: 18 }}>
+      <div className="ws-card ws-media-stage" style={{ minHeight: 360, padding: 18 }} aria-busy={!dataUrl}>
+        {!dataUrl && <div className="ws-media-shimmer" aria-hidden="true" />}
         {dataUrl && (
           <img
             src={dataUrl}

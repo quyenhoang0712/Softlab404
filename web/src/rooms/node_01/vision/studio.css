@@ -272,3 +272,39 @@
     padding: 5px 2px;
   }
 }
+
+/* Hand model download (~17 MB) and its failure, over the live video. */
+.vision-model-status {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: rgb(33 28 23 / 0.9);
+  border: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+.vision-model-status.is-error {
+  padding-left: 14px;
+  border-color: rgb(196 120 105 / 0.5);
+  color: var(--text-primary);
+  pointer-events: auto;
+}
+.vision-model-status button {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--accent);
+  font: inherit;
+}
+.vision-model-status button:hover { background: var(--surface-hover); }

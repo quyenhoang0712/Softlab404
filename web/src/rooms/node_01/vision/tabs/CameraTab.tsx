@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Camera, CameraOff, Hand, Maximize, Minimize, Pause, Play, Sparkles } from 'lucide-react'
 import { drawElectricLink } from '../../../../camera/vision/electricDraw'
+import { PipLoader } from '../../../../pip/svg/PipIcons'
 import { useVision } from '../VisionContext'
 import '../studio.css'
 
@@ -65,7 +66,7 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
   onFullscreen?: () => void
   onLeave?: () => void
 }) {
-  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, settings, toggleSetting, cameraFps, videoResolution } = useVision()
+  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, retryTracking, settings, toggleSetting, cameraFps, videoResolution } = useVision()
   const register = studio ? registerOverlayCanvas : registerCompositeCanvas
   const previous = useRef<HTMLCanvasElement | null>(null)
   const demoCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -177,6 +178,18 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
   return <div className="hand-camera">
     <div className="hand-viewport">
       {live && <canvas ref={attach} aria-label={vi ? 'Camera và khung xương bàn tay' : 'Camera and hand skeletons'} />}
+      {live && telemetry.modelStatus === 'loading' && (
+        <div className="vision-model-status">
+          <PipLoader size={28} label={t.camera.loadingModel} />
+          <span aria-hidden="true">{t.camera.loadingModel}</span>
+        </div>
+      )}
+      {live && telemetry.modelStatus === 'error' && (
+        <div className="vision-model-status is-error" role="alert">
+          <span>{t.camera.trackingError}</span>
+          <button type="button" onClick={retryTracking}>{vi ? 'Thử lại' : 'Retry'}</button>
+        </div>
+      )}
       {showDemo && <canvas ref={demoCanvasRef} aria-label={vi ? 'Mô phỏng cử chỉ tay cục bộ' : 'Local synthetic gesture demo'} />}
       {!live && !showDemo && (
         <div className="vision-fallback-card" role="status">

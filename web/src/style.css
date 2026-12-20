@@ -2626,6 +2626,22 @@ button:disabled {
   font-size: var(--text-xs);
   box-shadow: var(--shadow-md);
   backdrop-filter: blur(8px);
+  /* Fast chunks open before the pill shows, so it never flashes. */
+  opacity: 0;
+  animation: ws-pill-in 180ms ease-out 200ms forwards;
+}
+
+.ws-loading-pill.is-error {
+  opacity: 1;
+  animation: none;
+}
+
+@keyframes ws-pill-in {
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-loading-pill { animation-duration: 1ms; }
 }
 
 .ws-loading-dot {
@@ -2786,6 +2802,28 @@ button:disabled {
   justify-content: center;
   min-height: 300px;
   background: var(--bg);
+}
+
+/* Placeholder while a print is drawn: a warm, slow light sweep in the frame. */
+.ws-media-shimmer {
+  width: min(72%, 420px);
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md, 10px);
+  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-elevated) 50%, var(--surface) 70%);
+  background-size: 220% 100%;
+  animation: ws-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ws-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-media-shimmer {
+    animation: none;
+    background: var(--surface-elevated);
+  }
 }
 
 .ws-framed-print {

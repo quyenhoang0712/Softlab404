@@ -1,4 +1,5 @@
-import { lazy, type ComponentType, type LazyExoticComponent, type RefObject } from 'react'
+import type { ComponentType, LazyExoticComponent, RefObject } from 'react'
+import { retryableLazy } from '../utils/retryableLazy'
 import type { ReconstructionProgressState } from '../scene/RoomScene'
 import type { ReconstructionStage } from '../transition/types'
 import { getRoom, isRoomAvailable, type RoomId } from './registry'
@@ -12,8 +13,8 @@ export interface RoomShellProps {
   onExitToTerminal: () => void
 }
 
-const ROOM_COMPONENT_LOADERS: Partial<Record<RoomId, LazyExoticComponent<ComponentType<RoomShellProps>>>> = {
-  node_01: lazy(() =>
+const ROOM_COMPONENT_LOADERS: Partial<Record<RoomId, (attempt: number) => LazyExoticComponent<ComponentType<RoomShellProps>>>> = {
+  node_01: retryableLazy(() =>
     import('./node_01/vision/VisionRoom').then(module => ({ default: module.VisionRoom })),
   ),
 }
@@ -28,9 +29,10 @@ export function canRenderRoom(roomId: RoomId | null): roomId is RoomId {
   return isRoomAvailable(room) && Boolean(ROOM_COMPONENT_LOADERS[roomId])
 }
 
-export function getRoomComponent(roomId: RoomId): LazyExoticComponent<ComponentType<RoomShellProps>> | null {
+/** `loadAttempt` changes on Retry, which gives a fresh lazy component after a failed chunk. */
+export function getRoomComponent(roomId: RoomId, loadAttempt = 0): LazyExoticComponent<ComponentType<RoomShellProps>> | null {
   if (!canRenderRoom(roomId)) return null
-  return ROOM_COMPONENT_LOADERS[roomId] ?? null
+  return ROOM_COMPONENT_LOADERS[roomId]?.(loadAttempt) ?? null
 }
 
 export function preloadRoomResources(roomId: RoomId): Promise<unknown> {
