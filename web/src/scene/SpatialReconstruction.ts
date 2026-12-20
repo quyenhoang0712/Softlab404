@@ -23,7 +23,8 @@ interface EmissiveRecord {
  * - `recon: 'skip'`       leave the subtree out (steam, particles, effects)
  * - `reconEdges: 'bbox'`  draw the 12 edges of the subtree's bounding box instead of mesh edges
  * - `reconOrder: 0..1`    reveal order override for the subtree
- * A material with `userData.recon === 'skip'` keeps its own emissive intensity.
+ * A mesh whose material has `userData.recon === 'skip'` is left out entirely: it keeps its own
+ * material and emissive intensity, gets no edges, and as an opaque surface it hides the edges behind it.
  */
 export type ReconUserData = {
   recon?: 'skip'
@@ -74,6 +75,11 @@ function isTransparentGlassMaterial(mat: T.Material | T.Material[]): boolean {
     if ((first as T.MeshPhysicalMaterial).transmission > 0.1) return true
   }
   return Boolean(first.transparent && first.opacity < 0.85)
+}
+
+function hasSkippedMaterial(mesh: T.Mesh): boolean {
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+  return mats.some(m => m?.userData?.recon === 'skip')
 }
 
 function easeOutCubic(t: number): number {
@@ -145,6 +151,8 @@ export class SpatialReconstructionController {
       vertexShader: EDGE_VERTEX_SHADER,
       fragmentShader: EDGE_FRAGMENT_SHADER,
       transparent: true,
+      // Edges are occluded by the room (depthTest) and never occlude it (no depthWrite).
+      depthTest: true,
       depthWrite: false,
     })
     this.edgeMesh = new T.LineSegments(this.edgeGeometry, this.edgeMaterial)
@@ -314,7 +322,7 @@ export class SpatialReconstructionController {
         pushBoxEdges(box.setFromObject(obj), order)
         boxEdges = true
       }
-      if ('isMesh' in obj && (obj as T.Mesh).isMesh) visitMesh(obj as T.Mesh, order, boxEdges)
+      if ('isMesh' in obj && (obj as T.Mesh).isMesh && !hasSkippedMaterial(obj as T.Mesh)) visitMesh(obj as T.Mesh, order, boxEdges)
       for (const child of obj.children) visit(child, order, boxEdges)
     }
 
@@ -358,7 +366,9 @@ export class SpatialReconstructionController {
   }
 
   update(stage: ReconstructionStage, stageProgress01: number): ReconstructionUpdateResult {
+    this.group.visible = true
     const result = this.step(stage, stageProgress01)
+    this.edgeMesh.visible = this.edgeMaterial.uniforms.uOpacity.value > 0.004
     if (!this.disposed) this.applyEmissive(result.emissiveScale)
     return result
   }
@@ -366,6 +376,7 @@ export class SpatialReconstructionController {
   private step(stage: ReconstructionStage, stageProgress01: number): ReconstructionUpdateResult {
     if (this.disposed || stage === 'active') {
       this.restoreAllOriginals()
+      this.group.visible = false
       return { lightScale: 1, shadowScale: 1, emissiveScale: 1, screenOpacity: 1, active: true }
     }
 

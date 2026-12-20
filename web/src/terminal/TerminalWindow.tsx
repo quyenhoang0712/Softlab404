@@ -47,7 +47,6 @@ export interface TerminalWindowProps {
   onOpenSelector: () => void
   onCloseSelector: () => void
   onSelectRoom: (roomId: RoomId) => void
-  onSkipTransition: () => void
   onCancelEnter: () => void
   onRetryEnter: () => void
 }
@@ -65,7 +64,6 @@ export function TerminalWindow({
   onOpenSelector,
   onCloseSelector,
   onSelectRoom,
-  onSkipTransition,
   onCancelEnter,
   onRetryEnter,
 }: TerminalWindowProps) {
@@ -226,14 +224,11 @@ export function TerminalWindow({
       if (!booted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
         e.preventDefault()
         skipBoot()
-      } else if (transitioning && (e.key === 'Escape' || e.key === ' ')) {
-        e.preventDefault()
-        onSkipTransition()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [admin, booted, transitioning, skipBoot, onSkipTransition])
+  }, [admin, booted, transitioning, skipBoot])
 
   useEffect(() => {
     if (admin || !selectingRoom || isLocked) return

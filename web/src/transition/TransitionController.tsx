@@ -2,7 +2,6 @@ import { usePublicControls, workspaceAvailable } from '../config/publicControls'
 import { softlabCore } from '../core'
 import { track } from '../analytics/events'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { FastForward } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../config/system'
 import { useI18n } from '../i18n'
 import { getRoom, type RoomId } from '../rooms/registry'
@@ -51,7 +50,6 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
 
   const reconstructionRef = useRef<ReconstructionProgressState>({ stage: 'hidden', progress: 0 })
   const rafRef = useRef(0)
-  const skippedRef = useRef(false)
   const activeRoomRef = useRef<RoomId | null>(activeRoom)
   activeRoomRef.current = activeRoom
   const phaseRef = useRef<TransitionPhase>(phase)
@@ -91,7 +89,6 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
 
   const resetTransitionState = useCallback(() => {
     stopTimeline()
-    skippedRef.current = false
     setElapsedMs(0)
     setChunkLoaded(false)
     setSceneReady(false)
@@ -176,21 +173,6 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     [online, prefersReduced, resetTransitionState, preloadRoom],
   )
 
-  const handleSkipTransition = useCallback(() => {
-    if (!isTransitionRunning(phaseRef.current)) return
-    if (!skippedRef.current && activeRoomRef.current) track('transition_skipped',activeRoomRef.current)
-    skippedRef.current = true
-    stopTimeline()
-    softlabSound.stopAll()
-    if (sceneReadyRef.current && !sceneErrorRef.current) {
-      reconstructionRef.current = { stage: 'active', progress: 1 }
-      setPhase('completed')
-    } else {
-      reconstructionRef.current = { stage: 'lighting', progress: 1 }
-      setPhase('lighting')
-    }
-  }, [stopTimeline])
-
   const handleCancelEnter = useCallback(() => {
     resetTransitionState()
     softlabSound.stopAll()
@@ -231,7 +213,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     if (activeRoom && !online) handleExitToTerminal()
   }, [activeRoom, online, handleExitToTerminal])
 
-  const timelineArmed = Boolean(activeRoom) && isTransitionRunning(phase) && !prefersReduced && !skippedRef.current
+  const timelineArmed = Boolean(activeRoom) && isTransitionRunning(phase) && !prefersReduced
 
   // Unified rAF driver: connecting -> wireframe -> materials -> lighting -> completed.
   // Crucially depends on `timelineArmed` (not `phase === 'connecting'`) so phase
@@ -247,7 +229,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     let lastStageAudio: TransitionPhase = 'connecting'
 
     const step = (now: number) => {
-      if (!activeRoomRef.current || skippedRef.current || sceneErrorRef.current) {
+      if (!activeRoomRef.current || sceneErrorRef.current) {
         rafRef.current = 0
         return
       }
@@ -315,14 +297,13 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     return () => stopTimeline()
   }, [activeRoom, loadAttempt, timelineArmed, stopTimeline])
 
-  // Reduced-motion or Skip waiting on scene readiness -> complete immediately.
+  // Reduced motion: no timeline, reveal shortly once the scene is ready.
   useEffect(() => {
-    if ((!prefersReduced && !skippedRef.current) || phase !== 'lighting' || !sceneReady || sceneError) return
-    const delay = skippedRef.current ? 16 : RECONSTRUCTION_TIMELINE_MS.reducedMotionReveal
+    if (!prefersReduced || phase !== 'lighting' || !sceneReady || sceneError) return
     const id = window.setTimeout(() => {
       reconstructionRef.current = { stage: 'active', progress: 1 }
       setPhase('completed')
-    }, delay)
+    }, RECONSTRUCTION_TIMELINE_MS.reducedMotionReveal)
     return () => window.clearTimeout(id)
   }, [prefersReduced, phase, sceneReady, sceneError])
 
@@ -400,7 +381,6 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
           onOpenSelector={handleOpenSelector}
           onCloseSelector={handleCloseSelector}
           onSelectRoom={startRoomEntry}
-          onSkipTransition={handleSkipTransition}
           onCancelEnter={handleCancelEnter}
           onRetryEnter={handleRetryEnter}
         />
@@ -415,15 +395,6 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
               <span className="reconstruction-pct">{connectionProgress}%</span>
             </span>
           )}
-          <button
-            type="button"
-            className="transition-skip-pill"
-            onClick={handleSkipTransition}
-            aria-label={t.terminal.skip}
-          >
-            <FastForward size={13} aria-hidden="true" />
-            <span>{t.terminal.skip}</span>
-          </button>
         </div>
       )}
     </div>

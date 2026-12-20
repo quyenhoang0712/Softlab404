@@ -130,9 +130,12 @@ function displayHousing(display: T.Material, at: V3, yaw: number) {
 
 export function makeMonitor() {
   const display = new T.MeshStandardMaterial({ color: '#222822', emissive: '#424a3c', roughness: 0.65 })
-  // RoomScene damps this glow itself each frame; the reconstruction must not rescale it.
+  // The screen sits 1.5 mm in front of the bezel and under the live DOM screen: the reconstruction
+  // leaves it alone (no clay, no edges, no emissive rescale; RoomScene damps its glow itself).
   display.userData.recon = 'skip'
   const monitor = displayHousing(display, monitorPosition, monitorYaw)
+  // Only the outline of the monitor is drafted, so no bezel or screen edge is drawn across the screen.
+  monitor.userData.reconEdges = 'bbox'
   monitor.userData.interactiveId = 'main_computer'
 
   const bar = new Model()

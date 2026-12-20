@@ -315,6 +315,37 @@ test('SpatialReconstructionController scales every emissive material, honours us
   assert.equal(scene.getObjectByName('spatial-reconstruction-overlay'), undefined)
 })
 
+test('reconstruction leaves skipped screens clean and hides its overlay once the room is active', () => {
+  const scene = new T.Scene()
+  const room = new T.Group()
+  const monitor = new T.Group()
+  const screenMat = new T.MeshStandardMaterial({ emissive: '#424a3c', emissiveIntensity: 0.6 })
+  screenMat.userData.recon = 'skip'
+  const screen = new T.Mesh(new T.PlaneGeometry(1.6, 0.86), screenMat)
+  const bezel = new T.Mesh(new T.BoxGeometry(1.7, 0.96, 0.08), new T.MeshStandardMaterial())
+  monitor.add(bezel, screen)
+  monitor.userData.reconEdges = 'bbox'
+  scene.add(room, monitor)
+
+  const ctrl = new SpatialReconstructionController(scene, room, monitor, false)
+  const overlay = scene.getObjectByName('spatial-reconstruction-overlay')
+  const edges = overlay.children.find(o => o.isLineSegments)
+  assert.equal(edges.geometry.attributes.position.count, 24, 'only the 12 outline edges of the monitor')
+  assert.equal(edges.material.depthTest, true)
+  assert.equal(edges.material.depthWrite, false)
+
+  ctrl.update('wireframe', 0.6)
+  assert.equal(screen.material, screenMat, 'screen keeps its own material')
+  assert.notEqual(bezel.material.type, undefined)
+  ctrl.update('materials', 0.3)
+  assert.equal(screenMat.emissiveIntensity, 0.6, 'screen glow is not rescaled')
+  ctrl.update('lighting', 1)
+  assert.equal(edges.visible, false, 'faded edges are not drawn')
+  ctrl.update('active', 1)
+  assert.equal(overlay.visible, false)
+  ctrl.dispose()
+})
+
 test('admin command routes privately and stays out of help and autocomplete', () => {
   assert.equal(runTerminalCommand('/admin').kind, 'admin')
   assert.equal(runTerminalCommand('/admin ignored argument').kind, 'admin')

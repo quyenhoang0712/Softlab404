@@ -237,25 +237,6 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.transition-skip-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-block-size: var(--target-size);
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: rgb(23 20 16 / 0.9);
-  color: var(--accent);
-  font-size: 0.74rem;
-  letter-spacing: 0.04em;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-
-.transition-skip-pill:hover {
-  background: var(--walnut);
-  color: var(--text-primary);
-}
 
 .lang-switch {
   display: inline-flex;
