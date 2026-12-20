@@ -3,15 +3,16 @@ export const ROOM_REGISTRY = [
   {
     id: 'node_01',
     code: '01',
-    slug: 'workspace',
-    aliases: ['workspace', 'vision', 'node_01', '01', '1', '01 / workspace', 'node_01 / vision'],
-    path: 'node_01 / workspace',
-    shortPath: '01 / workspace',
-    displayLabel: '01 / workspace',
+    slug: 'lab',
+    // 'workspace' / 'vision' are legacy aliases: they still resolve, but autocomplete only offers code + slug.
+    aliases: ['lab', 'node_01', '01', '1', '01 / lab', 'node_01 / lab', 'workspace', 'vision', '01 / workspace', 'node_01 / workspace', 'node_01 / vision'],
+    path: 'node_01 / lab',
+    shortPath: '01 / lab',
+    displayLabel: '01 / lab',
     implemented: true,
     description: {
-      en: 'Interactive 3D Workspace',
-      vi: 'Không gian làm việc 3D',
+      en: 'Interactive 3D Lab',
+      vi: 'Phòng lab 3D tương tác',
     },
     status: 'active',
     statusLabel: {

@@ -48,7 +48,9 @@ test('completion caps matches, ranks transpositions, and confines room and PIP p
   assert.equal(suggestCommands('room ').length, 5)
   assert.equal(suggestCommands('hlep')[0], 'help')
   assert.ok(suggestCommands('pip ml ').every(c => c.startsWith('pip ml ')))
-  assert.ok(suggestCommands('room j').includes('room join'))
+  // 'room join' still runs but is hidden: 'joinroom' is the one taught name for entering a room.
+  assert.ok(!suggestCommands('room j').includes('room join'))
+  assert.ok(suggestCommands('joi').includes('joinroom'))
   assert.deepEqual(suggestCommands(''), [])
 })
 

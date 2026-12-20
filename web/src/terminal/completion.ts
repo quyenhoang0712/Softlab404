@@ -1,18 +1,25 @@
 import { commandCategories, commandRegistry, TOP_LEVEL_COMMANDS } from '../config/commandNames'
-import { ROOM_REGISTRY } from '../rooms/registry'
+import { ACTIVE_ROOMS } from '../rooms/registry'
 import { pipCompletions } from '../pip/commands/registry'
 import { damerauLevenshteinDistance } from '../pip/commands/commandDistance'
 
-const roomTargets = ROOM_REGISTRY.flatMap(room => [room.slug, room.code, ...room.aliases])
+/**
+ * Aliases that still run but are never suggested, so each action has one name in autocomplete:
+ * 'joinroom' is the taught way to enter a room ('room join' and 'enter' duplicate it).
+ */
+const HIDDEN_SUGGESTIONS = new Set(['room join', 'enter'])
+
+// Only rooms a visitor can actually enter, and only their canonical code + slug (legacy aliases still resolve).
+const roomTargets = ACTIVE_ROOMS.flatMap(room => [room.code, room.slug])
 const candidates = [...new Set([
   ...TOP_LEVEL_COMMANDS,
   ...commandRegistry.map(command => command.path),
   ...commandCategories.map(category => 'help ' + category.toLowerCase()),
   'sound on', 'sound off', 'lang vi', 'lang en',
-  ...['room join', 'room info', 'joinroom', 'enterroom', 'enter', 'cd']
+  ...['joinroom', 'room info']
     .flatMap(prefix => roomTargets.map(target => prefix + ' ' + target)),
   ...pipCompletions.map(command => 'pip ' + command),
-])]
+])].filter(candidate => !HIDDEN_SUGGESTIONS.has(candidate))
 
 export function suggestCommands(raw: string): string[] {
   const query = raw.trimStart().toLowerCase().replace(/\s+/g, ' ')
@@ -33,7 +40,6 @@ export function findClosestCommand(raw: string) {
 }
 
 export function autocompleteCommand(raw: string) {
-  if (raw.trim().toLowerCase() === 'enter') return 'enter workspace'
   return findClosestCommand(raw) ?? raw
 }
 

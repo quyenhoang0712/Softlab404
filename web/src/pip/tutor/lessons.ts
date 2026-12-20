@@ -78,8 +78,8 @@ export const INTERACTIVE_LESSONS: readonly InteractiveLesson[] = [
       vi: 'Kiểm tra các node không gian nào đang trực tuyến hay đang phát triển.',
     },
     explanation: {
-      en: "Use 'rooms' or 'ls' to list Softlab's spatial nodes (01 / workspace is online; 02 / personal is offline).",
-      vi: "Dùng 'rooms' hoặc 'ls' để liệt kê các node không gian của Softlab (01 / workspace trực tuyến; 02 / personal ngoại tuyến).",
+      en: "Use 'rooms' or 'ls' to list Softlab's spatial nodes (01 / lab is online; 02 / personal is offline).",
+      vi: "Dùng 'rooms' hoặc 'ls' để liệt kê các node không gian của Softlab (01 / lab trực tuyến; 02 / personal ngoại tuyến).",
     },
     example: 'rooms',
     task: { en: "Run either 'rooms' or 'ls' in the Terminal.", vi: "Chạy lệnh 'rooms' hoặc 'ls' trên Terminal." },
@@ -99,21 +99,21 @@ export const INTERACTIVE_LESSONS: readonly InteractiveLesson[] = [
     difficulty: 'beginner',
     title: { en: 'Room Access', vi: 'Truy cập phòng 3D' },
     objective: {
-      en: 'Open the interactive Room Selector or enter 01 / workspace.',
-      vi: 'Mở trình chọn phòng tương tác hoặc vào phòng 01 / workspace.',
+      en: 'Open the interactive Room Selector or enter 01 / lab.',
+      vi: 'Mở trình chọn phòng tương tác hoặc vào phòng 01 / lab.',
     },
     explanation: {
-      en: "Run 'enterroom' to browse room cards visually, or 'joinroom 01' / 'cd workspace' to enter Room 01 directly.",
-      vi: "Chạy 'enterroom' để mở thẻ chọn phòng trực quan, hoặc 'joinroom 01' / 'cd workspace' để vào thẳng Phòng 01.",
+      en: "Run 'enterroom' to browse room cards visually, or 'joinroom 01' / 'joinroom lab' to enter Room 01 directly.",
+      vi: "Chạy 'enterroom' để mở thẻ chọn phòng trực quan, hoặc 'joinroom 01' / 'joinroom lab' để vào thẳng Phòng 01.",
     },
     example: 'enterroom',
     task: {
-      en: "Run 'enterroom' (or 'joinroom 01' / 'cd workspace'). You can type 'back' afterward to return to root.",
-      vi: "Chạy 'enterroom' (hoặc 'joinroom 01' / 'cd workspace'). Bạn có thể gõ 'back' để quay về prompt gốc.",
+      en: "Run 'enterroom' (or 'joinroom 01' / 'joinroom lab'). You can type 'back' afterward to return to root.",
+      vi: "Chạy 'enterroom' (hoặc 'joinroom 01' / 'joinroom lab'). Bạn có thể gõ 'back' để quay về prompt gốc.",
     },
     verify: raw => {
       const c = norm(raw)
-      return c === 'enterroom' || c === 'joinroom 01' || c === 'joinroom workspace' || c === 'cd workspace' || c === 'cd 01'
+      return c === 'enterroom' || c === 'joinroom 01' || c === 'joinroom lab' || c === 'joinroom workspace' || c === 'cd lab' || c === 'cd workspace' || c === 'cd 01'
     },
     feedbackOnPass: {
       en: 'Lesson 4 complete! You know how to browse and enter Softlab rooms.',

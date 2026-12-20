@@ -74,6 +74,8 @@ export function TerminalWindow({
   const config = usePublicControls()
   const online = workspaceAvailable(config)
   const rooms = useMemo(() => applyRoomOverrides([{ id: 'node_01', status: online ? 'active' : 'offline' }]), [online])
+  // The selector only offers rooms a visitor can enter; 'room status' still reports every room.
+  const openRooms = useMemo(() => rooms.filter(isRoomAvailable), [rooms])
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     [],
@@ -670,8 +672,9 @@ export function TerminalWindow({
             {selectingRoom && !isLocked && (
               <div className="room-selector-block" onClick={e => e.stopPropagation()}>
                 <p className="term-line tone-sand">{t.terminal.availableRoomsTitle}</p>
+                {openRooms.length === 0 && <p className="term-line tone-amber">{t.terminal.noRoomsOnline}</p>}
                 <div className="room-cards">
-                  {rooms.map(room => {
+                  {openRooms.map(room => {
                     const available = isRoomAvailable(room)
                     return (
                       <button

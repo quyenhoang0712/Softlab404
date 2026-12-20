@@ -102,7 +102,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   }
 
   // Common merged-token syntax mistake: "joinroom01", "enterroom01"
-  const mergedRoom = lower.match(/^(joinroom|enterroom|enter|cd)(01|02|1|2|workspace|vision|personal)$/)
+  const mergedRoom = lower.match(/^(joinroom|enterroom|enter|cd)(01|02|1|2|lab|workspace|vision|personal)$/)
   if (mergedRoom) {
     const fixed = `${mergedRoom[1]} ${mergedRoom[2] === '02' || mergedRoom[2] === 'personal' ? '01' : mergedRoom[2]}`
     return {
@@ -176,19 +176,19 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       return {
         kind: 'missing_arg',
         originalInput: rawInput,
-        suggestedCommand: 'cd workspace',
+        suggestedCommand: 'cd lab',
         similarity: 0.65,
         requiresConfirmation: true,
         reason: {
-          en: "Specify a node after 'cd', e.g. 'cd workspace' or 'cd 01'.",
-          vi: "Cần chỉ định node sau 'cd', ví dụ 'cd workspace' hoặc 'cd 01'.",
+          en: "Specify a node after 'cd', e.g. 'cd lab' or 'cd 01'.",
+          vi: "Cần chỉ định node sau 'cd', ví dụ 'cd lab' hoặc 'cd 01'.",
         },
       }
     }
     if (rest && rest !== '~' && rest !== '/' && rest !== '..') {
       const room = resolveRoomTarget(rest, ROOM_REGISTRY)
       if (!room) {
-        const roomCandidates = ['01', 'workspace', 'vision']
+        const roomCandidates = ['01', 'lab', 'workspace']
         const close = findClosestInList(rest, roomCandidates)
         const sug = close && close.dist <= 3 ? `${cmd} ${close.match}` : 'rooms'
         return {

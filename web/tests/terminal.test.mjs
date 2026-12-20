@@ -25,6 +25,7 @@ const {
   runTerminalCommand,
   autocompleteCommand,
   getInlineSuggestion,
+  suggestCommands,
   ROOM_REGISTRY,
   ACTIVE_ROOMS,
   resolveRoomTarget,
@@ -43,11 +44,13 @@ const {
   SpatialReconstructionController,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
-test('room registry exposes active node_01 / workspace and offline node_02 / personal', () => {
+test('room registry exposes active node_01 / lab and offline node_02 / personal', () => {
   assert.equal(ACTIVE_ROOMS.length, 1)
   assert.equal(ACTIVE_ROOMS[0].id, 'node_01')
   assert.equal(ROOM_REGISTRY.length, 2)
-  assert.equal(ROOM_REGISTRY[0].shortPath, '01 / workspace')
+  assert.equal(ROOM_REGISTRY[0].id, 'node_01')
+  assert.equal(ROOM_REGISTRY[0].slug, 'lab')
+  assert.equal(ROOM_REGISTRY[0].shortPath, '01 / lab')
   assert.equal(ROOM_REGISTRY[0].status, 'active')
   assert.equal(ROOM_REGISTRY[1].shortPath, '02 / personal')
   assert.equal(ROOM_REGISTRY[1].status, 'offline')
@@ -55,6 +58,9 @@ test('room registry exposes active node_01 / workspace and offline node_02 / per
   assert.equal(resolveRoomTarget('').id, 'node_01')
   assert.equal(resolveRoomTarget('01').id, 'node_01')
   assert.equal(resolveRoomTarget('1').id, 'node_01')
+  assert.equal(resolveRoomTarget('lab').id, 'node_01')
+  assert.equal(resolveRoomTarget('01 / lab').id, 'node_01')
+  // Legacy names keep resolving for backward compatibility.
   assert.equal(resolveRoomTarget('workspace').id, 'node_01')
   assert.equal(resolveRoomTarget('vision').id, 'node_01')
   assert.equal(resolveRoomTarget('personal').id, 'node_02')
@@ -65,8 +71,15 @@ test('room registry exposes active node_01 / workspace and offline node_02 / per
 test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetch, and offline room guard', () => {
   assert.equal(runTerminalCommand('help').kind, 'output')
   assert.match(runTerminalCommand('about').lines[0].text, /softlab/)
-  assert.match(runTerminalCommand('ls').lines[1].text, /01 \/ workspace/)
-  assert.match(runTerminalCommand('rooms').lines[2].text, /02 \/ personal/)
+  assert.match(runTerminalCommand('ls').lines[1].text, /01 \/ lab/)
+  // 'rooms' lists only enterable rooms; 'room status' reports every room.
+  const roomList = runTerminalCommand('rooms').lines.map(l => l.text).join('\n')
+  assert.ok(roomList.includes('joinroom 01'))
+  assert.ok(!roomList.includes('personal'))
+  const roomStatus = runTerminalCommand('room status').lines
+  assert.match(roomStatus[1].text, /01 \/ lab\s+online/)
+  assert.match(roomStatus[2].text, /02 \/ personal\s+offline/)
+  assert.ok(runTerminalCommand('help').lines.some(l => l.text.includes('help pip')))
   assert.equal(runTerminalCommand('whoami').lines[0].text, 'guest@softlab')
   assert.equal(runTerminalCommand('clear').kind, 'clear')
   assert.equal(runTerminalCommand('exit').kind, 'output')
@@ -99,11 +112,15 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   assert.equal(runTerminalCommand('enterroom vision').roomId, 'node_01')
   assert.equal(runTerminalCommand('joinroom').roomId, 'node_01')
   assert.equal(runTerminalCommand('joinroom 01').roomId, 'node_01')
+  assert.equal(runTerminalCommand('joinroom lab').roomId, 'node_01')
+  assert.equal(runTerminalCommand('cd lab').roomId, 'node_01')
+  assert.equal(runTerminalCommand('room join lab').roomId, 'node_01')
   assert.equal(runTerminalCommand('joinroom workspace').roomId, 'node_01')
   assert.equal(runTerminalCommand('cd workspace').roomId, 'node_01')
   assert.equal(runTerminalCommand('enter').roomId, 'node_01')
   assert.equal(runTerminalCommand('enter vision').roomId, 'node_01')
   assert.equal(runTerminalCommand('01', 'en', true).roomId, 'node_01')
+  assert.equal(runTerminalCommand('lab', 'vi', true).roomId, 'node_01')
   assert.equal(runTerminalCommand('workspace', 'vi', true).roomId, 'node_01')
   assert.equal(runTerminalCommand('back', 'en', true).kind, 'back')
 
@@ -132,16 +149,20 @@ test('terminal autocomplete and inline suggestion complete commands, languages, 
   assert.equal(autocompleteCommand('join'), 'joinroom')
   assert.equal(autocompleteCommand('neo'), 'neofetch')
   assert.equal(autocompleteCommand('enterr'), 'enterroom')
-  assert.equal(autocompleteCommand('enter'), 'enter workspace')
-  assert.equal(autocompleteCommand('enter '), 'enter workspace')
-  assert.equal(autocompleteCommand('enterroom v'), 'enterroom vision')
-  assert.equal(autocompleteCommand('joinroom w'), 'joinroom workspace')
-  assert.equal(autocompleteCommand('cd p'), 'cd personal')
-  assert.equal(autocompleteCommand('enter v'), 'enter vision')
+  assert.equal(autocompleteCommand('enter'), 'enterroom')
+  assert.equal(autocompleteCommand('joinroom '), 'joinroom 01')
+  assert.equal(autocompleteCommand('joinroom l'), 'joinroom lab')
+  assert.equal(autocompleteCommand('room info l'), 'room info lab')
   assert.equal(autocompleteCommand('lang v'), 'lang vi')
   assert.equal(autocompleteCommand('sec'), 'secret')
   assert.equal(getInlineSuggestion('join'), 'room')
-  assert.equal(getInlineSuggestion('enter '), 'workspace')
+  assert.equal(getInlineSuggestion('joinroom '), '01')
+
+  // One taught name per action: duplicate aliases, legacy room names and offline rooms are never suggested.
+  const offered = ['', 'j', 'joinroom ', 'room', 'room ', 'room join', 'room info ', 'cd ', 'cd p', 'enter', 'enter ', 'e', 'r']
+    .flatMap(query => suggestCommands(query))
+  for (const hidden of ['enter', 'room join', 'cd lab', 'cd 01', 'enterroom 01']) assert.ok(!offered.includes(hidden), hidden)
+  assert.ok(!offered.some(c => /workspace|vision|personal|\b02\b|node_0/.test(c)), offered.join(' | '))
 })
 
 test('spatial reconstruction state machine maps phases, real loading progress, and bilingual sequence lines', () => {
@@ -200,7 +221,7 @@ test('single source of truth centralizes system metadata, tools, neofetch output
   assert.equal(neo.kind, 'output')
   const joined = neo.lines.map(l => l.text).join('\n')
   assert.ok(joined.includes(SYSTEM_CONFIG.osName))
-  assert.ok(joined.includes('01/workspace [online]'))
+  assert.ok(joined.includes('01/lab [online]'))
   assert.ok(joined.includes('02/personal [offline]'))
 })
 
@@ -247,10 +268,11 @@ test('admin command routes privately and stays out of help and autocomplete', ()
 test('runtime room closure is reflected in listings, selectors and direct navigation', () => {
   const rooms = applyRoomOverrides([{ id: 'node_01', status: 'offline' }, { id: 'node_02', status: 'active' }])
   assert.equal(rooms[1].status, 'offline')
-  for (const command of ['joinroom 01', 'cd workspace', 'enterroom node_01']) {
+  for (const command of ['joinroom 01', 'joinroom lab', 'cd workspace', 'enterroom node_01']) {
     assert.equal(runTerminalCommand(command, 'en', false, [], rooms).kind, 'output')
   }
   assert.match(runTerminalCommand('1', 'vi', true, [], rooms).lines[0].text, /tạm đóng/)
-  assert.match(runTerminalCommand('ls', 'en', false, [], rooms).lines[1].text, /offline/)
+  assert.match(runTerminalCommand('ls', 'en', false, [], rooms).lines[0].text, /room status/)
+  assert.match(runTerminalCommand('room status', 'en', false, [], rooms).lines[1].text, /offline/)
   assert.equal(runTerminalCommand('/admin', 'en', true, [], rooms).kind, 'admin')
 })

@@ -1,6 +1,6 @@
 # SoftLab
 
-SoftLab là một không gian 3D tương tác chạy ngay trong trình duyệt. Mở Terminal trên trang và gõ lệnh `joinroom 01` để vào phòng làm việc: xoay, zoom và bấm vào đồ vật để mở các công cụ bằng chuột hoặc cảm ứng. Bấm vào màn hình chính để mở **Vision Studio**, nơi webcam nhận diện cử chỉ tay theo thời gian thực: chỉ tay, chụm ngón và tia điện nối hai tay.
+SoftLab là một không gian 3D tương tác chạy ngay trong trình duyệt. Mở Terminal trên trang và gõ lệnh `joinroom 01` (hoặc `joinroom lab`) để vào phòng `01 / lab`: xoay, zoom và bấm vào đồ vật để mở các công cụ bằng chuột hoặc cảm ứng. Bấm vào màn hình chính để mở **Vision Studio**, nơi webcam nhận diện cử chỉ tay theo thời gian thực: chỉ tay, chụm ngón và tia điện nối hai tay.
 
 <!-- TODO: thêm ảnh chụp / GIF -->
 

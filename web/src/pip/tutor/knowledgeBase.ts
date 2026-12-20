@@ -44,7 +44,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
       en: 'Show command categories or inspect one category.',
       vi: 'Xem các nhóm lệnh hoặc tra cứu một nhóm.',
     },
-    examples: ['help', 'help workspace'],
+    examples: ['help', 'help workspace', 'help pip'],
     preconditions: { en: 'Available at root terminal or room selector.', vi: 'Khả dụng ở terminal gốc hoặc trình chọn phòng.' },
     commonErrors: [
       {
@@ -62,8 +62,8 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     skillGroup: 'navigation',
     difficulty: 'beginner',
     purpose: {
-      en: 'List all Softlab spatial nodes (01 / workspace, 02 / personal) and their online/offline status.',
-      vi: 'Liệt kê các node không gian Softlab (01 / workspace, 02 / personal) và trạng thái trực tuyến/ngoại tuyến.',
+      en: 'List all Softlab spatial nodes that are open right now (currently 01 / lab).',
+      vi: 'Liệt kê các node không gian Softlab đang mở (hiện có 01 / lab).',
     },
     examples: ['ls', 'rooms'],
     preconditions: { en: 'Available whenever Terminal is unlocked.', vi: 'Khả dụng khi Terminal đang sẵn sàng.' },
@@ -92,19 +92,19 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
   },
   {
     command: 'joinroom',
-    syntax: 'joinroom [01|workspace|vision]',
-    args: ['node (01, workspace, vision)'],
+    syntax: 'joinroom [01|lab]',
+    args: ['node (01, lab)'],
     aliases: ['enter', 'enterroom', 'cd'],
     skillGroup: 'rooms',
     difficulty: 'beginner',
     purpose: {
-      en: 'Enter an online 3D spatial room (currently 01 / workspace with real-time computer vision).',
-      vi: 'Vào phòng không gian 3D đang trực tuyến (hiện có 01 / workspace với thị giác máy tính thời gian thực).',
+      en: 'Enter an online 3D spatial room (currently 01 / lab with real-time computer vision).',
+      vi: 'Vào phòng không gian 3D đang trực tuyến (hiện có 01 / lab với thị giác máy tính thời gian thực).',
     },
-    examples: ['joinroom 01', 'joinroom workspace', 'joinroom vision'],
+    examples: ['joinroom 01', 'joinroom lab'],
     preconditions: {
-      en: 'Target room must be online (01 / workspace is online; 02 / personal is offline).',
-      vi: 'Phòng đích phải đang trực tuyến (01 / workspace trực tuyến; 02 / personal ngoại tuyến).',
+      en: 'Target room must be online (01 / lab is online; 02 / personal is offline).',
+      vi: 'Phòng đích phải đang trực tuyến (01 / lab trực tuyến; 02 / personal ngoại tuyến).',
     },
     commonErrors: [
       {
@@ -122,7 +122,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
   {
     command: 'enterroom',
     syntax: 'enterroom [node]',
-    args: ['optional node (01, workspace, vision)'],
+    args: ['optional node (01, lab)'],
     aliases: ['joinroom', 'enter'],
     skillGroup: 'rooms',
     difficulty: 'beginner',
@@ -137,7 +137,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
   {
     command: 'enter',
     syntax: 'enter [node]',
-    args: ['node (01, workspace, vision)'],
+    args: ['node (01, lab)'],
     aliases: ['joinroom', 'enterroom'],
     skillGroup: 'rooms',
     difficulty: 'beginner',
@@ -145,28 +145,28 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
       en: 'Shortcut to enter an online room directly.',
       vi: 'Lệnh rút gọn để vào thẳng phòng đang hoạt động.',
     },
-    examples: ['enter workspace', 'enter 01'],
+    examples: ['enter lab', 'enter 01'],
     preconditions: { en: 'Target room must be online.', vi: 'Phòng đích phải đang trực tuyến.' },
     commonErrors: [],
   },
   {
     command: 'cd',
     syntax: 'cd <node | ~ | ..>',
-    args: ['node (workspace, 01, vision) or ~ / ..'],
+    args: ['node (lab, 01) or ~ / ..'],
     aliases: ['joinroom', 'back'],
     skillGroup: 'navigation',
     difficulty: 'intermediate',
     purpose: {
-      en: 'Navigate into a spatial node (cd workspace) or return to root prompt (cd ~ / cd ..).',
-      vi: 'Di chuyển vào một node không gian (cd workspace) hoặc quay về prompt gốc (cd ~ / cd ..).',
+      en: 'Navigate into a spatial node (cd lab) or return to root prompt (cd ~ / cd ..).',
+      vi: 'Di chuyển vào một node không gian (cd lab) hoặc quay về prompt gốc (cd ~ / cd ..).',
     },
-    examples: ['cd workspace', 'cd 01', 'cd ..'],
+    examples: ['cd lab', 'cd 01', 'cd ..'],
     preconditions: { en: 'Node must exist and be online to enter.', vi: 'Node phải tồn tại và đang trực tuyến để vào.' },
     commonErrors: [
       {
         pattern: 'cd personal',
         cause: { en: '02 / personal is offline.', vi: '02 / personal đang ngoại tuyến.' },
-        fix: { en: "Use 'cd workspace' or 'rooms' to check online nodes.", vi: "Dùng 'cd workspace' hoặc 'rooms' để xem node trực tuyến." },
+        fix: { en: "Use 'cd lab' or 'rooms' to check online nodes.", vi: "Dùng 'cd lab' hoặc 'rooms' để xem node trực tuyến." },
       },
     ],
   },

@@ -135,19 +135,35 @@ export function runTerminalCommand(
         })),
       }
 
-    case 'room status':
-    case 'room list':
+    // 'room list' (rooms / ls): only rooms a visitor can enter right now.
+    case 'room list': {
+      const open = rooms.filter(isRoomAvailable)
+      if (!open.length) {
+        return { kind: 'output', lines: [{ text: dict.terminal.noRoomsOnline, tone: 'amber' }] }
+      }
       return {
         kind: 'output',
         lines: [
           { text: head !== 'ls' ? dict.terminal.roomsHeader : dict.terminal.lsHeader, tone: 'sand' },
-          ...rooms.map((room, idx) => {
-            const branch = idx === rooms.length - 1 ? '└──' : '├──'
-            const status = room.statusLabel[lang]
-            const desc = room.description[lang]
+          ...open.map((room, idx) => ({
+            text: `${idx === open.length - 1 ? '└──' : '├──'} ${room.shortPath} — ${room.description[lang]} · joinroom ${room.code}`,
+            tone: 'sage' as const,
+          })),
+        ],
+      }
+    }
+
+    // 'room status': every registered room with its availability, including rooms still in development.
+    case 'room status':
+      return {
+        kind: 'output',
+        lines: [
+          { text: dict.terminal.roomStatusHeader, tone: 'sand' },
+          ...rooms.map(room => {
+            const available = isRoomAvailable(room)
             return {
-              text: `${branch} ${room.shortPath} — ${desc} [${status}]`,
-              tone: room.status === 'active' ? ('sage' as const) : ('muted' as const),
+              text: `  ${room.shortPath.padEnd(16)} ${available ? 'online ' : 'offline'}  ${room.statusLabel[lang]}`,
+              tone: available ? ('sage' as const) : ('muted' as const),
             }
           }),
         ],

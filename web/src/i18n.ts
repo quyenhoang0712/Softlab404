@@ -43,6 +43,8 @@ export interface Dictionary {
     aboutLines: readonly string[]
     lsHeader: string
     roomsHeader: string
+    roomStatusHeader: string
+    noRoomsOnline: string
     alreadyRoot: string
     historyEmpty: string
     historyHeader: string
@@ -219,7 +221,7 @@ const en: Dictionary = {
     soundOn: 'sound: on',
     soundOff: 'sound: off',
     promptPlaceholder: "type 'help' or 'joinroom 01'...",
-    selectRoomPlaceholder: "type '01', 'workspace', or 'back'...",
+    selectRoomPlaceholder: "type '01', 'lab', or 'back'...",
     quickHelp: 'help',
     quickLs: 'ls',
     quickAbout: 'about',
@@ -239,11 +241,13 @@ const en: Dictionary = {
     aboutLines: [
       '>_ softlab — personal computing environment',
       'a warm architectural 3D space where each node explores a technical craft.',
-      'online: 01 / workspace (3D studio & hand tracking) · offline: 02 / personal.',
+      'online: 01 / lab (3D studio & hand tracking) · offline: 02 / personal.',
       'crafted by casablanca.',
     ],
     lsHeader: 'available nodes:',
     roomsHeader: 'spatial nodes:',
+    roomStatusHeader: 'room status:',
+    noRoomsOnline: "no room is open right now. run 'room status' for details.",
     alreadyRoot: "already at root terminal (guest@softlab). type 'joinroom 01' or 'rooms'.",
     historyEmpty: 'no commands executed in this session yet.',
     historyHeader: 'session history:',
@@ -429,7 +433,7 @@ const vi: Dictionary = {
     soundOn: 'âm: bật',
     soundOff: 'âm: tắt',
     promptPlaceholder: "nhập 'help' hoặc 'joinroom 01'...",
-    selectRoomPlaceholder: "nhập '01', 'workspace', hoặc 'back'...",
+    selectRoomPlaceholder: "nhập '01', 'lab', hoặc 'back'...",
     quickHelp: 'help',
     quickLs: 'ls',
     quickAbout: 'about',
@@ -449,11 +453,13 @@ const vi: Dictionary = {
     aboutLines: [
       '>_ softlab — personal computing environment',
       'không gian 3D ấm áp nơi mỗi căn phòng khám phá một lĩnh vực công nghệ.',
-      'trực tuyến: 01 / workspace (phòng 3D & nhận diện tay) · ngoại tuyến: 02 / personal.',
+      'trực tuyến: 01 / lab (phòng 3D & nhận diện tay) · ngoại tuyến: 02 / personal.',
       'crafted by casablanca.',
     ],
     lsHeader: 'các node hiện có:',
     roomsHeader: 'danh sách phòng:',
+    roomStatusHeader: 'trạng thái phòng:',
+    noRoomsOnline: "hiện chưa có phòng nào mở. chạy 'room status' để xem chi tiết.",
     alreadyRoot: "bạn đang ở terminal gốc (guest@softlab). nhập 'joinroom 01' hoặc 'rooms'.",
     historyEmpty: 'chưa có lệnh nào trong phiên làm việc này.',
     historyHeader: 'lịch sử phiên:',

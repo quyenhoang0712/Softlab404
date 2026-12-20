@@ -88,7 +88,7 @@ export function executeDevCommand(
     }
     case 'about':
       out = [
-        { kind: 'accent', text: 'softlab — node_01 / workspace' },
+        { kind: 'accent', text: 'softlab — node_01 / lab' },
         {
           kind: 'out',
           text: vi

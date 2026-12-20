@@ -148,7 +148,7 @@ test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify li
 
   // Explain real command
   const exp = tutor.explain('joinroom', 'en')
-  assert.ok(exp.lines.some(l => l.text.includes('joinroom [01|workspace|vision]')))
+  assert.ok(exp.lines.some(l => l.text.includes('joinroom [01|lab]')))
 
   // Start lesson 1 and verify completion via live command observation
   const l1 = tutor.openLesson('1', 'en')

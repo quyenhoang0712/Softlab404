@@ -45,7 +45,7 @@ function extractMentionedCommand(query: string): string | null {
   }
   if (/tiếng việt|tieng viet|vietnamese/.test(lower)) return 'lang vi'
   if (/tiếng anh|tieng anh|english/.test(lower)) return 'lang en'
-  if (/phòng 0?1|phong 0?1|room 0?1|workspace|vision|hand tracking|camera/.test(lower)) return 'joinroom 01'
+  if (/phòng 0?1|phong 0?1|room 0?1|\blab\b|workspace|vision|hand tracking|camera/.test(lower)) return 'joinroom 01'
   if (/phòng|phong|room/.test(lower)) return 'rooms'
   if (/lịch sử|lich su|history/.test(lower)) return 'history'
   if (/xóa màn|xoa man|clear/.test(lower)) return 'clear'
