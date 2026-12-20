@@ -129,6 +129,7 @@ export function buildCoffeeMug(at: V3, yaw: number) {
 
   // Subtle translucent steam wisps (animated/paused via decorativePaused)
   const steamGroup = new T.Group()
+  steamGroup.userData.recon = 'skip'
   const steamMat = new T.MeshBasicMaterial({
     color: '#f5f0e6',
     transparent: true,

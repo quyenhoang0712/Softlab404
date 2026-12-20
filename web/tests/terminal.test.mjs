@@ -261,6 +261,60 @@ test('SpatialReconstructionController temporarily applies clay materials and res
   assert.equal(wall.material, wallMat)
 })
 
+test('SpatialReconstructionController scales every emissive material, honours userData flags and rescans', () => {
+  const scene = new T.Scene()
+  const room = new T.Group()
+  const monitor = new T.Group()
+
+  const ledMat = new T.MeshStandardMaterial({ color: '#111', emissive: '#91a187', emissiveIntensity: 0.9 })
+  const led = new T.Mesh(new T.BoxGeometry(0.02, 0.02, 0.02), ledMat)
+  led.position.set(1, 0.9, 0)
+  const floor = new T.Mesh(new T.BoxGeometry(12, 0.1, 9), new T.MeshStandardMaterial())
+  const steam = new T.Group()
+  steam.userData.recon = 'skip'
+  const steamMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0.6 })
+  const wisp = new T.Mesh(new T.PlaneGeometry(0.1, 0.1), steamMat)
+  steam.add(wisp)
+  const board = new T.Group()
+  board.userData.reconEdges = 'bbox'
+  board.userData.reconOrder = 0.5
+  for (let i = 0; i < 3; i++) {
+    const pin = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.05, 24), new T.MeshStandardMaterial())
+    pin.position.set(i * 0.1, 1, 0)
+    board.add(pin)
+  }
+  room.add(floor, led, steam, board)
+  scene.add(room, monitor)
+
+  const ctrl = new SpatialReconstructionController(scene, room, monitor, false)
+  const edges = scene.getObjectByName('spatial-reconstruction-overlay').children.find(o => o.isLineSegments)
+  const edgeCountWithBox = edges.geometry.attributes.position.count
+
+  ctrl.update('wireframe', 0.5)
+  assert.equal(wisp.material, steamMat, 'skipped subtree keeps its material')
+  ctrl.update('materials', 0.5)
+  assert.ok(ledMat.emissiveIntensity < 0.9 && ledMat.emissiveIntensity > 0, 'LED is dimmed with the room')
+
+  // The scene rewrites the LED meanwhile: that becomes the new base value.
+  ledMat.emissiveIntensity = 0.5
+  ctrl.update('lighting', 0.5)
+  assert.ok(ledMat.emissiveIntensity < 0.5)
+
+  // An object loaded later is picked up by rescan().
+  const late = new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.5), new T.MeshStandardMaterial({ emissive: '#fff', emissiveIntensity: 2 }))
+  late.position.set(-2, 0.5, 1)
+  room.add(late)
+  ctrl.rescan()
+  assert.ok(edges.geometry.attributes.position.count > edgeCountWithBox)
+  ctrl.update('materials', 0.1)
+  assert.ok(late.material.emissiveIntensity < 2)
+
+  ctrl.dispose()
+  assert.equal(ledMat.emissiveIntensity, 0.5)
+  assert.equal(late.material.emissiveIntensity, 2)
+  assert.equal(scene.getObjectByName('spatial-reconstruction-overlay'), undefined)
+})
+
 test('admin command routes privately and stays out of help and autocomplete', () => {
   assert.equal(runTerminalCommand('/admin').kind, 'admin')
   assert.equal(runTerminalCommand('/admin ignored argument').kind, 'admin')

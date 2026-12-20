@@ -130,6 +130,8 @@ function displayHousing(display: T.Material, at: V3, yaw: number) {
 
 export function makeMonitor() {
   const display = new T.MeshStandardMaterial({ color: '#222822', emissive: '#424a3c', roughness: 0.65 })
+  // RoomScene damps this glow itself each frame; the reconstruction must not rescale it.
+  display.userData.recon = 'skip'
   const monitor = displayHousing(display, monitorPosition, monitorYaw)
   monitor.userData.interactiveId = 'main_computer'
 

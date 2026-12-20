@@ -311,12 +311,7 @@ function SceneContent({
       if (fillLightRef.current) fillLightRef.current.intensity = mood.fillPower * brightness
       if (lampLightRef.current) lampLightRef.current.intensity = deskLampOn ? mood.lamp * brightness : 0
       if (barLightRef.current) barLightRef.current.intensity = lightBarOn ? mood.bar * brightness : 0
-      shelfWash.emissiveIntensity = mood.shelf * brightness
-      cabinetLighting.emissiveIntensity = mood.ceiling * brightness
-      lampBulb.emissiveIntensity = deskLampOn ? mood.lamp * brightness : 0.025
-      lightBarStrip.emissiveIntensity = lightBarOn ? mood.bar * brightness : 0.025
-      laptopDisplay.emissiveIntensity = mood.laptop
-      secondaryDisplay.emissiveIntensity = 0.3 + mood.monitor * 0.66
+      // Emissive materials were given back by the controller's dispose(); the monitor glow is driven per frame.
       display.emissiveIntensity = mood.monitor
       gl.toneMappingExposure = mood.exposure
       if (screenRef.current) screenRef.current.style.opacity = '1'
@@ -507,12 +502,6 @@ function SceneContent({
       if (fillLightRef.current) fillLightRef.current.intensity = mood.fillPower * brightness * cal.lightScale
       if (lampLightRef.current) lampLightRef.current.intensity = deskLampOn ? mood.lamp * brightness * cal.emissiveScale : 0
       if (barLightRef.current) barLightRef.current.intensity = lightBarOn ? mood.bar * brightness * cal.emissiveScale : 0
-      shelfWash.emissiveIntensity = mood.shelf * brightness * cal.emissiveScale
-      cabinetLighting.emissiveIntensity = mood.ceiling * brightness * cal.emissiveScale
-      lampBulb.emissiveIntensity = (deskLampOn ? mood.lamp * brightness : 0.025) * cal.emissiveScale
-      lightBarStrip.emissiveIntensity = (lightBarOn ? mood.bar * brightness : 0.025) * cal.emissiveScale
-      laptopDisplay.emissiveIntensity = mood.laptop * cal.emissiveScale
-      secondaryDisplay.emissiveIntensity = (0.3 + mood.monitor * 0.66) * cal.emissiveScale
       if (screenRef.current) {
         screenRef.current.style.opacity = String(cal.screenOpacity)
       }

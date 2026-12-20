@@ -9,6 +9,28 @@ interface MeshSnapshot {
   revealThreshold: number
 }
 
+/** An emissive material of the room, scaled during reconstruction and given back afterwards. */
+interface EmissiveRecord {
+  material: T.Material & { emissiveIntensity: number }
+  /** The value the scene wants; re-read whenever someone else wrote the material. */
+  base: number
+  /** The value this controller last wrote, to notice outside writes. */
+  written: number
+}
+
+/**
+ * Per-object flags read from `userData` (inherited by every descendant):
+ * - `recon: 'skip'`       leave the subtree out (steam, particles, effects)
+ * - `reconEdges: 'bbox'`  draw the 12 edges of the subtree's bounding box instead of mesh edges
+ * - `reconOrder: 0..1`    reveal order override for the subtree
+ * A material with `userData.recon === 'skip'` keeps its own emissive intensity.
+ */
+export type ReconUserData = {
+  recon?: 'skip'
+  reconEdges?: 'bbox'
+  reconOrder?: number
+}
+
 export interface ReconstructionUpdateResult {
   lightScale: number
   shadowScale: number
@@ -69,24 +91,29 @@ function easeInOutQuad(t: number): number {
  * directly on the existing `room` and `monitor` Three.js object hierarchies.
  */
 export class SpatialReconstructionController {
-  private readonly snapshots: MeshSnapshot[] = []
+  private snapshots: MeshSnapshot[] = []
+  private emissives = new Map<T.Material, EmissiveRecord>()
   private readonly clayOpaqueMat: T.MeshStandardMaterial
   private readonly clayGlassMat: T.MeshStandardMaterial
   private readonly edgeMaterial: T.ShaderMaterial
   private readonly edgeGeometry: T.BufferGeometry
   private readonly edgeMesh: T.LineSegments
-  private readonly floorGrid: T.GridHelper
+  private floorGrid: T.GridHelper
   private readonly group: T.Group
   private readonly baseClayColor = new T.Color('#463C32')
   private readonly targetClayColor = new T.Color('#7C6955')
+  private readonly bounds = new T.Box3()
+  private readonly boundsSize = new T.Vector3(1, 1, 1)
+  private gridOpacity = 0
+  private emissiveScale = 1
   private disposed = false
   private restored = false
 
   constructor(
     private readonly parentScene: T.Scene,
-    room: T.Group,
-    monitor: T.Group,
-    lowTier: boolean,
+    private readonly room: T.Group,
+    private readonly monitor: T.Group,
+    private readonly lowTier: boolean,
   ) {
     this.group = new T.Group()
     this.group.name = 'spatial-reconstruction-overlay'
@@ -107,121 +134,7 @@ export class SpatialReconstructionController {
       depthWrite: false,
     })
 
-    // Subtle architectural drafting floor grid
-    this.floorGrid = new T.GridHelper(10.8, 28, '#A59277', '#5C4F41')
-    this.floorGrid.position.set(0, 0.004, 0)
-    const gridMats = Array.isArray(this.floorGrid.material)
-      ? this.floorGrid.material
-      : [this.floorGrid.material]
-    for (const m of gridMats) {
-      m.transparent = true
-      m.opacity = 0
-      m.depthWrite = false
-    }
-    this.group.add(this.floorGrid)
-
-    // Snapshot all meshes & batch structural architectural edges
-    const posChunks: number[] = []
-    const orderChunks: number[] = []
-    const box = new T.Box3()
-    const center = new T.Vector3()
-    const sizeVec = new T.Vector3()
-    const vTemp = new T.Vector3()
-    const instanceMatrix = new T.Matrix4()
-    const composedMatrix = new T.Matrix4()
-
-    room.updateWorldMatrix(true, true)
-    monitor.updateWorldMatrix(true, true)
-
-    const edgeThresholdDeg = lowTier ? 28 : 22
-    const maxEdgeVertices = lowTier ? 44000 : 92000
-    let vertexCountTotal = 0
-
-    const collectFromRoot = (root: T.Group) => {
-      root.traverse(obj => {
-        if (!('isMesh' in obj && (obj as T.Mesh).isMesh)) return
-        const mesh = obj as T.Mesh
-        // Skip decorative steam sprites from wireframe/clay override
-        if (mesh.parent?.name === 'steam' || ('isMeshBasicMaterial' in mesh.material && (mesh.material as T.MeshBasicMaterial).transparent && (mesh.material as T.MeshBasicMaterial).opacity < 0.35)) {
-          return
-        }
-
-        box.setFromObject(mesh)
-        box.getCenter(center)
-        box.getSize(sizeVec)
-
-        const isGlass = isTransparentGlassMaterial(mesh.material)
-        const heightOrder = T.MathUtils.clamp(center.y / 3.4, 0, 1)
-        const radialOrder = T.MathUtils.clamp((center.x + center.z + 6.5) / 13.0, 0, 1)
-        const sizeBias = Math.max(sizeVec.x, sizeVec.y, sizeVec.z) > 2.2 ? -0.18 : 0.06
-        const revealThreshold = T.MathUtils.clamp(
-          heightOrder * 0.45 + radialOrder * 0.45 + sizeBias,
-          0.02,
-          0.94,
-        )
-
-        this.snapshots.push({
-          mesh,
-          originalMaterial: mesh.material,
-          originalVisible: mesh.visible,
-          isGlass,
-          revealThreshold,
-        })
-
-        // Extract crisp structural silhouette edges into a single batched LineSegments buffer
-        if (vertexCountTotal >= maxEdgeVertices) return
-        const triVerts = mesh.geometry.attributes.position?.count ?? 0
-        if (triVerts > (lowTier ? 2800 : 9000)) return
-        const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z)
-        if (lowTier && maxDim < 0.06) return
-
-        const edges = new T.EdgesGeometry(mesh.geometry, edgeThresholdDeg)
-        const posAttr = edges.attributes.position
-        if (posAttr && posAttr.count > 0) {
-          const isInstanced = 'isInstancedMesh' in mesh && Boolean((mesh as T.InstancedMesh).isInstancedMesh)
-          if (isInstanced) {
-            const inst = mesh as T.InstancedMesh
-            const count = Math.min(inst.count, 40)
-            for (let k = 0; k < count && vertexCountTotal < maxEdgeVertices; k++) {
-              inst.getMatrixAt(k, instanceMatrix)
-              composedMatrix.multiplyMatrices(mesh.matrixWorld, instanceMatrix)
-              for (let i = 0; i < posAttr.count; i++) {
-                vTemp.fromBufferAttribute(posAttr, i).applyMatrix4(composedMatrix)
-                posChunks.push(vTemp.x, vTemp.y, vTemp.z)
-                const vOrder = T.MathUtils.clamp(
-                  (vTemp.y / 3.5) * 0.55 + ((vTemp.x + vTemp.z + 6.5) / 13.0) * 0.45,
-                  0,
-                  1,
-                )
-                orderChunks.push(vOrder)
-              }
-              vertexCountTotal += posAttr.count
-            }
-          } else {
-            for (let i = 0; i < posAttr.count; i++) {
-              vTemp.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld)
-              posChunks.push(vTemp.x, vTemp.y, vTemp.z)
-              const vOrder = T.MathUtils.clamp(
-                (vTemp.y / 3.5) * 0.55 + ((vTemp.x + vTemp.z + 6.5) / 13.0) * 0.45,
-                0,
-                1,
-              )
-              orderChunks.push(vOrder)
-            }
-            vertexCountTotal += posAttr.count
-          }
-        }
-        edges.dispose()
-      })
-    }
-
-    collectFromRoot(room)
-    collectFromRoot(monitor)
-
     this.edgeGeometry = new T.BufferGeometry()
-    this.edgeGeometry.setAttribute('position', new T.Float32BufferAttribute(posChunks, 3))
-    this.edgeGeometry.setAttribute('aOrder', new T.Float32BufferAttribute(orderChunks, 1))
-
     this.edgeMaterial = new T.ShaderMaterial({
       uniforms: {
         uScan: { value: 0 },
@@ -234,12 +147,198 @@ export class SpatialReconstructionController {
       transparent: true,
       depthWrite: false,
     })
-
     this.edgeMesh = new T.LineSegments(this.edgeGeometry, this.edgeMaterial)
     this.edgeMesh.renderOrder = 5
     this.group.add(this.edgeMesh)
 
+    this.floorGrid = this.makeGrid()
+    this.scan()
     this.parentScene.add(this.group)
+  }
+
+  /**
+   * Re-reads `room` and `monitor`: call it after attaching objects that loaded later
+   * (a .glb model, say) so they get edges, clay and the material sweep too.
+   */
+  rescan(): void {
+    if (this.disposed) return
+    const wasRestored = this.restored
+    this.restoreAllOriginals()
+    this.restored = wasRestored
+    this.snapshots = []
+    this.scan()
+  }
+
+  /** Reveal order 0..1 of a world point inside the room bounds: height first, then the diagonal sweep. */
+  private orderOf(p: T.Vector3): number {
+    const { min } = this.bounds
+    const size = this.boundsSize
+    const height = (p.y - min.y) / size.y
+    const radial = (p.x - min.x + p.z - min.z) / (size.x + size.z)
+    return T.MathUtils.clamp(height * 0.55 + radial * 0.45, 0, 1)
+  }
+
+  private makeGrid(): T.GridHelper {
+    const center = this.bounds.isEmpty() ? new T.Vector3() : this.bounds.getCenter(new T.Vector3())
+    const span = Math.max(this.boundsSize.x, this.boundsSize.z) * 1.38
+    const grid = new T.GridHelper(span, 28, '#A59277', '#5C4F41')
+    grid.position.set(center.x, (this.bounds.isEmpty() ? 0 : this.bounds.min.y) + 0.004, center.z)
+    const mats = Array.isArray(grid.material) ? grid.material : [grid.material]
+    for (const m of mats) {
+      m.transparent = true
+      m.opacity = this.gridOpacity
+      m.depthWrite = false
+    }
+    grid.visible = this.gridOpacity > 0.004
+    return grid
+  }
+
+  private scan(): void {
+    const room = this.room
+    const monitor = this.monitor
+    room.updateWorldMatrix(true, true)
+    monitor.updateWorldMatrix(true, true)
+
+    this.bounds.makeEmpty()
+    this.bounds.union(new T.Box3().setFromObject(room)).union(new T.Box3().setFromObject(monitor))
+    if (this.bounds.isEmpty()) this.boundsSize.set(1, 1, 1)
+    else this.bounds.getSize(this.boundsSize).max(new T.Vector3(1e-3, 1e-3, 1e-3))
+    const largeDim = Math.max(this.boundsSize.x, this.boundsSize.y, this.boundsSize.z) * 0.28
+
+    this.group.remove(this.floorGrid)
+    this.floorGrid.geometry.dispose()
+    for (const m of Array.isArray(this.floorGrid.material) ? this.floorGrid.material : [this.floorGrid.material]) m.dispose()
+    this.floorGrid = this.makeGrid()
+    this.group.add(this.floorGrid)
+
+    const posChunks: number[] = []
+    const orderChunks: number[] = []
+    const box = new T.Box3()
+    const center = new T.Vector3()
+    const sizeVec = new T.Vector3()
+    const vTemp = new T.Vector3()
+    const instanceMatrix = new T.Matrix4()
+    const composedMatrix = new T.Matrix4()
+    const lowTier = this.lowTier
+    const edgeThresholdDeg = lowTier ? 28 : 22
+    const maxEdgeVertices = lowTier ? 44000 : 92000
+    let vertexCountTotal = 0
+    const seenEmissive = new Set<T.Material>()
+
+    const pushVertex = (v: T.Vector3, order: number | undefined) => {
+      posChunks.push(v.x, v.y, v.z)
+      orderChunks.push(order ?? this.orderOf(v))
+    }
+
+    const pushBoxEdges = (b: T.Box3, order: number | undefined) => {
+      if (b.isEmpty() || vertexCountTotal + 24 > maxEdgeVertices) return
+      const { min: a, max: z } = b
+      const c = [
+        [a.x, a.y, a.z], [z.x, a.y, a.z], [z.x, a.y, z.z], [a.x, a.y, z.z],
+        [a.x, z.y, a.z], [z.x, z.y, a.z], [z.x, z.y, z.z], [a.x, z.y, z.z],
+      ]
+      const pairs = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7]
+      for (const i of pairs) pushVertex(vTemp.set(c[i][0], c[i][1], c[i][2]), order)
+      vertexCountTotal += pairs.length
+    }
+
+    const recordEmissive = (mat: T.Material | T.Material[]) => {
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (seenEmissive.has(m)) continue
+        seenEmissive.add(m)
+        if (m.userData?.recon === 'skip') continue
+        const em = m as T.Material & { emissive?: T.Color; emissiveIntensity?: number }
+        if (!em.emissive || typeof em.emissiveIntensity !== 'number') continue
+        if (em.emissive.r + em.emissive.g + em.emissive.b <= 0) continue
+        const known = this.emissives.get(m)
+        // Keep the scene's base value when rescanning mid-transition.
+        if (known) continue
+        this.emissives.set(m, {
+          material: em as EmissiveRecord['material'],
+          base: em.emissiveIntensity,
+          written: em.emissiveIntensity,
+        })
+      }
+    }
+
+    const visitMesh = (mesh: T.Mesh, order: number | undefined, boxEdges: boolean) => {
+      box.setFromObject(mesh)
+      box.getCenter(center)
+      box.getSize(sizeVec)
+
+      const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z)
+      const sizeBias = maxDim > largeDim ? -0.18 : 0.06
+      const revealThreshold = T.MathUtils.clamp(order ?? this.orderOf(center) * 0.9 + sizeBias, 0.02, 0.94)
+
+      this.snapshots.push({
+        mesh,
+        originalMaterial: mesh.material,
+        originalVisible: mesh.visible,
+        isGlass: isTransparentGlassMaterial(mesh.material),
+        revealThreshold,
+      })
+      recordEmissive(mesh.material)
+
+      // Crisp structural silhouette edges, batched into one LineSegments buffer.
+      if (boxEdges || vertexCountTotal >= maxEdgeVertices) return
+      const triVerts = mesh.geometry.attributes.position?.count ?? 0
+      if (triVerts > (lowTier ? 2800 : 9000)) return
+      if (lowTier && maxDim < 0.06) return
+
+      const edges = new T.EdgesGeometry(mesh.geometry, edgeThresholdDeg)
+      const posAttr = edges.attributes.position
+      if (posAttr && posAttr.count > 0) {
+        const isInstanced = 'isInstancedMesh' in mesh && Boolean((mesh as T.InstancedMesh).isInstancedMesh)
+        const copies = isInstanced ? Math.min((mesh as T.InstancedMesh).count, 40) : 1
+        for (let k = 0; k < copies && vertexCountTotal < maxEdgeVertices; k++) {
+          if (isInstanced) {
+            ;(mesh as T.InstancedMesh).getMatrixAt(k, instanceMatrix)
+            composedMatrix.multiplyMatrices(mesh.matrixWorld, instanceMatrix)
+          } else {
+            composedMatrix.copy(mesh.matrixWorld)
+          }
+          for (let i = 0; i < posAttr.count; i++) {
+            pushVertex(vTemp.fromBufferAttribute(posAttr, i).applyMatrix4(composedMatrix), order)
+          }
+          vertexCountTotal += posAttr.count
+        }
+      }
+      edges.dispose()
+    }
+
+    const visit = (obj: T.Object3D, order: number | undefined, boxEdges: boolean) => {
+      const data = obj.userData as ReconUserData
+      if (data.recon === 'skip') return
+      if (typeof data.reconOrder === 'number') order = T.MathUtils.clamp(data.reconOrder, 0, 1)
+      if (data.reconEdges === 'bbox' && !boxEdges) {
+        pushBoxEdges(box.setFromObject(obj), order)
+        boxEdges = true
+      }
+      if ('isMesh' in obj && (obj as T.Mesh).isMesh) visitMesh(obj as T.Mesh, order, boxEdges)
+      for (const child of obj.children) visit(child, order, boxEdges)
+    }
+
+    visit(room, undefined, false)
+    visit(monitor, undefined, false)
+
+    // Forget emissive materials that left the scene.
+    for (const m of this.emissives.keys()) if (!seenEmissive.has(m)) this.emissives.delete(m)
+
+    this.edgeGeometry.setAttribute('position', new T.Float32BufferAttribute(posChunks, 3))
+    this.edgeGeometry.setAttribute('aOrder', new T.Float32BufferAttribute(orderChunks, 1))
+    this.edgeGeometry.computeBoundingSphere()
+  }
+
+  /** Scales every emissive material of the room, re-reading values the scene wrote meanwhile. */
+  private applyEmissive(scale: number): void {
+    this.emissiveScale = scale
+    for (const rec of this.emissives.values()) {
+      const current = rec.material.emissiveIntensity
+      if (current !== rec.written) rec.base = current
+      const next = rec.base * scale
+      rec.material.emissiveIntensity = next
+      rec.written = next
+    }
   }
 
   private setAllToClay(): void {
@@ -255,9 +354,16 @@ export class SpatialReconstructionController {
       snap.mesh.material = snap.originalMaterial
       snap.mesh.visible = snap.originalVisible
     }
+    if (this.emissiveScale !== 1) this.applyEmissive(1)
   }
 
   update(stage: ReconstructionStage, stageProgress01: number): ReconstructionUpdateResult {
+    const result = this.step(stage, stageProgress01)
+    if (!this.disposed) this.applyEmissive(result.emissiveScale)
+    return result
+  }
+
+  private step(stage: ReconstructionStage, stageProgress01: number): ReconstructionUpdateResult {
     if (this.disposed || stage === 'active') {
       this.restoreAllOriginals()
       return { lightScale: 1, shadowScale: 1, emissiveScale: 1, screenOpacity: 1, active: true }
@@ -339,6 +445,7 @@ export class SpatialReconstructionController {
   }
 
   private setGridOpacity(opacity: number): void {
+    this.gridOpacity = opacity
     const mats = Array.isArray(this.floorGrid.material)
       ? this.floorGrid.material
       : [this.floorGrid.material]
@@ -350,8 +457,8 @@ export class SpatialReconstructionController {
 
   dispose(): void {
     if (this.disposed) return
-    this.disposed = true
     this.restoreAllOriginals()
+    this.disposed = true
     this.parentScene.remove(this.group)
     this.edgeGeometry.dispose()
     this.edgeMaterial.dispose()
