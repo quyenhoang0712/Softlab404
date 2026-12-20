@@ -48,12 +48,12 @@ test('every registered route and alias resolves uniquely, ignoring command case'
 test('completion caps matches, ranks transpositions, and confines room and PIP prefixes', () => {
   assert.deepEqual(suggestCommands('s'), ['status', 'sound', 'sound on', 'sound off', 'secret']) // front commands only
   assert.equal(suggestCommands('hlep')[0], 'help')
-  // Hidden commands still run but are never offered: 'join room' is the one taught way in.
+  // Hidden commands still run but are never offered: 'join lab' is the one taught way in.
   assert.deepEqual(suggestCommands('pip ml '), [])
   assert.deepEqual(suggestCommands('pip '), ['pip intro', 'pip help'])
   assert.ok(!suggestCommands('room j').includes('room join'))
-  assert.deepEqual(suggestCommands('joi'), ['join room'])
-  assert.equal(suggestCommands('joinroom')[0], 'join room')
+  assert.deepEqual(suggestCommands('joi'), ['join lab'])
+  assert.equal(suggestCommands('jion lab')[0], 'join lab')
   assert.deepEqual(suggestCommands(''), [])
 })
 

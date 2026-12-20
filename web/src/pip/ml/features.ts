@@ -38,8 +38,8 @@ const SAFE_SET = new Set<string>(SAFE_COMMAND_VERBS)
 export function sanitizeCommandVerb(rawInput: string): SafeCommandVerb {
   const [first = '', second = ''] = rawInput.trim().toLowerCase().split(/\s+/)
   if (!first || first.startsWith('/')) return 'other'
-  // 'join room' is the taught spelling of 'joinroom'; reuse that verb so the model's features don't change.
-  if (first === 'join' && second === 'room') return 'joinroom'
+  // 'join lab' (and the earlier 'join room') mean 'joinroom'; reuse that verb so the model's features don't change.
+  if (first === 'join' && (second === 'lab' || second === 'room')) return 'joinroom'
   return SAFE_SET.has(first) ? (first as SafeCommandVerb) : 'other'
 }
 

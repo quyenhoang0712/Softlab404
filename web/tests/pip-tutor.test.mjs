@@ -81,13 +81,14 @@ test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_t
 
   const syntax1 = analyzeAndCorrectCommand('joinroom01')
   assert.equal(syntax1.kind, 'syntax')
-  assert.equal(syntax1.suggestedCommand, 'join room')
+  assert.equal(syntax1.suggestedCommand, 'join lab')
 
-  // 'join room' is the taught form, with or without a target; 'enter room' is pointed to it.
-  assert.equal(analyzeAndCorrectCommand('join room').kind, 'valid')
-  assert.equal(analyzeAndCorrectCommand('join room lab').kind, 'valid')
-  assert.equal(analyzeAndCorrectCommand('join room 02').suggestedCommand, 'join room')
-  assert.equal(analyzeAndCorrectCommand('enter room 01').suggestedCommand, 'join room')
+  // 'join lab' is the taught form, with or without a target; 'enter room' is pointed to it.
+  assert.equal(analyzeAndCorrectCommand('join lab').kind, 'valid')
+  assert.equal(analyzeAndCorrectCommand('join lab lab').kind, 'valid')
+  assert.equal(analyzeAndCorrectCommand('join room').kind, 'valid', "the earlier 'join room' still counts as valid")
+  assert.equal(analyzeAndCorrectCommand('join lab 02').suggestedCommand, 'join lab')
+  assert.equal(analyzeAndCorrectCommand('enter room 01').suggestedCommand, 'join lab')
 
   const syntax2 = analyzeAndCorrectCommand('lang vn')
   assert.equal(syntax2.kind, 'syntax')
@@ -99,7 +100,7 @@ test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_t
 
   const offline = analyzeAndCorrectCommand('joinroom 02')
   assert.equal(offline.kind, 'offline_target')
-  assert.equal(offline.suggestedCommand, 'join room')
+  assert.equal(offline.suggestedCommand, 'join lab')
 
   const unsupported = analyzeAndCorrectCommand('sudo rm -rf /')
   assert.equal(unsupported.kind, 'unsupported')
@@ -146,7 +147,7 @@ test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify li
   // Natural language Vietnamese ask
   const viAsk = tutor.ask('làm sao vào phòng 01', 'vi')
   assert.equal(viAsk.intentPrediction.intent, 'room_navigation')
-  assert.equal(viAsk.suggestedCommand, 'join room')
+  assert.equal(viAsk.suggestedCommand, 'join lab')
 
   // Out-of-domain rejection
   const unk = tutor.ask('sudo rm -rf /', 'en')
@@ -155,7 +156,7 @@ test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify li
 
   // Explain real command
   const exp = tutor.explain('joinroom', 'en')
-  assert.ok(exp.lines.some(l => l.text.includes('syntax') && l.text.includes('join room')))
+  assert.ok(exp.lines.some(l => l.text.includes('syntax') && l.text.includes('join lab')))
 
   // Start lesson 1 and verify completion via live command observation
   const l1 = tutor.openLesson('1', 'en')
@@ -193,5 +194,5 @@ test('everyday words that are also command names do not hijack room questions', 
     const res = tutor.ask(q, lang)
     assert.ok(!['enter', 'room'].includes(res.suggestedCommand), `${q} → ${res.suggestedCommand}`)
   }
-  assert.equal(tutor.ask('how do i enter room 01', 'en').suggestedCommand, 'join room')
+  assert.equal(tutor.ask('how do i enter room 01', 'en').suggestedCommand, 'join lab')
 })

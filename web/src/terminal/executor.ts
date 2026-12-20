@@ -30,13 +30,13 @@ export type CommandResult =
 export { TOP_LEVEL_COMMANDS } from '../config/commandNames'
 
 /** Quick-command chips under the Terminal, ordered for a first visit. */
-export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['join room', 'help', 'pip intro', 'lang']
+export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['join lab', 'help', 'pip intro', 'lang']
 
 /** What the front Terminal shows for 'help': exactly FRONT_COMMANDS, with usage hints where useful. */
 function frontHelpLines(lang: Lang): Omit<TerminalLine, 'id'>[] {
   const d = getDictionary(lang).terminal
   const usage: Record<(typeof FRONT_COMMANDS)[number], string> = {
-    'join room': 'join room', help: 'help', about: 'about', status: 'status', lang: 'lang vi|en',
+    'join lab': 'join lab', help: 'help', about: 'about', status: 'status', lang: 'lang vi|en',
     sound: 'sound on|off', clear: 'clear', 'pip intro': 'pip intro', 'pip help': 'pip help',
   }
   const width = Math.max(...Object.values(usage).map(u => u.length)) + 2

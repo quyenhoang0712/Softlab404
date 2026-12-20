@@ -94,6 +94,7 @@ test('spring physics converges smoothly and animation state machine handles tran
 
 test('privacy sanitizer blocks sensitive inputs and feature vector is normalized to [0, 1]^8', () => {
   assert.equal(sanitizeCommandVerb('joinroom 01'), 'joinroom')
+  assert.equal(sanitizeCommandVerb('join lab'), 'joinroom')
   assert.equal(sanitizeCommandVerb('join room'), 'joinroom')
   assert.equal(sanitizeCommandVerb('join'), 'other')
   assert.equal(sanitizeCommandVerb('pip predict'), 'pip')
@@ -143,7 +144,7 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
   model.recordCommand('rooms', baseNow + 6000)
   const cmdPred = model.predictCommand()
   // Learned verbs map to the front-Terminal command PIP may propose.
-  assert.equal(cmdPred.command, 'join room')
+  assert.equal(cmdPred.command, 'join lab')
   assert.equal(cmdPred.reason, 'markov')
 
   // Train LinUCB with positive rewards on 'playful_cheer' and negative on 'rest_nap'
@@ -197,7 +198,7 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
       const card = runTerminalCommand(input, lang)
       assert.equal(card.kind, 'output', input)
       const text = card.lines.map(l => l.text).join('\n')
-      assert.ok(text.includes('pip intro') && text.includes('pip help') && text.includes('join room'), `${lang} ${input}`)
+      assert.ok(text.includes('pip intro') && text.includes('pip help') && text.includes('join lab'), `${lang} ${input}`)
       assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)\b/.test(text), `${lang} ${input} hides deep groups`)
     }
   }

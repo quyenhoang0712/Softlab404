@@ -37,8 +37,8 @@ const offlineRoomErrors = (verb: string): CommandKnowledgeEntry['commonErrors'] 
     pattern: `${verb} ${room.code} / ${verb} ${room.slug}`,
     cause: { en: `${room.shortPath} is not open yet.`, vi: `${room.shortPath} chưa mở.` },
     fix: {
-      en: "Type 'join room' to enter the lab, or check 'status'.",
-      vi: "Gõ 'join room' để vào phòng lab, hoặc xem 'status'.",
+      en: "Type 'join lab' to enter the lab, or check 'status'.",
+      vi: "Gõ 'join lab' để vào phòng lab, hoặc xem 'status'.",
     },
   }))
 
@@ -107,17 +107,17 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
   },
   {
     command: 'joinroom',
-    syntax: 'join room',
+    syntax: 'join lab',
     args: ['optional room (01, lab); with one room open, none is needed'],
-    // 'join' lets lookups of the taught form 'join room' (first word 'join') land here.
-    aliases: ['join', 'join room', 'enter', 'enterroom', 'cd'],
+    // 'join' lets lookups of the taught form 'join lab' (first word 'join') land here.
+    aliases: ['join', 'join lab', 'join room', 'enter', 'enterroom', 'cd'],
     skillGroup: 'rooms',
     difficulty: 'beginner',
     purpose: {
       en: 'Enter an online 3D spatial room (currently 01 / lab with real-time computer vision).',
       vi: 'Vào phòng không gian 3D đang trực tuyến (hiện có 01 / lab với thị giác máy tính thời gian thực).',
     },
-    examples: ['join room', 'joinroom'],
+    examples: ['join lab', 'joinroom'],
     preconditions: {
       en: "Target room must be online. Check with 'rooms' or 'room status'.",
       vi: "Phòng đích phải đang trực tuyến. Kiểm tra bằng 'rooms' hoặc 'room status'.",
@@ -127,7 +127,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
       {
         pattern: 'enter room',
         cause: { en: "'enter room' is not a command.", vi: "'enter room' không phải là lệnh." },
-        fix: { en: "Type 'join room' to enter the lab.", vi: "Gõ 'join room' để vào phòng lab." },
+        fix: { en: "Type 'join lab' to enter the lab.", vi: "Gõ 'join lab' để vào phòng lab." },
       },
     ],
   },

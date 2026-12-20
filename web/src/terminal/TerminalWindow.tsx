@@ -877,7 +877,7 @@ export function TerminalWindow({
                 disabled={isLocked || !online}
                 onClick={() => {
                   if (!booted) skipBoot()
-                  execute('join room')
+                  execute('join lab')
                 }}
               >
                 <span>{t.terminal.joinPrimaryBtn}</span>

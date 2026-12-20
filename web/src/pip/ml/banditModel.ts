@@ -51,7 +51,7 @@ const ARM_ANIMATIONS: Record<PipActionArmId, readonly PipAnimationId[]> = {
 // What PIP may propose on the front Terminal: only commands shown there (see FRONT_COMMANDS).
 // Kept at 8 entries so the Laplace smoothing below gives the same probabilities as before.
 const SUGGESTABLE_COMMANDS = [
-  'join room',
+  'join lab',
   'help',
   'about',
   'status',
@@ -63,12 +63,12 @@ const SUGGESTABLE_COMMANDS = [
 
 // Learned verbs still include hidden ones (rooms, neofetch…); each maps to the front command it stands for.
 const VERB_TO_SUGGESTION: Partial<Record<SafeCommandVerb, string>> = {
-  joinroom: 'join room',
-  enterroom: 'join room',
-  enter: 'join room',
-  cd: 'join room',
-  rooms: 'join room',
-  ls: 'join room',
+  joinroom: 'join lab',
+  enterroom: 'join lab',
+  enter: 'join lab',
+  cd: 'join lab',
+  rooms: 'join lab',
+  ls: 'join lab',
   help: 'help',
   about: 'about',
   neofetch: 'about',
@@ -227,7 +227,7 @@ export class PipBanditModel {
     if (totalFreq > 0) {
       freqEntries.sort((a, b) => b[1] - a[1])
       const [topVerb, count] = freqEntries[0]
-      const mapped = VERB_TO_SUGGESTION[topVerb as SafeCommandVerb] ?? 'join room'
+      const mapped = VERB_TO_SUGGESTION[topVerb as SafeCommandVerb] ?? 'join lab'
       const prob = (count + 1) / (totalFreq + SUGGESTABLE_COMMANDS.length)
       return {
         command: mapped,

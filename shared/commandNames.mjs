@@ -16,8 +16,9 @@ export const commandRegistry = [
   command('SYSTEM', 'whoami', 'Danh tính phiên', 'Session identity'),
   command('SYSTEM', 'date', 'Giờ địa phương', 'Local time'),
   command('WORKSPACE', 'room list', 'Danh sách phòng', 'List rooms', ['rooms', 'ls']),
-  // 'join room' is the taught way in: with one room there is nothing to choose, so no argument is needed.
-  command('WORKSPACE', 'room join', 'Vào phòng lab', 'Enter the lab', ['join room', 'joinroom', 'enter'], 'join room'),
+  // 'join lab' is the taught way in: with one room there is nothing to choose, so no argument is needed.
+  // 'join room', 'joinroom' and 'enter' keep working for anyone who learned them earlier.
+  command('WORKSPACE', 'room join', 'Vào phòng lab', 'Enter the lab', ['join lab', 'join room', 'joinroom', 'enter'], 'join lab'),
   command('WORKSPACE', 'room info', 'Thông tin phòng', 'Room details', [], 'room info 01'),
   command('WORKSPACE', 'room exit', 'Về Terminal gốc', 'Return to root', ['back', 'exit']),
   command('WORKSPACE', 'room status', 'Trạng thái các phòng', 'Room availability'),
@@ -32,5 +33,5 @@ export const commandRegistry = [
   command('CONFIG', 'sound', 'Âm thanh Terminal', 'Terminal sound', [], 'sound on|off'),
 ]
 
-// First word of every path and alias ('join room' contributes 'join'): what analytics accepts as a command name.
+// First word of every path and alias ('join lab' contributes 'join'): what analytics accepts as a command name.
 export const TOP_LEVEL_COMMANDS = [...new Set([...commandRegistry.flatMap(c => [c.path, ...c.aliases].map(p => p.split(' ')[0])), 'secret'])]

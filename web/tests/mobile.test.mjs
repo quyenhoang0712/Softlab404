@@ -64,7 +64,7 @@ test('computeInferenceProfile scales down resolution and inference rate cleanly 
 })
 
 test('QUICK_TERMINAL_COMMANDS are the front-Terminal set, backed by real TOP_LEVEL_COMMANDS and execute cleanly', () => {
-  assert.deepEqual([...QUICK_TERMINAL_COMMANDS], ['join room', 'help', 'pip intro', 'lang'])
+  assert.deepEqual([...QUICK_TERMINAL_COMMANDS], ['join lab', 'help', 'pip intro', 'lang'])
   for (const cmd of QUICK_TERMINAL_COMMANDS) {
     const head = cmd.split(' ')[0]
     assert.ok(TOP_LEVEL_COMMANDS.includes(head), `${head} missing from TOP_LEVEL_COMMANDS`)

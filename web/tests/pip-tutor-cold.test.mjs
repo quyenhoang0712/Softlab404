@@ -46,8 +46,8 @@ test('PIP answers in basic mode while the intent model is still loading, never a
   assert.equal(vi.intentPrediction.modelReady, false)
   assert.match(vi.lines[0].text, /PIP đang tải mô hình…/)
   assert.doesNotMatch(text(vi), OUT_OF_SCOPE)
-  assert.equal(vi.suggestedCommand, 'join room')
-  assert.ok(vi.lines.some(l => /cú pháp +join room/.test(l.text)), 'explains the suggested command from the knowledge base')
+  assert.equal(vi.suggestedCommand, 'join lab')
+  assert.ok(vi.lines.some(l => /cú pháp +join lab/.test(l.text)), 'explains the suggested command from the knowledge base')
 
   // Asking started the download; later questions in the meantime say so too.
   assert.equal(getIntentModelLoadState(), 'loading')
@@ -82,7 +82,7 @@ test('a failed model download is reported as a load error, not as an out-of-scop
     assert.equal(res.lines[0].tone, 'amber')
     assert.match(res.lines[0].text, pattern)
     assert.doesNotMatch(text(res), OUT_OF_SCOPE)
-    assert.equal(res.suggestedCommand, 'join room')
+    assert.equal(res.suggestedCommand, 'join lab')
     // Each question retries the download in the background.
     await loadIntentModel().catch(() => {})
   }

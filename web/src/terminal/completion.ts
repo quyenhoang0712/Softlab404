@@ -6,7 +6,7 @@ import { damerauLevenshteinDistance } from '../pip/commands/commandDistance'
  * runs when typed, but stays out of sight until it moves into the lab's own Terminal.
  */
 export const FRONT_COMMANDS = [
-  'join room', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
+  'join lab', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
 ] as const
 
 const candidates = [

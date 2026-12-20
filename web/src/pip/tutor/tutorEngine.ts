@@ -54,7 +54,7 @@ function extractMentionedCommand(query: string): string | null {
   }
   if (/tiếng việt|tieng viet|vietnamese/.test(lower)) return 'lang vi'
   if (/tiếng anh|tieng anh|english/.test(lower)) return 'lang en'
-  if (/phòng 0?1|phong 0?1|room 0?1|\blab\b|workspace|vision|hand tracking|camera/.test(lower)) return 'join room'
+  if (/phòng 0?1|phong 0?1|room 0?1|\blab\b|workspace|vision|hand tracking|camera/.test(lower)) return 'join lab'
   if (/phòng|phong|room/.test(lower)) return 'rooms'
   if (/lịch sử|lich su|history/.test(lower)) return 'history'
   if (/xóa màn|xoa man|clear/.test(lower)) return 'clear'
@@ -66,7 +66,7 @@ function extractMentionedCommand(query: string): string | null {
 function defaultCommandForIntent(intent: TutorIntentId): string | null {
   switch (intent) {
     case 'room_navigation':
-      return 'join room'
+      return 'join lab'
     case 'beginner_tutorial':
       return 'pip lesson 1'
     case 'contextual_recommendation':
@@ -176,8 +176,8 @@ export class PipTutorEngine {
     if (!target) {
       lines.push({
         text: vi
-          ? "  Ở chế độ cơ bản PIP chưa hiểu câu này. Thử 'help' hoặc 'join room'."
-          : "  In basic mode PIP couldn't match this question. Try 'help' or 'join room'.",
+          ? "  Ở chế độ cơ bản PIP chưa hiểu câu này. Thử 'help' hoặc 'join lab'."
+          : "  In basic mode PIP couldn't match this question. Try 'help' or 'join lab'.",
         tone: 'muted',
       })
       return {

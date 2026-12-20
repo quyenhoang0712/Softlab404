@@ -138,27 +138,33 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   assert.equal(invalidNode.kind, 'output')
   assert.equal(invalidNode.lines[0].tone, 'error')
 
-  const typoCmd = runTerminalCommand('joinroo')
+  const typoCmd = runTerminalCommand('jion lab')
   assert.equal(typoCmd.kind, 'output')
   assert.equal(typoCmd.lines[0].tone, 'error')
-  assert.match(typoCmd.lines[1].text, /join room/)
+  assert.match(typoCmd.lines[1].text, /join lab/)
 })
+
+const findHelp = (command, lang) =>
+  runTerminalCommand('help', lang).lines.map(l => l.text.trim()).find(t => t.startsWith(command + ' '))?.split('· ')[1]
 
 test('terminal autocomplete offers only the front commands', () => {
   assert.equal(autocompleteCommand('he'), 'help')
-  assert.equal(autocompleteCommand('join'), 'join room')
+  assert.equal(autocompleteCommand('join'), 'join lab')
+  assert.equal(autocompleteCommand('join r'), 'join r', "the earlier 'join room' is never offered")
+  assert.equal(findHelp('join lab', 'en'), 'enter the lab — listen, focus & explore')
+  assert.equal(findHelp('join lab', 'vi'), 'bước vào phòng — nghe nhạc, làm việc & khám phá')
   assert.equal(autocompleteCommand('pip i'), 'pip intro')
   assert.equal(autocompleteCommand('pip h'), 'pip help')
   assert.equal(autocompleteCommand('lang v'), 'lang vi')
   assert.equal(autocompleteCommand('sound o'), 'sound on')
   assert.equal(autocompleteCommand('sec'), 'secret')
-  assert.equal(getInlineSuggestion('join'), ' room')
+  assert.equal(getInlineSuggestion('join'), ' lab')
   assert.equal(getInlineSuggestion('st'), 'atus')
 
   // Every hidden command still runs but is never offered, whatever the visitor starts typing.
   const offered = new Set([...'abcdefghijklmnopqrstuvwxyz'].flatMap(ch => suggestCommands(ch))
-    .concat(['joinroom ', 'room ', 'cd ', 'enter', 'neo', 'hist', 'api ', 'pip ', 'pip a', 'pip t', 'pip ml'].flatMap(q => suggestCommands(q))))
-  const front = ['join room', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
+    .concat(['join r', 'join room', 'joinroom ', 'room ', 'cd ', 'enter', 'neo', 'hist', 'api ', 'pip ', 'pip a', 'pip t', 'pip ml'].flatMap(q => suggestCommands(q))))
+  const front = ['join lab', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
     'lang vi', 'lang en', 'sound on', 'sound off', 'secret']
   for (const c of offered) assert.ok(front.includes(c), `hidden command offered: ${c}`)
 })
@@ -266,7 +272,7 @@ test('admin command routes privately and stays out of help and autocomplete', ()
 test('runtime room closure is reflected in listings, selectors and direct navigation', () => {
   const rooms = applyRoomOverrides([{ id: 'node_01', status: 'offline' }, { id: 'node_02', status: 'active' }])
   assert.equal(rooms[1].status, 'offline')
-  for (const command of ['join room', 'joinroom 01', 'joinroom lab', 'cd workspace', 'enterroom node_01']) {
+  for (const command of ['join lab', 'joinroom 01', 'joinroom lab', 'cd workspace', 'enterroom node_01']) {
     assert.equal(runTerminalCommand(command, 'en', false, [], rooms).kind, 'output')
   }
   assert.match(runTerminalCommand('1', 'vi', true, [], rooms).lines[0].text, /tạm đóng/)
@@ -279,8 +285,8 @@ test('about, status and the room selector content come from the room registry', 
   const about = runTerminalCommand('about', 'en').lines
   assert.equal(about[0].tone, 'sand')
   assert.equal(about.at(-1).tone, 'muted')
-  assert.ok(about.some(l => l.text === "the lab: 01 / lab — Interactive 3D Lab · type 'join room' to step in."))
-  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text === "phòng lab: 01 / lab — Phòng lab 3D tương tác · gõ 'join room' để bước vào."))
+  assert.ok(about.some(l => l.text === "type 'join lab' to step in."))
+  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text === "gõ 'join lab' để bước vào."))
 
   // A runtime closure of room 01 is reflected without any hard-coded room text.
   const closed = applyRoomOverrides([{ id: 'node_01', status: 'offline' }])
@@ -292,9 +298,10 @@ test('about, status and the room selector content come from the room registry', 
   assert.ok(!status.some(t => t.includes('room_02')), 'unimplemented rooms are not service rows')
   assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  lab +offline/.test(l.text) && l.tone === 'amber'))
 
-  // 'about' speaks of the single lab, not of several rooms.
-  assert.ok(about.some(l => l.text === 'a warm architectural 3D lab for exploring computer vision and hand tracking.'))
-  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text === 'phòng lab 3D ấm áp để khám phá thị giác máy tính và nhận diện cử chỉ tay.'))
+  // 'about' states SoftLab's goal: a warm 3D room to work, listen, change the light and explore experiments.
+  assert.ok(about.some(l => l.text.startsWith('a warm 3D room in your browser: sit down to work, play some music, change the light')))
+  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text.startsWith('một căn phòng 3D ấm áp ngay trên trình duyệt: vào ngồi làm việc, nghe nhạc, đổi ánh sáng')))
+  assert.equal(runTerminalCommand('about', 'en').lines.length, 4)
 
   // The front Terminal's own output never mentions the room still in development.
   for (const lang of ['en', 'vi']) {
@@ -308,31 +315,32 @@ test('about, status and the room selector content come from the room registry', 
 })
 
 test('help lists exactly the front commands, in both languages, and hides everything else', () => {
-  const front = ['join room', 'help', 'about', 'status', 'lang vi|en', 'sound on|off', 'clear', 'pip intro', 'pip help']
+  const front = ['join lab', 'help', 'about', 'status', 'lang vi|en', 'sound on|off', 'clear', 'pip intro', 'pip help']
   for (const lang of ['en', 'vi']) {
     const lines = runTerminalCommand('help', lang).lines
     assert.equal(lines[0].tone, 'sand')
     const commands = lines.slice(1, -1).map(l => l.text.trim().split('·')[0].trim())
     assert.deepEqual(commands, front, lang)
-    assert.match(lines.at(-1).text, /join room/)
+    assert.match(lines.at(-1).text, /join lab/)
     const all = lines.map(l => l.text).join('\n')
     assert.ok(!/\b(rooms|ls|enterroom|joinroom|neofetch|history|whoami|version|config|api|cd)\b/.test(all), `${lang}: hidden command shown`)
     assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)/.test(all), `${lang}: deep PIP group shown`)
     // Unknown help topics fall back to the same list instead of naming the categories.
     assert.deepEqual(runTerminalCommand('help nothing', lang).lines, lines)
   }
-  assert.match(runTerminalCommand('help', 'vi').lines[1].text, /vào phòng lab 3D/)
+  assert.match(runTerminalCommand('help', 'vi').lines[1].text, /bước vào phòng — nghe nhạc, làm việc & khám phá/)
   // Hidden but still working: category help for anyone who knows it.
   assert.ok(runTerminalCommand('help workspace').lines.some(l => l.text.startsWith('room status')))
 })
 
-test("'join room' and bare 'joinroom' enter 01 / lab directly, without a target or the selector", () => {
-  for (const input of ['join room', 'JOIN ROOM', 'joinroom', 'join room lab', 'join room 01']) {
+test("'join lab' and every earlier spelling enter 01 / lab directly, without a target or the selector", () => {
+  // 'join lab' is taught; 'join room', 'joinroom', 'room join', 'enter', 'cd' keep working for backward compatibility.
+  for (const input of ['join lab', 'JOIN LAB', 'join lab 01', 'join room', 'joinroom', 'joinroom 01', 'joinroom lab', 'room join', 'enter', 'cd lab', 'join room lab']) {
     const result = runTerminalCommand(input)
     assert.equal(result.kind, 'enter', input)
     assert.equal(result.roomId, 'node_01', input)
   }
-  assert.equal(runTerminalCommand('join room 02').lines[0].tone, 'amber')
+  assert.equal(runTerminalCommand('join lab 02').lines[0].tone, 'amber')
   // Hidden multi-room and system commands keep working.
   for (const input of ['rooms', 'ls', 'room list', 'room status', 'room info 01', 'neofetch', 'version', 'history', 'whoami', 'date', 'config', 'api status', 'language']) {
     assert.equal(runTerminalCommand(input).kind, 'output', input)

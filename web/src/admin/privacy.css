@@ -1,6 +1,6 @@
 /*
  * /privacy wears the Terminal's look: warm espresso surfaces, thin sand borders, mono type and a
- * sand primary button (like the 'join room' button). Scoped to .privacy-page so the admin sign-in,
+ * sand primary button (like the 'join lab' button). Scoped to .privacy-page so the admin sign-in,
  * which shares admin.css, keeps its own palette. style.css is not loaded on this route, so the
  * Terminal's values are repeated here (source: :root in src/style.css).
  */
@@ -60,7 +60,7 @@
   accent-color: #d9c4a5;
 }
 
-/* Same treatment as the Terminal's primary 'join room' button. */
+/* Same treatment as the Terminal's primary 'join lab' button. */
 .ac.privacy-page .primary {
   background: #d9c4a5;
   color: #171410;

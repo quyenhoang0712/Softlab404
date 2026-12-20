@@ -71,8 +71,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   const trimmed = rawInput.trim()
   const lower = trimmed.toLowerCase()
   const words = lower.split(/\s+/).filter(Boolean)
-  // 'join room [target]' is the taught form of 'joinroom [target]': check it with the same rules.
-  const parts = words[0] === 'join' && words[1] === 'room' ? ['joinroom', ...words.slice(2)] : words
+  // 'join lab' (taught) and 'join room' (earlier name) mean 'joinroom [target]': check them with the same rules.
+  const parts = words[0] === 'join' && (words[1] === 'lab' || words[1] === 'room') ? ['joinroom', ...words.slice(2)] : words
   const cmd = parts[0] ?? ''
   const arg1 = parts[1] ?? ''
   const rest = parts.slice(1).join(' ')
@@ -106,8 +106,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   // Common merged-token syntax mistake: "joinroom01", "enterroom01"
   const mergedRoom = lower.match(/^(joinroom|enterroom|enter|cd)(01|02|1|2|lab|workspace|vision|personal)$/)
   if (mergedRoom) {
-    // Only one room is open, so the fix is always the taught 'join room'.
-    const fixed = 'join room'
+    // Only one room is open, so the fix is always the taught 'join lab'.
+    const fixed = 'join lab'
     return {
       kind: 'syntax',
       originalInput: rawInput,
@@ -121,17 +121,17 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     }
   }
 
-  // "enter room 01" reads naturally but is not a command: point to 'join room'.
+  // "enter room 01" reads naturally but is not a command: point to 'join lab'.
   if (cmd === 'enter' && arg1 === 'room') {
     return {
       kind: 'syntax',
       originalInput: rawInput,
-      suggestedCommand: 'join room',
+      suggestedCommand: 'join lab',
       similarity: 0.88,
       requiresConfirmation: true,
       reason: {
-        en: "To enter the lab, type 'join room'.",
-        vi: "Để vào phòng lab, gõ 'join room'.",
+        en: "To enter the lab, type 'join lab'.",
+        vi: "Để vào phòng lab, gõ 'join lab'.",
       },
     }
   }
@@ -191,7 +191,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       if (!room) {
         const roomCandidates = ['01', 'lab', 'workspace']
         const close = findClosestInList(rest, roomCandidates)
-        const sug = close && close.dist <= 3 ? `${cmd} ${close.match}` : 'join room'
+        const sug = close && close.dist <= 3 ? `${cmd} ${close.match}` : 'join lab'
         return {
           kind: 'typo',
           originalInput: rawInput,
@@ -208,12 +208,12 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
         return {
           kind: 'offline_target',
           originalInput: rawInput,
-          suggestedCommand: 'join room',
+          suggestedCommand: 'join lab',
           similarity: 0.8,
           requiresConfirmation: true,
           reason: {
-            en: `${room.shortPath} is currently offline (under development). Type 'join room' to enter the lab.`,
-            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Gõ 'join room' để vào phòng lab.`,
+            en: `${room.shortPath} is currently offline (under development). Type 'join lab' to enter the lab.`,
+            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Gõ 'join lab' để vào phòng lab.`,
           },
         }
       }
@@ -362,7 +362,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   const intentPred = classifyTutorIntent(trimmed)
   if (!intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
     const intentToCmd: Partial<Record<typeof intentPred.intent, string>> = {
-      room_navigation: 'join room',
+      room_navigation: 'join lab',
       beginner_tutorial: 'pip intro',
       contextual_recommendation: 'help',
       advanced_usage: 'help',
