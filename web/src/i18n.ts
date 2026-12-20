@@ -49,7 +49,8 @@ export interface Dictionary {
     bootLines: readonly BootLine[]
     /** Intro lines of 'about'; the room line is built from the registry by aboutRooms. */
     aboutLines: readonly string[]
-    aboutRooms: (online: string, offline: string) => string
+    /** 'about' room line: the open lab(s), or a closed notice when none is open right now. */
+    aboutRooms: (open: string) => string
     lsHeader: string
     roomsHeader: string
     roomStatusHeader: string
@@ -255,17 +256,17 @@ const en: Dictionary = {
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
-      'a warm architectural 3D space where each node explores a technical craft.',
+      'a warm architectural 3D lab for exploring computer vision and hand tracking.',
       'crafted by casablanca.',
     ],
-    aboutRooms: (online, offline) => `online: ${online || '—'}${offline ? ` · offline: ${offline}` : ''}.`,
+    aboutRooms: open => (open ? `the lab: ${open} · type 'join room' to step in.` : 'the lab is temporarily closed.'),
     lsHeader: 'available nodes:',
     roomsHeader: 'spatial nodes:',
     roomStatusHeader: 'room status:',
     helpHeader: 'commands:',
     helpFooter: "new here? type 'join room' to step into the lab.",
     helpCommands: {
-      'join room': 'enter the 3D lab (01 / lab)',
+      'join room': 'enter the 3D lab',
       help: 'show this list',
       about: 'about Softlab',
       status: 'service status',
@@ -482,17 +483,17 @@ const vi: Dictionary = {
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
-      'không gian 3D ấm áp nơi mỗi căn phòng khám phá một lĩnh vực công nghệ.',
+      'phòng lab 3D ấm áp để khám phá thị giác máy tính và nhận diện cử chỉ tay.',
       'crafted by casablanca.',
     ],
-    aboutRooms: (online, offline) => `trực tuyến: ${online || '—'}${offline ? ` · ngoại tuyến: ${offline}` : ''}.`,
+    aboutRooms: open => (open ? `phòng lab: ${open} · gõ 'join room' để bước vào.` : 'phòng lab đang tạm đóng.'),
     lsHeader: 'các node hiện có:',
     roomsHeader: 'danh sách phòng:',
     roomStatusHeader: 'trạng thái phòng:',
     helpHeader: 'các lệnh:',
     helpFooter: "mới đến? gõ 'join room' để bước vào phòng lab.",
     helpCommands: {
-      'join room': 'vào phòng lab 3D (01 / lab)',
+      'join room': 'vào phòng lab 3D',
       help: 'xem danh sách này',
       about: 'giới thiệu Softlab',
       status: 'trạng thái dịch vụ',

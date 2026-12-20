@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Languages } from 'lucide-react'
 import { consent, optedOut, saveConsent } from '../analytics/privacy'
 import { adminCopy, readAdminLang, saveAdminLang, type AdminLang } from './i18n'
+import '@fontsource-variable/jetbrains-mono'
 import './admin.css'
+import './privacy.css'
 
 export default function Privacy() {
   const [lang, setLang] = useState<AdminLang>(readAdminLang),
@@ -10,7 +12,7 @@ export default function Privacy() {
     [status, setStatus] = useState('')
   const t = adminCopy[lang].privacy
   return (
-    <main className="ac auth">
+    <main className="ac auth privacy-page">
       <section className="auth-card">
         <div className="auth-top">
           <a className="brand" href="/">

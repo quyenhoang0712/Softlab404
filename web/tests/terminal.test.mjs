@@ -78,7 +78,7 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   assert.ok(!roomList.includes('personal'))
   const roomStatus = runTerminalCommand('room status').lines
   assert.match(roomStatus[1].text, /01 \/ lab\s+online/)
-  assert.match(roomStatus[2].text, /02 \/ personal\s+offline/)
+  assert.equal(roomStatus.length, 2, 'rooms still in development are not listed')
   assert.ok(runTerminalCommand('help').lines.some(l => l.text.includes('pip help')))
   assert.equal(runTerminalCommand('whoami').lines[0].text, 'guest@softlab')
   assert.equal(runTerminalCommand('clear').kind, 'clear')
@@ -220,7 +220,7 @@ test('single source of truth centralizes system metadata, tools, neofetch output
   const joined = neo.lines.map(l => l.text).join('\n')
   assert.ok(joined.includes(SYSTEM_CONFIG.osName))
   assert.ok(joined.includes('01/lab [online]'))
-  assert.ok(joined.includes('02/personal [offline]'))
+  assert.ok(!/02 ?\/ ?personal|node_02/.test(joined))
 })
 
 test('SpatialReconstructionController temporarily applies clay materials and restores originals cleanly', () => {
@@ -279,17 +279,32 @@ test('about, status and the room selector content come from the room registry', 
   const about = runTerminalCommand('about', 'en').lines
   assert.equal(about[0].tone, 'sand')
   assert.equal(about.at(-1).tone, 'muted')
-  assert.ok(about.some(l => l.text === 'online: 01 / lab (Interactive 3D Lab) · offline: 02 / personal.'))
-  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text.startsWith('trực tuyến: 01 / lab (Phòng lab 3D tương tác)')))
+  assert.ok(about.some(l => l.text === "the lab: 01 / lab — Interactive 3D Lab · type 'join room' to step in."))
+  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text === "phòng lab: 01 / lab — Phòng lab 3D tương tác · gõ 'join room' để bước vào."))
 
   // A runtime closure of room 01 is reflected without any hard-coded room text.
   const closed = applyRoomOverrides([{ id: 'node_01', status: 'offline' }])
-  assert.ok(runTerminalCommand('about', 'en', false, [], closed).lines.some(l => l.text === 'online: — · offline: 01 / lab, 02 / personal.'))
+  assert.ok(runTerminalCommand('about', 'en', false, [], closed).lines.some(l => l.text === 'the lab is temporarily closed.'))
+  assert.ok(runTerminalCommand('about', 'vi', false, [], closed).lines.some(l => l.text === 'phòng lab đang tạm đóng.'))
 
   const status = runTerminalCommand('status', 'en').lines.map(l => l.text)
-  assert.ok(status.some(t => /^  room_01 +online/.test(t)))
+  assert.ok(status.some(t => /^  lab +online/.test(t)))
   assert.ok(!status.some(t => t.includes('room_02')), 'unimplemented rooms are not service rows')
-  assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  room_01 +offline/.test(l.text) && l.tone === 'amber'))
+  assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  lab +offline/.test(l.text) && l.tone === 'amber'))
+
+  // 'about' speaks of the single lab, not of several rooms.
+  assert.ok(about.some(l => l.text === 'a warm architectural 3D lab for exploring computer vision and hand tracking.'))
+  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text === 'phòng lab 3D ấm áp để khám phá thị giác máy tính và nhận diện cử chỉ tay.'))
+
+  // The front Terminal's own output never mentions the room still in development.
+  for (const lang of ['en', 'vi']) {
+    for (const input of ['help', 'about', 'status', 'pip help', 'rooms', 'room status', 'neofetch']) {
+      const text = runTerminalCommand(input, lang).lines.map(l => l.text).join('\n')
+      // ('personal computing environment' describes Softlab itself, not room 02.)
+      assert.ok(!/02 ?\/ ?personal|node_02|\bpersonal room|phòng cá nhân/i.test(text), `${lang} ${input}`)
+      assert.ok(!/ngoại tuyến/.test(text), `${lang} ${input}`)
+    }
+  }
 })
 
 test('help lists exactly the front commands, in both languages, and hides everything else', () => {

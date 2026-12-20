@@ -142,13 +142,13 @@ export function runTerminalCommand(
       return ['on','off'].includes(rest) ? { kind: 'sound', enabled: rest === 'on' } : output('sound on|off', 'error')
     case 'about': {
       const intro = dict.terminal.aboutLines
-      const online = rooms.filter(isRoomAvailable).map(room => `${room.shortPath} (${room.description[lang]})`).join(', ')
-      const offline = rooms.filter(room => !isRoomAvailable(room)).map(room => room.shortPath).join(', ')
+      // Only the lab a visitor can enter is described; rooms still in development are not mentioned.
+      const open = rooms.filter(isRoomAvailable).map(room => `${room.shortPath} — ${room.description[lang]}`).join(', ')
       return {
         kind: 'output',
         lines: [
           ...intro.slice(0, -1).map((text, idx) => ({ text, tone: idx === 0 ? ('sand' as const) : ('default' as const) })),
-          { text: dict.terminal.aboutRooms(online, offline), tone: 'default' },
+          { text: dict.terminal.aboutRooms(open), tone: 'default' },
           { text: intro[intro.length - 1], tone: 'muted' },
         ],
       }
@@ -172,13 +172,13 @@ export function runTerminalCommand(
       }
     }
 
-    // 'room status': every registered room with its availability, including rooms still in development.
+    // 'room status' (hidden): availability of every implemented room; rooms still in development are not listed.
     case 'room status':
       return {
         kind: 'output',
         lines: [
           { text: dict.terminal.roomStatusHeader, tone: 'sand' },
-          ...rooms.map(room => {
+          ...rooms.filter(room => room.implemented).map(room => {
             const available = isRoomAvailable(room)
             return {
               text: `  ${room.shortPath.padEnd(16)} ${available ? 'online ' : 'offline'}  ${room.statusLabel[lang]}`,
@@ -268,7 +268,7 @@ export function runTerminalCommand(
           { text: `  user     ${getSessionIdentity()}`, tone: 'default' },
           { text: `  env      ${SYSTEM_CONFIG.environmentName}`, tone: 'default' },
           { text: `  kernel   ${SYSTEM_CONFIG.kernelStack.join(' · ')}`, tone: 'default' },
-          { text: `  nodes    ${formatNodesSummary(rooms)}`, tone: 'sage' },
+          { text: `  nodes    ${formatNodesSummary(rooms.filter(room => room.implemented))}`, tone: 'sage' },
           { text: `  locale   ${lang === 'vi' ? 'vi (Tiếng Việt)' : 'en (English)'}`, tone: 'default' },
           { text: `  author   ${SYSTEM_CONFIG.author}`, tone: 'amber' },
         ],
@@ -303,7 +303,7 @@ export function runTerminalCommand(
       const roomLines = rooms.filter(room => room.implemented).map(room => {
         const online = isRoomAvailable(room)
         return {
-          text: `  ${('room_' + room.code).padEnd(11)} ${online ? (h.database === 'online' ? 'online' : 'online (local)') : 'offline'}`,
+          text: `  ${room.slug.padEnd(11)} ${online ? (h.database === 'online' ? 'online' : 'online (local)') : 'offline'}`,
           tone: online ? ('sage' as const) : ('amber' as const),
         }
       })

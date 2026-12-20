@@ -1,0 +1,91 @@
+/*
+ * /privacy wears the Terminal's look: warm espresso surfaces, thin sand borders, mono type and a
+ * sand primary button (like the 'join room' button). Scoped to .privacy-page so the admin sign-in,
+ * which shares admin.css, keeps its own palette. style.css is not loaded on this route, so the
+ * Terminal's values are repeated here (source: :root in src/style.css).
+ */
+:root:has(.privacy-page) {
+  background: #171410;
+}
+
+.ac.privacy-page {
+  --admin-bg: #171410;
+  --admin-surface: #1d1814;
+  --admin-surface-elevated: #211c17;
+  --admin-border: rgb(217 196 165 / 0.16);
+  --admin-border-strong: rgb(217 196 165 / 0.28);
+  --admin-cream: #e8dece;
+  --admin-mocha: #baa78c;
+  --admin-text-secondary: #baa78c;
+  --admin-accent: #d9c4a5;
+  --admin-sage: #91a187;
+  --admin-espresso: #171410;
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ac.privacy-page .auth-card {
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgb(10 8 6 / 0.45);
+}
+
+.ac.privacy-page .brand {
+  color: #d9c4a5;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.ac.privacy-page .auth-card h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #e8dece;
+}
+
+.ac.privacy-page .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 0 20px;
+  color: #e8dece;
+}
+
+.ac.privacy-page .check input {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  margin-top: 3px;
+  accent-color: #d9c4a5;
+}
+
+/* Same treatment as the Terminal's primary 'join room' button. */
+.ac.privacy-page .primary {
+  background: #d9c4a5;
+  color: #171410;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.ac.privacy-page .primary:hover:not(:disabled) {
+  background: #e8dece;
+}
+
+.ac.privacy-page [role='status'] {
+  min-height: 1.6em;
+  margin-top: 12px;
+  color: #91a187;
+}
+
+.ac.privacy-page .auth-card > a:last-child {
+  color: #baa78c;
+  text-decoration: underline;
+  text-decoration-color: rgb(217 196 165 / 0.36);
+  text-underline-offset: 3px;
+}
+
+.ac.privacy-page .auth-card > a:last-child:hover {
+  color: #d9c4a5;
+}
