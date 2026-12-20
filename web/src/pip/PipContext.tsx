@@ -54,6 +54,9 @@ function daypartToTheme(daypart: Daypart): PipThemeMode {
   return daypart === 'night' || daypart === 'sunset' ? 'night' : 'day'
 }
 
+/** What PIP should say after a failed command: a command to try, or a problem that has no command to fix it. */
+export type TerminalRecovery = string | { kind: 'api_unreachable' }
+
 export interface PipContextValue {
   setMuted: (enabled: boolean) => void
   visible: boolean
@@ -107,7 +110,7 @@ export interface PipContextValue {
     rawCmd: string,
     wasError: boolean,
     lang: Lang,
-    recovery?: string,
+    recovery?: TerminalRecovery,
   ) => { text: string; tone?: 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error' }[]
   showPip: () => void
   hidePip: () => void
@@ -633,11 +636,12 @@ export function PipProvider({ children }: { children: ReactNode }) {
                   },
                 },
                 {
-                  label: lang === 'vi' ? 'Tự khám phá' : 'Explore on my own',
+                  label: lang === 'vi' ? 'Vào thẳng Lab' : 'Straight to the lab',
                   onSelect: () => {
                     markSeen()
                     setSpeechBubble(null)
-                    navigateToAnchor('top_right', false, () => playAnimation('greeting'))
+                    navigateToAnchor('join_btn', false, () => playAnimation('greeting'))
+                    commandRunnerRef.current?.('join lab')
                   },
                 },
                 {
@@ -761,7 +765,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   )
 
   const observeTerminalResult = useCallback(
-    (rawCmd: string, wasError: boolean, lang: Lang, recovery?: string) => {
+    (rawCmd: string, wasError: boolean, lang: Lang, recovery?: TerminalRecovery) => {
       lastActivityMsRef.current = Date.now()
       const tutor = tutorRef.current!
       const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang)
@@ -783,8 +787,18 @@ export function PipProvider({ children }: { children: ReactNode }) {
           { urgent: true, autoDismissMs: 7000 },
         )
         playAnimation('celebration')
+      } else if (wasError && recovery && typeof recovery !== 'string') {
+        // A dropped API connection is not the visitor's mistake: say so plainly, no command to type.
+        setExpression('confused')
+        moveToAndSpeak(
+          'error_spot',
+          lang === 'vi'
+            ? 'Có vẻ kết nối API đang gián đoạn, thử lại sau chút nhé.'
+            : 'Looks like the API connection dropped. Give it a moment and try again.',
+          { autoDismissMs: 5000 },
+        )
       } else if (wasError && recovery) {
-        moveToAndSpeak('error_spot', (lang === 'vi' ? 'Hừm… thử ' : 'Hmph… try ') + recovery, { autoDismissMs: 4000 })
+        moveToAndSpeak('error_spot', (lang === 'vi' ? 'Hừm… thử ' : 'Hmph… try ') + `'${recovery}'`, { autoDismissMs: 4000 })
       } else if (wasError && obs.correction && obs.correction.kind !== 'valid') {
         const repeated = recentErrorCountRef.current > 1
         setExpression(repeated ? 'annoyed' : 'confused')

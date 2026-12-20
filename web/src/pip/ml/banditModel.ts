@@ -238,7 +238,7 @@ export class PipBanditModel {
 
     // 3. Uniform prior before any commands are observed
     return {
-      command: 'joinroom 01',
+      command: 'join lab',
       probability: Number((1 / SUGGESTABLE_COMMANDS.length).toFixed(3)),
       reason: 'prior',
     }

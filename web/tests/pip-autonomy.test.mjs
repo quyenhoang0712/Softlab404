@@ -12,6 +12,7 @@ const { outputFiles } = await build({
       export * from './src/pip/animation/expressions';
       export * from './src/pip/animation/pose';
       export * from './src/pip/ml/banditModel';
+      export { TOOL_REGISTRY } from '../shared/tools.mjs';
     `,
     resolveDir: process.cwd(),
   },
@@ -32,6 +33,8 @@ const {
   applyExpressionOverlay,
   createNeutralPose,
   PipBanditModel,
+  TOOL_REGISTRY,
+  buildRoom01ContextualLine,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
 test('Internal personality state stays bounded in [0, 1] across time ticks and interactions', () => {
@@ -177,5 +180,21 @@ test('Pixel dialogue alternates within language and keeps contexts independent',
     lines.next('clear', lang)
     assert.notEqual(lines.next('repeat', lang), first)
     assert.equal(lines.next('repeat', lang), first)
+  }
+})
+
+test('PIP names Room 01 tools exactly as TOOL_REGISTRY titles them', () => {
+  for (const tool of TOOL_REGISTRY.filter(t => t.id !== 'dev_terminal')) {
+    for (const lang of ['vi', 'en']) {
+      const line = buildRoom01ContextualLine({
+        totalObservations: 3,
+        workspaceVisits: { [tool.id]: 3 },
+        gestureOutcomes: {},
+        transitionCounts: {},
+        preferences: {},
+        lastWorkspace: tool.id,
+      }, lang)
+      assert.ok(line.includes(tool.title[lang]), `${lang}: ${line}`)
+    }
   }
 })

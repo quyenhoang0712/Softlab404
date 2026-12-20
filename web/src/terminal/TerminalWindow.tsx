@@ -340,7 +340,7 @@ export function TerminalWindow({
           const latency = result.probe === 'api ping' ? ' · ' + Math.round(performance.now() - started) + ' ms' : ''
           const detail = lite ? 'Lite Mode' : health.api + latency
           const hint = !ok && !lite ? (lang === 'vi' ? ' · kiểm tra kết nối rồi dùng api retry' : ' · check connection, then use api retry') : ''
-          const feedback = pip.observeTerminalResult(trimmed, !ok && !lite, lang, 'api retry')
+          const feedback = pip.observeTerminalResult(trimmed, !ok && !lite, lang, { kind: 'api_unreachable' })
           setLines(prev => [...prev, ...makeLines([{ text: 'API · ' + detail + hint, tone: ok ? 'sage' : 'amber' }, ...feedback])])
         })
         return

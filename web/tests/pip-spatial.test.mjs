@@ -25,6 +25,7 @@ const {
   PipLivingBehaviorPlanner,
   PIP_INTRO_STEPS,
   classifyVisitor,
+  getReturningGreeting,
   PipKnowledgeTracer,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
@@ -164,4 +165,14 @@ test('PIP Intro defines all 5 bilingual choreographed steps and classifies first
     classifyVisitor({ visits: 5, introSeen: true, onboardingDisabled: false, lastVisitMs: 0 }, bkt.getSnapshot()),
     'experienced',
   )
+})
+
+test("PIP's intro and returning greeting point the way in with 'join lab'", () => {
+  for (const lang of ['vi', 'en']) {
+    assert.match(PIP_INTRO_STEPS[3].text[lang], /'join lab'/)
+    const greeting = getReturningGreeting(lang, 'returning')
+    assert.match(greeting, /'join lab'/)
+    assert.doesNotMatch(greeting, /Cuối cùng cũng quay lại|Tôi có đợi đâu|Back at last|wasn’t waiting/)
+    for (const step of PIP_INTRO_STEPS) assert.doesNotMatch(step.text[lang], /join room|joinroom/)
+  }
 })

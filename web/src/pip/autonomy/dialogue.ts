@@ -1,18 +1,11 @@
 import type { Lang } from '../../i18n'
 import type { Room01MemoryState } from './memory'
+import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
 
-const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = {
-  vision_workspace: { en: 'Vision Studio', vi: 'Vision Studio' },
-  cv_library: { en: 'Vision Library', vi: 'Thư viện CV' },
-  vehicle_vision: { en: 'Vehicle Vision', vi: 'Porsche 3D' },
-  music_player: { en: 'Music Player', vi: 'Trình phát nhạc' },
-  lighting_panel: { en: 'Room Lighting', vi: 'Ánh sáng phòng' },
-  clock_panel: { en: 'Desk Clock', vi: 'Đồng hồ' },
-  changelog: { en: 'Deployment Journal', vi: 'Nhật ký triển khai' },
-  hidden_archive: { en: 'Hidden Archive', vi: 'Kho lưu trữ ẩn' },
-  porsche_gallery: { en: 'Porsche Gallery', vi: 'Kho ảnh 911' },
-  jersey_display: { en: 'Kit Archive', vi: 'Kho áo đấu' },
-}
+// Tool names come straight from the shared registry so PIP says exactly what the room's labels say.
+const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = Object.fromEntries(
+  TOOL_REGISTRY.map(tool => [tool.id, tool.title]),
+)
 
 /**
  * Generates a grounded contextual observation line strictly from actual Room 01 memory.

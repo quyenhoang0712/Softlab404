@@ -26,7 +26,8 @@ export interface PipIntroStep {
 /**
  * Choreographed 5-step PIP Introduction.
  * PIP climbs up from behind the Terminal, discovers the user, moves across the roof
- * and right edge with matching expressions, and offers 3 non-blocking choices.
+ * and right edge with matching expressions, and offers 3 non-blocking choices:
+ * explore with PIP ('help'), go straight to the lab ('join lab'), or learn about PIP ('pip help').
  */
 export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
   {
@@ -65,8 +66,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'curious',
     holdMs: 4200,
     text: {
-      vi: 'Tôi là một trợ lý Machine Learning nhỏ, có thể hướng dẫn bạn sử dụng Terminal và học từ những lần chúng ta tương tác.',
-      en: "I'm a small Machine Learning companion who can guide you through this Terminal and learn from our interactions.",
+      vi: "Tôi đứng ở cổng để chào và chỉ đường. Gõ 'join lab' là vào phòng: ngồi làm việc, nghe nhạc và khám phá cùng tôi.",
+      en: "I greet you at the door and show the way. Type 'join lab' to step inside — work, play music and explore with me.",
     },
   },
   {
@@ -130,6 +131,6 @@ export function getReturningGreeting(lang: Lang, tier: VisitorTier): string {
       : "Welcome back — I'll stay out of your way."
   }
   return lang === 'vi'
-    ? "Cuối cùng cũng quay lại. Tôi có đợi đâu. Chào nhé! Gõ 'pip intro' hoặc 'pip help' bất cứ lúc nào nếu cần."
-    : "Back at last. I wasn’t waiting. Hi! Type 'pip intro' or 'pip help' anytime."
+    ? "A, khách quen! Gõ 'join lab' để vào phòng, hoặc 'pip help' nếu cần tôi."
+    : "Oh, a familiar face! Type 'join lab' to step in, or 'pip help' if you need me."
 }
