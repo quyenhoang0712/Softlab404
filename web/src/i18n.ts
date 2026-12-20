@@ -14,6 +14,13 @@ function readStoredLang(): Lang {
   }
 }
 
+/** A boot line carries its own tone; `kind: 'api'` marks the line replaced by the live API check. */
+export interface BootLine {
+  text: string
+  tone: 'default' | 'muted' | 'sage' | 'sand' | 'amber'
+  kind?: 'api'
+}
+
 export interface Dictionary {
   brandSlogan: string
   terminal: {
@@ -39,8 +46,10 @@ export interface Dictionary {
     availableBadge: string
     offlineBadge: string
     selectRoomPrompt: string
-    bootLines: readonly string[]
+    bootLines: readonly BootLine[]
+    /** Intro lines of 'about'; the room line is built from the registry by aboutRooms. */
     aboutLines: readonly string[]
+    aboutRooms: (online: string, offline: string) => string
     lsHeader: string
     roomsHeader: string
     roomStatusHeader: string
@@ -74,7 +83,6 @@ export interface Dictionary {
     resetCamera: string
     webglUnavailable: string
     openWorkspace: string
-    capabilities: string
   }
   monitor: {
     focus: string
@@ -234,16 +242,16 @@ const en: Dictionary = {
     offlineBadge: 'OFFLINE',
     selectRoomPrompt: "select an online node, or type 'back':",
     bootLines: [
-      'softlab — personal computing & spatial workspace by casablanca',
-      '[ API ] checking control API...',
-      "type 'help', 'pip intro', or 'joinroom 01' to begin.",
+      { text: 'softlab — personal computing & spatial workspace by casablanca', tone: 'sand' },
+      { text: '[ API ] checking control API...', tone: 'default', kind: 'api' },
+      { text: "type 'help', 'pip intro', or 'joinroom 01' to begin.", tone: 'muted' },
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
       'a warm architectural 3D space where each node explores a technical craft.',
-      'online: 01 / lab (3D studio & hand tracking) · offline: 02 / personal.',
       'crafted by casablanca.',
     ],
+    aboutRooms: (online, offline) => `online: ${online || '—'}${offline ? ` · offline: ${offline}` : ''}.`,
     lsHeader: 'available nodes:',
     roomsHeader: 'spatial nodes:',
     roomStatusHeader: 'room status:',
@@ -282,7 +290,6 @@ const en: Dictionary = {
     resetCamera: 'Reset camera view',
     webglUnavailable: 'WebGL context unavailable on this browser.',
     openWorkspace: 'open vision studio',
-    capabilities: 'Camera · Hand Tracking · Gestures',
   },
   monitor: {
     focus: 'focus',
@@ -446,16 +453,16 @@ const vi: Dictionary = {
     offlineBadge: 'NGOẠI TUYẾN',
     selectRoomPrompt: "chọn node đang hoạt động, hoặc nhập 'back':",
     bootLines: [
-      'softlab — không gian điện toán cá nhân & phòng 3D bởi casablanca',
-      '[ API ] đang kiểm tra máy chủ điều khiển...',
-      "nhập 'help', 'pip intro', hoặc 'joinroom 01' để bắt đầu.",
+      { text: 'softlab — không gian điện toán cá nhân & phòng 3D bởi casablanca', tone: 'sand' },
+      { text: '[ API ] đang kiểm tra máy chủ điều khiển...', tone: 'default', kind: 'api' },
+      { text: "nhập 'help', 'pip intro', hoặc 'joinroom 01' để bắt đầu.", tone: 'muted' },
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
       'không gian 3D ấm áp nơi mỗi căn phòng khám phá một lĩnh vực công nghệ.',
-      'trực tuyến: 01 / lab (phòng 3D & nhận diện tay) · ngoại tuyến: 02 / personal.',
       'crafted by casablanca.',
     ],
+    aboutRooms: (online, offline) => `trực tuyến: ${online || '—'}${offline ? ` · ngoại tuyến: ${offline}` : ''}.`,
     lsHeader: 'các node hiện có:',
     roomsHeader: 'danh sách phòng:',
     roomStatusHeader: 'trạng thái phòng:',
@@ -494,7 +501,6 @@ const vi: Dictionary = {
     resetCamera: 'Đặt lại góc nhìn',
     webglUnavailable: 'Trình duyệt này chưa hỗ trợ ngữ cảnh WebGL.',
     openWorkspace: 'mở vision studio',
-    capabilities: 'Camera · Theo dõi tay · Cử chỉ',
   },
   monitor: {
     focus: 'phóng',

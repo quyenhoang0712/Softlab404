@@ -76,6 +76,10 @@ export function TerminalWindow({
   const rooms = useMemo(() => applyRoomOverrides([{ id: 'node_01', status: online ? 'active' : 'offline' }]), [online])
   // The selector only offers rooms a visitor can enter; 'room status' still reports every room.
   const openRooms = useMemo(() => rooms.filter(isRoomAvailable), [rooms])
+  const sessionRooms = useMemo(
+    () => rooms.filter(room => room.implemented).map(room => `${room.id}: ${isRoomAvailable(room) ? 'online' : 'offline'}`).join(' · '),
+    [rooms],
+  )
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     [],
@@ -501,24 +505,29 @@ export function TerminalWindow({
   )
 
   const suggestion = dismissed || searchHistory ? '' : getInlineSuggestion(input)
-  const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map(line => {
-    if (line.startsWith('[ API ]')) {
-      if (config.state === 'local' || config.state === 'lite') {
-        return lang === 'vi'
-          ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng`
-          : `[ OK ] ${runtimeEnv} environment ready`
+  const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map((line): Omit<TerminalLine, 'id'> => {
+    if (line.kind !== 'api') return line
+    if (config.state === 'local' || config.state === 'lite') {
+      return {
+        text: lang === 'vi' ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng` : `[ OK ] ${runtimeEnv} environment ready`,
+        tone: 'sage',
       }
-      if (config.state === 'ready') {
-        return lang === 'vi'
+    }
+    if (config.state === 'ready') {
+      return {
+        text: lang === 'vi'
           ? `[ OK ] ${runtimeEnv} · máy chủ điều khiển (API) đã kết nối`
-          : `[ OK ] ${runtimeEnv} · control API connected`
+          : `[ OK ] ${runtimeEnv} · control API connected`,
+        tone: 'sage',
       }
-      if (config.state === 'error') {
-        return lang === 'vi'
+    }
+    if (config.state === 'error') {
+      return {
+        text: lang === 'vi'
           ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng (API ngoại tuyến) · gõ 'status' để xem dịch vụ`
-          : `[ OK ] ${runtimeEnv} workspace ready (API offline) · type 'status' for service status`
+          : `[ OK ] ${runtimeEnv} workspace ready (API offline) · type 'status' for service status`,
+        tone: 'sage',
       }
-      return line
     }
     return line
   })
@@ -656,8 +665,8 @@ export function TerminalWindow({
             </div>
 
             {!admin && renderedBoot.map((line, i) => (
-              <p key={`boot-${i}`} className={`term-line term-line-enter ${lineToneClass(line, i)}`}>
-                {line ? renderLineTokens(line) : '\u00A0'}
+              <p key={`boot-${i}`} className={`term-line term-line-enter ${line.tone && line.tone !== 'default' ? `tone-${line.tone}` : ''}`}>
+                {line.text ? renderLineTokens(line.text) : '\u00A0'}
               </p>
             ))}
 
@@ -694,7 +703,7 @@ export function TerminalWindow({
                         </div>
                         <span className="room-card-desc">{room.description[lang]}</span>
                         {room.capabilities.length > 0 && (
-                          <span className="room-card-caps">{t.room.capabilities}</span>
+                          <span className="room-card-caps">{room.capabilities.join(' · ')}</span>
                         )}
                       </button>
                     )
@@ -866,7 +875,7 @@ export function TerminalWindow({
           <div className="terminal-session-bar">
             <a href="/privacy" className="session-info">Privacy</a>
             <span className="session-info">
-              session: {getSessionIdentity()} · node_01: {online ? 'online' : 'offline'}
+              session: {getSessionIdentity()} · {sessionRooms}
             </span>
             <span className="credit-mark">{SYSTEM_CONFIG.creditText}</span>
           </div>
@@ -875,18 +884,6 @@ export function TerminalWindow({
       </div>
     </main>
   )
-}
-
-function lineToneClass(line: string, index: number) {
-  if (index === 0 || line === 'available nodes:' || line === 'các node hiện có:') {
-    return 'tone-sand'
-  }
-  if (line.startsWith('[ OK ]') || line.startsWith('├──')) return 'tone-sage'
-  if (line.startsWith('└──')) return 'tone-muted'
-  if (line.startsWith('>') || line.startsWith('type ') || line.startsWith('nhập ') || line.startsWith('welcome') || line.startsWith('chào mừng')) {
-    return 'tone-muted'
-  }
-  return ''
 }
 
 function renderLineTokens(text: string) {

@@ -204,15 +204,16 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
         }
       }
       if (!isRoomAvailable(room)) {
+        const openCode = ROOM_REGISTRY.find(isRoomAvailable)?.code ?? '01'
         return {
           kind: 'offline_target',
           originalInput: rawInput,
-          suggestedCommand: 'joinroom 01',
+          suggestedCommand: `joinroom ${openCode}`,
           similarity: 0.8,
           requiresConfirmation: true,
           reason: {
-            en: `${room.shortPath} is currently offline (under development). Online room: 'joinroom 01'.`,
-            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Phòng trực tuyến: 'joinroom 01'.`,
+            en: `${room.shortPath} is currently offline (under development). Online room: 'joinroom ${openCode}'.`,
+            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Phòng trực tuyến: 'joinroom ${openCode}'.`,
           },
         }
       }

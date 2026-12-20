@@ -26,6 +26,7 @@ const { outputFiles } = await build({
 
 const {
   TERMINAL_KNOWLEDGE_BASE,
+  getCommandKnowledge,
   classifyTutorIntent,
   getIntentModelMetadata,
   analyzeAndCorrectCommand,
@@ -162,4 +163,20 @@ test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify li
   const restored = new PipTutorEngine()
   assert.equal(restored.importState(exported), true)
   assert.deepEqual(restored.getCompletedLessonIds(), ['intro'])
+})
+
+test('knowledge base covers every Terminal command family and takes room availability from the registry', () => {
+  for (const cmd of ['status', 'version', 'config', 'sound', 'api', 'room', 'cls']) {
+    const entry = getCommandKnowledge(cmd)
+    assert.ok(entry, cmd)
+    assert.ok(entry.purpose.en.length > 20 && entry.purpose.vi.length > 20, cmd)
+    assert.notEqual(entry.preconditions.en, 'Open the Terminal.', cmd)
+  }
+  assert.equal(getCommandKnowledge('cls').command, 'clear')
+
+  // No hard-coded room status: offline-room errors are generated per offline registry room.
+  const join = getCommandKnowledge('joinroom')
+  assert.ok(!/02 \/ personal is offline|01 \/ lab is online/.test(join.preconditions.en))
+  assert.ok(join.commonErrors.some(e => e.pattern === 'joinroom 02 / joinroom personal'))
+  assert.match(getCommandKnowledge('ls').purpose.en, /currently 01 \/ lab\)/)
 })

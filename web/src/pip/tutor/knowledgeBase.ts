@@ -1,5 +1,6 @@
 import { commandRegistry, TOP_LEVEL_COMMANDS } from '../../config/commandNames'
 import { ROOM_REGISTRY, TOOL_REGISTRY } from '../../config/system_bridge'
+import { isRoomAvailable } from '../../rooms/registry'
 import { commands, groups, PIP_SUBCOMMANDS } from '../commands/registry'
 
 export type SkillGroupId =
@@ -26,6 +27,20 @@ export interface CommandKnowledgeEntry {
     fix: { en: string; vi: string }
   }[]
 }
+
+// Room availability comes from the registry so PIP never repeats a stale online/offline claim.
+const onlineRooms = ROOM_REGISTRY.filter(isRoomAvailable)
+const offlineRooms = ROOM_REGISTRY.filter(room => !isRoomAvailable(room))
+const firstOnline = onlineRooms[0]?.code ?? '01'
+const offlineRoomErrors = (verb: string): CommandKnowledgeEntry['commonErrors'] =>
+  offlineRooms.map(room => ({
+    pattern: `${verb} ${room.code} / ${verb} ${room.slug}`,
+    cause: { en: `${room.shortPath} is not open yet.`, vi: `${room.shortPath} chưa mở.` },
+    fix: {
+      en: `Enter an open room with 'joinroom ${firstOnline}', or check 'room status'.`,
+      vi: `Vào phòng đang mở bằng 'joinroom ${firstOnline}', hoặc xem 'room status'.`,
+    },
+  }))
 
 /**
  * Structured Softlab Terminal Knowledge Base grounded directly in
@@ -62,8 +77,8 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     skillGroup: 'navigation',
     difficulty: 'beginner',
     purpose: {
-      en: 'List all Softlab spatial nodes that are open right now (currently 01 / lab).',
-      vi: 'Liệt kê các node không gian Softlab đang mở (hiện có 01 / lab).',
+      en: `List all Softlab spatial nodes that are open right now (currently ${onlineRooms.map(room => room.shortPath).join(', ') || 'none'}).`,
+      vi: `Liệt kê các node không gian Softlab đang mở (hiện có ${onlineRooms.map(room => room.shortPath).join(', ') || 'không có'}).`,
     },
     examples: ['ls', 'rooms'],
     preconditions: { en: 'Available whenever Terminal is unlocked.', vi: 'Khả dụng khi Terminal đang sẵn sàng.' },
@@ -83,8 +98,8 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     skillGroup: 'navigation',
     difficulty: 'beginner',
     purpose: {
-      en: 'Inspect available spatial rooms and whether each room is online or under development.',
-      vi: 'Xem danh sách phòng không gian và trạng thái đang hoạt động hay đang phát triển.',
+      en: "List the rooms you can enter right now. Use 'room status' to see every room, including ones still in development.",
+      vi: "Liệt kê các phòng có thể vào ngay. Dùng 'room status' để xem mọi phòng, kể cả phòng đang phát triển.",
     },
     examples: ['rooms'],
     preconditions: { en: 'Available at root terminal.', vi: 'Khả dụng tại terminal gốc.' },
@@ -103,15 +118,11 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     },
     examples: ['joinroom 01', 'joinroom lab'],
     preconditions: {
-      en: 'Target room must be online (01 / lab is online; 02 / personal is offline).',
-      vi: 'Phòng đích phải đang trực tuyến (01 / lab trực tuyến; 02 / personal ngoại tuyến).',
+      en: "Target room must be online. Check with 'rooms' or 'room status'.",
+      vi: "Phòng đích phải đang trực tuyến. Kiểm tra bằng 'rooms' hoặc 'room status'.",
     },
     commonErrors: [
-      {
-        pattern: 'joinroom 02 / joinroom personal',
-        cause: { en: 'Node 02 / personal is currently offline (under development).', vi: 'Node 02 / personal hiện đang ngoại tuyến (đang phát triển).' },
-        fix: { en: "Enter the online room with 'joinroom 01'.", vi: "Vào phòng đang mở bằng 'joinroom 01'." },
-      },
+      ...offlineRoomErrors('joinroom'),
       {
         pattern: 'join room 01',
         cause: { en: 'Extra space inside command name.', vi: 'Dư dấu cách trong tên lệnh.' },
@@ -162,13 +173,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     },
     examples: ['cd lab', 'cd 01', 'cd ..'],
     preconditions: { en: 'Node must exist and be online to enter.', vi: 'Node phải tồn tại và đang trực tuyến để vào.' },
-    commonErrors: [
-      {
-        pattern: 'cd personal',
-        cause: { en: '02 / personal is offline.', vi: '02 / personal đang ngoại tuyến.' },
-        fix: { en: "Use 'cd lab' or 'rooms' to check online nodes.", vi: "Dùng 'cd lab' hoặc 'rooms' để xem node trực tuyến." },
-      },
-    ],
+    commonErrors: offlineRoomErrors('cd'),
   },
   {
     command: 'back',
@@ -315,16 +320,127 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     command: 'clear',
     syntax: 'clear',
     args: [],
-    aliases: [],
+    aliases: ['cls'],
     skillGroup: 'basics',
     difficulty: 'beginner',
     purpose: {
       en: 'Clear all output lines from the Terminal screen.',
       vi: 'Xóa sạch toàn bộ dòng kết quả trên màn hình Terminal.',
     },
-    examples: ['clear'],
+    examples: ['clear', 'cls'],
+    preconditions: { en: 'None. Ctrl+L does the same.', vi: 'Không yêu cầu điều kiện. Ctrl+L có tác dụng tương tự.' },
+    commonErrors: [],
+  },
+  {
+    command: 'status',
+    syntax: 'status',
+    args: [],
+    aliases: [],
+    skillGroup: 'system',
+    difficulty: 'beginner',
+    purpose: {
+      en: 'Show Softlab service status: mode, frontend, PIP ML, each open room, API, database, analytics and admin.',
+      vi: 'Xem trạng thái dịch vụ Softlab: chế độ, frontend, PIP ML, từng phòng, API, cơ sở dữ liệu, analytics và admin.',
+    },
+    examples: ['status'],
+    preconditions: { en: 'None. Works offline too (rooms run locally).', vi: 'Không yêu cầu điều kiện. Vẫn chạy khi mất mạng (phòng chạy cục bộ).' },
+    commonErrors: [
+      {
+        pattern: 'api offline / degraded',
+        cause: { en: 'The control API could not be reached; Terminal and PIP keep working.', vi: 'Không kết nối được API điều khiển; Terminal và PIP vẫn hoạt động.' },
+        fix: { en: "Run 'api ping' to measure it, then 'api retry'.", vi: "Chạy 'api ping' để đo, sau đó 'api retry'." },
+      },
+    ],
+  },
+  {
+    command: 'version',
+    syntax: 'version',
+    args: [],
+    aliases: [],
+    skillGroup: 'system',
+    difficulty: 'beginner',
+    purpose: { en: 'Print the Softlab OS name and version.', vi: 'In tên và phiên bản Softlab OS.' },
+    examples: ['version', 'neofetch'],
     preconditions: { en: 'None.', vi: 'Không yêu cầu điều kiện.' },
     commonErrors: [],
+  },
+  {
+    command: 'config',
+    syntax: 'config',
+    args: [],
+    aliases: [],
+    skillGroup: 'system',
+    difficulty: 'beginner',
+    purpose: {
+      en: "Show current Terminal settings: language, sound and service mode. Change them with 'lang' and 'sound'.",
+      vi: "Xem cài đặt Terminal hiện tại: ngôn ngữ, âm thanh và chế độ dịch vụ. Đổi bằng 'lang' và 'sound'.",
+    },
+    examples: ['config', 'lang vi', 'sound on'],
+    preconditions: { en: 'None.', vi: 'Không yêu cầu điều kiện.' },
+    commonErrors: [
+      {
+        pattern: 'config lang vi',
+        cause: { en: "'config' only displays settings and takes no arguments.", vi: "'config' chỉ hiển thị cài đặt, không nhận tham số." },
+        fix: { en: "Use 'lang vi' or 'sound on' directly.", vi: "Dùng trực tiếp 'lang vi' hoặc 'sound on'." },
+      },
+    ],
+  },
+  {
+    command: 'sound',
+    syntax: 'sound on|off',
+    args: ['on | off'],
+    aliases: [],
+    skillGroup: 'system',
+    difficulty: 'beginner',
+    purpose: {
+      en: 'Turn Terminal keystroke and UI sounds on or off (same as the speaker button in the title bar).',
+      vi: 'Bật hoặc tắt âm gõ phím và âm giao diện của Terminal (giống nút loa trên thanh tiêu đề).',
+    },
+    examples: ['sound on', 'sound off'],
+    preconditions: { en: "Needs an argument: 'on' or 'off'.", vi: "Cần tham số: 'on' hoặc 'off'." },
+    commonErrors: [
+      {
+        pattern: 'sound / sound true',
+        cause: { en: "Only 'on' or 'off' is accepted.", vi: "Chỉ nhận 'on' hoặc 'off'." },
+        fix: { en: "Run 'sound on' or 'sound off'.", vi: "Chạy 'sound on' hoặc 'sound off'." },
+      },
+    ],
+  },
+  {
+    command: 'api',
+    syntax: 'api status | api ping | api retry',
+    args: ['status | ping | retry'],
+    aliases: [],
+    skillGroup: 'system',
+    difficulty: 'intermediate',
+    purpose: {
+      en: "Inspect the control API: 'api status' shows the last check, 'api ping' probes it and measures latency, 'api retry' reconnects.",
+      vi: "Kiểm tra API điều khiển: 'api status' xem kết quả gần nhất, 'api ping' thăm dò và đo độ trễ, 'api retry' kết nối lại.",
+    },
+    examples: ['api status', 'api ping', 'api retry'],
+    preconditions: { en: 'In Lite Mode there is no API to reach; the commands report that instead.', vi: 'Ở Lite Mode không có API để kết nối; lệnh sẽ báo điều đó.' },
+    commonErrors: [
+      {
+        pattern: 'api',
+        cause: { en: "'api' needs a subcommand.", vi: "'api' cần lệnh con." },
+        fix: { en: "Run 'api status', 'api ping' or 'api retry'.", vi: "Chạy 'api status', 'api ping' hoặc 'api retry'." },
+      },
+    ],
+  },
+  {
+    command: 'room',
+    syntax: 'room list | room status | room info <room> | room join <room> | room exit',
+    args: ['list | status | info | join | exit'],
+    aliases: ['rooms', 'joinroom'],
+    skillGroup: 'rooms',
+    difficulty: 'intermediate',
+    purpose: {
+      en: "Long form of the room commands: 'room list' (= rooms) lists open rooms, 'room status' shows every room, 'room info' describes one, 'room join' (= joinroom) enters it.",
+      vi: "Dạng đầy đủ của các lệnh phòng: 'room list' (= rooms) liệt kê phòng đang mở, 'room status' xem mọi phòng, 'room info' mô tả một phòng, 'room join' (= joinroom) để vào phòng.",
+    },
+    examples: ['room list', 'room status', `room info ${firstOnline}`, `joinroom ${firstOnline}`],
+    preconditions: { en: 'Joining needs the room to be online.', vi: 'Muốn vào phòng thì phòng phải đang trực tuyến.' },
+    commonErrors: offlineRoomErrors('room join'),
   },
   {
     command: 'pip',

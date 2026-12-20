@@ -276,3 +276,20 @@ test('runtime room closure is reflected in listings, selectors and direct naviga
   assert.match(runTerminalCommand('room status', 'en', false, [], rooms).lines[1].text, /offline/)
   assert.equal(runTerminalCommand('/admin', 'en', true, [], rooms).kind, 'admin')
 })
+
+test('about, status and the room selector content come from the room registry', () => {
+  const about = runTerminalCommand('about', 'en').lines
+  assert.equal(about[0].tone, 'sand')
+  assert.equal(about.at(-1).tone, 'muted')
+  assert.ok(about.some(l => l.text === 'online: 01 / lab (Interactive 3D Lab) · offline: 02 / personal.'))
+  assert.ok(runTerminalCommand('about', 'vi').lines.some(l => l.text.startsWith('trực tuyến: 01 / lab (Phòng lab 3D tương tác)')))
+
+  // A runtime closure of room 01 is reflected without any hard-coded room text.
+  const closed = applyRoomOverrides([{ id: 'node_01', status: 'offline' }])
+  assert.ok(runTerminalCommand('about', 'en', false, [], closed).lines.some(l => l.text === 'online: — · offline: 01 / lab, 02 / personal.'))
+
+  const status = runTerminalCommand('status', 'en').lines.map(l => l.text)
+  assert.ok(status.some(t => /^  room_01 +online/.test(t)))
+  assert.ok(!status.some(t => t.includes('room_02')), 'unimplemented rooms are not service rows')
+  assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  room_01 +offline/.test(l.text) && l.tone === 'amber'))
+})

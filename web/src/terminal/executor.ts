@@ -126,14 +126,19 @@ export function runTerminalCommand(
     case 'config': return output('lang ' + lang + ' · sound ' + (soundEnabled ? 'on' : 'off') + ' · ' + getServiceHealth().mode)
     case 'sound':
       return ['on','off'].includes(rest) ? { kind: 'sound', enabled: rest === 'on' } : output('sound on|off', 'error')
-    case 'about':
+    case 'about': {
+      const intro = dict.terminal.aboutLines
+      const online = rooms.filter(isRoomAvailable).map(room => `${room.shortPath} (${room.description[lang]})`).join(', ')
+      const offline = rooms.filter(room => !isRoomAvailable(room)).map(room => room.shortPath).join(', ')
       return {
         kind: 'output',
-        lines: dict.terminal.aboutLines.map((text, idx) => ({
-          text,
-          tone: idx === 0 ? ('sand' as const) : idx === dict.terminal.aboutLines.length - 1 ? ('muted' as const) : ('default' as const),
-        })),
+        lines: [
+          ...intro.slice(0, -1).map((text, idx) => ({ text, tone: idx === 0 ? ('sand' as const) : ('default' as const) })),
+          { text: dict.terminal.aboutRooms(online, offline), tone: 'default' },
+          { text: intro[intro.length - 1], tone: 'muted' },
+        ],
       }
+    }
 
     // 'room list' (rooms / ls): only rooms a visitor can enter right now.
     case 'room list': {
@@ -279,17 +284,21 @@ export function runTerminalCommand(
 
     case 'status': {
       const h = getServiceHealth()
-      const room01Online = rooms[0]?.status === 'active'
       const fmt = (v: string) => v
+      // One row per implemented room, so new rooms appear here without editing this command.
+      const roomLines = rooms.filter(room => room.implemented).map(room => {
+        const online = isRoomAvailable(room)
+        return {
+          text: `  ${('room_' + room.code).padEnd(11)} ${online ? (h.database === 'online' ? 'online' : 'online (local)') : 'offline'}`,
+          tone: online ? ('sage' as const) : ('amber' as const),
+        }
+      })
       const statusLines: Omit<TerminalLine, 'id'>[] = [
         { text: lang === 'vi' ? 'trạng thái dịch vụ softlab:' : 'softlab service status:', tone: 'sand' },
         { text: `  mode        ${h.mode}`, tone: 'default' },
         { text: `  frontend    ${fmt(h.frontend)}`, tone: 'sage' },
         { text: `  pip_ml      ${fmt(h.pipMl)} (IndexedDB · client-side)`, tone: 'sage' },
-        {
-          text: `  room_01     ${room01Online ? (h.database === 'online' ? 'online' : 'online (local)') : 'offline'}`,
-          tone: room01Online ? 'sage' : 'amber',
-        },
+        ...roomLines,
         { text: `  api         ${fmt(h.api)}`, tone: h.api === 'online' ? 'sage' : 'muted' },
         { text: `  database    ${fmt(h.database)}`, tone: h.database === 'online' ? 'sage' : 'muted' },
         { text: `  supabase    ${fmt(h.supabase)}`, tone: h.supabase === 'online' ? 'sage' : 'muted' },

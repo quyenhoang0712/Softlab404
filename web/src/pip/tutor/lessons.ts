@@ -78,8 +78,8 @@ export const INTERACTIVE_LESSONS: readonly InteractiveLesson[] = [
       vi: 'Kiểm tra các node không gian nào đang trực tuyến hay đang phát triển.',
     },
     explanation: {
-      en: "Use 'rooms' or 'ls' to list Softlab's spatial nodes (01 / lab is online; 02 / personal is offline).",
-      vi: "Dùng 'rooms' hoặc 'ls' để liệt kê các node không gian của Softlab (01 / lab trực tuyến; 02 / personal ngoại tuyến).",
+      en: "Use 'rooms' or 'ls' to list the rooms you can enter, and 'room status' to see every room with its status.",
+      vi: "Dùng 'rooms' hoặc 'ls' để liệt kê các phòng có thể vào, và 'room status' để xem mọi phòng kèm trạng thái.",
     },
     example: 'rooms',
     task: { en: "Run either 'rooms' or 'ls' in the Terminal.", vi: "Chạy lệnh 'rooms' hoặc 'ls' trên Terminal." },
