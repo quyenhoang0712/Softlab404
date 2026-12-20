@@ -293,3 +293,20 @@ test('about, status and the room selector content come from the room registry', 
   assert.ok(!status.some(t => t.includes('room_02')), 'unimplemented rooms are not service rows')
   assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  room_01 +offline/.test(l.text) && l.tone === 'amber'))
 })
+
+test('help with no arguments leads with first-visit commands, then every category, in both languages', () => {
+  for (const lang of ['en', 'vi']) {
+    const lines = runTerminalCommand('help', lang).lines
+    const text = lines.map(l => l.text)
+    assert.equal(lines[0].tone, 'sand')
+    for (const cmd of ['joinroom 01', 'rooms', 'pip intro', 'pip ask', 'lang vi|en']) {
+      assert.ok(text.slice(1, 6).some(t => t.trim().startsWith(cmd)), `${lang}: ${cmd}`)
+    }
+    for (const category of ['system', 'workspace', 'pip', 'network', 'config']) {
+      assert.ok(text.some(t => t.endsWith('· help ' + category)), `${lang}: help ${category}`)
+    }
+  }
+  assert.match(runTerminalCommand('help', 'vi').lines[1].text, /vào phòng lab 3D/)
+  // Category help still lists that category's commands.
+  assert.ok(runTerminalCommand('help workspace').lines.some(l => l.text.startsWith('room status')))
+})

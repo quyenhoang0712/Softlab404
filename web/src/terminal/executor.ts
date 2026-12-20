@@ -29,18 +29,12 @@ export type CommandResult =
   | { kind: 'enter'; roomId: RoomId; lines: Omit<TerminalLine, 'id'>[] }
 
 export { TOP_LEVEL_COMMANDS } from '../config/commandNames'
-import { TOP_LEVEL_COMMANDS } from '../config/commandNames'
 
-export const QUICK_TERMINAL_COMMANDS: readonly (typeof TOP_LEVEL_COMMANDS)[number][] = [
-  'help',
-  'rooms',
-  'ls',
-  'about',
-  'neofetch',
-  'history',
-  'clear',
-  'enterroom',
-]
+/** Quick-command chips under the Terminal, ordered for a first visit. */
+export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['help', 'rooms', 'pip intro', 'pip ask', 'lang']
+
+/** Chips that need the visitor's own text: clicking fills the prompt instead of running. */
+export const QUICK_PREFILL_COMMANDS: ReadonlySet<string> = new Set(['pip ask'])
 
 function resolveRoomNavigation(target: string, lang: Lang, rooms: typeof ROOM_REGISTRY): CommandResult {
   const dict = getDictionary(lang)
@@ -102,9 +96,27 @@ export function runTerminalCommand(
   switch (cmd) {
     case 'help': {
       if (!rest) {
-        return { kind: 'output', lines: commandCategories.map(category => ({
-          text: category + '  ·  help ' + category.toLowerCase(), tone: 'sand',
-        })) }
+        // Lead with the handful of commands a first-time visitor needs, then the full categories.
+        const room = rooms.find(isRoomAvailable)?.code ?? '01'
+        const essentials: readonly [string, string][] = [
+          ['joinroom ' + room, dict.terminal.helpEssentials.joinroom],
+          ['rooms', dict.terminal.helpEssentials.rooms],
+          ['pip intro', dict.terminal.helpEssentials.pipIntro],
+          ['pip ask <...>', dict.terminal.helpEssentials.pipAsk],
+          ['lang vi|en', dict.terminal.helpEssentials.lang],
+        ]
+        const width = Math.max(...essentials.map(([command]) => command.length)) + 2
+        return {
+          kind: 'output',
+          lines: [
+            { text: dict.terminal.helpStartHeader, tone: 'sand' },
+            ...essentials.map(([command, desc]) => ({ text: '  ' + command.padEnd(width) + '· ' + desc })),
+            { text: dict.terminal.helpCategoriesHeader, tone: 'sand' },
+            ...commandCategories.map(category => ({
+              text: '  ' + category.padEnd(width) + '· help ' + category.toLowerCase(), tone: 'muted' as const,
+            })),
+          ],
+        }
       }
       if (rest === 'pip') return { kind: 'output', lines: buildPipHelpLines(lang) }
       const entries = commandRegistry.filter(c => c.category === rest.toUpperCase())

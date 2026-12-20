@@ -39,7 +39,8 @@ test('every registered route and alias resolves uniquely, ignoring command case'
   assert.equal(runTerminalCommand('room join 02').lines[0].tone, 'amber')
   assert.equal(runTerminalCommand('room exit', 'en', true).kind, 'back')
   assert.equal(runTerminalCommand('cls').kind, 'clear')
-  assert.equal(runTerminalCommand('help').lines.length, 5)
+  // 'start here' header + 5 essentials + 'categories' header + 5 categories.
+  assert.equal(runTerminalCommand('help').lines.length, 12)
   assert.match(runTerminalCommand('help network', 'vi').lines[0].text, /api status/)
   assert.equal(getCommandKnowledge('room info 01').command, 'room info')
 })

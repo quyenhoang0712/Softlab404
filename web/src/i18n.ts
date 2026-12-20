@@ -53,6 +53,10 @@ export interface Dictionary {
     lsHeader: string
     roomsHeader: string
     roomStatusHeader: string
+    helpStartHeader: string
+    helpCategoriesHeader: string
+    helpEssentials: { joinroom: string; rooms: string; pipIntro: string; pipAsk: string; lang: string }
+    keysHint: string
     noRoomsOnline: string
     alreadyRoot: string
     historyEmpty: string
@@ -255,6 +259,16 @@ const en: Dictionary = {
     lsHeader: 'available nodes:',
     roomsHeader: 'spatial nodes:',
     roomStatusHeader: 'room status:',
+    helpStartHeader: 'start here:',
+    helpCategoriesHeader: 'all commands by category:',
+    helpEssentials: {
+      joinroom: 'enter the 3D lab',
+      rooms: 'rooms you can enter now',
+      pipIntro: 'meet PIP, your Terminal guide',
+      pipAsk: 'ask PIP a question in plain words',
+      lang: 'switch language',
+    },
+    keysHint: 'Tab complete · ↑↓ history · Ctrl+R search history',
     noRoomsOnline: "no room is open right now. run 'room status' for details.",
     alreadyRoot: "already at root terminal (guest@softlab). type 'joinroom 01' or 'rooms'.",
     historyEmpty: 'no commands executed in this session yet.',
@@ -466,6 +480,16 @@ const vi: Dictionary = {
     lsHeader: 'các node hiện có:',
     roomsHeader: 'danh sách phòng:',
     roomStatusHeader: 'trạng thái phòng:',
+    helpStartHeader: 'bắt đầu từ đây:',
+    helpCategoriesHeader: 'toàn bộ lệnh theo nhóm:',
+    helpEssentials: {
+      joinroom: 'vào phòng lab 3D',
+      rooms: 'các phòng có thể vào ngay',
+      pipIntro: 'làm quen với PIP, người hướng dẫn Terminal',
+      pipAsk: 'hỏi PIP bằng câu bình thường',
+      lang: 'đổi ngôn ngữ',
+    },
+    keysHint: 'Tab tự hoàn thành · ↑↓ lịch sử · Ctrl+R tìm lịch sử',
     noRoomsOnline: "hiện chưa có phòng nào mở. chạy 'room status' để xem chi tiết.",
     alreadyRoot: "bạn đang ở terminal gốc (guest@softlab). nhập 'joinroom 01' hoặc 'rooms'.",
     historyEmpty: 'chưa có lệnh nào trong phiên làm việc này.',

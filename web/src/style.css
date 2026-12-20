@@ -3993,3 +3993,11 @@ button:disabled {
 .terminal-options [aria-selected="true"], .terminal-options [role="option"]:hover {
   background: rgba(180, 195, 166, .18);
 }
+
+/* One-line keyboard reminder under the prompt; same muted tone as other helper lines. */
+.terminal-keys-hint {
+  margin-top: 0.3rem;
+  font-size: 0.68rem;
+  opacity: 0.75;
+  user-select: none;
+}

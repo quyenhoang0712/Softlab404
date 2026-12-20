@@ -63,12 +63,14 @@ test('computeInferenceProfile scales down resolution and inference rate cleanly 
   assert.deepEqual(mobileMainFallback, { maxInputEdge: 480, minIntervalMs: 140 })
 })
 
-test('QUICK_TERMINAL_COMMANDS are backed by real TOP_LEVEL_COMMANDS and execute cleanly', () => {
-  assert.ok(QUICK_TERMINAL_COMMANDS.includes('enterroom'))
+test('QUICK_TERMINAL_COMMANDS are the first-visit set, backed by real TOP_LEVEL_COMMANDS and execute cleanly', () => {
+  assert.deepEqual([...QUICK_TERMINAL_COMMANDS], ['help', 'rooms', 'pip intro', 'pip ask', 'lang'])
   for (const cmd of QUICK_TERMINAL_COMMANDS) {
-    assert.ok(TOP_LEVEL_COMMANDS.includes(cmd), `${cmd} missing from TOP_LEVEL_COMMANDS`)
+    const head = cmd.split(' ')[0]
+    assert.ok(TOP_LEVEL_COMMANDS.includes(head), `${head} missing from TOP_LEVEL_COMMANDS`)
     const result = runTerminalCommand(cmd, 'en', false)
-    assert.ok(result.kind === 'output' || result.kind === 'clear' || result.kind === 'room-selector')
+    assert.ok(['output', 'pip'].includes(result.kind), `${cmd} → ${result.kind}`)
+    if (result.kind === 'output') assert.ok(!result.lines.some(l => l.tone === 'error'), cmd)
   }
 })
 

@@ -21,6 +21,7 @@ import { applyRoomOverrides, isRoomAvailable, resolveRoomTarget, type RoomId } f
 import {
   suggestCommands,
   getInlineSuggestion,
+  QUICK_PREFILL_COMMANDS,
   QUICK_TERMINAL_COMMANDS,
   TOP_LEVEL_COMMANDS,
   runTerminalCommand,
@@ -467,7 +468,20 @@ export function TerminalWindow({
       setActiveOption(i => nextOption(i, options.length, direction))
       return
     }
-    if ((key === 'tab' && !e.shiftKey && options.length) || (key === 'enter' && (searchHistory || activeOption >= 0))) {
+    // Tab never leaves the prompt: complete when there is something to complete, otherwise reopen suggestions.
+    // (Shift+Tab keeps its native behaviour so keyboard users can still move focus out.)
+    if (key === 'tab' && !e.shiftKey && !options.length) {
+      e.preventDefault()
+      if (suggestion) {
+        setInput(input + suggestion)
+        setDismissed(true)
+      } else if (input.trim()) {
+        setDismissed(false)
+        setActiveOption(-1)
+      }
+      return
+    }
+    if ((key === 'tab' && !e.shiftKey) || (key === 'enter' && (searchHistory || activeOption >= 0))) {
       e.preventDefault()
       const selected = options[Math.max(0, activeOption)]
       if (selected && key === 'enter' && !searchHistory) {
@@ -819,6 +833,7 @@ export function TerminalWindow({
                 </div>)}
               </div>
               {searchHistory && <small role="status">{lang === 'vi' ? 'Tìm lịch sử' : 'History search'} · {options.length}</small>}
+              {!searchHistory && !options.length && <p className="term-line tone-muted terminal-keys-hint">{t.terminal.keysHint}</p>}
               </>
             )}
           </div>
@@ -830,7 +845,7 @@ export function TerminalWindow({
           ) : <>
           <div className="terminal-footer" onClick={e => e.stopPropagation()}>
             <div className="quick-commands" role="region" aria-label="Quick commands">
-              {QUICK_TERMINAL_COMMANDS.filter(cmd => cmd !== 'enterroom').map(cmd => (
+              {QUICK_TERMINAL_COMMANDS.map(cmd => (
                 <button
                   key={cmd}
                   type="button"
@@ -838,6 +853,13 @@ export function TerminalWindow({
                   disabled={isLocked}
                   onClick={() => {
                     if (!booted) skipBoot()
+                    if (QUICK_PREFILL_COMMANDS.has(cmd)) {
+                      // Commands that need the visitor's own words start in the prompt instead of running empty.
+                      setInput(cmd + ' ')
+                      setDismissed(true)
+                      inputRef.current?.focus()
+                      return
+                    }
                     execute(cmd)
                   }}
                 >
