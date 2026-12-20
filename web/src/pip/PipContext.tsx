@@ -627,7 +627,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
                   onSelect: () => {
                     markSeen()
                     setSpeechBubble(null)
-                    commandRunnerRef.current?.('pip lesson 2')
+                    // The front Terminal is greeting + help only; lessons wait for the lab's own Terminal.
+                    commandRunnerRef.current?.('help')
                     navigateToAnchor('help_btn', true, () => playAnimation('curious'))
                   },
                 },
@@ -646,7 +647,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
                     setSpeechBubble(null)
                     navigateToAnchor('top_center', false, () => {
                       playAnimation('learning')
-                      commandRunnerRef.current?.('pip tutor')
+                      commandRunnerRef.current?.('pip help')
                     })
                   },
                 },
@@ -745,7 +746,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov') => {
       setActiveSuggestion({ command, probability, reason })
       const targetAnchor: SpatialAnchorId =
-        command.startsWith('joinroom') || command.startsWith('enter')
+        command.startsWith('join') || command.startsWith('enter')
           ? 'join_btn'
           : command === 'help'
             ? 'help_btn'

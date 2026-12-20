@@ -94,6 +94,8 @@ test('spring physics converges smoothly and animation state machine handles tran
 
 test('privacy sanitizer blocks sensitive inputs and feature vector is normalized to [0, 1]^8', () => {
   assert.equal(sanitizeCommandVerb('joinroom 01'), 'joinroom')
+  assert.equal(sanitizeCommandVerb('join room'), 'joinroom')
+  assert.equal(sanitizeCommandVerb('join'), 'other')
   assert.equal(sanitizeCommandVerb('pip predict'), 'pip')
   assert.equal(sanitizeCommandVerb('my_secret_password_123'), 'other')
   assert.equal(sanitizeCommandVerb('/admin secret-token'), 'other')
@@ -140,7 +142,8 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
   model.recordCommand('joinroom 01', baseNow + 5000)
   model.recordCommand('rooms', baseNow + 6000)
   const cmdPred = model.predictCommand()
-  assert.equal(cmdPred.command, 'joinroom 01')
+  // Learned verbs map to the front-Terminal command PIP may propose.
+  assert.equal(cmdPred.command, 'join room')
   assert.equal(cmdPred.reason, 'markov')
 
   // Train LinUCB with positive rewards on 'playful_cheer' and negative on 'rest_nap'
@@ -188,10 +191,20 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
 })
 
 test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () => {
-  assert.equal(runTerminalCommand('pip').kind, 'pip')
+  // Front Terminal: 'pip' and 'pip help' print the short PIP card; deeper groups still run when typed.
+  for (const lang of ['en', 'vi']) {
+    for (const input of ['pip', 'pip help', 'help pip']) {
+      const card = runTerminalCommand(input, lang)
+      assert.equal(card.kind, 'output', input)
+      const text = card.lines.map(l => l.text).join('\n')
+      assert.ok(text.includes('pip intro') && text.includes('pip help') && text.includes('join room'), `${lang} ${input}`)
+      assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)\b/.test(text), `${lang} ${input} hides deep groups`)
+    }
+  }
   assert.deepEqual(runTerminalCommand('pip auto on'), { kind: 'pip', args: ['auto', 'on'] })
-  assert.equal(autocompleteCommand('pip st'), 'pip status')
-  assert.equal(autocompleteCommand('pip auto o'), 'pip auto on')
+  assert.deepEqual(runTerminalCommand('pip help all'), { kind: 'pip', args: ['help', 'all'] })
+  assert.equal(autocompleteCommand('pip st'), 'pip st')
+  assert.equal(autocompleteCommand('pip auto o'), 'pip auto o')
   assert.equal(autocompletePipCommand('pip feedback g'), 'pip feedback good')
   assert.equal(autocompletePipCommand('pip play cel'), 'pip play celebration')
 
@@ -259,8 +272,8 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     assert.ok(rows('interact').join(' ').includes('pip interact play dance'))
     assert.match(rows('dev sttaus').join(' '), /pip dev status/)
     assert.equal(rows('dev sttaus').length, 1)
-    assert.equal(autocompleteCommand('pip interact play cel'), 'pip interact play celebration')
-    assert.equal(autocompleteCommand('pip ml fe'), 'pip ml feedback')
+    assert.equal(autocompletePipCommand('pip interact play cel'), 'pip interact play celebration')
+    assert.equal(autocompletePipCommand('pip ml fe'), 'pip ml feedback')
     assert.ok(mockPip.tutor.ask('pip settings?', lang).lines.some(l => l.text.includes('settings auto')))
   }
   assert.ok(executePipCommand(['status'], 'en', mockPip).some(l => l.text.includes('visible')))

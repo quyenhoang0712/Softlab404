@@ -79,7 +79,7 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   const roomStatus = runTerminalCommand('room status').lines
   assert.match(roomStatus[1].text, /01 \/ lab\s+online/)
   assert.match(roomStatus[2].text, /02 \/ personal\s+offline/)
-  assert.ok(runTerminalCommand('help').lines.some(l => l.text.includes('help pip')))
+  assert.ok(runTerminalCommand('help').lines.some(l => l.text.includes('pip help')))
   assert.equal(runTerminalCommand('whoami').lines[0].text, 'guest@softlab')
   assert.equal(runTerminalCommand('clear').kind, 'clear')
   assert.equal(runTerminalCommand('exit').kind, 'output')
@@ -141,28 +141,26 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   const typoCmd = runTerminalCommand('joinroo')
   assert.equal(typoCmd.kind, 'output')
   assert.equal(typoCmd.lines[0].tone, 'error')
-  assert.match(typoCmd.lines[1].text, /joinroom/)
+  assert.match(typoCmd.lines[1].text, /join room/)
 })
 
-test('terminal autocomplete and inline suggestion complete commands, languages, and room targets', () => {
+test('terminal autocomplete offers only the front commands', () => {
   assert.equal(autocompleteCommand('he'), 'help')
-  assert.equal(autocompleteCommand('join'), 'joinroom')
-  assert.equal(autocompleteCommand('neo'), 'neofetch')
-  assert.equal(autocompleteCommand('enterr'), 'enterroom')
-  assert.equal(autocompleteCommand('enter'), 'enterroom')
-  assert.equal(autocompleteCommand('joinroom '), 'joinroom 01')
-  assert.equal(autocompleteCommand('joinroom l'), 'joinroom lab')
-  assert.equal(autocompleteCommand('room info l'), 'room info lab')
+  assert.equal(autocompleteCommand('join'), 'join room')
+  assert.equal(autocompleteCommand('pip i'), 'pip intro')
+  assert.equal(autocompleteCommand('pip h'), 'pip help')
   assert.equal(autocompleteCommand('lang v'), 'lang vi')
+  assert.equal(autocompleteCommand('sound o'), 'sound on')
   assert.equal(autocompleteCommand('sec'), 'secret')
-  assert.equal(getInlineSuggestion('join'), 'room')
-  assert.equal(getInlineSuggestion('joinroom '), '01')
+  assert.equal(getInlineSuggestion('join'), ' room')
+  assert.equal(getInlineSuggestion('st'), 'atus')
 
-  // One taught name per action: duplicate aliases, legacy room names and offline rooms are never suggested.
-  const offered = ['', 'j', 'joinroom ', 'room', 'room ', 'room join', 'room info ', 'cd ', 'cd p', 'enter', 'enter ', 'e', 'r']
-    .flatMap(query => suggestCommands(query))
-  for (const hidden of ['enter', 'room join', 'cd lab', 'cd 01', 'enterroom 01']) assert.ok(!offered.includes(hidden), hidden)
-  assert.ok(!offered.some(c => /workspace|vision|personal|\b02\b|node_0/.test(c)), offered.join(' | '))
+  // Every hidden command still runs but is never offered, whatever the visitor starts typing.
+  const offered = new Set([...'abcdefghijklmnopqrstuvwxyz'].flatMap(ch => suggestCommands(ch))
+    .concat(['joinroom ', 'room ', 'cd ', 'enter', 'neo', 'hist', 'api ', 'pip ', 'pip a', 'pip t', 'pip ml'].flatMap(q => suggestCommands(q))))
+  const front = ['join room', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
+    'lang vi', 'lang en', 'sound on', 'sound off', 'secret']
+  for (const c of offered) assert.ok(front.includes(c), `hidden command offered: ${c}`)
 })
 
 test('spatial reconstruction state machine maps phases, real loading progress, and bilingual sequence lines', () => {
@@ -268,11 +266,11 @@ test('admin command routes privately and stays out of help and autocomplete', ()
 test('runtime room closure is reflected in listings, selectors and direct navigation', () => {
   const rooms = applyRoomOverrides([{ id: 'node_01', status: 'offline' }, { id: 'node_02', status: 'active' }])
   assert.equal(rooms[1].status, 'offline')
-  for (const command of ['joinroom 01', 'joinroom lab', 'cd workspace', 'enterroom node_01']) {
+  for (const command of ['join room', 'joinroom 01', 'joinroom lab', 'cd workspace', 'enterroom node_01']) {
     assert.equal(runTerminalCommand(command, 'en', false, [], rooms).kind, 'output')
   }
   assert.match(runTerminalCommand('1', 'vi', true, [], rooms).lines[0].text, /tạm đóng/)
-  assert.match(runTerminalCommand('ls', 'en', false, [], rooms).lines[0].text, /room status/)
+  assert.match(runTerminalCommand('ls', 'en', false, [], rooms).lines[0].text, /no room is open/)
   assert.match(runTerminalCommand('room status', 'en', false, [], rooms).lines[1].text, /offline/)
   assert.equal(runTerminalCommand('/admin', 'en', true, [], rooms).kind, 'admin')
 })
@@ -294,19 +292,37 @@ test('about, status and the room selector content come from the room registry', 
   assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  room_01 +offline/.test(l.text) && l.tone === 'amber'))
 })
 
-test('help with no arguments leads with first-visit commands, then every category, in both languages', () => {
+test('help lists exactly the front commands, in both languages, and hides everything else', () => {
+  const front = ['join room', 'help', 'about', 'status', 'lang vi|en', 'sound on|off', 'clear', 'pip intro', 'pip help']
   for (const lang of ['en', 'vi']) {
     const lines = runTerminalCommand('help', lang).lines
-    const text = lines.map(l => l.text)
     assert.equal(lines[0].tone, 'sand')
-    for (const cmd of ['joinroom 01', 'rooms', 'pip intro', 'pip ask', 'lang vi|en']) {
-      assert.ok(text.slice(1, 6).some(t => t.trim().startsWith(cmd)), `${lang}: ${cmd}`)
-    }
-    for (const category of ['system', 'workspace', 'pip', 'network', 'config']) {
-      assert.ok(text.some(t => t.endsWith('· help ' + category)), `${lang}: help ${category}`)
-    }
+    const commands = lines.slice(1, -1).map(l => l.text.trim().split('·')[0].trim())
+    assert.deepEqual(commands, front, lang)
+    assert.match(lines.at(-1).text, /join room/)
+    const all = lines.map(l => l.text).join('\n')
+    assert.ok(!/\b(rooms|ls|enterroom|joinroom|neofetch|history|whoami|version|config|api|cd)\b/.test(all), `${lang}: hidden command shown`)
+    assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)/.test(all), `${lang}: deep PIP group shown`)
+    // Unknown help topics fall back to the same list instead of naming the categories.
+    assert.deepEqual(runTerminalCommand('help nothing', lang).lines, lines)
   }
   assert.match(runTerminalCommand('help', 'vi').lines[1].text, /vào phòng lab 3D/)
-  // Category help still lists that category's commands.
+  // Hidden but still working: category help for anyone who knows it.
   assert.ok(runTerminalCommand('help workspace').lines.some(l => l.text.startsWith('room status')))
+})
+
+test("'join room' and bare 'joinroom' enter 01 / lab directly, without a target or the selector", () => {
+  for (const input of ['join room', 'JOIN ROOM', 'joinroom', 'join room lab', 'join room 01']) {
+    const result = runTerminalCommand(input)
+    assert.equal(result.kind, 'enter', input)
+    assert.equal(result.roomId, 'node_01', input)
+  }
+  assert.equal(runTerminalCommand('join room 02').lines[0].tone, 'amber')
+  // Hidden multi-room and system commands keep working.
+  for (const input of ['rooms', 'ls', 'room list', 'room status', 'room info 01', 'neofetch', 'version', 'history', 'whoami', 'date', 'config', 'api status', 'language']) {
+    assert.equal(runTerminalCommand(input).kind, 'output', input)
+  }
+  assert.equal(runTerminalCommand('enterroom').kind, 'room-selector')
+  assert.equal(runTerminalCommand('cls').kind, 'clear')
+  assert.equal(runTerminalCommand('/admin').kind, 'admin')
 })

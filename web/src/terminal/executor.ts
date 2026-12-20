@@ -1,11 +1,10 @@
 import { getServiceHealth } from '../config/publicControls'
 import { getSessionIdentity, SYSTEM_CONFIG } from '../config/system'
 import { getDictionary, type Lang } from '../i18n'
-import { commandCategories, commandRegistry } from '../config/commandNames'
-import { buildPipHelpLines } from '../pip/commands/registry'
+import { commandRegistry } from '../config/commandNames'
 import { parseCommand } from './parser'
 import { resolveCommand } from './resolver'
-import { findClosestCommand } from './completion'
+import { findClosestCommand, FRONT_COMMANDS } from './completion'
 import { formatNodesSummary, isRoomAvailable, ROOM_REGISTRY, resolveRoomTarget, type RoomId } from '../rooms/registry'
 
 export type TerminalTone = 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error'
@@ -31,10 +30,33 @@ export type CommandResult =
 export { TOP_LEVEL_COMMANDS } from '../config/commandNames'
 
 /** Quick-command chips under the Terminal, ordered for a first visit. */
-export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['help', 'rooms', 'pip intro', 'pip ask', 'lang']
+export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['join room', 'help', 'pip intro', 'lang']
 
-/** Chips that need the visitor's own text: clicking fills the prompt instead of running. */
-export const QUICK_PREFILL_COMMANDS: ReadonlySet<string> = new Set(['pip ask'])
+/** What the front Terminal shows for 'help': exactly FRONT_COMMANDS, with usage hints where useful. */
+function frontHelpLines(lang: Lang): Omit<TerminalLine, 'id'>[] {
+  const d = getDictionary(lang).terminal
+  const usage: Record<(typeof FRONT_COMMANDS)[number], string> = {
+    'join room': 'join room', help: 'help', about: 'about', status: 'status', lang: 'lang vi|en',
+    sound: 'sound on|off', clear: 'clear', 'pip intro': 'pip intro', 'pip help': 'pip help',
+  }
+  const width = Math.max(...Object.values(usage).map(u => u.length)) + 2
+  return [
+    { text: d.helpHeader, tone: 'sand' },
+    ...FRONT_COMMANDS.map(command => ({ text: '  ' + usage[command].padEnd(width) + '· ' + d.helpCommands[command] })),
+    { text: d.helpFooter, tone: 'muted' },
+  ]
+}
+
+/** PIP on the front Terminal is greeting + help only; its deeper groups run but are not advertised here. */
+function frontPipHelpLines(lang: Lang): Omit<TerminalLine, 'id'>[] {
+  const d = getDictionary(lang).terminal
+  return [
+    { text: d.pipFrontTitle, tone: 'sand' },
+    { text: '  pip intro   · ' + d.helpCommands['pip intro'] },
+    { text: '  pip help    · ' + d.helpCommands['pip help'] },
+    { text: d.pipFrontHint, tone: 'muted' },
+  ]
+}
 
 function resolveRoomNavigation(target: string, lang: Lang, rooms: typeof ROOM_REGISTRY): CommandResult {
   const dict = getDictionary(lang)
@@ -95,32 +117,12 @@ export function runTerminalCommand(
 
   switch (cmd) {
     case 'help': {
-      if (!rest) {
-        // Lead with the handful of commands a first-time visitor needs, then the full categories.
-        const room = rooms.find(isRoomAvailable)?.code ?? '01'
-        const essentials: readonly [string, string][] = [
-          ['joinroom ' + room, dict.terminal.helpEssentials.joinroom],
-          ['rooms', dict.terminal.helpEssentials.rooms],
-          ['pip intro', dict.terminal.helpEssentials.pipIntro],
-          ['pip ask <...>', dict.terminal.helpEssentials.pipAsk],
-          ['lang vi|en', dict.terminal.helpEssentials.lang],
-        ]
-        const width = Math.max(...essentials.map(([command]) => command.length)) + 2
-        return {
-          kind: 'output',
-          lines: [
-            { text: dict.terminal.helpStartHeader, tone: 'sand' },
-            ...essentials.map(([command, desc]) => ({ text: '  ' + command.padEnd(width) + '· ' + desc })),
-            { text: dict.terminal.helpCategoriesHeader, tone: 'sand' },
-            ...commandCategories.map(category => ({
-              text: '  ' + category.padEnd(width) + '· help ' + category.toLowerCase(), tone: 'muted' as const,
-            })),
-          ],
-        }
-      }
-      if (rest === 'pip') return { kind: 'output', lines: buildPipHelpLines(lang) }
+      if (!rest) return { kind: 'output', lines: frontHelpLines(lang) }
+      if (rest === 'pip') return { kind: 'output', lines: frontPipHelpLines(lang) }
+      // 'help <category>' still lists a registry category for anyone who knows it; unknown topics
+      // fall back to the front help instead of advertising the category names.
       const entries = commandRegistry.filter(c => c.category === rest.toUpperCase())
-      if (!entries.length) return output('help ' + commandCategories.join(' | '), 'error')
+      if (!entries.length) return { kind: 'output', lines: frontHelpLines(lang) }
       return { kind: 'output', lines: entries.map(c => ({ text: c.usage + '  ·  ' + c[lang] })) }
     }
     case 'version': return output(SYSTEM_CONFIG.osName + ' v' + SYSTEM_CONFIG.version)
@@ -332,8 +334,13 @@ export function runTerminalCommand(
       return { kind: 'output', lines: statusLines }
     }
 
-    case 'pip':
-      return { kind: 'pip', args: parts.slice(1) }
+    case 'pip': {
+      const pipArgs = parts.slice(1)
+      if (!pipArgs.length || (pipArgs.length === 1 && pipArgs[0].toLowerCase() === 'help')) {
+        return { kind: 'output', lines: frontPipHelpLines(lang) }
+      }
+      return { kind: 'pip', args: pipArgs }
+    }
 
     case 'secret':
       return {

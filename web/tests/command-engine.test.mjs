@@ -39,19 +39,21 @@ test('every registered route and alias resolves uniquely, ignoring command case'
   assert.equal(runTerminalCommand('room join 02').lines[0].tone, 'amber')
   assert.equal(runTerminalCommand('room exit', 'en', true).kind, 'back')
   assert.equal(runTerminalCommand('cls').kind, 'clear')
-  // 'start here' header + 5 essentials + 'categories' header + 5 categories.
-  assert.equal(runTerminalCommand('help').lines.length, 12)
+  // header + the 9 front commands + footer.
+  assert.equal(runTerminalCommand('help').lines.length, 11)
   assert.match(runTerminalCommand('help network', 'vi').lines[0].text, /api status/)
   assert.equal(getCommandKnowledge('room info 01').command, 'room info')
 })
 
 test('completion caps matches, ranks transpositions, and confines room and PIP prefixes', () => {
-  assert.equal(suggestCommands('room ').length, 5)
+  assert.deepEqual(suggestCommands('s'), ['status', 'sound', 'sound on', 'sound off', 'secret']) // front commands only
   assert.equal(suggestCommands('hlep')[0], 'help')
-  assert.ok(suggestCommands('pip ml ').every(c => c.startsWith('pip ml ')))
-  // 'room join' still runs but is hidden: 'joinroom' is the one taught name for entering a room.
+  // Hidden commands still run but are never offered: 'join room' is the one taught way in.
+  assert.deepEqual(suggestCommands('pip ml '), [])
+  assert.deepEqual(suggestCommands('pip '), ['pip intro', 'pip help'])
   assert.ok(!suggestCommands('room j').includes('room join'))
-  assert.ok(suggestCommands('joi').includes('joinroom'))
+  assert.deepEqual(suggestCommands('joi'), ['join room'])
+  assert.equal(suggestCommands('joinroom')[0], 'join room')
   assert.deepEqual(suggestCommands(''), [])
 })
 
@@ -89,6 +91,7 @@ test('API health requires a verified response and offline commands stay usable',
   await refreshPublicControls(true)
   assert.equal(getServiceHealth().api, 'offline')
   assert.equal(runTerminalCommand('room join 01').roomId, 'node_01')
-  assert.equal(runTerminalCommand('pip help').kind, 'pip')
+  assert.equal(runTerminalCommand('pip help').kind, 'output')
+  assert.equal(runTerminalCommand('pip status').kind, 'pip')
   assert.equal(fetch.mock.callCount(), 3)
 })

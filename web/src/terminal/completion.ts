@@ -1,25 +1,19 @@
-import { commandCategories, commandRegistry, TOP_LEVEL_COMMANDS } from '../config/commandNames'
-import { ACTIVE_ROOMS } from '../rooms/registry'
-import { pipCompletions } from '../pip/commands/registry'
 import { damerauLevenshteinDistance } from '../pip/commands/commandDistance'
 
 /**
- * Aliases that still run but are never suggested, so each action has one name in autocomplete:
- * 'joinroom' is the taught way to enter a room ('room join' and 'enter' duplicate it).
+ * The front Terminal's public surface: the only commands shown in 'help' and offered by autocomplete.
+ * Everything else in the registry (multi-room navigation, system extras, PIP's deeper groups) still
+ * runs when typed, but stays out of sight until it moves into the lab's own Terminal.
  */
-const HIDDEN_SUGGESTIONS = new Set(['room join', 'enter'])
+export const FRONT_COMMANDS = [
+  'join room', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
+] as const
 
-// Only rooms a visitor can actually enter, and only their canonical code + slug (legacy aliases still resolve).
-const roomTargets = ACTIVE_ROOMS.flatMap(room => [room.code, room.slug])
-const candidates = [...new Set([
-  ...TOP_LEVEL_COMMANDS,
-  ...commandRegistry.map(command => command.path),
-  ...commandCategories.map(category => 'help ' + category.toLowerCase()),
-  'sound on', 'sound off', 'lang vi', 'lang en',
-  ...['joinroom', 'room info']
-    .flatMap(prefix => roomTargets.map(target => prefix + ' ' + target)),
-  ...pipCompletions.map(command => 'pip ' + command),
-])].filter(candidate => !HIDDEN_SUGGESTIONS.has(candidate))
+const candidates = [
+  ...FRONT_COMMANDS,
+  'lang vi', 'lang en', 'sound on', 'sound off',
+  'secret', // unchanged easter egg: completes on an exact prefix, never offered as a typo fix
+]
 
 export function suggestCommands(raw: string): string[] {
   const query = raw.trimStart().toLowerCase().replace(/\s+/g, ' ')

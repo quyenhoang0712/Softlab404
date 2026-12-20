@@ -113,7 +113,7 @@ export const INTERACTIVE_LESSONS: readonly InteractiveLesson[] = [
     },
     verify: raw => {
       const c = norm(raw)
-      return c === 'enterroom' || c === 'joinroom 01' || c === 'joinroom lab' || c === 'joinroom workspace' || c === 'cd lab' || c === 'cd workspace' || c === 'cd 01'
+      return c === 'enterroom' || c === 'join room' || c === 'joinroom' || c === 'joinroom 01' || c === 'joinroom lab' || c === 'joinroom workspace' || c === 'cd lab' || c === 'cd workspace' || c === 'cd 01'
     },
     feedbackOnPass: {
       en: 'Lesson 4 complete! You know how to browse and enter Softlab rooms.',

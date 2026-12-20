@@ -70,7 +70,9 @@ const KNOWN_UNSUPPORTED_PREFIXES = new Set([
 export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionResult {
   const trimmed = rawInput.trim()
   const lower = trimmed.toLowerCase()
-  const parts = lower.split(/\s+/).filter(Boolean)
+  const words = lower.split(/\s+/).filter(Boolean)
+  // 'join room [target]' is the taught form of 'joinroom [target]': check it with the same rules.
+  const parts = words[0] === 'join' && words[1] === 'room' ? ['joinroom', ...words.slice(2)] : words
   const cmd = parts[0] ?? ''
   const arg1 = parts[1] ?? ''
   const rest = parts.slice(1).join(' ')
@@ -104,7 +106,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   // Common merged-token syntax mistake: "joinroom01", "enterroom01"
   const mergedRoom = lower.match(/^(joinroom|enterroom|enter|cd)(01|02|1|2|lab|workspace|vision|personal)$/)
   if (mergedRoom) {
-    const fixed = `${mergedRoom[1]} ${mergedRoom[2] === '02' || mergedRoom[2] === 'personal' ? '01' : mergedRoom[2]}`
+    // Only one room is open, so the fix is always the taught 'join room'.
+    const fixed = 'join room'
     return {
       kind: 'syntax',
       originalInput: rawInput,
@@ -118,19 +121,17 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     }
   }
 
-  // Split-verb syntax mistake: "join room 01" / "enter room 01"
-  if ((cmd === 'join' || cmd === 'enter') && arg1 === 'room') {
-    const target = parts[2] || '01'
-    const fixed = `${cmd}room ${target}`
+  // "enter room 01" reads naturally but is not a command: point to 'join room'.
+  if (cmd === 'enter' && arg1 === 'room') {
     return {
       kind: 'syntax',
       originalInput: rawInput,
-      suggestedCommand: fixed,
+      suggestedCommand: 'join room',
       similarity: 0.88,
       requiresConfirmation: true,
       reason: {
-        en: `'${cmd}room' is written as one word without a space.`,
-        vi: `'${cmd}room' được viết liền không có dấu cách.`,
+        en: "To enter the lab, type 'join room'.",
+        vi: "Để vào phòng lab, gõ 'join room'.",
       },
     }
   }
@@ -190,7 +191,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       if (!room) {
         const roomCandidates = ['01', 'lab', 'workspace']
         const close = findClosestInList(rest, roomCandidates)
-        const sug = close && close.dist <= 3 ? `${cmd} ${close.match}` : 'rooms'
+        const sug = close && close.dist <= 3 ? `${cmd} ${close.match}` : 'join room'
         return {
           kind: 'typo',
           originalInput: rawInput,
@@ -204,16 +205,15 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
         }
       }
       if (!isRoomAvailable(room)) {
-        const openCode = ROOM_REGISTRY.find(isRoomAvailable)?.code ?? '01'
         return {
           kind: 'offline_target',
           originalInput: rawInput,
-          suggestedCommand: `joinroom ${openCode}`,
+          suggestedCommand: 'join room',
           similarity: 0.8,
           requiresConfirmation: true,
           reason: {
-            en: `${room.shortPath} is currently offline (under development). Online room: 'joinroom ${openCode}'.`,
-            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Phòng trực tuyến: 'joinroom ${openCode}'.`,
+            en: `${room.shortPath} is currently offline (under development). Type 'join room' to enter the lab.`,
+            vi: `${room.shortPath} hiện đang ngoại tuyến (đang phát triển). Gõ 'join room' để vào phòng lab.`,
           },
         }
       }
@@ -362,15 +362,15 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   const intentPred = classifyTutorIntent(trimmed)
   if (!intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
     const intentToCmd: Partial<Record<typeof intentPred.intent, string>> = {
-      room_navigation: 'joinroom 01',
-      beginner_tutorial: 'pip tutor',
-      contextual_recommendation: 'pip suggest',
-      advanced_usage: 'pip debug',
+      room_navigation: 'join room',
+      beginner_tutorial: 'pip intro',
+      contextual_recommendation: 'help',
+      advanced_usage: 'help',
       feature_discovery: 'about',
       command_explanation: 'help',
       command_syntax: 'help',
     }
-    const sug = intentToCmd[intentPred.intent] ?? 'pip ask ' + trimmed
+    const sug = intentToCmd[intentPred.intent] ?? 'help'
     return {
       kind: 'unsupported',
       originalInput: rawInput,
@@ -391,8 +391,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     similarity: closest ? closest.sim : 0,
     requiresConfirmation: true,
     reason: {
-      en: `'${trimmed}' is not a supported Softlab Terminal command. Run 'help' or 'pip tutor'.`,
-      vi: `'${trimmed}' không phải lệnh được hỗ trợ trong Softlab Terminal. Hãy chạy 'help' hoặc 'pip tutor'.`,
+      en: `'${trimmed}' is not a supported Softlab Terminal command. Run 'help'.`,
+      vi: `'${trimmed}' không phải lệnh được hỗ trợ trong Softlab Terminal. Hãy chạy 'help'.`,
     },
   }
 }

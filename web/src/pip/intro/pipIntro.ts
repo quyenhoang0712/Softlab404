@@ -130,6 +130,6 @@ export function getReturningGreeting(lang: Lang, tier: VisitorTier): string {
       : "Welcome back — I'll stay out of your way."
   }
   return lang === 'vi'
-    ? "Cuối cùng cũng quay lại. Tôi có đợi đâu. Chào nhé! Gõ 'pip intro' hoặc 'pip ask' bất cứ lúc nào nếu cần."
-    : "Back at last. I wasn’t waiting. Hi! Type 'pip intro' or 'pip ask' anytime."
+    ? "Cuối cùng cũng quay lại. Tôi có đợi đâu. Chào nhé! Gõ 'pip intro' hoặc 'pip help' bất cứ lúc nào nếu cần."
+    : "Back at last. I wasn’t waiting. Hi! Type 'pip intro' or 'pip help' anytime."
 }

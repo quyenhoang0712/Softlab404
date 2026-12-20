@@ -48,29 +48,34 @@ const ARM_ANIMATIONS: Record<PipActionArmId, readonly PipAnimationId[]> = {
   rest_nap: ['yawn', 'sleep', 'breathing'],
 }
 
+// What PIP may propose on the front Terminal: only commands shown there (see FRONT_COMMANDS).
+// Kept at 8 entries so the Laplace smoothing below gives the same probabilities as before.
 const SUGGESTABLE_COMMANDS = [
-  'joinroom 01',
-  'rooms',
+  'join room',
   'help',
   'about',
-  'neofetch',
-  'history',
-  'pip status',
-  'pip predict',
+  'status',
+  'lang',
+  'sound',
+  'pip intro',
+  'pip help',
 ] as const
 
+// Learned verbs still include hidden ones (rooms, neofetch…); each maps to the front command it stands for.
 const VERB_TO_SUGGESTION: Partial<Record<SafeCommandVerb, string>> = {
-  joinroom: 'joinroom 01',
-  enterroom: 'joinroom 01',
-  enter: 'joinroom 01',
-  cd: 'joinroom 01',
-  rooms: 'rooms',
-  ls: 'rooms',
+  joinroom: 'join room',
+  enterroom: 'join room',
+  enter: 'join room',
+  cd: 'join room',
+  rooms: 'join room',
+  ls: 'join room',
   help: 'help',
   about: 'about',
-  neofetch: 'neofetch',
-  history: 'history',
-  pip: 'pip status',
+  neofetch: 'about',
+  history: 'help',
+  lang: 'lang',
+  language: 'lang',
+  pip: 'pip help',
 }
 
 interface ArmMatrices {
@@ -205,7 +210,7 @@ export class PipBanditModel {
       if (total > 0) {
         entries.sort((a, b) => b[1] - a[1])
         const [bestVerb, count] = entries[0]
-        const mapped = VERB_TO_SUGGESTION[bestVerb as SafeCommandVerb] ?? bestVerb
+        const mapped = VERB_TO_SUGGESTION[bestVerb as SafeCommandVerb] ?? 'help'
         // Laplace-smoothed transition probability
         const prob = (count + 1) / (total + SUGGESTABLE_COMMANDS.length)
         return {
@@ -222,7 +227,7 @@ export class PipBanditModel {
     if (totalFreq > 0) {
       freqEntries.sort((a, b) => b[1] - a[1])
       const [topVerb, count] = freqEntries[0]
-      const mapped = VERB_TO_SUGGESTION[topVerb as SafeCommandVerb] ?? 'joinroom 01'
+      const mapped = VERB_TO_SUGGESTION[topVerb as SafeCommandVerb] ?? 'join room'
       const prob = (count + 1) / (totalFreq + SUGGESTABLE_COMMANDS.length)
       return {
         command: mapped,

@@ -53,9 +53,12 @@ export interface Dictionary {
     lsHeader: string
     roomsHeader: string
     roomStatusHeader: string
-    helpStartHeader: string
-    helpCategoriesHeader: string
-    helpEssentials: { joinroom: string; rooms: string; pipIntro: string; pipAsk: string; lang: string }
+    helpHeader: string
+    helpFooter: string
+    /** One line per front-Terminal command (see FRONT_COMMANDS). */
+    helpCommands: Record<'join room' | 'help' | 'about' | 'status' | 'lang' | 'sound' | 'clear' | 'pip intro' | 'pip help', string>
+    pipFrontTitle: string
+    pipFrontHint: string
     keysHint: string
     noRoomsOnline: string
     alreadyRoot: string
@@ -232,13 +235,13 @@ const en: Dictionary = {
     calibrating: 'calibrating light',
     soundOn: 'sound: on',
     soundOff: 'sound: off',
-    promptPlaceholder: "type 'help' or 'joinroom 01'...",
+    promptPlaceholder: "type 'help' or 'join room'...",
     selectRoomPlaceholder: "type '01', 'lab', or 'back'...",
     quickHelp: 'help',
     quickLs: 'ls',
     quickAbout: 'about',
     enterroomBtn: 'enterroom',
-    joinPrimaryBtn: 'joinroom 01',
+    joinPrimaryBtn: 'join room',
     backBtn: 'back',
     retryBtn: 'retry',
     availableRoomsTitle: 'available nodes:',
@@ -248,7 +251,7 @@ const en: Dictionary = {
     bootLines: [
       { text: 'softlab — personal computing & spatial workspace by casablanca', tone: 'sand' },
       { text: '[ API ] checking control API...', tone: 'default', kind: 'api' },
-      { text: "type 'help', 'pip intro', or 'joinroom 01' to begin.", tone: 'muted' },
+      { text: "type 'join room' to enter the lab, or 'help' to see what's here.", tone: 'muted' },
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
@@ -259,18 +262,24 @@ const en: Dictionary = {
     lsHeader: 'available nodes:',
     roomsHeader: 'spatial nodes:',
     roomStatusHeader: 'room status:',
-    helpStartHeader: 'start here:',
-    helpCategoriesHeader: 'all commands by category:',
-    helpEssentials: {
-      joinroom: 'enter the 3D lab',
-      rooms: 'rooms you can enter now',
-      pipIntro: 'meet PIP, your Terminal guide',
-      pipAsk: 'ask PIP a question in plain words',
+    helpHeader: 'commands:',
+    helpFooter: "new here? type 'join room' to step into the lab.",
+    helpCommands: {
+      'join room': 'enter the 3D lab (01 / lab)',
+      help: 'show this list',
+      about: 'about Softlab',
+      status: 'service status',
       lang: 'switch language',
+      sound: 'Terminal sound',
+      clear: 'clear the screen',
+      'pip intro': 'meet PIP, your Terminal companion',
+      'pip help': 'what PIP does here',
     },
+    pipFrontTitle: 'PIP — your companion on this Terminal. Here PIP says hello and shows you the way in.',
+    pipFrontHint: "type 'join room' to enter the lab and explore everything Softlab has.",
     keysHint: 'Tab complete · ↑↓ history · Ctrl+R search history',
-    noRoomsOnline: "no room is open right now. run 'room status' for details.",
-    alreadyRoot: "already at root terminal (guest@softlab). type 'joinroom 01' or 'rooms'.",
+    noRoomsOnline: "no room is open right now. run 'status' for details.",
+    alreadyRoot: "already at root terminal (guest@softlab). type 'join room' to enter the lab.",
     historyEmpty: 'no commands executed in this session yet.',
     historyHeader: 'session history:',
     didYouMean: suggestion => `did you mean '${suggestion}'?`,
@@ -281,7 +290,7 @@ const en: Dictionary = {
       '└──────────────────────────────────────────┘',
     ],
     commandNotFound: cmd => `command not found: ${cmd}. type 'help' for commands.`,
-    nodeNotFound: target => `node not found: ${target}. run 'rooms' or 'ls' to inspect nodes.`,
+    nodeNotFound: target => `room not found: ${target}. type 'join room' to enter the lab.`,
     nodeOffline: path => `[ OFFLINE ] ${path} is currently under development.`,
     langSwitched: lang => (lang === 'vi' ? 'language set to Vietnamese (vi).' : 'language set to English (en).'),
     langListHeader: 'available languages:',
@@ -453,13 +462,13 @@ const vi: Dictionary = {
     calibrating: 'hiệu chỉnh ánh sáng',
     soundOn: 'âm: bật',
     soundOff: 'âm: tắt',
-    promptPlaceholder: "nhập 'help' hoặc 'joinroom 01'...",
+    promptPlaceholder: "nhập 'help' hoặc 'join room'...",
     selectRoomPlaceholder: "nhập '01', 'lab', hoặc 'back'...",
     quickHelp: 'help',
     quickLs: 'ls',
     quickAbout: 'about',
     enterroomBtn: 'enterroom',
-    joinPrimaryBtn: 'joinroom 01',
+    joinPrimaryBtn: 'join room',
     backBtn: 'quay lại',
     retryBtn: 'thử lại',
     availableRoomsTitle: 'các node hiện có:',
@@ -469,7 +478,7 @@ const vi: Dictionary = {
     bootLines: [
       { text: 'softlab — không gian điện toán cá nhân & phòng 3D bởi casablanca', tone: 'sand' },
       { text: '[ API ] đang kiểm tra máy chủ điều khiển...', tone: 'default', kind: 'api' },
-      { text: "nhập 'help', 'pip intro', hoặc 'joinroom 01' để bắt đầu.", tone: 'muted' },
+      { text: "gõ 'join room' để vào phòng lab, hoặc 'help' để xem các lệnh.", tone: 'muted' },
     ],
     aboutLines: [
       '>_ softlab — personal computing environment',
@@ -480,18 +489,24 @@ const vi: Dictionary = {
     lsHeader: 'các node hiện có:',
     roomsHeader: 'danh sách phòng:',
     roomStatusHeader: 'trạng thái phòng:',
-    helpStartHeader: 'bắt đầu từ đây:',
-    helpCategoriesHeader: 'toàn bộ lệnh theo nhóm:',
-    helpEssentials: {
-      joinroom: 'vào phòng lab 3D',
-      rooms: 'các phòng có thể vào ngay',
-      pipIntro: 'làm quen với PIP, người hướng dẫn Terminal',
-      pipAsk: 'hỏi PIP bằng câu bình thường',
+    helpHeader: 'các lệnh:',
+    helpFooter: "mới đến? gõ 'join room' để bước vào phòng lab.",
+    helpCommands: {
+      'join room': 'vào phòng lab 3D (01 / lab)',
+      help: 'xem danh sách này',
+      about: 'giới thiệu Softlab',
+      status: 'trạng thái dịch vụ',
       lang: 'đổi ngôn ngữ',
+      sound: 'âm thanh Terminal',
+      clear: 'xóa màn hình',
+      'pip intro': 'làm quen với PIP, bạn đồng hành của Terminal',
+      'pip help': 'PIP làm gì ở đây',
     },
+    pipFrontTitle: 'PIP — bạn đồng hành trên Terminal này. Ở đây PIP chào bạn và chỉ đường vào phòng.',
+    pipFrontHint: "gõ 'join room' để vào phòng lab và khám phá mọi thứ của Softlab.",
     keysHint: 'Tab tự hoàn thành · ↑↓ lịch sử · Ctrl+R tìm lịch sử',
-    noRoomsOnline: "hiện chưa có phòng nào mở. chạy 'room status' để xem chi tiết.",
-    alreadyRoot: "bạn đang ở terminal gốc (guest@softlab). nhập 'joinroom 01' hoặc 'rooms'.",
+    noRoomsOnline: "hiện chưa có phòng nào mở. chạy 'status' để xem chi tiết.",
+    alreadyRoot: "bạn đang ở terminal gốc (guest@softlab). gõ 'join room' để vào phòng lab.",
     historyEmpty: 'chưa có lệnh nào trong phiên làm việc này.',
     historyHeader: 'lịch sử phiên:',
     didYouMean: suggestion => `ý bạn là '${suggestion}'?`,
@@ -502,7 +517,7 @@ const vi: Dictionary = {
       '└──────────────────────────────────────────┘',
     ],
     commandNotFound: cmd => `không tìm thấy lệnh: ${cmd}. nhập 'help' để xem danh sách.`,
-    nodeNotFound: target => `không tìm thấy node: ${target}. hãy dùng 'rooms' hoặc 'ls'.`,
+    nodeNotFound: target => `không tìm thấy phòng: ${target}. gõ 'join room' để vào phòng lab.`,
     nodeOffline: path => `[ OFFLINE ] ${path} hiện đang trong quá trình phát triển.`,
     langSwitched: lang => (lang === 'vi' ? 'đã chuyển giao diện sang Tiếng Việt (vi).' : 'đã chuyển giao diện sang Tiếng Anh (en).'),
     langListHeader: 'ngôn ngữ hỗ trợ:',

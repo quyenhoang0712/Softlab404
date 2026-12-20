@@ -36,8 +36,10 @@ const SAFE_SET = new Set<string>(SAFE_COMMAND_VERBS)
  * Any unrecognized or sensitive input is mapped to 'other' and discarded.
  */
 export function sanitizeCommandVerb(rawInput: string): SafeCommandVerb {
-  const first = rawInput.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+  const [first = '', second = ''] = rawInput.trim().toLowerCase().split(/\s+/)
   if (!first || first.startsWith('/')) return 'other'
+  // 'join room' is the taught spelling of 'joinroom'; reuse that verb so the model's features don't change.
+  if (first === 'join' && second === 'room') return 'joinroom'
   return SAFE_SET.has(first) ? (first as SafeCommandVerb) : 'other'
 }
 

@@ -21,7 +21,6 @@ import { applyRoomOverrides, isRoomAvailable, resolveRoomTarget, type RoomId } f
 import {
   suggestCommands,
   getInlineSuggestion,
-  QUICK_PREFILL_COMMANDS,
   QUICK_TERMINAL_COMMANDS,
   TOP_LEVEL_COMMANDS,
   runTerminalCommand,
@@ -853,13 +852,6 @@ export function TerminalWindow({
                   disabled={isLocked}
                   onClick={() => {
                     if (!booted) skipBoot()
-                    if (QUICK_PREFILL_COMMANDS.has(cmd)) {
-                      // Commands that need the visitor's own words start in the prompt instead of running empty.
-                      setInput(cmd + ' ')
-                      setDismissed(true)
-                      inputRef.current?.focus()
-                      return
-                    }
                     execute(cmd)
                   }}
                 >
@@ -885,7 +877,7 @@ export function TerminalWindow({
                 disabled={isLocked || !online}
                 onClick={() => {
                   if (!booted) skipBoot()
-                  execute('joinroom 01')
+                  execute('join room')
                 }}
               >
                 <span>{t.terminal.joinPrimaryBtn}</span>

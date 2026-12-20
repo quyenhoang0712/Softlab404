@@ -37,8 +37,8 @@ const offlineRoomErrors = (verb: string): CommandKnowledgeEntry['commonErrors'] 
     pattern: `${verb} ${room.code} / ${verb} ${room.slug}`,
     cause: { en: `${room.shortPath} is not open yet.`, vi: `${room.shortPath} chưa mở.` },
     fix: {
-      en: `Enter an open room with 'joinroom ${firstOnline}', or check 'room status'.`,
-      vi: `Vào phòng đang mở bằng 'joinroom ${firstOnline}', hoặc xem 'room status'.`,
+      en: "Type 'join room' to enter the lab, or check 'status'.",
+      vi: "Gõ 'join room' để vào phòng lab, hoặc xem 'status'.",
     },
   }))
 
@@ -59,7 +59,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
       en: 'Show command categories or inspect one category.',
       vi: 'Xem các nhóm lệnh hoặc tra cứu một nhóm.',
     },
-    examples: ['help', 'help workspace', 'help pip'],
+    examples: ['help', 'pip help'],
     preconditions: { en: 'Available at root terminal or room selector.', vi: 'Khả dụng ở terminal gốc hoặc trình chọn phòng.' },
     commonErrors: [
       {
@@ -107,16 +107,17 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
   },
   {
     command: 'joinroom',
-    syntax: 'joinroom [01|lab]',
-    args: ['node (01, lab)'],
-    aliases: ['enter', 'enterroom', 'cd'],
+    syntax: 'join room',
+    args: ['optional room (01, lab); with one room open, none is needed'],
+    // 'join' lets lookups of the taught form 'join room' (first word 'join') land here.
+    aliases: ['join', 'join room', 'enter', 'enterroom', 'cd'],
     skillGroup: 'rooms',
     difficulty: 'beginner',
     purpose: {
       en: 'Enter an online 3D spatial room (currently 01 / lab with real-time computer vision).',
       vi: 'Vào phòng không gian 3D đang trực tuyến (hiện có 01 / lab với thị giác máy tính thời gian thực).',
     },
-    examples: ['joinroom 01', 'joinroom lab'],
+    examples: ['join room', 'joinroom'],
     preconditions: {
       en: "Target room must be online. Check with 'rooms' or 'room status'.",
       vi: "Phòng đích phải đang trực tuyến. Kiểm tra bằng 'rooms' hoặc 'room status'.",
@@ -124,9 +125,9 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     commonErrors: [
       ...offlineRoomErrors('joinroom'),
       {
-        pattern: 'join room 01',
-        cause: { en: 'Extra space inside command name.', vi: 'Dư dấu cách trong tên lệnh.' },
-        fix: { en: "Use 'joinroom 01' as a single verb.", vi: "Dùng 'joinroom 01' viết liền từ khóa." },
+        pattern: 'enter room',
+        cause: { en: "'enter room' is not a command.", vi: "'enter room' không phải là lệnh." },
+        fix: { en: "Type 'join room' to enter the lab.", vi: "Gõ 'join room' để vào phòng lab." },
       },
     ],
   },
