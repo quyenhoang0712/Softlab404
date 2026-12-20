@@ -833,8 +833,27 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Footer (desktop): credit centered, camera tools right — no left cluster.
+   Mobile keeps the stacked flex layout from the coarse-pointer block below. */
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+  .lab > .control-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .lab > .control-bar .room-credit {
+    grid-column: 2;
+    text-align: center;
+  }
+
+  .lab > .control-bar .tools {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+
 @media (max-width: 720px) {
-  .control-bar {
+  .lab > .control-bar {
     flex-wrap: wrap;
   }
 
@@ -990,8 +1009,7 @@ button:disabled {
 
 /* Unified interactive controls & toolbar */
 .top-actions,
-.tools,
-.room-quick-actions {
+.tools {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3893,7 +3911,6 @@ button:disabled {
     display: block;
   }
 
-  .desktop-only-hud,
   .desktop-only-studio {
     display: none;
   }
@@ -3928,7 +3945,7 @@ button:disabled {
     order: 3;
   }
 
-  .control-bar {
+  .lab > .control-bar {
     order: 4;
     display: flex;
     flex-wrap: wrap;

@@ -84,9 +84,8 @@ export interface Dictionary {
     fullscreenUnavailable: string
     loadingRoom: string
     loadingRoomLabel: string
-    focusMonitor: string
-    returnToRoom: string
-    openStudio: string
+    musicOn: string
+    musicOff: string
     zoomOut: string
     zoomIn: string
     resetCamera: string
@@ -301,16 +300,15 @@ const en: Dictionary = {
     loadErrorHint: 'a required scene asset could not be loaded. check your connection and retry.',
   },
   room: {
-    description: 'Interactive 3D Workspace',
+    description: 'Listen · focus · explore',
     terminalBtn: 'terminal',
     fullscreen: 'Fullscreen',
     exitFullscreen: 'Exit fullscreen',
     fullscreenUnavailable: 'Fullscreen mode is unavailable in this browser.',
     loadingRoom: 'loading',
     loadingRoomLabel: 'Loading room…',
-    focusMonitor: 'focus monitor',
-    returnToRoom: 'return to room',
-    openStudio: 'open studio',
+    musicOn: 'Play music',
+    musicOff: 'Pause music',
     zoomOut: 'Zoom out',
     zoomIn: 'Zoom in',
     resetCamera: 'Reset camera view',
@@ -529,16 +527,15 @@ const vi: Dictionary = {
     loadErrorHint: 'tài nguyên scene không thể tải. hãy kiểm tra kết nối và thử lại.',
   },
   room: {
-    description: 'Không gian làm việc 3D',
+    description: 'Nghe nhạc · làm việc · khám phá',
     terminalBtn: 'terminal',
     fullscreen: 'Toàn màn hình',
     exitFullscreen: 'Thoát toàn màn hình',
     fullscreenUnavailable: 'Trình duyệt chưa hỗ trợ chế độ toàn màn hình.',
     loadingRoom: 'đang tải',
     loadingRoomLabel: 'Đang tải phòng…',
-    focusMonitor: 'soi màn hình',
-    returnToRoom: 'về góc phòng',
-    openStudio: 'mở studio',
+    musicOn: 'Bật nhạc',
+    musicOff: 'Tắt nhạc',
     zoomOut: 'Thu nhỏ',
     zoomIn: 'Phóng to',
     resetCamera: 'Đặt lại góc nhìn',

@@ -1,8 +1,8 @@
 import { copyTextSafely } from '../../../utils/clipboard'
 import { usePublicControls } from '../../../config/publicControls'
 import { track } from '../../../analytics/events'
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, BookOpen, Check, Copy, Focus, Maximize, Maximize2, Minimize, Minimize2, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
@@ -268,6 +268,8 @@ function VisionRoomShell({
           ? 'is-behind-voxels'
           : 'is-preloading'
 
+  const music = useSyncExternalStore(musicEngine.subscribe, musicEngine.getSnapshot)
+
   return (
     <main
       className={`lab view-${view} ${revealClass}`}
@@ -281,13 +283,23 @@ function VisionRoomShell({
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">&gt;_</span>
             <h1 className="brand-title">softlab</h1>
-            <span className="ui-status room-node-pill">{room.path}</span>
+            <span className="ui-status room-node-pill">{room.shortPath}</span>
           </div>
           <p className="room-meta">{t.room.description}</p>
         </div>
 
         <div className="top-actions" role="toolbar" aria-label={lang === 'vi' ? 'Công cụ không gian' : 'Workspace utilities'}>
           <LightingSelect />
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary ui-btn--icon hud-music-btn"
+            aria-pressed={music.playing}
+            onClick={() => musicEngine.togglePlay()}
+            title={music.playing ? t.room.musicOff : t.room.musicOn}
+            aria-label={music.playing ? t.room.musicOff : t.room.musicOn}
+          >
+            {music.playing ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
+          </button>
           <div className="ui-segmented hud-lang-switch" role="group" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button
               type="button"
@@ -428,36 +440,6 @@ function VisionRoomShell({
       />
 
       <footer className="control-bar">
-        <div className="room-quick-actions desktop-only-hud">
-          {!failed && (
-            <button
-              type="button"
-              className="ui-btn ui-btn--secondary cam-view-toggle"
-              disabled={!ready}
-              onClick={isFocused ? unfocusMonitor : focusMonitor}
-            >
-              {isFocused ? <Minimize2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <Focus size={14} strokeWidth={1.75} aria-hidden="true" />}
-              <span>{isFocused ? t.room.returnToRoom : t.room.focusMonitor}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="ui-btn ui-btn--secondary"
-            disabled={controls.vision_workspace === false} onClick={openStudio}
-          >
-            <Maximize2 size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>{t.room.openStudio}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn--secondary"
-            disabled={controls.cv_library === false} onClick={() => vision.openWorkspace('cv_library')}
-          >
-            <BookOpen size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>{lang === 'vi' ? 'Thư viện CV' : 'Library'}</span>
-          </button>
-        </div>
-
         <span className="credit-mark room-credit">{SYSTEM_CONFIG.creditText}</span>
 
         <div className="tools" role="group" aria-label={lang === 'vi' ? 'Điều khiển góc nhìn 3D' : '3D Camera controls'}>
