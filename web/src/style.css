@@ -981,8 +981,7 @@ button:disabled {
   color: var(--text-primary);
 }
 
-.ui-status,
-.room-node-pill {
+.ui-status {
   display: inline-flex;
   align-items: center;
   gap: 5px;

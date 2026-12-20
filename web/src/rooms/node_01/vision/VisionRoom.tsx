@@ -283,7 +283,6 @@ function VisionRoomShell({
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">&gt;_</span>
             <h1 className="brand-title">softlab</h1>
-            <span className="ui-status room-node-pill">{room.shortPath}</span>
           </div>
           <p className="room-meta">{t.room.description}</p>
         </div>
