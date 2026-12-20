@@ -81,21 +81,7 @@
   z-index: 52;
 }
 
-.pip-speech--top-left {
-  transform: translate(-88%, -100%);
-}
-
-.pip-speech--top-right {
-  transform: translate(-12%, -100%);
-}
-
-.pip-speech--bottom-left {
-  transform: translate(-88%, 0);
-}
-
-.pip-speech--bottom-right {
-  transform: translate(-12%, 0);
-}
+/* Position is computed in JS (speechPlacement.ts): left/top is the bubble's top-left corner. */
 
 .pip-speech-row {
   display: flex;

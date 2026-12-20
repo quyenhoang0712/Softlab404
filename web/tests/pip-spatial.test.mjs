@@ -10,6 +10,7 @@ const { outputFiles } = await build({
       export * from './src/pip/spatial/livingBehavior';
       export * from './src/pip/intro/pipIntro';
       export * from './src/pip/tutor/knowledgeTracing';
+      export * from './src/pip/speechPlacement';
     `,
     resolveDir: process.cwd(),
   },
@@ -27,6 +28,7 @@ const {
   classifyVisitor,
   getReturningGreeting,
   PipKnowledgeTracer,
+  placeSpeechBubble,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
 function makeMockSpatialMap(width = 760, height = 460) {
@@ -144,7 +146,9 @@ test('Living Behavior Planner enforces typing-quiet guard, corner rest on idle, 
 
 test('PIP Intro defines all 5 bilingual choreographed steps and classifies first/returning/experienced visitors', () => {
   assert.equal(PIP_INTRO_STEPS.length, 5)
-  assert.equal(PIP_INTRO_STEPS[0].text.vi, 'Hừm… có khách à?')
+  assert.equal(PIP_INTRO_STEPS[0].text.vi, 'Hừm… có khách ghé nhà à?')
+  assert.equal(PIP_INTRO_STEPS[1].text.en, "Hi! I'm PIP — SoftLab is my home.")
+  assert.equal(PIP_INTRO_STEPS[4].text.vi, 'Mình bắt đầu nhé?')
   assert.equal(PIP_INTRO_STEPS[4].hasChoices, true)
 
   const bkt = new PipKnowledgeTracer()
@@ -175,4 +179,40 @@ test("PIP's intro and returning greeting point the way in with 'join lab'", () =
     assert.doesNotMatch(greeting, /Cuối cùng cũng quay lại|Tôi có đợi đâu|Back at last|wasn’t waiting/)
     for (const step of PIP_INTRO_STEPS) assert.doesNotMatch(step.text[lang], /join room|joinroom/)
   }
+})
+
+test('Speech bubble stays next to PIP on the right edge instead of jumping to the roof', () => {
+  // Terminal 760x460 at (300, 120) in a 1440x900 viewport; its reading area fills the middle.
+  const base = {
+    bubbleWidth: 252,
+    bubbleHeight: 90,
+    stageWidth: 760,
+    stageLeft: 300,
+    stageTop: 120,
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    spriteSize: 56,
+    noGoZones: [
+      { x: 14, y: 48, width: 732, height: 330, label: 'terminal_reading_area' },
+      { x: 14, y: 390, width: 732, height: 50, label: 'command_input_text' },
+    ],
+  }
+  const pip = { pipX: 770, pipY: 195 } // right_mid
+  const placed = placeSpeechBubble({ ...base, ...pip })
+  assert.equal(placed.side, 'right')
+  assert.ok(placed.x >= pip.pipX && placed.x - pip.pipX <= 40, `x=${placed.x}`)
+  assert.ok(placed.y <= pip.pipY && placed.y + 90 >= pip.pipY, `y=${placed.y}`)
+
+  // No room to the right (Terminal reaches the viewport edge): stays beside/above PIP, still on screen.
+  const tight = placeSpeechBubble({ ...base, ...pip, stageLeft: 670, viewportWidth: 1440 })
+  assert.ok(tight.x + 300 + 370 >= 8 && tight.x + 252 + 670 <= 1440 - 8)
+  assert.ok(Math.abs(tight.y + 45 - pip.pipY) < 160, `y=${tight.y}`)
+  for (const z of base.noGoZones.filter(z => z.label !== 'terminal_reading_area')) {
+    assert.ok(!(tight.x < z.x + z.width && tight.x + 252 > z.x && tight.y < z.y + z.height && tight.y + 90 > z.y))
+  }
+
+  // On the roof there is headroom: the bubble sits directly above PIP.
+  const roof = placeSpeechBubble({ ...base, stageTop: 220, pipX: 700, pipY: -22 })
+  assert.equal(roof.side, 'above')
+  assert.ok(roof.y + 90 <= -22 && roof.y + 90 >= -22 - 40)
 })

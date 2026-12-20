@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { rectOverlapsZone, type RectBox } from './spatial/terminalEnvironment'
+import type { RectBox } from './spatial/terminalEnvironment'
+import { placeSpeechBubble } from './speechPlacement'
 
 export interface PipSpeechChoice {
   label: string
@@ -26,8 +27,9 @@ interface FloatingDialogueProps {
   pipX: number
   pipY: number
   containerWidth: number
-  containerHeight: number
+  stageLeft?: number
   stageTop?: number
+  spriteSize?: number
   noGoZones?: readonly RectBox[]
   onRunCommand?: (cmd: string) => void
   onClose: () => void
@@ -35,16 +37,17 @@ interface FloatingDialogueProps {
 
 /**
  * Phase 7 & Intro: Minimal Softlab-themed Floating Speech Bubble.
- * Always follows PIP's live coordinates and chooses a placement that avoids
- * overlapping terminal text, command input, and control buttons.
+ * Always sits right next to PIP's live position (above, beside or below, see
+ * placeSpeechBubble), stays inside the viewport and keeps the input and controls clear.
  */
 export function FloatingDialogue({
   bubble,
   pipX,
   pipY,
   containerWidth,
-  containerHeight,
+  stageLeft = 0,
   stageTop = 80,
+  spriteSize,
   noGoZones = [],
   onRunCommand,
   onClose,
@@ -74,121 +77,25 @@ export function FloatingDialogue({
     }
   }, [bubble.id, bubble.text, bubble.command, bubble.choices?.length])
 
-  const estW = measured.w
-  const estH = measured.h
-  const nearRight = pipX > containerWidth * 0.56
-  const nearBottom = pipY > containerHeight - 110
-  const hasTopRoom = stageTop + pipY - 36 - estH >= 8
-
-  const clampedX = Math.max(12, Math.min(containerWidth - 12, pipX))
-
-  type Placement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-  const candidates: { left: number; top: number; placement: Placement }[] = []
-
-  // Prefer placing ABOVE the roof/PIP when there is viewport headroom so terminal text is never covered.
-  if (hasTopRoom || nearBottom) {
-    candidates.push({ left: clampedX, top: pipY - 36, placement: nearRight ? 'top-left' : 'top-right' })
-    candidates.push({ left: clampedX, top: pipY - 36, placement: nearRight ? 'top-right' : 'top-left' })
-  }
-  candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-left' : 'bottom-right' })
-  candidates.push({ left: clampedX, top: pipY + 34, placement: nearRight ? 'bottom-right' : 'bottom-left' })
-  // Safe roof fallback centered above the terminal header (always outside terminal text no-go zones)
-  if (stageTop - 14 - estH >= 8) {
-    candidates.push({ left: Math.min(containerWidth - 12, Math.max(estW + 12, containerWidth - 24)), top: -14, placement: 'top-left' })
-    candidates.push({ left: 12, top: -14, placement: 'top-right' })
-  }
-
-  const bubbleBox = (c: { left: number; top: number; placement: Placement }) => ({
-    x: c.placement.endsWith('left') ? c.left - estW : c.left,
-    y: c.placement.startsWith('top') ? c.top - estH : c.top,
-    width: estW,
-    height: estH,
+  const { x, y, side } = placeSpeechBubble({
+    pipX,
+    pipY,
+    bubbleWidth: measured.w,
+    bubbleHeight: measured.h,
+    stageWidth: containerWidth,
+    stageLeft,
+    stageTop,
+    viewportWidth: typeof window !== 'undefined' ? window.innerWidth : containerWidth + stageLeft,
+    viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
+    spriteSize,
+    noGoZones,
   })
-
-  const fitsViewport = (box: { x: number; y: number; width: number; height: number }) =>
-    stageTop + box.y >= 8 &&
-    box.x >= 4 &&
-    box.x + box.width <= containerWidth - 4
-
-  const isSafeCandidate = (c: { left: number; top: number; placement: Placement }) => {
-    const box = bubbleBox(c)
-    return fitsViewport(box) && !noGoZones.some(z => rectOverlapsZone(box, z))
-  }
-
-  const best =
-    candidates.find(isSafeCandidate) ??
-    candidates.find(c => !noGoZones.some(z => rectOverlapsZone(bubbleBox(c), z))) ??
-    null
-
-  // Never use an unsafe fallback that covers terminal text/controls.
-  // For non-interactive chatter, defer completely; for critical interactive choices, pin to top safe margin outside terminal body.
-  if (!best) {
-    if (!bubble.choices?.length && !bubble.onNext) {
-      return null
-    }
-    const safeRoofTop = Math.max(estH + 8 - stageTop, -12)
-    const safeRoofLeft = Math.min(containerWidth - 8, Math.max(estW + 8, containerWidth - 16))
-    const roofBox = { x: safeRoofLeft - estW, y: safeRoofTop - estH, width: estW, height: estH }
-    if (noGoZones.some(z => rectOverlapsZone(roofBox, z))) {
-      return null
-    }
-    return (
-      <div
-        ref={bubbleRef}
-        className="pip-speech pip-speech--top-left"
-        style={{ left: `${safeRoofLeft}px`, top: `${safeRoofTop}px` }}
-        role="status"
-        aria-live="polite"
-        onMouseDown={e => e.preventDefault()}
-      >
-        <div className="pip-speech-row">
-          <span className="pip-speech-text">{bubble.text}</span>
-          <button
-            type="button"
-            className="pip-speech-close"
-            onClick={bubble.onSkip ?? onClose}
-            aria-label={lang === 'vi' ? 'Đóng lời thoại' : 'Close message'}
-          >
-            <X size={11} aria-hidden="true" />
-          </button>
-        </div>
-        {bubble.choices && bubble.choices.length > 0 && (
-          <div className="pip-speech-choices">
-            {bubble.choices.map((ch, idx) => (
-              <button
-                key={idx}
-                type="button"
-                className={`pip-speech-choice ${ch.primary ? 'is-primary' : ''}`}
-                onClick={ch.onSelect}
-              >
-                {ch.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  const chosen = best
-  const rawBox = bubbleBox(chosen)
-  const clampedLeft =
-    chosen.placement.endsWith('left')
-      ? Math.min(containerWidth - 8, Math.max(estW + 8, chosen.left))
-      : Math.max(8, Math.min(containerWidth - estW - 8, chosen.left))
-  const clampedTop =
-    chosen.placement.startsWith('top')
-      ? Math.max(estH + 8 - stageTop, chosen.top)
-      : rawBox.y + stageTop < 8
-        ? 8 - stageTop
-        : chosen.top
-  const placement = chosen.placement
 
   return (
     <div
       ref={bubbleRef}
-      className={`pip-speech pip-speech--${placement}`}
-      style={{ left: `${clampedLeft}px`, top: `${clampedTop}px` }}
+      className={`pip-speech pip-speech--${side}`}
+      style={{ left: `${x}px`, top: `${y}px` }}
       role="status"
       aria-live="polite"
       onMouseDown={e => e.preventDefault()}

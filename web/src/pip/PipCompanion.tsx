@@ -354,8 +354,9 @@ export function PipCompanion() {
               pipX={frame.motion.x}
               pipY={frame.motion.y}
               containerWidth={spatialMap.width}
-              containerHeight={spatialMap.height}
+              stageLeft={stageRect.left}
               stageTop={stageRect.top}
+              spriteSize={spriteSize}
               noGoZones={spatialMap.noGoZones}
               onRunCommand={handleConfirmSpeechCommand}
               onClose={dismissSpeech}

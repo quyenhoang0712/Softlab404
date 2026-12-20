@@ -36,7 +36,7 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'surprised',
     holdMs: 2800,
     text: {
-      vi: 'Hừm… có khách à?',
+      vi: 'Hừm… có khách ghé nhà à?',
       en: 'Hmph… a visitor?',
     },
   },
@@ -46,8 +46,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'greeting',
     holdMs: 3200,
     text: {
-      vi: 'Xin chào! Tôi là PIP. Terminal này là nhà của tôi.',
-      en: "Hi! I'm PIP. This Terminal is my home.",
+      vi: 'Chào bạn! Tôi là PIP — SoftLab là nhà của tôi.',
+      en: "Hi! I'm PIP — SoftLab is my home.",
     },
   },
   {
@@ -56,8 +56,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'happy',
     holdMs: 2800,
     text: {
-      vi: 'Chào mừng bạn đến Softlab.',
-      en: 'Welcome to Softlab.',
+      vi: 'Trong này có một căn phòng 3D ấm áp để bạn ngồi làm việc, nghe nhạc và đổi ánh sáng theo tâm trạng.',
+      en: 'Inside is a warm 3D room to work, listen to music, and shift the light to your mood.',
     },
   },
   {
@@ -66,8 +66,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'curious',
     holdMs: 4200,
     text: {
-      vi: "Tôi đứng ở cổng để chào và chỉ đường. Gõ 'join lab' là vào phòng: ngồi làm việc, nghe nhạc và khám phá cùng tôi.",
-      en: "I greet you at the door and show the way. Type 'join lab' to step inside — work, play music and explore with me.",
+      vi: "Gõ 'join lab' là bước vào phòng — tôi cũng ở trong đó, cùng bạn nghịch mấy món đồ thí nghiệm!",
+      en: "Type 'join lab' to step inside — I'll be right there with you to explore the experiments!",
     },
   },
   {
@@ -76,8 +76,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'sitting',
     holdMs: 0,
     text: {
-      vi: 'Bạn muốn khám phá nơi này cùng tôi không?',
-      en: 'Would you like to explore this place with me?',
+      vi: 'Mình bắt đầu nhé?',
+      en: 'Ready to head in?',
     },
     hasChoices: true,
   },
