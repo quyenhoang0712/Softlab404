@@ -797,7 +797,7 @@ export function TerminalWindow({
                       setActiveOption(searchHistory ? 0 : -1)
                       setInput(e.target.value)
                       resetCursor()
-                      pip.notifyTyping()
+                      pip.notifyTyping(e.target.value)
                     }}
                     onFocus={() => {
                       window.setTimeout(() => {

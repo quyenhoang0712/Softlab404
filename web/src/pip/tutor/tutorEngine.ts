@@ -2,7 +2,13 @@ import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
 import { analyzeAndCorrectCommand, type CommandCorrectionResult } from './errorCorrector'
-import { classifyTutorIntent, getIntentModelMetadata, type IntentPrediction, type TutorIntentId } from './intentClassifier'
+import {
+  classifyTutorIntent,
+  getIntentModelLoadState,
+  getIntentModelMetadata,
+  type IntentPrediction,
+  type TutorIntentId,
+} from './intentClassifier'
 import { getCommandKnowledge, TERMINAL_KNOWLEDGE_BASE, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
 import { findLesson, INTERACTIVE_LESSONS, type InteractiveLesson } from './lessons'
@@ -40,6 +46,9 @@ function extractMentionedCommand(query: string): string | null {
   const lower = query.toLowerCase()
   const ordered = [...TERMINAL_KNOWLEDGE_BASE].sort((a, b) => b.command.length - a.command.length)
   for (const entry of ordered) {
+    // 'enter' (a hidden alias) and 'room' (a command namespace) are also everyday words
+    // ("how do I enter room 01"): let the room keywords below answer with 'joinroom' instead.
+    if (entry.command === 'enter' || entry.command === 'room') continue
     const re = new RegExp(`\\b${entry.command}\\b`, 'i')
     if (re.test(lower)) return entry.command
   }
@@ -131,9 +140,82 @@ export class PipTutorEngine {
   }
 
   /**
+   * Basic-mode answer while the intent model is unavailable: keyword matching and the rule-based
+   * command corrector only. It never claims a question is out of scope, since nothing was classified.
+   */
+  private answerWithoutModel(
+    query: string,
+    lang: Lang,
+    loadFailed: boolean,
+    pred: IntentPrediction,
+    mentioned: string | null,
+  ): TutorResponse {
+    const vi = lang === 'vi'
+    const lines: TutorResponse['lines'] = [
+      loadFailed
+        ? {
+            text: vi
+              ? '[PIP Tutor] Không tải được mô hình của PIP (kiểm tra kết nối mạng). Tạm trả lời ở chế độ cơ bản; hỏi lại để PIP thử tải lại.'
+              : "[PIP Tutor] Couldn't load PIP's model (check your connection). Answering in basic mode; ask again to retry the download.",
+            tone: 'amber',
+          }
+        : {
+            text: vi
+              ? '[PIP Tutor] PIP đang tải mô hình… tạm trả lời ở chế độ cơ bản.'
+              : '[PIP Tutor] PIP is loading its model… answering in basic mode for now.',
+            tone: 'muted',
+          },
+    ]
+
+    // The corrector reads the first word as a command, so only trust it for short, command-like input.
+    const correction = query.trim().split(/\s+/).length <= 3 ? analyzeAndCorrectCommand(query) : null
+    const corrected =
+      correction && correction.kind !== 'valid' && correction.kind !== 'unsupported' ? correction.suggestedCommand : null
+    const target = mentioned ?? corrected
+
+    if (!target) {
+      lines.push({
+        text: vi
+          ? "  Ở chế độ cơ bản PIP chưa hiểu câu này. Thử 'help', 'rooms' hoặc 'pip explain <lệnh>'."
+          : "  In basic mode PIP couldn't match this question. Try 'help', 'rooms' or 'pip explain <command>'.",
+        tone: 'muted',
+      })
+      return {
+        lines,
+        suggestedCommand: null,
+        tutorState: 'understanding',
+        animation: TUTOR_STATE_TO_ANIMATION.understanding,
+        intentPrediction: pred,
+      }
+    }
+
+    if (!mentioned && correction) lines.push({ text: `  ${correction.reason[lang]}`, tone: 'amber' })
+    const kb = getCommandKnowledge(target.split(' ')[0])
+    if (kb) {
+      lines.push({ text: `  ${vi ? 'mục đích' : 'purpose'}      ${kb.purpose[lang]}` })
+      lines.push({ text: `  ${vi ? 'cú pháp' : 'syntax'}       ${kb.syntax}`, tone: 'sage' })
+    }
+    lines.push({
+      text: vi
+        ? `  gợi ý lệnh   ${target}  (nhập trực tiếp hoặc xác nhận trên thẻ PIP)`
+        : `  suggested    ${target}  (type directly or confirm on PIP card)`,
+      tone: 'sage',
+    })
+    return {
+      lines,
+      suggestedCommand: target,
+      tutorState: 'explaining',
+      animation: TUTOR_STATE_TO_ANIMATION.explaining,
+      intentPrediction: pred,
+    }
+  }
+
+  /**
    * Answers natural-language Vietnamese/English questions via real browser ML inference.
    */
   ask(query: string, lang: Lang, interactionRate = 0.2, idleRatio = 0.1): TutorResponse {
+    // Read the load state before classifying: classifying starts (or retries) the lazy load.
+    const loadState = getIntentModelLoadState()
     const pred = classifyTutorIntent(query)
     const mentioned = extractMentionedCommand(query)
     const group = groups.find(g => mentioned === 'pip ' + g.name)
@@ -146,6 +228,7 @@ export class PipTutorEngine {
         intentPrediction: pred,
       }
     }
+    if (!pred.modelReady) return this.answerWithoutModel(query, lang, loadState === 'failed', pred, mentioned)
     const correction = analyzeAndCorrectCommand(query)
 
     const targetCmd =

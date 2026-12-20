@@ -178,7 +178,9 @@ export function executePipCommand(
       const res = pip.tutor.ask(query, lang, snap.lastFeatureVector[0] ?? 0.2, snap.lastFeatureVector[2] ?? 0.1)
       pip.playAnimation(res.animation)
       if (res.suggestedCommand) {
-        pip.proposeSuggestion(res.suggestedCommand, res.intentPrediction?.confidence ?? 0.85, 'markov')
+        // Basic mode (model not loaded) has no classifier confidence; use a modest fixed one instead of 0.
+        const confidence = res.intentPrediction?.modelReady === false ? 0.6 : res.intentPrediction?.confidence ?? 0.85
+        pip.proposeSuggestion(res.suggestedCommand, confidence, 'markov')
       }
       return res.lines
     }

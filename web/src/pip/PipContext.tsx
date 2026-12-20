@@ -37,7 +37,7 @@ import { PipLivingBehaviorPlanner } from './spatial/livingBehavior'
 import { PipSpatialMovementEngine } from './spatial/movementEngine'
 import type { SpatialAnchorId, TerminalSpatialMap } from './spatial/terminalEnvironment'
 import { PipTutorEngine, type SerializedTutorState } from './tutor/tutorEngine'
-import { scheduleIntentModelPreload } from './tutor/intentClassifier'
+import { loadIntentModel, scheduleIntentModelPreload } from './tutor/intentClassifier'
 import type { Lang } from '../i18n'
 import type {
   PipAnimationId,
@@ -94,7 +94,8 @@ export interface PipContextValue {
   toggleFollowMode: (enable?: boolean) => boolean
   setSpatialDebugOverlay: (open: boolean) => void
   registerSpatialMap: (map: TerminalSpatialMap | null) => void
-  notifyTyping: () => void
+  /** Call on every prompt edit; pass the current text so PIP can prepare for 'pip …' questions. */
+  notifyTyping: (text?: string) => void
   notifyClearCommand: () => void
   notifyBootComplete: (lang: Lang) => void
   startIntro: (lang: Lang, forceReplay?: boolean) => void
@@ -709,7 +710,10 @@ export function PipProvider({ children }: { children: ReactNode }) {
     [startIntro, moveToAndSpeak, playAnimation],
   )
 
-  const notifyTyping = useCallback(() => {
+  const notifyTyping = useCallback((text?: string) => {
+    // Someone typing a PIP command is about to ask something: fetch the intent model now
+    // instead of waiting for the idle preload, so 'pip ask' rarely hits basic mode.
+    if (text && /^\s*pip\b/i.test(text)) loadIntentModel().catch(() => {})
     const now = Date.now()
     const wasLongIdle = now - lastActivityMsRef.current > 28_000
     lastKeystrokeMsRef.current = now

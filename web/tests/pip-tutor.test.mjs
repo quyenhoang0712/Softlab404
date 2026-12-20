@@ -180,3 +180,12 @@ test('knowledge base covers every Terminal command family and takes room availab
   assert.ok(join.commonErrors.some(e => e.pattern === 'joinroom 02 / joinroom personal'))
   assert.match(getCommandKnowledge('ls').purpose.en, /currently 01 \/ lab\)/)
 })
+
+test('everyday words that are also command names do not hijack room questions', () => {
+  const tutor = new PipTutorEngine()
+  for (const [q, lang] of [['how do i enter room 01', 'en'], ['which room can I enter?', 'en'], ['làm sao vào phòng 01', 'vi']]) {
+    const res = tutor.ask(q, lang)
+    assert.ok(!['enter', 'room'].includes(res.suggestedCommand), `${q} → ${res.suggestedCommand}`)
+  }
+  assert.equal(tutor.ask('how do i enter room 01', 'en').suggestedCommand, 'joinroom 01')
+})

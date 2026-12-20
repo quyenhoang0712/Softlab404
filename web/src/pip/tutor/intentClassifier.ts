@@ -60,10 +60,24 @@ export interface IntentPrediction {
 
 let MODEL: ExportedIntentModel | null = null
 let loading: Promise<void> | null = null
+/** Set when the last load attempt failed; cleared once a later attempt succeeds. */
+let lastLoadFailed = false
+
+export type IntentModelLoadState = 'idle' | 'loading' | 'ready' | 'failed'
 
 /** True once the lazily loaded intent model is available for inference. */
 export function isIntentModelReady(): boolean {
   return MODEL !== null
+}
+
+/**
+ * Where the lazy model load stands. 'failed' persists between attempts so callers can tell
+ * "still downloading" apart from "the download broke" (a retry while failed reports 'loading').
+ */
+export function getIntentModelLoadState(): IntentModelLoadState {
+  if (MODEL) return 'ready'
+  if (loading) return 'loading'
+  return lastLoadFailed ? 'failed' : 'idle'
 }
 
 /**
@@ -76,9 +90,11 @@ export function loadIntentModel(): Promise<void> {
     loading = import('./intentModel.json')
       .then(mod => {
         MODEL = (mod.default ?? mod) as unknown as ExportedIntentModel
+        lastLoadFailed = false
       })
       .catch(error => {
         loading = null
+        lastLoadFailed = true
         throw error
       })
   }
