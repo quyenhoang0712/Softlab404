@@ -1,11 +1,5 @@
 export type CoreSource = 'system' | 'room' | 'vision' | 'terminal' | 'pip' | 'core'
 
-export type CorePermission =
-  | 'vision.camera'
-  | 'room.navigate'
-  | 'terminal.exec'
-  | 'pip.read'
-
 /**
  * Typed Core Event Contracts (Core Engine V1).
  * Raw camera frames and biometric hand landmarks are strictly prohibited in event payloads.
@@ -111,44 +105,6 @@ export interface EmitOptions {
 export type CoreEventHandler<K extends CoreEventType = CoreEventType> = (event: CoreEvent<K>) => void
 export type CoreAnyEventHandler = (event: CoreEvent) => void
 export type Unsubscribe = () => void
-
-export interface CoreState {
-  readonly systemReady: boolean
-  readonly activeRoom: string | null
-  readonly cameraLive: boolean
-  readonly cameraFacing: 'user' | 'environment'
-  readonly activeGesture: string | null
-  readonly lastCommand: string | null
-  readonly lastPipAction: string | null
-}
-
-export interface CoreCommandContext {
-  source: CoreSource
-  timestamp: number
-  state: CoreState
-}
-
-export interface CoreCommandResult<T = unknown> {
-  ok: boolean
-  code: 'OK' | 'NOT_FOUND' | 'INVALID_PAYLOAD' | 'PERMISSION_DENIED' | 'DUPLICATE_IGNORED' | 'EXECUTION_ERROR'
-  message: string
-  data?: T
-}
-
-export interface CoreCommandDefinition<TPayload = unknown, TData = unknown> {
-  id: string
-  description: string
-  permissions?: readonly CorePermission[]
-  dedupeMs?: number
-  validate?: (payload: unknown) => payload is TPayload
-  execute: (payload: TPayload, ctx: CoreCommandContext) => CoreCommandResult<TData> | void
-}
-
-export interface CoreModule {
-  readonly id: string
-  readonly scope: string
-  init: () => void | Unsubscribe
-}
 
 export interface ReadOnlyCoreEvents {
   on<K extends CoreEventType>(type: K, handler: CoreEventHandler<K>): Unsubscribe

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'
+import { TOP_LEVEL_COMMANDS } from '../../shared/commandNames.mjs'
 
 const { outputFiles } = await build({
   stdin: {
@@ -36,6 +37,7 @@ const {
   createIdentityMatrix,
   invertMatrix,
   sanitizeCommandVerb,
+  SAFE_COMMAND_VERBS,
   extractContextVector,
   createMemoryStorage,
   computeBoundedReward,
@@ -90,6 +92,12 @@ test('spring physics converges smoothly and animation state machine handles tran
   const before = reduced.getTotalTimeSec()
   reduced.step(0.032)
   assert.equal(reduced.getTotalTimeSec(), before)
+})
+
+test('every verb PIP learns from is a Terminal command in shared/commandNames.mjs', () => {
+  // The whitelist is a fixed subset so the bandit's features stay stable; it must not name a command that no longer exists.
+  const missing = SAFE_COMMAND_VERBS.filter(verb => !TOP_LEVEL_COMMANDS.includes(verb))
+  assert.deepEqual(missing, [])
 })
 
 test('privacy sanitizer blocks sensitive inputs and feature vector is normalized to [0, 1]^8', () => {

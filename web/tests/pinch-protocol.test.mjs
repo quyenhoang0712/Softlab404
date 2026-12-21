@@ -217,7 +217,7 @@ test('SGP-005 DUAL_PINCH supports IDLE -> SINGLE_PINCH -> DUAL_PINCH -> SINGLE_P
   for (let t = 160; t <= 360; t += 20) rt.observe([left, right], 16 / 9, t)
   assert.equal(rt.getDualPinchPhase(), 'DUAL_PINCH')
   assert.equal(dualStarted.length, 1) // exactly once, no per-frame spam!
-  assert.equal(core.state.getState().activeGesture, 'SGP-005')
+  assert.equal(rt.getActiveGesture(), 'SGP-005')
   assert.equal('distance' in dualStarted[0].payload, false)
 
   const metrics = rt.getDualPinchMetrics()
@@ -234,16 +234,16 @@ test('SGP-005 DUAL_PINCH supports IDLE -> SINGLE_PINCH -> DUAL_PINCH -> SINGLE_P
   assert.equal(dualEnded.length, 1)
   assert.equal(dualEnded[0].payload.reason, 'released')
   assert.equal(dualEnded[0].payload.remainingHand, 'Left')
-  assert.equal(core.state.getState().activeGesture, 'SGP-004')
+  assert.equal(rt.getActiveGesture(), 'SGP-004')
 
   // 4) SINGLE_PINCH -> IDLE (Left releases -> hands still in index pose seamlessly resume SGP-001 POINTER; removing hands -> null)
   const leftOpen = makePinchHand({ label: 'Left', ratio: 0.48, dx: -0.25, dy: 0 })
   for (let t = 520; t <= 640; t += 20) rt.observe([leftOpen, rightOpen], 16 / 9, t)
   assert.equal(rt.getDualPinchPhase(), 'IDLE')
   assert.equal(dualEnded.length, 1)
-  assert.equal(core.state.getState().activeGesture, 'SGP-001')
+  assert.equal(rt.getActiveGesture(), 'SGP-001')
   rt.observe([], 16 / 9, 660)
-  assert.equal(core.state.getState().activeGesture, null)
+  assert.equal(rt.getActiveGesture(), null)
 })
 
 test('SGP-005 DUAL_PINCH keeps two independent anchors when hands overlap, touch, or cross, and handles tracking loss', () => {
@@ -305,7 +305,7 @@ test('SGP-006 ELECTRIC_LINK activates on anchor contact, renders burst & fractal
   const rightTouch = makePinchHand({ label: 'Right', ratio: 0.14, dx: 0.005, dy: 0 })
   for (let t = 180; t <= 260; t += 20) rt.observe([leftTouch, rightTouch], 16 / 9, t)
   assert.equal(linkStarted.length, 1) // emitted once, no per-frame spam
-  assert.equal(core.state.getState().activeGesture, 'SGP-006')
+  assert.equal(rt.getActiveGesture(), 'SGP-006')
   const burstState = rt.getElectricLinkRenderState(260)
   assert.ok(burstState && burstState.phase === 'LINKED' && burstState.burstProgress < 1)
 

@@ -1,33 +1,22 @@
-import { CoreCommandRegistry } from './commandRegistry'
-import { CoreCommandRouter } from './commandRouter'
 import { CoreEventBus } from './eventBus'
 import { CoreEventLogger } from './eventLogger'
 import { CoreLifecycleManager } from './lifecycle'
-import { CoreModuleRegistry } from './moduleRegistry'
-import { CorePermissionManager } from './permissions'
-import { CoreStateManager } from './stateManager'
 import type { CoreEvent, ReadOnlyCoreEvents } from './types'
 
 export * from './types'
 export { CoreEventBus } from './eventBus'
 export { CoreEventLogger } from './eventLogger'
-export { CoreCommandRegistry } from './commandRegistry'
-export { CoreCommandRouter } from './commandRouter'
-export { CoreStateManager, INITIAL_CORE_STATE } from './stateManager'
-export { CorePermissionManager } from './permissions'
 export { CoreLifecycleManager } from './lifecycle'
-export { CoreModuleRegistry } from './moduleRegistry'
 
+/**
+ * The app-wide event bus and its room-scoped cleanup. Terminal, rooms, vision and PIP talk through
+ * typed events here; command names live in shared/commandNames.mjs, not in this module.
+ */
 export interface CoreEngine {
   readonly logger: CoreEventLogger
   readonly events: CoreEventBus
   readonly readOnlyEvents: ReadOnlyCoreEvents
-  readonly state: CoreStateManager
-  readonly permissions: CorePermissionManager
-  readonly commands: CoreCommandRegistry
-  readonly router: CoreCommandRouter
   readonly lifecycle: CoreLifecycleManager
-  readonly modules: CoreModuleRegistry
   reset(): void
 }
 
@@ -38,66 +27,17 @@ export function createCoreEngine(options?: {
   const logger = new CoreEventLogger(options?.maxLogEntries ?? 100)
   const events = new CoreEventBus(logger, options?.onError)
   const readOnlyEvents = events.createReadOnlyView()
-  const state = new CoreStateManager()
-  const permissions = new CorePermissionManager()
-  const commands = new CoreCommandRegistry()
-  const router = new CoreCommandRouter(commands, permissions, state)
   const lifecycle = new CoreLifecycleManager()
-  const modules = new CoreModuleRegistry(lifecycle)
-
-  // Keep CoreState synchronized with canonical lifecycle events automatically.
-  const bindCoreStateSync = () => {
-    events.on('system.ready', () => state.patch({ systemReady: true }))
-    events.on('room.enter', e => state.patch({ activeRoom: e.payload.roomId }))
-    events.on('room.exit', () =>
-      state.patch({
-        activeRoom: null,
-        cameraLive: false,
-        activeGesture: null,
-      }),
-    )
-    events.on('camera.started', e =>
-      state.patch({ cameraLive: true, cameraFacing: e.payload.facing }),
-    )
-    events.on('camera.stopped', () =>
-      state.patch({
-        cameraLive: false,
-        activeGesture: null,
-      }),
-    )
-    events.on('gesture.detected', e =>
-      state.patch({ activeGesture: e.payload.phase === 'IDLE' ? null : e.payload.gestureId }),
-    )
-    events.on('terminal.command.executed', e =>
-      state.patch({ lastCommand: e.payload.command }),
-    )
-    events.on('pip.action.selected', e =>
-      state.patch({ lastPipAction: `${e.payload.goal}:${e.payload.action}` }),
-    )
-  }
-
-  bindCoreStateSync()
 
   return {
     logger,
     events,
     readOnlyEvents,
-    state,
-    permissions,
-    commands,
-    router,
     lifecycle,
-    modules,
     reset() {
       lifecycle.disposeAll()
-      modules.clear()
-      commands.clear()
-      router.clear()
-      permissions.reset()
       events.clear()
       logger.clear()
-      state.reset()
-      bindCoreStateSync()
     },
   }
 }

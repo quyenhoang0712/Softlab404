@@ -5,7 +5,7 @@ import { FeatureExtractor, isPointerPose } from './features'
 import { isPinchPoseCandidate, PinchTracker, type DualPinchMetrics, type DualPinchPhase, type DualPinchTransition, type PinchAnchor, type PinchEndReason, type PinchTransition } from './pinch'
 import { createDefaultGestureRegistry, type GestureRegistry } from './registry'
 import { GestureStateMachine } from './stateMachine'
-import type { GestureSnapshot } from './types'
+import type { GestureCommandTarget, GestureSnapshot } from './types'
 
 export class GestureProtocolRuntime {
   readonly registry: GestureRegistry
@@ -14,12 +14,19 @@ export class GestureProtocolRuntime {
   readonly pinch = new PinchTracker()
   readonly electricLink = new ElectricLinkController()
   private readonly core: CoreEngine
+  private readonly onCommand?: (target: GestureCommandTarget, now: number) => void
+  private activeGesture: string | null = null
   private pointerHands = new Set<'Left' | 'Right'>()
   private pointerCandidateSince = new Map<'Left' | 'Right', number>()
   private pointerLastSeen = new Map<'Left' | 'Right', number>()
 
-  constructor(options?: { core?: CoreEngine; registry?: GestureRegistry }) {
+  /**
+   * `onCommand` runs when a gesture that names a `targetCommand` is held to completion. No built-in
+   * gesture names one yet, so the room passes nothing.
+   */
+  constructor(options?: { core?: CoreEngine; registry?: GestureRegistry; onCommand?: (target: GestureCommandTarget, now: number) => void }) {
     this.core = options?.core ?? softlabCore
+    this.onCommand = options?.onCommand
     this.registry = options?.registry ?? createDefaultGestureRegistry()
     this.machine = new GestureStateMachine(this.registry)
   }
@@ -37,7 +44,7 @@ export class GestureProtocolRuntime {
           },
           { dedupeKey: `pinch:start:${tr.handLabel}`, dedupeWindowMs: 120, timestamp: tr.timestamp },
         )
-        this.core.state.patch({ activeGesture: 'SGP-004' })
+        this.activeGesture = 'SGP-004'
       } else {
         this.core.events.emit(
           'gesture.pinch.ended',
@@ -50,8 +57,8 @@ export class GestureProtocolRuntime {
           },
           { dedupeKey: `pinch:end:${tr.handLabel}`, dedupeWindowMs: 120, timestamp: tr.timestamp },
         )
-        if (this.pinch.getActiveAnchors().length === 0 && (this.core.state.getState().activeGesture === 'SGP-004' || this.core.state.getState().activeGesture === 'SGP-005')) {
-          this.core.state.patch({ activeGesture: null })
+        if (this.pinch.getActiveAnchors().length === 0 && (this.activeGesture === 'SGP-004' || this.activeGesture === 'SGP-005')) {
+          this.activeGesture = null
         }
       }
     }
@@ -66,7 +73,7 @@ export class GestureProtocolRuntime {
           { gestureId: 'SGP-005', hands: ['Left', 'Right'] },
           { dedupeKey: 'dualPinch:start', dedupeWindowMs: 120, timestamp: tr.timestamp },
         )
-        this.core.state.patch({ activeGesture: 'SGP-005' })
+        this.activeGesture = 'SGP-005'
       } else {
         this.core.events.emit(
           'gesture.dualPinch.ended',
@@ -79,7 +86,7 @@ export class GestureProtocolRuntime {
           },
           { dedupeKey: 'dualPinch:end', dedupeWindowMs: 120, timestamp: tr.timestamp },
         )
-        this.core.state.patch({ activeGesture: tr.remainingHand ? 'SGP-004' : null })
+        this.activeGesture = tr.remainingHand ? 'SGP-004' : null
       }
     }
   }
@@ -93,7 +100,7 @@ export class GestureProtocolRuntime {
         { gestureId: 'SGP-006' },
         { dedupeKey: 'electricLink:start', dedupeWindowMs: 120, timestamp: tr.timestamp },
       )
-      this.core.state.patch({ activeGesture: 'SGP-006' })
+      this.activeGesture = 'SGP-006'
     } else {
       this.core.events.emit(
         'gesture.electricLink.ended',
@@ -102,9 +109,7 @@ export class GestureProtocolRuntime {
         { dedupeKey: 'electricLink:end', dedupeWindowMs: 120, timestamp: tr.timestamp },
       )
       const remaining = this.pinch.getActiveAnchors()
-      this.core.state.patch({
-        activeGesture: remaining.length === 2 ? 'SGP-005' : remaining.length === 1 ? 'SGP-004' : null,
-      })
+      this.activeGesture = remaining.length === 2 ? 'SGP-005' : remaining.length === 1 ? 'SGP-004' : null
     }
   }
 
@@ -160,7 +165,7 @@ export class GestureProtocolRuntime {
 
     for (const tr of transitions) {
       if (tr.id === 'SGP-004' || tr.id === 'SGP-005' || tr.id === 'SGP-006') continue // SGP-004/005/006 emit dedicated lifecycle events only
-      this.core.events.emit(
+      const detected = this.core.events.emit(
         'gesture.detected',
         'vision',
         {
@@ -172,12 +177,16 @@ export class GestureProtocolRuntime {
         },
         { dedupeKey: `gesture:${tr.id}:${tr.phase}`, dedupeWindowMs: 200, timestamp: now },
       )
-      if (tr.phase === 'EXECUTED' && tr.targetCommand) {
-        this.core.router.dispatch(tr.targetCommand.id, tr.targetCommand.payload, 'vision', now)
-      }
+      if (detected) this.activeGesture = tr.phase === 'IDLE' ? null : tr.id
+      if (tr.phase === 'EXECUTED' && tr.targetCommand) this.onCommand?.(tr.targetCommand, now)
     }
 
     return snap
+  }
+
+  /** The gesture currently held ('SGP-001'…'SGP-006'), or null. For diagnostics and tests. */
+  getActiveGesture(): string | null {
+    return this.activeGesture
   }
 
   /** Returns the active Pinch Anchor for a hand (local to Vision Engine only). */
@@ -289,5 +298,6 @@ export class GestureProtocolRuntime {
     this.pointerLastSeen.clear()
     this.extractor.reset()
     this.machine.reset()
+    this.activeGesture = null
   }
 }

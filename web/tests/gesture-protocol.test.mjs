@@ -52,7 +52,7 @@ test('Default registry preserves SGP-001 POINTER (active), omits SGP-002, and re
   assert.equal(snap.activeId, 'SGP-001')
   assert.equal(snap.phase, 'DETECTED')
   assert.equal(rt.isPointerHand(pointerHand), true)
-  assert.equal(core.state.getState().activeGesture, 'SGP-001')
+  assert.equal(rt.getActiveGesture(), 'SGP-001')
 
   // Incorrect poses & low confidence are rejected cleanly
   for (const bad of [makeHand('count0'), makeHand('count3'), makeHand('count5'), makeHand('count2', { score: 0.4 })]) {
@@ -86,12 +86,7 @@ test('GestureStateMachine handles full hold lifecycle, frame-rate invariance (15
   for (const dt of [1000 / 15, 1000 / 30, 1000 / 60]) {
     const core = createCoreEngine()
     let ran = 0
-    core.commands.register({
-      id: 'vision.test',
-      description: 'Test',
-      execute: () => { ran++; return { ok: true, code: 'OK', message: 'ok' } },
-    })
-    const rt = new GestureProtocolRuntime({ core, registry: makeHoldRegistry() })
+    const rt = new GestureProtocolRuntime({ core, registry: makeHoldRegistry(), onCommand: target => { if (target.id === 'vision.test') ran++ } })
     let confirmedAt = -1
     for (let t = 0; t <= 1200; t += dt) {
       const s = rt.observe([makeHand('count5')], 1, t)
@@ -118,11 +113,6 @@ test('GestureStateMachine handles full hold lifecycle, frame-rate invariance (15
 test('Repeated activation requires cooldown and pose release; gesture conflict resolves by priority', () => {
   const core = createCoreEngine()
   let runs = 0
-  core.commands.register({
-    id: 'vision.test',
-    description: 'Test',
-    execute: () => { runs++; return { ok: true, code: 'OK', message: 'ok' } },
-  })
   const reg = createDefaultGestureRegistry()
   reg.register({
     id: 'TEST-HIGH',
@@ -141,7 +131,7 @@ test('Repeated activation requires cooldown and pose release; gesture conflict r
   // Priority conflict: TEST-HIGH (90) wins over SGP-001 (10)
   assert.equal(reg.listEnabled()[0].id, 'TEST-HIGH')
 
-  const rt = new GestureProtocolRuntime({ core, registry: reg })
+  const rt = new GestureProtocolRuntime({ core, registry: reg, onCommand: target => { if (target.id === 'vision.test') runs++ } })
   for (let t = 0; t <= 500; t += 100) rt.observe([makeHand('count2')], 1, t)
   assert.equal(runs, 1)
 
@@ -180,6 +170,6 @@ test('Camera shutdown, Room exit/re-entry, and DevTerminal gesture diagnostics w
     core.events.emit('room.exit', 'room', { roomId: 'node_01' }, { timestamp: cycle * 2000 + 110 })
     rt.reset()
     assert.equal(rt.getSnapshot(cycle * 2000 + 120).phase, 'IDLE')
-    assert.equal(core.state.getState().cameraLive, false)
+    assert.equal(rt.getActiveGesture(), null)
   }
 })
