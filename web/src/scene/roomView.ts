@@ -1,0 +1,81 @@
+import * as T from 'three'
+import type { InteractiveId } from '../rooms/node_01/vision/interactions'
+import type { ReconstructionStage } from '../transition/types'
+import type { InteractiveTarget } from './hitbox'
+import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
+
+// The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
+
+export type View = 'room' | 'focusing' | 'focused' | 'returning'
+export type RoomCommand = 'closer' | 'farther' | 'reset'
+
+/** What a click did in the room, for the toast that says so. */
+export type SceneReaction =
+  /** PIP, from its dock: off for a stroll, on its way home, or at rest (reduced motion, paused). */
+  | { kind: 'pip'; status: 'leaving' | 'returning' | 'resting' }
+  | { kind: 'blind'; closure: number }
+  | { kind: 'chair'; pose: number }
+  | { kind: 'drawer'; open: boolean }
+  | { kind: 'plant' }
+  | { kind: 'car' }
+  | { kind: 'arm' }
+  | { kind: 'solder'; on: boolean }
+  | { kind: 'pcb'; on: boolean }
+  /** The door swings open: leave after `delayMs`. */
+  | { kind: 'door'; delayMs: number }
+
+/** Sets off what `id` does in the room itself; null when it does nothing there. */
+export type SceneReact = (id: InteractiveId) => SceneReaction | null
+
+export interface ReconstructionProgressState {
+  stage: ReconstructionStage
+  progress: number
+}
+
+/** CSS pixels covered by the HUD at the canvas's top and bottom edges. */
+export interface FrameInsets { top: number; bottom: number }
+export const NO_INSETS: FrameInsets = { top: 0, bottom: 0 }
+
+export interface PipScreenMeta {
+  obs: number
+  rewards: number
+  anim: string
+}
+
+// Orbit around the middle of the enlarged floor, not the old origin.
+export const roomCenter = new T.Vector3(roomFloorCenter[0], 1.2, roomFloorCenter[2])
+export const homePosition = roomCenter.clone().add(new T.Vector3(8.8, 7.6, 10.8))
+export const entrancePosition = roomCenter.clone().add(new T.Vector3(10.1, 8.6, 12.2))
+export const displayCenter = new T.Vector3(...monitorPosition).add(new T.Vector3(Math.sin(monitorYaw) * .046 * monitorScale, 0, Math.cos(monitorYaw) * .046 * monitorScale))
+export const closePosition = displayCenter.clone().add(new T.Vector3(Math.sin(monitorYaw) * 1.12, .014, Math.cos(monitorYaw) * 1.12))
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
+
+export const NO_TARGET: InteractiveTarget = { id: null, pip: false }
+
+/** Ms after pressing on PIP that a click still counts as on PIP, even if it walked out from under the pointer. */
+export const PIP_PRESS_MS = 700
+/** Ms of PIP's hop before its terminal opens over the room. */
+export const PIP_OPEN_DELAY = 380
+
+export type RoomPointerEvent = {
+  pointerType?: string
+  delta: number
+  object: T.Object3D
+  intersections: { object: T.Object3D }[]
+  stopPropagation: () => void
+}
+
+export type MonitorPointerEvent = { pointerType?: string; delta: number; object: T.Object3D; point: T.Vector3; stopPropagation: () => void }
+
+export interface Pose { eye: T.Vector3; target: T.Vector3; zoom: number }
+export interface Move { from: Pose; to: Pose; start: number; duration: number; arrival?: 'room' | 'focused' }
+
+export const NEUTRAL_WARM = new T.Color('#fff4e2')
+export const AMBER_WARM = new T.Color('#ffb879')
+export const LAMP_BULB_GLOW = new T.Color('#ffd28a')
+/** A lit bulb's glow, and the bench lamp's spot (candela). */
+export const BULB_GLOW = 2.4
+export const BENCH_SPOT = 1.7
+/** How far (metres) the desk lamp, the light bar and the bench lamp reach by day; further at night. */
+export const LAMP_REACH = { lamp: 1.7, bar: 1.9, bench: 1.5 } as const

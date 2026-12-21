@@ -4,7 +4,8 @@ import test from 'node:test'
 
 const css = await readFile(new URL('../src/style.css', import.meta.url), 'utf8')
 const room = await readFile(new URL('../src/rooms/node_01/vision/VisionRoom.tsx', import.meta.url), 'utf8')
-const scene = await readFile(new URL('../src/scene/RoomScene.tsx', import.meta.url), 'utf8')
+// The scene and the hooks it is made of (its camera framing lives in useRoomCamera).
+const scene = (await Promise.all(['RoomScene.tsx', 'useRoomCamera.ts'].map(f => readFile(new URL('../src/scene/' + f, import.meta.url), 'utf8')))).join('\n')
 
 /** The body of the first `@media <query> {…}` block whose text contains `marker`. */
 function mediaBlock(query, marker) {

@@ -843,7 +843,7 @@ test('PIP strolls on through clicks on the room’s objects, freezes in place wh
 
   // RoomScene drives PIP through the driver alone: nothing in it stands PIP at home directly, and the
   // lamp switches in the room's click handler never touch PIP.
-  const scene = await readFile(new URL('../src/scene/RoomScene.tsx', import.meta.url), 'utf8')
+  const scene = (await Promise.all(['RoomScene.tsx', 'useRoomPicking.ts'].map(f => readFile(new URL('../src/scene/' + f, import.meta.url), 'utf8')))).join('\n')
   assert.doesNotMatch(scene, /buddy\.rest\(/)
   assert.match(scene, /pipDriver\.frame\(/)
   const visionRoom = await readFile(new URL('../src/rooms/node_01/vision/VisionRoom.tsx', import.meta.url), 'utf8')

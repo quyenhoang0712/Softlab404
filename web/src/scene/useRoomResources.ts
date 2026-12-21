@@ -1,0 +1,88 @@
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import type * as T from 'three'
+import { disposeModel } from './geometry'
+import { HoverHighlightController } from './HoverHighlight'
+import { mountGlbProps, type GlbProgress } from './hybridProps'
+import type { makeMonitor, makeRoom } from './room'
+import { coarsePointer } from './roomView'
+import type { SpatialReconstructionController } from './SpatialReconstruction'
+import type { RoomLights } from './useRoomLighting'
+import { monitorPropSlot } from './workstation'
+
+type Room = ReturnType<typeof makeRoom>
+type Monitor = ReturnType<typeof makeMonitor>
+
+/**
+ * What the room owns on the GPU: the bought .glb models that replace their stand-ins as they arrive,
+ * the hover outline, and, when the scene goes, every geometry, material and the renderer itself.
+ */
+export function useRoomResources({
+  scene,
+  parts,
+  monitor,
+  lights,
+  hoverHighlightRef,
+  reconControllerRef,
+  onModelsProgress,
+  gl,
+  invalidate,
+}: {
+  scene: T.Scene
+  parts: Room
+  monitor: Monitor
+  lights: RoomLights
+  hoverHighlightRef: MutableRefObject<HoverHighlightController | null>
+  reconControllerRef: MutableRefObject<SpatialReconstructionController | null>
+  onModelsProgress?: (progress: GlbProgress) => void
+  gl: T.WebGLRenderer
+  invalidate: () => void
+}) {
+  const { room, propSlots, monitorStand, deskLampHead, labMat } = parts
+  const { monitor: monitorObject, housing } = monitor
+  const { keyLightRef, lampLightRef } = lights
+
+  // Bought .glb models replace their procedural stand-ins as they arrive; phones keep the light ones only.
+  const glbSlots = useMemo(
+    () => [monitorPropSlot(monitorObject, housing, monitorStand), ...propSlots],
+    [monitorObject, housing, monitorStand, propSlots],
+  )
+  // Through a ref, so a new callback never restarts (and re-downloads) the models.
+  const modelsProgressRef = useRef(onModelsProgress)
+  modelsProgressRef.current = onModelsProgress
+  useEffect(() => mountGlbProps(glbSlots, {
+    skipHeavy: coarsePointer(),
+    onProgress: progress => modelsProgressRef.current?.(progress),
+    onChange: () => {
+      // The sun's shadow map is baked once per period: bake it again with the new model in it.
+      if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
+      // A soft warm light, no shadow, in the shade of whichever desk lamp is showing.
+      lampLightRef.current?.position.copy(deskLampHead)
+      hoverHighlightRef.current?.reset()
+      reconControllerRef.current?.rescan()
+      invalidate()
+    },
+  }), [glbSlots, deskLampHead, keyLightRef, lampLightRef, hoverHighlightRef, reconControllerRef, invalidate])
+
+  useEffect(() => {
+    const controller = new HoverHighlightController(scene, room, monitorObject)
+    hoverHighlightRef.current = controller
+    // React detaches refs before this cleanup runs: hold the light now, or its shadow map is never freed.
+    const keyLight = keyLightRef.current
+    // The bench mat's grid stays crisp at the isometric slant: up to 8× anisotropic filtering.
+    labMat.setAnisotropy(gl)
+    invalidate()
+    return () => {
+      controller.dispose()
+      labMat.dispose()
+      hoverHighlightRef.current = null
+      keyLight?.shadow?.map?.dispose()
+      keyLight?.shadow?.mapPass?.dispose()
+      disposeModel(room)
+      disposeModel(monitorObject)
+      gl.renderLists.dispose()
+      gl.dispose()
+      gl.forceContextLoss()
+      gl.domElement.style.cursor = ''
+    }
+  }, [scene, room, monitorObject, gl, labMat, keyLightRef, hoverHighlightRef, invalidate])
+}
