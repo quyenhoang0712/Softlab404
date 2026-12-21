@@ -33,14 +33,24 @@ jobs:
       - name: Install web dependencies
         run: npm ci --prefix web
 
-      - name: Server tests
-        run: npm test
+      - name: Type-check web
+        working-directory: web
+        run: npx tsc --noEmit
+
+      - name: Lint web
+        run: npm run lint --prefix web
 
       - name: Web tests
         run: npm test --prefix web
 
       - name: Build web
         run: npm run build --prefix web
+
+      - name: Server tests
+        run: npm test
+
+      - name: Model sizes
+        run: npm run models:sizes --prefix web
 
       - name: Verify hand-vision build output
         run: |
