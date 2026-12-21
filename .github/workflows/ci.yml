@@ -52,6 +52,10 @@ jobs:
       - name: Model sizes
         run: npm run models:sizes --prefix web
 
+      # Warns (it never fails the build) when PIP's training data in ml/pip_tutor/data lags behind the Terminal's commands.
+      - name: PIP command drift
+        run: npm run ml:drift --prefix web
+
       - name: Verify hand-vision build output
         run: |
           for f in web/dist/hand-vision/hand_landmarker.task web/dist/hand-vision/tracker.js; do
