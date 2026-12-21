@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { addHitbox, boundsIn } from './hitbox'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { seeded, texture } from './artwork'
 
@@ -113,10 +114,26 @@ export interface DoorLeafSpec {
   face: number
 }
 
+/**
+ * Swings a leaf from doorLeaf about its hinge (the x1 edge, on the room-side face) by `angle`
+ * radians: positive opens it into the room.
+ */
+export function swingDoor(leaf: T.Object3D, angle: number) {
+  const { x, z } = leaf.userData.hinge as { x: number; z: number }
+  const c = Math.cos(angle), s = Math.sin(angle)
+  leaf.rotation.y = angle
+  leaf.position.set(x - (x * c + z * s), 0, z - (-x * s + z * c))
+}
+
 export function doorLeaf({ x0, x1, bottom, top, face }: DoorLeafSpec) {
   const group = new T.Group()
   group.name = 'door'
   group.userData.reconEdges = 'bbox'
+  // It swings (swingDoor): the hover outline rides on it.
+  group.userData.movable = true
+  group.userData.hinge = { x: x1, z: face }
+  // The way out of 01 / lab: a click on the leaf takes the visitor back to the Terminal.
+  group.userData.interactiveId = 'lab-door'
   const add = (geometry: T.BufferGeometry, material: T.Material | T.Material[], cast = true) => {
     const mesh = new T.Mesh(geometry, material)
     mesh.castShadow = cast
@@ -176,5 +193,6 @@ export function doorLeaf({ x0, x1, bottom, top, face }: DoorLeafSpec) {
   rose(0.9, 0.019)
   add(new T.BoxGeometry(0.004, 0.014, 0.002).translate(hx, 0.9, face + 0.011), new T.MeshStandardMaterial({ color: '#0c0c0d', roughness: 0.9 }), false)
 
+  addHitbox(group, boundsIn(group), { pad: 0.012 })
   return group
 }

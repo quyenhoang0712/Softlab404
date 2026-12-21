@@ -22,6 +22,10 @@ import { createPipDock } from './pipDock'
 import { buddyPaths, buddyStops, buddyViewYaw, surfaceBelow } from './buddyMap'
 import { Interior, halfPi, placement } from './interior'
 import { workstation } from './workstation'
+import { swingDoor } from './door'
+import { addHitbox, boundsIn, makeInteractive } from './hitbox'
+import { carLamps, pcbLeds, plantDrops, pumpCones, releaseCones, solderRig, speakerCones, type CarLamps, type SolderRig, type SpeakerCone } from './roomEffects'
+import { DRAWER_TRAVEL, type ChairPose, type RoomRig } from './roomMotion'
 
 export { makeMonitor } from './workstation'
 export { monitorWorldPosition, monitorWorldYaw, monitorScale, lampLightWorldPosition, barWorldPosition } from './workstationLayout'
@@ -118,6 +122,30 @@ function floorRug(scene: Interior) {
   }
 }
 
+/**
+ * The bench lamp's light: a warm spot from its shade down onto the working half of the bench (the
+ * green board, the breadboard, the open notebook), so switching it shows on the mat. No shadow.
+ * Until the lamp's model is in, it hangs where the shade will be.
+ */
+function benchLampLight(gear: ReturnType<typeof labGear>) {
+  const light = new T.SpotLight('#ffd6a0', 0, 1.5, 0.85, 0.55, 2)
+  light.name = 'bench-lamp-light'
+  light.castShadow = false
+  const { board, notebook, breadboard } = gear.stations
+  for (const o of [board, notebook, breadboard]) o.updateWorldMatrix(true, false)
+  const target = new T.Vector3()
+  for (const o of [board, notebook, breadboard]) target.add(o.getWorldPosition(new T.Vector3()))
+  target.divideScalar(3)
+  light.target.position.copy(target)
+  // The shade: about 0.4 m over the bench, leaning out from the lamp's foot toward the board.
+  const [fx, fz] = benchToWorld(-0.1, 0.36)
+  const foot = new T.Vector3(fx, target.y, fz)
+  const home = foot.clone().lerp(target, 0.3).setY(target.y + 0.4)
+  light.position.copy(home)
+  light.userData.home = home.clone()
+  return light
+}
+
 export interface RoomOptions {
   /** Warm shadowless fills in the display compartments and over the bench; off on low-power devices. */
   accentLights?: boolean
@@ -125,7 +153,7 @@ export interface RoomOptions {
 
 export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   const scene = new Interior()
-  const updateWindow = architecture(scene)
+  const { updateWindow, blind } = architecture(scene)
   // Two matching one-bay bookcases, 0.72 × 0.42 × 2.15 m: drawn in joinery units, scaled to size.
   const toSize = new T.Vector3(bookcaseScale, bookcaseScale, bookcaseDepthScale)
   const sideBase = placement(sideBookcasePosition, halfPi).scale(toSize)
@@ -143,7 +171,8 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   scene.layer('chair', () => taskChair(scene))
   const equipment = workstation(scene)
   glassBoard(scene)
-  labBench(scene)
+  // The bench's ESD mat: RoomScene gives its print the renderer's anisotropy.
+  const { mat: labMat } = labBench(scene)
   const gear = labGear(scene.root)
   const lights: AccentLight[] = [...displays.lights]
   if (accentLights) {
@@ -153,10 +182,10 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       const [wx, wz] = benchToWorld(x, 0)
       pool.position.set(wx, 1.75, wz)
       scene.root.add(pool)
-      lights.push({ light: pool, base })
+      lights.push({ light: pool, base, bench: true })
     }
   }
-  wallRack(scene.root, wallRackSpot.x)
+  const rack = wallRack(scene.root, wallRackSpot.x)
   floorRug(scene)
   // PIP: home in its charging dock on the CV desk, out for strolls round the room; RoomScene drives
   // both.
@@ -167,8 +196,119 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     dock: { reach: buddyDockReach },
   })
   scene.root.add(buddy.object)
-  shadows(scene)
+  const contactShadows = shadows(scene)
   const finished = scene.finish()
+
+  // ---------------------------------------------------------------- what moves (RoomMotion)
+  // The chair, built-in: its pieces sit in the world, so it moves by a turn about where it stands.
+  const chairGroup = scene.group('chair')
+  makeInteractive(chairGroup, 'office-chair', 0.01)
+  chairGroup.userData.movable = true
+  const chairHome: ChairPose = { x: chairWorldPosition[0], z: chairWorldPosition[2], yaw: deskYaw + Math.PI }
+  const chairState = { pose: { ...chairHome }, model: null as T.Object3D | null }
+  const placeChair = () => {
+    const { x, z, yaw } = chairState.pose
+    const turn = yaw - chairHome.yaw, c = Math.cos(turn), s = Math.sin(turn)
+    chairGroup.rotation.y = turn
+    chairGroup.position.set(x - (chairHome.x * c + chairHome.z * s), 0, z - (-chairHome.x * s + chairHome.z * c))
+    chairState.model?.position.set(x, chairWorldPosition[1], z)
+    if (chairState.model) chairState.model.rotation.y = yaw
+    contactShadows.chair.position.set(x, contactShadows.chair.position.y, z)
+  }
+  // The desk drawer slides out along the desk's depth (world +x).
+  const drawer = scene.group('deskDrawer')
+  drawer.userData.movable = true
+  // The door swings on its hinge.
+  const doorLeafGroup = scene.root.getObjectByName('door')
+  // The window blind: one box over the whole window takes the clicks; open, little of it shows.
+  // (The box carries the tag, not the cloth: the outline is the window's, however far it is down.)
+  addHitbox(blind.group, new T.Box3(new T.Vector3(-3.7, 0.95, blind.cloth.position.z - 1.175), new T.Vector3(-3.645, 2.3, blind.cloth.position.z + 1.175)), { id: 'window-blind', pad: 0.01 })
+  // The snake plant (its model only) and its watering drops, falling onto the soil in its pot.
+  const plant = { model: null as T.Object3D | null, scaleY: 1 }
+  const drops = plantDrops([floorPlantPosition[0], 0.225, floorPlantPosition[2]])
+  scene.root.add(drops.group)
+  const dropAt = drops.drops.map((_, i) => {
+    const a = i * 2.4, r = 0.025 + (i % 3) * 0.02
+    return [Math.cos(a) * r, Math.sin(a) * r] as const
+  })
+  // The 911's lamps: on the built-in car now, on the bought one when it is in.
+  const builtInCar = displays.slots.porsche.fallback[0]
+  const lamps: { builtIn: CarLamps; model: CarLamps | null } = { builtIn: carLamps(builtInCar), model: null }
+  // The robot arm: its base never moves. The turret turns on it (an idle sway, a look at the
+  // board) and the boom tips about the shoulder (a nod); each model by its own angles.
+  const board = gear.stations.board
+  const up = new T.Vector3(0, 1, 0)
+  interface ArmJoints { turret: T.Object3D; boom: T.Object3D; yaw: number; look: number; nodAxis: T.Vector3 }
+  const armTargets: ArmJoints[] = []
+  /** Joints from a turret and its boom; `reach` is the way the arm points, in the turret's frame. */
+  const armJoints = (turret: T.Object3D, boom: T.Object3D, reach: T.Vector3): ArmJoints => {
+    turret.updateWorldMatrix(true, true)
+    board.updateWorldMatrix(true, false)
+    const facing = reach.clone().applyQuaternion(turret.getWorldQuaternion(new T.Quaternion())).setY(0).normalize()
+    const at = board.getWorldPosition(new T.Vector3()).sub(turret.getWorldPosition(new T.Vector3())).setY(0).normalize()
+    // Signed turn (about +y) from where it points to the board.
+    const look = Math.atan2(facing.z * at.x - facing.x * at.z, facing.x * at.x + facing.z * at.z)
+    turret.userData.movable = true
+    boom.userData.movable = true
+    // Turning about up × reach tips the reach down.
+    return { turret, boom, yaw: turret.rotation.y, look, nodAxis: up.clone().cross(reach).normalize() }
+  }
+  {
+    const arm = gear.stations.arm
+    const turret = arm.getObjectByName('robot-arm-turret'), boom = arm.getObjectByName('robot-arm-boom')
+    if (turret && boom) armTargets.push(armJoints(turret, boom, new T.Vector3(1, 0, 0)))
+  }
+  // The soldering station's LED, hot tip and smoke: on the built-in station, then the bought one.
+  const solder: { builtIn: SolderRig; model: SolderRig | null } = {
+    builtIn: solderRig(gear.stations.iron, { led: [0.04, 0.0205, 0.06], tip: [0.02, 0.0356, 0.0217] }),
+    model: null,
+  }
+  // Three SMD LEDs by the green board's corner: power, TX, RX.
+  const boardLeds = pcbLeds(board, 0.0017, [[0.066, 0.04], [0.066, 0.026], [0.066, 0.012]])
+  const cones: SpeakerCone[] = []
+
+  const rig: RoomRig = {
+    blind: closure => blind.set(closure),
+    chair: pose => {
+      chairState.pose = pose
+      placeChair()
+    },
+    drawer: open => { drawer.position.x = open * DRAWER_TRAVEL },
+    door: angle => { if (doorLeafGroup) swingDoor(doorLeafGroup, angle) },
+    plant: (lean, side, squash) => {
+      const model = plant.model
+      if (!model) return
+      model.rotation.x = lean
+      model.rotation.z = side
+      model.scale.y = plant.scaleY * squash
+    },
+    dropCount: drops.drops.length,
+    drops: heights => {
+      drops.drops.forEach((drop, i) => {
+        const h = heights[i]
+        drop.visible = Boolean(plant.model) && h !== null && h !== undefined
+        if (drop.visible) drop.position.set(drops.soil.x + dropAt[i][0], drops.soil.y + (h ?? 0), drops.soil.z + dropAt[i][1])
+      })
+    },
+    car: (front, rear) => {
+      lamps.builtIn.set(front, rear)
+      lamps.model?.set(front, rear)
+    },
+    arm: (sway, look, nod) => {
+      for (const t of armTargets) {
+        t.turret.rotation.y = t.yaw + sway + look * t.look
+        t.boom.quaternion.setFromAxisAngle(t.nodAxis, nod)
+      }
+    },
+    solder: (led, heat, smoke) => {
+      solder.builtIn.set(led, heat, smoke)
+      solder.model?.set(led, heat, smoke)
+    },
+    pcb: levels => boardLeds.set(levels),
+    record: angle => { turntable.record.rotation.y = angle },
+    cones: scale => pumpCones(cones, scale),
+    scope: phase => rack.drawScope(phase),
+  }
 
   // What turns while music plays: the built-in record, or the bought turntable's platter.
   const turntable = { record: displays.record as T.Object3D }
@@ -176,10 +316,42 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   const { standIns } = equipment
   /** Where the desk lamp's light sits: in the bought lamp's shade once it is in, else the built-in one's. */
   const deskLampHead = new T.Vector3(...lampLightWorldPosition)
+  /** The bench lamp's glowing bulb, once its model is in: the bench-lamp switch dims it. */
+  const benchLamp = { bulb: null as T.MeshStandardMaterial | null, light: benchLampLight(gear) }
+  scene.root.add(benchLamp.light, benchLamp.light.target)
   const propSlots: PropSlot[] = [
-    { id: 'chair', parent: scene.root, at: chairWorldPosition, yaw: deskYaw + Math.PI, fallback: [scene.group('chair')] },
-    { id: 'speakerLeft', parent: scene.root, at: deskToWorld(speakerLeft), yaw: deskYaw + 0.21, fallback: [standIns.speakers], interactiveId: 'speakers' },
-    { id: 'speakerRight', parent: scene.root, at: deskToWorld(speakerRight), yaw: deskYaw - 0.21, fallback: [standIns.speakers], interactiveId: 'speakers' },
+    {
+      id: 'chair',
+      parent: scene.root,
+      at: chairWorldPosition,
+      yaw: deskYaw + Math.PI,
+      fallback: [chairGroup],
+      interactiveId: 'office-chair',
+      // It takes up the pose the built-in chair was turned to.
+      onLoaded: prop => {
+        chairState.model = prop.object
+        prop.object.userData.movable = true
+        placeChair()
+        return () => { chairState.model = null }
+      },
+    },
+    ...([['speakerLeft', speakerLeft, 0.21], ['speakerRight', speakerRight, -0.21]] as const).map(([id, at, turn]): PropSlot => ({
+      id,
+      parent: scene.root,
+      at: deskToWorld(at),
+      yaw: deskYaw + turn,
+      fallback: [standIns.speakers],
+      interactiveId: 'speakers',
+      // Its drivers pump gently while music plays.
+      onLoaded: prop => {
+        const own = speakerCones(prop.object, /lambert2/)
+        cones.push(...own)
+        return () => {
+          releaseCones(own)
+          for (const cone of own) cones.splice(cones.indexOf(cone), 1)
+        }
+      },
+    })),
     {
       id: 'laptop',
       parent: scene.root,
@@ -252,7 +424,18 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
         return () => { turntable.record = displays.record }
       },
     },
-    displays.slots.porsche,
+    {
+      ...displays.slots.porsche,
+      // Its own head and tail lamps light the dots and flash with them.
+      onLoaded: prop => {
+        const own = carLamps(prop.object)
+        lamps.model = own
+        return () => {
+          own.dispose()
+          if (lamps.model === own) lamps.model = null
+        }
+      },
+    },
     {
       // The only plant on the floor: the bought snake plant, nothing drawn in its place.
       id: 'snakePlant',
@@ -262,11 +445,87 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       // Set at exactly 1.05 m: about 0.53 m across, it just fills the wall between the board and
       // the door casing, so it is placed, not clamped.
       fallback: [],
+      interactiveId: 'snake-plant',
+      // Watered, it shivers and bounces about its base.
+      onLoaded: prop => {
+        plant.model = prop.object
+        plant.scaleY = prop.object.scale.y
+        prop.object.userData.movable = true
+        return () => { plant.model = null }
+      },
     },
-    gear.slots.robotArm,
-    gear.slots.solderingStation,
+    {
+      ...gear.slots.robotArm,
+      // The bought arm comes in three parts (see its spec): the base stays as it is; the turret
+      // goes on a pivot on the turntable's axis, the boom on one on the shoulder axle. Its gripper
+      // points along the model's -z. The model's own root is never turned.
+      onLoaded: prop => {
+        const turretPart = prop.source.getObjectByName('arm-turret')
+        const shoulderPart = prop.source.getObjectByName('arm-shoulder')
+        const boomPart = prop.source.getObjectByName('arm-boom')
+        if (!turretPart || !boomPart) return
+        prop.object.updateMatrixWorld(true)
+        const axis = boundsIn(turretPart, prop.object).getCenter(new T.Vector3())
+        const axle = shoulderPart
+          ? boundsIn(shoulderPart, prop.object).getCenter(new T.Vector3())
+          : new T.Vector3(axis.x, boundsIn(boomPart, prop.object).min.y, axis.z)
+        const turret = new T.Group()
+        turret.name = 'robot-arm-turret'
+        turret.position.set(axis.x, 0, axis.z)
+        prop.object.add(turret)
+        turret.updateMatrixWorld(true)
+        turret.attach(turretPart)
+        if (shoulderPart) turret.attach(shoulderPart)
+        const boom = new T.Group()
+        boom.name = 'robot-arm-boom'
+        boom.position.set(axle.x - axis.x, axle.y, axle.z - axis.z)
+        turret.add(boom)
+        boom.updateMatrixWorld(true)
+        boom.attach(boomPart)
+        const joints = armJoints(turret, boom, new T.Vector3(0, 0, -1))
+        armTargets.push(joints)
+        return () => { armTargets.splice(armTargets.indexOf(joints), 1) }
+      },
+    },
+    {
+      ...gear.slots.solderingStation,
+      // The LED on its control box's face; the hot tip and its smoke at the top of the iron's stand.
+      onLoaded: prop => {
+        const own = solderRig(prop.object, { led: [0.095, 0.035, 0.136], tip: [0.125, 0.15, 0.095] })
+        solder.model = own
+        return () => {
+          own.group.removeFromParent()
+          own.group.traverse(o => {
+            const mesh = o as T.Mesh
+            if (!mesh.isMesh) return
+            mesh.geometry.dispose()
+            ;(mesh.material as T.Material).dispose()
+          })
+          if (solder.model === own) solder.model = null
+        }
+      },
+    },
     gear.slots.multimeter,
-    gear.slots.benchLamp,
+    {
+      ...gear.slots.benchLamp,
+      onLoaded: prop => {
+        prop.object.traverse(o => {
+          const mesh = o as T.Mesh
+          if (mesh.isMesh && !Array.isArray(mesh.material) && /ceramic/i.test(mesh.material.name)) {
+            benchLamp.bulb = mesh.material as T.MeshStandardMaterial
+            // The spot moves into the shade, just under the bulb.
+            prop.object.updateMatrixWorld(true)
+            const bulb = new T.Box3().setFromObject(mesh).getCenter(new T.Vector3())
+            benchLamp.light.position.copy(bulb).add(new T.Vector3(0, -0.025, 0))
+          }
+        })
+        const home = benchLamp.light.userData.home as T.Vector3
+        return () => {
+          benchLamp.bulb = null
+          benchLamp.light.position.copy(home)
+        }
+      },
+    },
   ]
   return {
     ...finished,
@@ -278,7 +537,11 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     propSlots,
     monitorStand: scene.group('monitorStand'),
     deskLampHead,
+    benchLamp,
+    labMat,
     buddy,
     dock,
+    blind,
+    rig,
   }
 }

@@ -3,6 +3,7 @@ import { seeded, texture } from './artwork'
 import { picture, type V3 } from './geometry'
 import { Interior, halfPi } from './interior'
 import { glassBoardCenterY, glassBoardSize, glassBoardX } from './architecture'
+import { addHitbox } from './hitbox'
 
 type Ctx = CanvasRenderingContext2D
 type Rand = () => number
@@ -293,6 +294,12 @@ export function glassBoard(scene: Interior) {
   const face = picture(scene.root, [w, h], [cx, cy, glassFront + 0.0008], [0, 0, 0],
     new T.MeshStandardMaterial({ map, roughness: 0.2, metalness: 0.02 }))
   face.raycast = () => {}
+  // The board is the AI research station: its face outlines on hover, a thin box takes the pointer.
+  face.userData.interactiveId = 'whiteboard'
+  addHitbox(scene.root, new T.Box3(
+    new T.Vector3(cx - w / 2, cy - h / 2, glassBack),
+    new T.Vector3(cx + w / 2, cy + h / 2, glassFront + 0.012),
+  ), { id: 'whiteboard', pad: 0.008 })
 
   const steel = '#c3c1b9'
   for (const sx of [-1, 1]) {

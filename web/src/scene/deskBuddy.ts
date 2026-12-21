@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Model, type V3 } from './geometry'
 import { PIP_COLORS } from '../pip/palette'
 import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop } from './buddyMap'
+import { addHitbox } from './hitbox'
 
 /**
  * The 3D PIP in 01 / lab: the same pixel robot as the 2D companion, built from PipCharacterSvg's
@@ -27,8 +28,24 @@ export interface DeskBuddy {
    * that needs the next frame too: a step, a turn, a jump, a blink, a wave or a hop.
    */
   update(nowSec: number): boolean
-  /** Hover: PIP stops, turns to the user and waves. Click: PIP hops. A jump in flight lands first. */
-  react(kind: DeskBuddyReaction, nowSec: number): void
+  /**
+   * Hover: PIP stops, turns to the user and waves. Click: PIP hops. A jump in flight lands first.
+   * With `faceYaw` (the heading toward the camera), PIP turns to face it, out of its dock.
+   */
+  react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number): void
+  /**
+   * The pointer is still on PIP: it stays where it is (no new stroll, no play), facing `faceYaw`
+   * if given, for a moment after the last call.
+   */
+  attend(nowSec: number, faceYaw?: number): void
+  /**
+   * The dock's switch. Charging in the dock: PIP hops and walks straight out to a point of interest.
+   * Anywhere else: PIP drops what it is doing and finds its way home to charge (a jump in flight
+   * lands first). Returns what PIP is now doing.
+   */
+  toggleDock(nowSec: number): 'leaving' | 'returning'
+  /** Charging in its dock, heading home, or out in the room. */
+  status(): 'docked' | 'returning' | 'out'
   /** Home on the desk, facing the user, eyes open: for reduced motion, pauses and the reconstruction. */
   rest(): void
   /** Standing at home, still: in its dock, charging. */
@@ -66,6 +83,10 @@ const CROUCH = 0.22
 const LAND = 0.26
 /** Points of interest PIP will not head for again until it has been to this many others. */
 const RECENT = 4
+/** How long PIP keeps still after the pointer was last on it, in seconds. */
+const ATTEND = 1.2
+/** Out of its dock PIP's hitbox is this much bigger than PIP, so a walking or hopping PIP is easy to hit. */
+const HIT_SLACK = 0.35
 
 /** How long PIP plays at each kind of point of interest, in seconds: [least, most]. */
 const PLAY: Record<BuddyActivity, [number, number]> = {
@@ -225,6 +246,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   root.traverse(obj => {
     if ((obj as T.Mesh).isMesh && obj !== shadow) obj.castShadow = false
   })
+  // An invisible box round the whole of PIP takes the pointer (drawn units: arms, feet, antenna),
+  // so the little robot is as easy to hover and click walking or jumping as standing still. In the
+  // dock it is PIP's own size, leaving the dock round it to the dock.
+  const hitbox = addHitbox(root, new T.Box3(new T.Vector3(-43, 0, -25), new T.Vector3(43, 78, 25)), { pad: 4, name: 'pip-hitbox' })
 
   const rand = seeded(seed)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
@@ -274,6 +299,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   let waveStart = -Infinity
   let hopStart = -Infinity
   let attentionUntil = 0
+  /** The heading to the camera while the user's attention lasts, or null. */
+  let attentionYaw: number | null = null
+  /** Called home during a jump: once it lands, PIP heads for the dock. */
+  let homeAfterLanding = false
   let play: Play | null = null
   /** The last few points of interest visited, latest last. */
   let recent: number[] = []
@@ -281,7 +310,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   let strollsBeforeHome = 4 + Math.floor(rand() * 3)
   const pois = stops.map((s, i) => (s.poi && i !== 0 ? i : -1)).filter(i => i >= 0)
 
-  function planTrip() {
+  /** The next trip; with \`goal\`, straight there (home, say) instead of the usual pick. */
+  function planTrip(goal?: number) {
     let from = at
     const lead: number[] = []
     if (from === null) {
@@ -292,20 +322,31 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       lead.push(from)
     }
     let dest = 0
-    if (strolls >= strollsBeforeHome && from !== 0) {
+    if (goal !== undefined) {
+      dest = goal
+      if (goal === 0) {
+        strolls = 0
+        strollsBeforeHome = 4 + Math.floor(rand() * 3)
+      } else strolls++
+    } else if (strolls >= strollsBeforeHome && from !== 0) {
       // Battery low: home to charge, then out again.
       strolls = 0
       strollsBeforeHome = 4 + Math.floor(rand() * 3)
     } else {
-      const fresh = pois.filter(i => i !== from && !recent.includes(i))
-      const choice = fresh.length ? fresh : pois.filter(i => i !== from)
-      // Somewhere on another level is three times as likely: the strolls range over the room.
-      const weight = (i: number) => (stops[i].zone === stops[from].zone ? 1 : 3)
-      let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
-      dest = choice.find(i => (pick -= weight(i)) < 0) ?? choice[choice.length - 1] ?? 0
+      dest = pickPoi(from)
       strolls++
     }
     trip = [...lead, ...route(from, dest, 0.5)]
+  }
+
+  /** A point of interest to head for from \`from\`: not one of the last few, likelier on another level. */
+  function pickPoi(from: number) {
+    const fresh = pois.filter(i => i !== from && !recent.includes(i))
+    const choice = fresh.length ? fresh : pois.filter(i => i !== from)
+    // Somewhere on another level is three times as likely: the strolls range over the room.
+    const weight = (i: number) => (stops[i].zone === stops[from].zone ? 1 : 3)
+    let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
+    return choice.find(i => (pick -= weight(i)) < 0) ?? choice[choice.length - 1] ?? 0
   }
 
   function startLeg(nowSec: number) {
@@ -325,9 +366,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     stranded = null
     trip.shift()
     leg = null
+    if (homeAfterLanding) {
+      // Called home mid-jump: now on a stop, on to the dock.
+      homeAfterLanding = false
+      if (at !== 0) {
+        trip = route(at, 0)
+        return
+      }
+    }
     if (trip.length) return
     const poi = stops[at].poi
-    if (poi) {
+    if (nowSec < attentionUntil) {
+      // Landed from a jump while the user had PIP's attention: no play, just wait.
+      nextAction = Math.max(nextAction, attentionUntil)
+      if (poi && at !== 0) recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
+    } else if (poi) {
       const [least, most] = PLAY[poi.kind]
       play = { kind: poi.kind, stop: at, t0: null, length: least + rand() * (most - least), done: new Set() }
       if (at !== 0) recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
@@ -364,12 +417,18 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
         p.antenna = Math.sin(t * 18) * 0.3 * k
         once('wave', 0.5, () => { waveStart = nowSec })
         break
-      case 'pcb-solder':
-        // Bent over the board, antenna wagging as it checks.
+      case 'pcb-solder': {
+        // Bent over the board, antenna wagging as it checks; where there is something else to see
+        // (the robot arm's gripper), a glance at it in the second half.
         p.pitch = 0.26 * k
         p.roll = Math.sin(t * 1.6) * 0.09 * k
         p.antenna = Math.sin(t * 12) * 0.28 * k
+        const also = stops[play.stop].poi?.also
+        if (also && t > play.length / 2) {
+          headTarget = Math.max(-0.7, Math.min(0.7, shortestAngle(Math.atan2(also[0] - pos.x, also[2] - pos.z) - heading)))
+        }
         break
+      }
       case 'turntable-shelf': {
         // Grooving to the record: a bounce on the beat, a sway and swinging arms.
         const beat = Math.abs(Math.sin(Math.PI * t * 2.2))
@@ -425,6 +484,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p }: Pose) {
+    hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
     const rootY = pos.y + hopY + p.lift
     root.position.set(pos.x, rootY, pos.z)
     root.rotation.y = heading
@@ -480,7 +540,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     if (play && play.t0 !== null && nowSec - play.t0 >= play.length) {
       play = null
       headTarget = 0
-      nextAction = nowSec + 0.8 + rand() * 1.4
+      // A breather where it played (1.5–2.9 s) before it heads off: the bench's far side is a longer
+      // walk round the arm's base now, and PIP still rests a good share of the time.
+      nextAction = nowSec + 1.5 + rand() * 1.4
     }
     if (!leg && !trip.length && !play && nowSec >= nextAction && nowSec >= attentionUntil) {
       if (rand() < 0.85) planTrip()
@@ -494,6 +556,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
     // At a stop PIP faces the user; on the way it faces where it is going.
     let facing = at === 0 ? homeYaw : at !== null ? (stops[at].yaw ?? viewYaw) : viewYaw
+    if (attentionYaw !== null) {
+      // Out of the dock, PIP looks at whoever is pointing at it.
+      if (nowSec >= attentionUntil) attentionYaw = null
+      else if (!leg && at !== 0) facing = attentionYaw
+    }
     let stepping = false
     let crouch = 0, air = 0, squash = 0, rise = 0
     if (leg) {
@@ -616,14 +683,57 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     return active
   }
 
-  function react(kind: DeskBuddyReaction, nowSec: number) {
+  function attend(nowSec: number, faceYaw?: number) {
+    attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
+    nextAction = Math.max(nextAction, attentionUntil)
+    if (faceYaw !== undefined) attentionYaw = faceYaw
+  }
+
+  const headingHome = () => homeAfterLanding || (trip.length > 0 && trip[trip.length - 1] === 0)
+  function status(): 'docked' | 'returning' | 'out' {
+    if (at === 0 && !leg) return 'docked'
+    return headingHome() ? 'returning' : 'out'
+  }
+
+  function toggleDock(nowSec: number): 'leaving' | 'returning' {
+    // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
+    play = null
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    nextAction = nowSec
+    if (at === 0 && !leg) {
+      // Out of the dock: a hop to wake up, then straight off to somewhere interesting.
+      hopStart = nowSec
+      planTrip(pickPoi(0))
+      return 'leaving'
+    }
+    if (leg && (leg.phase === 'air' || leg.phase === 'land')) {
+      // Mid-jump: land on the stop it is jumping to, then home.
+      trip = [leg.to]
+      homeAfterLanding = true
+      return 'returning'
+    }
+    if (leg) {
+      // Mid-walk: back onto the path at its nearer end, then home.
+      stranded = leg.path
+      leg = null
+      at = null
+    }
+    planTrip(0)
+    return 'returning'
+  }
+
+  function react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number) {
     // The user comes first: whatever PIP was playing at stops.
     if (play) {
       play = null
       hopStart = -Infinity
     }
-    attentionUntil = nowSec + 3
+    attentionUntil = Math.max(attentionUntil, nowSec + 3)
     nextAction = Math.max(nextAction, attentionUntil)
+    attentionYaw = faceYaw ?? null
     trip = leg ? [leg.to] : []
     headTarget = 0
     lookUntil = 0
@@ -651,6 +761,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     walkAmount = stepPhase = 0
     waveStart = hopStart = -Infinity
     attentionUntil = 0
+    attentionYaw = null
+    homeAfterLanding = false
     play = null
     recent = []
     strolls = 0
@@ -660,8 +772,86 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
   rest()
   return {
-    object: root, update, react, rest,
+    object: root, update, react, attend, toggleDock, status, rest,
     docked: () => at === 0 && !leg,
     activity: () => (play && play.t0 !== null ? play.kind : null),
+  }
+}
+
+/**
+ * PIP's own clock: real seconds in, PIP's seconds out. It runs while PIP is live and stands still
+ * while PIP is frozen (a workspace or the monitor open, the room hidden, the tab away): a gap of more
+ * than `maxGap` between two readings is taken out, so after a pause PIP carries on from the very
+ * step it froze on, instead of catching up (finishing a walk, a play or a stroll) in one jump.
+ */
+export function createBuddyClock(maxGap = 0.25) {
+  let offset = 0
+  let last = -1
+  return {
+    /** PIP's time now; read it for every frame and every reaction while PIP is live. */
+    tick(realSec: number) {
+      if (last >= 0 && realSec - last > maxGap) offset += realSec - last - 1 / 60
+      last = Math.max(last, realSec)
+      return realSec - offset
+    },
+  }
+}
+
+/** What PIP does this frame: walks on, stands frozen where it is, or stands at home in its dock. */
+export type BuddyMode = 'run' | 'freeze' | 'rest'
+
+export interface BuddyFrameState {
+  /** The room is live: shown, not paused (no workspace or monitor open), the tab in front. */
+  running: boolean
+  /** The room is revealed (no reconstruction running). */
+  revealed: boolean
+  /** The user asked for reduced motion. */
+  reducedMotion: boolean
+}
+
+/**
+ * Only the reconstruction and reduced motion send PIP home (still, in its dock). Anything else that
+ * stops the room (a workspace open, the monitor, the room hidden or paused, the tab away) freezes
+ * PIP where it stands; it walks on from there when the room is live again. A click on a lamp, the
+ * chair, a drawer or any other object, and what it changes, is none of these: PIP strolls on.
+ */
+export function buddyMode({ running, revealed, reducedMotion }: BuddyFrameState): BuddyMode {
+  if (!revealed || reducedMotion) return 'rest'
+  return running ? 'run' : 'freeze'
+}
+
+/** Its dock, as far as each frame goes. */
+export interface BuddyDockLike {
+  update(nowSec: number, docked: boolean): boolean
+  rest(docked: boolean): void
+}
+
+/**
+ * Drives PIP (and its dock) frame by frame on PIP's clock: see `buddyMode`. PIP heads home to charge
+ * only on its own (every four to six strolls) or when the dock is clicked (`toggleDock`).
+ */
+export function createBuddyDriver(buddy: DeskBuddy, dock?: BuddyDockLike) {
+  const clock = createBuddyClock()
+  let resting = true
+  return {
+    /** PIP's time for a reaction now (hover, click, the dock's switch), while PIP is live. */
+    now: (realSec: number) => clock.tick(realSec),
+    /** One frame. `moving`: PIP or its dock wants the next frame too. */
+    frame(realSec: number, state: BuddyFrameState): { mode: BuddyMode; moving: boolean } {
+      const mode = buddyMode(state)
+      if (mode === 'run') {
+        resting = false
+        const nowSec = clock.tick(realSec)
+        const walking = buddy.update(nowSec)
+        const easing = dock ? dock.update(nowSec, buddy.docked()) : false
+        return { mode, moving: walking || easing }
+      }
+      if (mode === 'rest' && !resting) {
+        resting = true
+        buddy.rest()
+        dock?.rest(true)
+      }
+      return { mode, moving: false }
+    },
   }
 }

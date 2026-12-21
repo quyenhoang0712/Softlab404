@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, Plus, Rot
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
-import type { FrameInsets, ReconstructionProgressState, RoomCommand, View } from '../../../scene/RoomScene'
+import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../../../scene/RoomScene'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
@@ -102,7 +102,12 @@ function VisionRoomShell({
   const [hoveredObject, setHoveredObject] = useState<InteractiveId | null>(null)
   const [hotspotHoveredId, setHotspotHoveredId] = useState<InteractiveId | null>(null)
   const [cursorPos, setCursorPos] = useState<CursorPoint | null>(null)
+  // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
+  const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const command = useRef<((command: RoomCommand) => void) | null>(null)
+  // The room's own answer to a click (the blind rolls, the door swings, PIP heads home…).
+  const sceneReact = useRef<SceneReact | null>(null)
+  const leavingRef = useRef<number | null>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement>(null)
   const topbarRef = useRef<HTMLElement>(null)
@@ -167,6 +172,8 @@ function VisionRoomShell({
     vision.closeWorkspace()
     onExitToTerminal()
   }
+  const exitRef = useRef(handleExit)
+  exitRef.current = handleExit
 
   const showRoomToast = useCallback((text: string, action?: { label: string; onClick: () => void }) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
@@ -188,6 +195,7 @@ function VisionRoomShell({
     setHoveredObject(null)
     setHotspotHoveredId(null)
     setCursorPos(null)
+    setPipAnchor(null)
     if (id === 'main_computer') {
       vision.setExpanded(true)
       return
@@ -236,19 +244,18 @@ function VisionRoomShell({
       )
       return
     }
-    if (id === 'turntable') {
-      // Read the state before toggling: the snapshot is updated synchronously.
-      const nextPlaying = !musicEngine.getSnapshot().playing
-      musicEngine.togglePlay()
+    if (id === 'bench-lamp') {
+      const nextOn = !vision.lighting.benchLampOn
+      vision.setLighting({ benchLampOn: nextOn })
       showRoomToast(
         lang === 'vi'
-          ? `Đĩa than: ${nextPlaying ? 'Đang phát' : 'Đã dừng'}`
-          : `Turntable: ${nextPlaying ? 'Playing' : 'Paused'}`,
+          ? `Đèn bàn lab: ${nextOn ? 'Bật' : 'Tắt'}`
+          : `Bench lamp: ${nextOn ? 'On' : 'Off'}`,
         {
-          label: lang === 'vi' ? 'Danh sách nhạc' : 'Playlist',
+          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
           onClick: () => {
             setRoomToast(null)
-            vision.openWorkspace('music_player')
+            vision.openWorkspace('lighting_panel')
           },
         },
       )
@@ -256,8 +263,45 @@ function VisionRoomShell({
     }
     const entry = INTERACTIVE_REGISTRY[id]
     if (!entry) return
+    const reaction = sceneReact.current?.(id) ?? null
+    if (id === 'lab-door') {
+      // The door swings open, then leads out of 01 / lab, back to the Terminal.
+      if (leavingRef.current !== null) return
+      const delay = reaction?.kind === 'door' ? reaction.delayMs : 0
+      if (delay <= 0) {
+        exitRef.current()
+        return
+      }
+      leavingRef.current = window.setTimeout(() => {
+        leavingRef.current = null
+        exitRef.current()
+      }, delay + 40)
+      return
+    }
+    if (reaction) {
+      const vi = lang === 'vi'
+      const open = (label: string, workspace: typeof entry.workspace) => ({
+        label,
+        onClick: () => {
+          setRoomToast(null)
+          vision.openWorkspace(workspace)
+        },
+      })
+      const details = open(vi ? 'Chi tiết' : 'Details', entry.workspace)
+      const [text, action] = reactionToast(reaction, vi)
+      showRoomToast(text, action === 'details' ? details : action === 'lighting' ? open(vi ? 'Chỉnh sáng' : 'Adjust', 'lighting_panel') : undefined)
+      return
+    }
+    // Moves in the room, and no room to move in (no WebGL): nothing to open.
+    if (entry.workspace === 'room_action') return
+    // Everything else opens its workspace: the turntable, like the speakers, the music player; each
+    // lab station its preview.
     vision.openWorkspace(entry.workspace)
   }, [lang, showRoomToast, vision])
+
+  useEffect(() => () => {
+    if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
+  }, [])
 
   const toggleFullscreen = async () => {
     try {
@@ -279,6 +323,7 @@ function VisionRoomShell({
       setHoveredObject(null)
       setHotspotHoveredId(null)
       setCursorPos(null)
+      setPipAnchor(null)
     }
   }, [showHotspots])
 
@@ -441,6 +486,7 @@ function VisionRoomShell({
             setHoveredObject(null)
             setHotspotHoveredId(null)
             setCursorPos(null)
+            setPipAnchor(null)
           }}
         >
           {failed ? fallbackUI : (
@@ -460,11 +506,13 @@ function VisionRoomShell({
                   view={view}
                   vision={vision}
                   commandRef={command}
+                  reactRef={sceneReact}
                   activeHotspotId={activeHotspotId}
                   frameInsets={hudInsets}
                   onModelsProgress={onAssetsProgress}
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
+                  onHoverAnchor={setPipAnchor}
                   onFocusMonitor={() => {
                     setHoveredObject(null)
                     setCursorPos(null)
@@ -488,7 +536,7 @@ function VisionRoomShell({
             lang={lang}
             visible={showHotspots}
             activeId={activeHotspotId}
-            cursorPos={hotspotHoveredId ? null : cursorPos}
+            cursorPos={hotspotHoveredId ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
             onHoverChange={setHotspotHoveredId}
             onActivate={handleSelectInteractive}
           />
@@ -592,4 +640,52 @@ export function VisionRoom({
       />
     </VisionProvider>
   )
+}
+
+const CHAIR_POSE_NAMES = {
+  vi: ['Màn hình chính', 'MacBook & sổ tay', 'Bàn lab'],
+  en: ['Main Display', 'MacBook & notebook', 'Lab bench'],
+} as const
+
+/** The toast for what a click did in the room, and the button it carries (a station's details, the lighting panel). */
+function reactionToast(reaction: SceneReaction, vi: boolean): [string, 'details' | 'lighting' | null] {
+  switch (reaction.kind) {
+    case 'pip':
+      return [
+        reaction.status === 'leaving'
+          ? (vi ? 'PIP rời dock sạc · đi dạo quanh phòng' : 'PIP leaves its dock · off for a stroll')
+          : reaction.status === 'returning'
+            ? (vi ? 'PIP đang về dock để sạc pin' : 'PIP is heading home to charge')
+            : (vi ? 'PIP đang nghỉ trong dock (chuyển động đang tắt)' : 'PIP is resting in its dock (motion is off)'),
+        'details',
+      ]
+    case 'blind': {
+      const step = reaction.closure <= 0 ? (vi ? 'Mở' : 'Open') : reaction.closure < 0.9 ? (vi ? 'Nửa chừng · 50%' : 'Half · 50%') : (vi ? 'Đóng · 95%' : 'Closed · 95%')
+      return [vi ? `Rèm cửa sổ: ${step}` : `Window blind: ${step}`, 'lighting']
+    }
+    case 'chair': {
+      const name = (vi ? CHAIR_POSE_NAMES.vi : CHAIR_POSE_NAMES.en)[reaction.pose] ?? ''
+      return [vi ? `Ghế xoay → ${name}` : `Office chair → ${name}`, null]
+    }
+    case 'drawer':
+      return [vi ? (reaction.open ? 'Ngăn kéo bàn: Mở' : 'Ngăn kéo bàn: Đóng') : (reaction.open ? 'Desk drawer: Open' : 'Desk drawer: Closed'), null]
+    case 'plant':
+      return [vi ? 'Cây lưỡi hổ · Đã tưới nước' : 'Snake plant · Watered', null]
+    case 'car':
+      return [vi ? 'Porsche 911 · Đã khoá xe' : 'Porsche 911 · Locked', 'details']
+    case 'arm':
+      return [vi ? 'Tay robot · Đang kiểm tra bo mạch' : 'Robot arm · Checking the board', 'details']
+    case 'solder':
+      return [
+        vi ? (reaction.on ? 'Trạm hàn: Bật · mỏ hàn đang nóng' : 'Trạm hàn: Tắt · mỏ hàn đang nguội') : (reaction.on ? 'Soldering station: On · tip heating' : 'Soldering station: Off · tip cooling'),
+        'details',
+      ]
+    case 'pcb':
+      return [
+        vi ? (reaction.on ? 'Bo mạch: Power Test bật · TX/RX nhấp nháy' : 'Bo mạch: Power Test tắt') : (reaction.on ? 'PCB: Power test on · TX/RX blinking' : 'PCB: Power test off'),
+        'details',
+      ]
+    case 'door':
+      return [vi ? 'Rời phòng lab' : 'Leaving the lab', null]
+  }
 }

@@ -1,14 +1,15 @@
 import { Interior, deskWalnut, placement } from './interior'
 import { labBenchMat, labBenchPosition, labBenchSize, labBenchYaw } from './architecture'
+import { createBenchMat } from './benchMat'
 
 const blackIron = '#262624'
-// Matte charcoal rather than black, so boards and leads read against it.
-const matGrey = '#2a2c30'
 
 /**
  * A 2.55 × 0.9 m walnut work bench in the middle of the floor, 0.75 m high like the wall desk, on
- * two black steel sled frames. A matte charcoal anti-static runner runs down the middle; parts and
- * tools sit on the walnut either side. Two matte black storage bins stand underneath.
+ * two black steel sled frames. A blue ESD cutting mat with a measuring grid covers the working part
+ * (see `benchMat`), with an even band of walnut round it; the soldering station stands on the bare
+ * walnut at the left end. Two matte black storage bins stand underneath. Returns the mat, whose
+ * print wants the renderer's anisotropy and is disposed of with the room.
  */
 export function labBench(scene: Interior) {
   const base = placement(labBenchPosition, labBenchYaw)
@@ -33,15 +34,18 @@ export function labBench(scene: Interior) {
     scene.part('block', 'metal', blackIron, [0, frameTop - 0.025, sz * legZ], [2 * legX, 0.04, 0.03], undefined, base)
   }
 
-  // Walnut slab and the grounded anti-static mat on top.
+  // Walnut slab and the grounded ESD mat on top.
   scene.part('board', 'wood', deskWalnut, [0, height - top / 2, 0], [length, top, depth], undefined, base)
-  const { x: matX, length: matLength, depth: matDepth } = labBenchMat
-  const matY = height + 0.003
-  scene.part('board', 'matte', matGrey, [matX, matY, 0], [matLength, 0.006, matDepth], undefined, base)
+  const { x: matX, z: matZ, length: matLength, depth: matDepth, thickness } = labBenchMat
+  const mat = createBenchMat()
+  mat.mesh.applyMatrix4(base.clone().multiply(placement([matX, height, matZ])))
+  scene.root.add(mat.mesh)
 
-  // Grounding snap at the mat's far-left corner (its lead is routed out of sight).
-  const snap: [number, number, number] = [matX - matLength / 2 + 0.06, matY + 0.006, matDepth / 2 - 0.06]
-  scene.part('cylinder', 'metal', '#b5b1a6', snap, [0.026, 0.008, 0.026], undefined, base)
+  // The grounding snap: a slim steel press-stud in the near left corner, in the square where the
+  // rulers meet (its lead is routed out of sight).
+  const snap = placement([matX - matLength / 2 + 0.015, height + thickness, matZ + matDepth / 2 - 0.015])
+  scene.part('cylinder', 'metal', '#9aa3a8', [0, 0.0012, 0], [0.016, 0.0024, 0.016], undefined, base.clone().multiply(snap))
+  scene.part('cylinder', 'metal', '#c9cfd2', [0, 0.003, 0], [0.008, 0.0016, 0.008], undefined, base.clone().multiply(snap))
 
   // Two matte black lidded bins, 0.44 × 0.36 × 0.32 m, side by side under the robot-arm end and
   // toward the far side, leaving the knee space on the chair side of the working half clear.
@@ -51,4 +55,5 @@ export function labBench(scene: Interior) {
     scene.part('board', 'matte', '#2a2b2e', [0, 0.31, 0], [0.45, 0.02, 0.37], undefined, base.clone().multiply(bin))
     scene.part('board', 'matte', '#141516', [0, 0.25, 0.181], [0.12, 0.03, 0.004], undefined, base.clone().multiply(bin))
   }
+  return { mat }
 }

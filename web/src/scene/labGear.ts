@@ -1,19 +1,20 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { seeded, texture } from './artwork'
-import { Model, picture, type V3 } from './geometry'
+import { Model, picture, type Surface, type V3 } from './geometry'
 import { halfPi } from './interior'
-import { benchToWorld, labBenchPosition, labBenchSize, labBenchYaw } from './architecture'
+import { benchToWorld, labBenchPosition, labBenchSize, labBenchSurface, labBenchYaw } from './architecture'
 import type { PropSlot } from './hybridProps'
+import { addHitbox, makeInteractive } from './hitbox'
 
-// Everything here sits on the hardware bench's anti-static mat, in the bench's own frame:
-// x along its length, z toward the rug (front), y up from the floor.
-const S = labBenchSize.height + 0.006
+// Everything here stands on the hardware bench, in the bench's own frame: x along its length, z
+// toward the rug (front), y up from the floor. What stands on the ESD mat stands on its top, what
+// stands off it on the walnut.
 
 function item(at: readonly [number, number], yaw: number, ...children: T.Object3D[]) {
   const group = new T.Group()
   group.add(...children)
-  group.position.set(at[0], S, at[1])
+  group.position.set(at[0], labBenchSurface(at[0], at[1]), at[1])
   group.rotation.y = yaw
   // The reconstruction drafts each small item as one box instead of every edge.
   group.userData.reconEdges = 'bbox'
@@ -306,11 +307,200 @@ function solderingStation() {
   m.rod(at(0.075), at(0.095), 0.011, '#6c6a64')
   m.rod(at(0.095), at(0.19), 0.013, '#2f4f6f')
   m.rod(at(0.19), at(0.215), 0.009, '#1b1b1b')
-  // The cord runs off the back edge of the bench.
+  // The cord drops from the handle and lies in a loose curl on the mat beside the stand, inside the
+  // mat's rulers.
   const end = new T.Vector3(...at(0.215))
-  lead(m, [end.toArray() as V3, [end.x + 0.04, end.y + 0.02, end.z - 0.05], [0.12, 0.004, -0.2], [0.2, 0.004, -0.34]], 0.0025, '#1b1b1b')
+  lead(m, [end.toArray() as V3, [end.x + 0.04, end.y - 0.04, end.z + 0.005], [0.13, 0.004, -0.1], [0.17, 0.004, -0.02]], 0.0025, '#1b1b1b')
   g.add(m.finish())
   return g
+}
+
+/**
+ * The small accessories on the bench, bench-local [x, z]: where each stands, turned how far, drawn how
+ * many times its first size (`scale`), and how far it reaches round its centre (`radius`). Three on
+ * the mat, two on the bare walnut at the left end, past the mat's edge.
+ */
+export const BENCH_ACCESSORIES = {
+  // Against the soldering station, toward the far side: the solder it feeds from.
+  solderSpool: { at: [-0.575, -0.035], yaw: 2.3, scale: 1.6, radius: 0.08 },
+  // Between the bench lamp and the robot arm's base, beside the protractor: the arm's screws and
+  // spare parts.
+  partsTray: { at: [0.44, 0.05], yaw: 0.3, scale: 1.7, radius: 0.115 },
+  // Just ahead of the gripper's jaws, on its way to the board: what the arm practises on.
+  // On the walnut at the left end, close by the mat's left edge, its display turned to the room.
+  powerSupply: { at: [-0.86, -0.2], yaw: -0.6, scale: 1, radius: 0.1 },
+  // A roll of Kapton tape lying beside it, the outer corner left clear.
+  kaptonTape: { at: [-0.79, 0.0], yaw: 0, scale: 1, radius: 0.04 },
+} as const
+
+type Accessory = keyof typeof BENCH_ACCESSORIES
+
+/**
+ * Draws onto `m` at an accessory's place (on whatever it stands on there, the mat or the walnut),
+ * turned and scaled as it says: one Model, so the accessories share their materials and draw calls.
+ */
+function placedOn(m: Model, name: Accessory) {
+  const { at, yaw, scale: k } = BENCH_ACCESSORIES[name]
+  const ground = new T.Vector3(at[0], labBenchSurface(at[0], at[1]), at[1])
+  const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw)
+  const p = (v: V3): V3 => new T.Vector3(...v).multiplyScalar(k).applyQuaternion(turn).add(ground).toArray() as V3
+  const r = (e: V3 = [0, 0, 0]): V3 => {
+    const out = new T.Euler().setFromQuaternion(turn.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(...e))))
+    return [out.x, out.y, out.z]
+  }
+  return {
+    /** The same placing, for a mesh of its own (in the bench's frame). */
+    place(object: T.Object3D, local: V3, rotation?: V3) {
+      object.position.set(...p(local))
+      object.quaternion.setFromEuler(new T.Euler(...r(rotation)))
+      object.scale.setScalar(k)
+    },
+    box: (at: V3, dims: V3, color: string, radius = 0.002, rotation?: V3, surface?: Surface) =>
+      m.box(p(at), dims.map(d => d * k) as V3, color, radius * k, r(rotation), surface),
+    cylinder: (at: V3, top: number, bottom: number, height: number, color: string, surface?: Surface, rotation?: V3) =>
+      m.cylinder(p(at), top * k, bottom * k, height * k, color, surface, r(rotation)),
+    add: (geometry: T.BufferGeometry, color: string, at: V3, rotation?: V3, surface?: Surface) => m.add(geometry, color, p(at), r(rotation), [k, k, k], surface),
+    rod: (a: V3, b: V3, radius: number, color: string, surface?: Surface) => m.rod(p(a), p(b), radius * k, color, surface),
+    lead: (points: V3[], radius: number, color: string) => lead(m, points.map(p), radius * k, color),
+  }
+}
+
+/** The power supply's readout: 5.0 V over 0.8 A in glowing segments, on a dark glass window. */
+function supplyDisplay() {
+  return texture(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#060807'
+    ctx.fillRect(0, 0, w, h)
+    ctx.textBaseline = 'middle'
+    ctx.font = '700 50px ui-monospace, Menlo, Consolas, monospace'
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#ff5a3c'
+    ctx.fillText('5.0', 170, 36)
+    ctx.fillStyle = '#7dff9a'
+    ctx.fillText('0.8', 170, 96)
+    ctx.font = '700 34px ui-monospace, Menlo, Consolas, monospace'
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#ff5a3c'
+    ctx.fillText('V', 186, 38)
+    ctx.fillStyle = '#7dff9a'
+    ctx.fillText('A', 186, 98)
+  })
+}
+
+/**
+ * The bench's small accessories: on the mat a reel of solder on a slim stand, a stainless magnetic
+ * parts tray with screws, nuts and standoffs in it; on the walnut at the left end a mini bench power supply (its readout glowing
+ * 5.0 V / 0.8 A, two knobs, red and black posts) and a roll of amber Kapton tape. Merged into a few
+ * meshes (clay, metal, the readout, the tape) that take no clicks.
+ */
+function benchAccessories() {
+  const m = new Model()
+  const steel = '#b9bec1', dark = '#2c2e31', solder = '#c9cdcf'
+  const extra: T.Mesh[] = []
+
+  // The solder reel: a round steel foot, two slim uprights and an axle, a dark reel of silver wire,
+  // its end trailing down onto the mat.
+  {
+    const d = placedOn(m, 'solderSpool')
+    const axle = 0.034
+    d.cylinder([0, 0.002, 0], 0.028, 0.03, 0.004, dark, 'metal')
+    for (const x of [-0.019, 0.019]) d.rod([x, 0.004, 0], [x, axle + 0.004, 0], 0.0017, steel)
+    d.rod([-0.022, axle, 0], [0.022, axle, 0], 0.0015, steel)
+    for (const x of [-0.0125, 0.0125]) d.cylinder([x, axle, 0], 0.02, 0.02, 0.0025, '#3a3d42', 'clay', [0, 0, Math.PI / 2])
+    d.cylinder([0, axle, 0], 0.0145, 0.0145, 0.022, solder, 'metal', [0, 0, Math.PI / 2])
+    d.lead([[0.004, axle - 0.013, 0.007], [0.006, 0.014, 0.022], [0.012, 0.003, 0.034], [0.028, 0.0012, 0.04]], 0.0008, solder)
+  }
+
+  // The magnetic tray: a shallow stainless dish with rounded corners, and a handful of screws (steel
+  // heads), brass standoffs and nuts in it.
+  {
+    const d = placedOn(m, 'partsTray')
+    const w = 0.11, l = 0.075, h = 0.013, wall = 0.0025
+    d.box([0, 0.0015, 0], [w, 0.003, l], steel, 0.0014, undefined, 'metal')
+    for (const z of [-1, 1]) d.box([0, h / 2, z * (l / 2 - wall / 2)], [w, h, wall], steel, 0.0012, undefined, 'metal')
+    for (const x of [-1, 1]) d.box([x * (w / 2 - wall / 2), h / 2, 0], [wall, h, l - 2 * wall], steel, 0.0012, undefined, 'metal')
+    // The dark rubber magnet pad on the floor of the dish.
+    d.box([0, 0.0034, 0], [w - 0.012, 0.0008, l - 0.012], '#3c4044', 0.0004)
+    const rand = seeded(91)
+    const nut = new T.CylinderGeometry(0.0034, 0.0034, 0.0022, 6)
+    for (let i = 0; i < 11; i++) {
+      const x = (rand() - 0.5) * (w - 0.026), z = (rand() - 0.5) * (l - 0.024)
+      const kind = i % 3
+      if (kind === 0) {
+        // A screw lying down: head and shank.
+        const a = rand() * Math.PI
+        const along = (t: number): V3 => [x + Math.cos(a) * t, 0.0055, z + Math.sin(a) * t]
+        d.cylinder(along(-0.006), 0.0028, 0.0028, 0.0018, '#d6d9db', 'metal', [0, -a, Math.PI / 2])
+        d.rod(along(-0.005), along(0.008), 0.0011, '#c5c9cc')
+      } else if (kind === 1) {
+        d.add(nut.clone(), '#d0d3d5', [x, 0.0049, z], [0, rand() * Math.PI, 0], 'metal')
+      } else {
+        // A brass standoff standing up.
+        d.cylinder([x, 0.0078, z], 0.0021, 0.0021, 0.008, '#b98a3e', 'metal')
+      }
+    }
+    nut.dispose()
+  }
+
+  // The mini bench power supply: a matte charcoal case 15 × 12 × 8 cm on four small feet, its front
+  // (local +z) with the readout window, two knobs and the red and black binding posts; vents on top.
+  {
+    const d = placedOn(m, 'powerSupply')
+    const W = 0.15, D = 0.12, H = 0.08, foot = 0.004
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) d.cylinder([x * (W / 2 - 0.015), foot / 2, z * (D / 2 - 0.015)], 0.006, 0.006, foot, '#141516')
+    d.box([0, foot + H / 2, 0], [W, H, D], '#2d3034', 0.006)
+    // The front panel, a shade darker, and the vents across the top.
+    d.box([0, foot + H / 2, D / 2 + 0.0006], [W - 0.012, H - 0.012, 0.0014], '#1c1e21', 0.001)
+    for (let i = 0; i < 6; i++) d.box([-0.035 + i * 0.014, foot + H + 0.0004, -0.01], [0.006, 0.0009, 0.06], '#17181a', 0)
+    // Two knobs (voltage and current) under the readout, with white index marks.
+    for (const x of [-0.04, -0.012]) {
+      d.cylinder([x, foot + 0.022, D / 2 + 0.006], 0.0085, 0.0095, 0.01, '#111214', 'clay', [Math.PI / 2, 0, 0])
+      d.box([x, foot + 0.0275, D / 2 + 0.0112], [0.0016, 0.006, 0.0008], '#e6e2d8', 0)
+    }
+    // The binding posts: red (+) and black (-), each a collar and a cap.
+    for (const [x, color] of [[0.033, '#c0392b'], [0.055, '#151515']] as const) {
+      d.cylinder([x, foot + 0.022, D / 2 + 0.005], 0.0062, 0.0062, 0.008, color, 'clay', [Math.PI / 2, 0, 0])
+      d.cylinder([x, foot + 0.022, D / 2 + 0.011], 0.0026, 0.0026, 0.006, '#c9a24a', 'metal', [Math.PI / 2, 0, 0])
+    }
+    // The readout: a plane of its own, glowing.
+    const map = supplyDisplay()
+    const readout = new T.Mesh(
+      new T.PlaneGeometry(0.075, 0.034),
+      new T.MeshStandardMaterial({ color: '#0a0c0b', map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.9, roughness: 0.25 }),
+    )
+    readout.name = 'bench-psu-readout'
+    d.place(readout, [-0.006, foot + 0.056, D / 2 + 0.0016])
+    extra.push(readout)
+  }
+
+  // The Kapton tape: a roll of amber, see-through film on a paper core, lying flat.
+  {
+    const d = placedOn(m, 'kaptonTape')
+    const outer = 0.033, core = 0.019, width = 0.025
+    d.cylinder([0, width / 2, 0], core, core, width, '#d9c9a8')
+    const film = new T.CylinderGeometry(outer, outer, width, 40, 1, true)
+    const ring = new T.RingGeometry(core, outer, 40)
+    ring.rotateX(-Math.PI / 2)
+    ring.translate(0, width / 2, 0)
+    const bottom = ring.clone().rotateX(Math.PI)
+    const roll = mergeGeometries([film.toNonIndexed(), ring.toNonIndexed(), bottom.toNonIndexed()])!
+    ;[film, ring, bottom].forEach(g => g.dispose())
+    const tape = new T.Mesh(roll, new T.MeshStandardMaterial({
+      color: '#d98a1c', roughness: 0.32, metalness: 0, transparent: true, opacity: 0.82, side: T.DoubleSide,
+    }))
+    tape.name = 'bench-kapton-tape'
+    d.place(tape, [0, width / 2, 0])
+    extra.push(tape)
+  }
+
+  const group = m.finish({ metal: { roughness: 0.34, metalness: 0.62 } })
+  for (const mesh of extra) {
+    mesh.castShadow = mesh.receiveShadow = true
+    group.add(mesh)
+  }
+  group.name = 'bench-accessories'
+  // Decoration: the stations around them keep their clicks.
+  group.traverse(o => { (o as T.Mesh).raycast = () => {} })
+  return group
 }
 
 function openNotebook() {
@@ -333,15 +523,36 @@ function openNotebook() {
   return g
 }
 
-/** A desktop robot arm with four joints, posed mid-reach over the bench. */
+/**
+ * A desktop robot arm with four joints, posed mid-reach over the bench, in three parts like the
+ * bought one: the base plate stays on the bench; the turret ('robot-arm-turret') turns on it about
+ * its axis; the boom ('robot-arm-boom', links, wrist and gripper) tips about the shoulder joint.
+ * It reaches along its own +x.
+ */
 function robotArm() {
-  const m = new Model()
   const cream = '#ebe4d6', dark = '#2a2a28', accent = '#e07b2c'
-  m.cylinder([0, 0.012, 0], 0.075, 0.08, 0.024, dark, 'metal')
-  m.cylinder([0, 0.045, 0], 0.055, 0.06, 0.045, cream)
-  m.cylinder([0, 0.07, 0], 0.03, 0.03, 0.006, accent)
-  // Joints and links in the arm's own vertical plane (x is the reach direction).
+  const group = new T.Group()
+  const base = new Model()
+  base.cylinder([0, 0.012, 0], 0.075, 0.08, 0.024, dark, 'metal')
+  group.add(base.finish())
+  const turret = new T.Group()
+  turret.name = 'robot-arm-turret'
+  const body = new Model()
+  body.cylinder([0, 0.045, 0], 0.055, 0.06, 0.045, cream)
+  body.cylinder([0, 0.07, 0], 0.03, 0.03, 0.006, accent)
+  body.rod([0, 0.07, 0], [0, 0.105, 0], 0.022, cream, 'clay')
+  turret.add(body.finish())
+  group.add(turret)
+
+  // Joints and links in the arm's own vertical plane (x is the reach direction), drawn about the
+  // shoulder, which is where the boom hangs.
   const shoulder: V3 = [0, 0.105, 0]
+  const boom = new T.Group()
+  boom.name = 'robot-arm-boom'
+  boom.position.set(...shoulder)
+  turret.add(boom)
+  const m = new Model()
+  const at = (p: V3): V3 => [p[0] - shoulder[0], p[1] - shoulder[1], p[2] - shoulder[2]]
   const link = (from: V3, angleFromVertical: number, length: number): V3 => [
     from[0] + Math.sin(angleFromVertical) * length,
     from[1] + Math.cos(angleFromVertical) * length,
@@ -351,20 +562,20 @@ function robotArm() {
   const wrist = link(elbow, 2.0, 0.14)
   const tool = link(wrist, 2.6, 0.045)
   for (const [p, r] of [[shoulder, 0.032], [elbow, 0.026], [wrist, 0.02]] as const) {
-    m.cylinder(p, r, r, 0.05, dark, 'metal', [halfPi, 0, 0])
-    m.cylinder(p, r * 0.55, r * 0.55, 0.054, accent, 'clay', [halfPi, 0, 0])
+    m.cylinder(at(p), r, r, 0.05, dark, 'metal', [halfPi, 0, 0])
+    m.cylinder(at(p), r * 0.55, r * 0.55, 0.054, accent, 'clay', [halfPi, 0, 0])
   }
-  m.rod([0, 0.07, 0], shoulder, 0.022, cream, 'clay')
-  m.rod(shoulder, elbow, 0.022, cream, 'clay')
-  m.rod(elbow, wrist, 0.018, cream, 'clay')
-  m.rod(wrist, tool, 0.012, dark)
+  m.rod(at(shoulder), at(elbow), 0.022, cream, 'clay')
+  m.rod(at(elbow), at(wrist), 0.018, cream, 'clay')
+  m.rod(at(wrist), at(tool), 0.012, dark)
   for (const s of [-1, 1]) {
     const tip: V3 = [tool[0] + 0.012, tool[1] - 0.03, s * 0.012]
-    m.rod([tool[0], tool[1], s * 0.008], tip, 0.005, dark)
+    m.rod(at([tool[0], tool[1], s * 0.008]), at(tip), 0.005, dark)
   }
   // Ribbon of servo cables down the back of the arm.
-  lead(m, [[-0.02, 0.06, 0.02], [-0.03, 0.1, 0.03], [elbow[0] - 0.03, elbow[1], 0.03], [wrist[0], wrist[1] + 0.02, 0.025]], 0.002, '#3a3a37')
-  return m.finish()
+  lead(m, [at([-0.02, 0.11, 0.02]), at([-0.03, 0.12, 0.03]), at([elbow[0] - 0.03, elbow[1], 0.03]), at([wrist[0], wrist[1] + 0.02, 0.025])], 0.002, '#3a3a37')
+  boom.add(m.finish())
+  return group
 }
 
 function cartLabel(text: string) {
@@ -435,10 +646,14 @@ function toolCart() {
 
 /** Bench-local [x, z] of the main pieces. */
 const layout = {
-  meter: [0.3, -0.3],
-  iron: [-1.0, 0.05],
+  // The meter and the notebook keep 2 cm inside the mat's near edge.
+  meter: [0.3, -0.26],
+  // In the mat's near left corner, inside its rulers (2 cm clear of the left band and of the near
+  // one) and 8 cm clear of the breadboard.
+  iron: [-0.51, 0.21],
   arm: [0.82, 0.05],
   lamp: [-0.1, 0.36],
+  notebook: [-0.3, -0.29],
 } as const satisfies Record<string, readonly [number, number]>
 /**
  * The arm's yaw: a quarter turn on the bench's, so its body and gripper lie along the bench's
@@ -462,14 +677,19 @@ export function labGear(root: T.Group) {
   const meter = item(layout.meter, Math.PI + 0.3, multimeter())
   const iron = item(layout.iron, Math.PI + 0.25, solderingStation())
   const arm = item(layout.arm, armYaw - labBenchYaw, robotArm())
+  const breadboard = item([-0.38, -0.07], Math.PI + 0.1, breadboards())
+  const board = item([-0.02, -0.08], Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]]))
+  const notebook = item(layout.notebook, Math.PI, openNotebook())
+  const accessories = benchAccessories()
   const cart = toolCart()
   // At the bench's left end, beside the iron, square to it.
   cart.position.set(-labBenchSize.length / 2 - 0.06 - 0.18, 0, 0)
   cart.rotation.y = -halfPi
   bench.add(
-    item([-0.38, -0.07], Math.PI + 0.1, breadboards()),
-    item([-0.02, -0.08], Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]])),
-    item([-0.3, -0.31], Math.PI, openNotebook()),
+    accessories,
+    breadboard,
+    board,
+    notebook,
     meter,
     arm,
     iron,
@@ -478,6 +698,17 @@ export function labGear(root: T.Group) {
   bench.traverse(object => {
     if ((object as T.Mesh).isMesh) object.raycast = () => {}
   })
+  // The stations on the bench: each built-in piece is tagged and takes the pointer through one
+  // invisible box. The bought models that replace them carry the same tags (see the slots below).
+  makeInteractive(arm, 'robot-arm')
+  makeInteractive(breadboard, 'pcb-bench')
+  makeInteractive(board, 'pcb-bench')
+  makeInteractive(iron, 'soldering-station')
+  // The open notebook on the chair side: its pages and pencil outline, a flat box takes the click.
+  makeInteractive(notebook, 'bench-notebook')
+  // The meter's box covers its body, not the probe leads curling across the mat.
+  meter.userData.interactiveId = 'multimeter'
+  addHitbox(meter, new T.Box3(new T.Vector3(-0.05, 0, -0.095), new T.Vector3(0.05, 0.05, 0.095)))
   root.add(bench)
 
   // The bought models stand where the built-in pieces were, inside the bench top.
@@ -485,18 +716,19 @@ export function labGear(root: T.Group) {
   const quarter = Math.abs(Math.sin(labBenchYaw)) > 0.5
   const halfX = (quarter ? labBenchSize.depth : labBenchSize.length) / 2 - 0.03
   const halfZ = (quarter ? labBenchSize.length : labBenchSize.depth) / 2 - 0.03
-  const top = new T.Box3(new T.Vector3(cx - halfX, S, cz - halfZ), new T.Vector3(cx + halfX, S + 0.8, cz + halfZ))
+  const top = new T.Box3(new T.Vector3(cx - halfX, labBenchSize.height, cz - halfZ), new T.Vector3(cx + halfX, labBenchSize.height + 0.8, cz + halfZ))
   const on = ([x, z]: readonly [number, number]): V3 => {
     const [wx, wz] = benchToWorld(x, z)
-    return [wx, S, wz]
+    return [wx, labBenchSurface(x, z), wz]
   }
   const slots = {
-    multimeter: { id: 'multimeter', parent: root, at: on(layout.meter), yaw: labBenchYaw + Math.PI + 0.3, fallback: [meter], within: top },
-    solderingStation: { id: 'solderingStation', parent: root, at: on(layout.iron), yaw: labBenchYaw + Math.PI + 0.25, fallback: [iron], within: top },
-    robotArm: { id: 'robotArm', parent: root, at: on(layout.arm), yaw: armYaw, fallback: [arm], within: top },
+    multimeter: { id: 'multimeter', parent: root, at: on(layout.meter), yaw: labBenchYaw + Math.PI + 0.3, fallback: [meter], within: top, interactiveId: 'multimeter' },
+    solderingStation: { id: 'solderingStation', parent: root, at: on(layout.iron), yaw: labBenchYaw + Math.PI + 0.25, fallback: [iron], within: top, interactiveId: 'soldering-station' },
+    robotArm: { id: 'robotArm', parent: root, at: on(layout.arm), yaw: armYaw, fallback: [arm], within: top, interactiveId: 'robot-arm' },
     // Its head (measured off the base toward the base's local +z at this yaw) leans over the board.
-    benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + 0.6, fallback: [], within: top },
+    // It has no built-in stand-in: it is clickable (and switchable) once the model is in.
+    benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + 0.6, fallback: [], within: top, interactiveId: 'bench-lamp' },
   } satisfies Record<string, PropSlot>
-  return { bench, slots }
+  return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, accessories }
 }
 

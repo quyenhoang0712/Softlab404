@@ -49,8 +49,12 @@ function gap(f, x, z) {
 const toEdge = (x, z) => Math.min(x - roomFloor.x0, roomFloor.x1 - x, z - roomFloor.z0, roomFloor.z1 - z)
 const inside = (s, x, z, inset = 0) => map.onSurface(s, x, z, inset)
 /** The table top PIP stands on at (x, y, z), if any: the nearest in height, within 2 cm (the dock's steps are 5–19 mm up). */
+/**
+ * The table PIP stands on: the CV desk, a step of the dock on it, or the lab bench. The ESD mat on
+ * the bench is no table of its own, only 3.5 mm of rubber on it: on it, PIP is on the bench.
+ */
 const tableAt = (x, y, z) => map.buddySurfaces
-  .filter(s => s.y > 0.5 && Math.abs(s.y - y) < 0.02 && inside(s, x, z))
+  .filter(s => s.y > 0.5 && s.name !== 'lab-mat' && Math.abs(s.y - y) < 0.02 && inside(s, x, z))
   .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
 /** The CV desk, the dock on it, or the lab bench. */
 const levelOf = table => (table.name === 'lab-bench' ? 'bench' : 'desk')
@@ -268,8 +272,8 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
     // Smooth: the fastest frame is a jump's fall, under 4 m/s.
     assert.ok(maxStep < 0.065, `jerk of ${maxStep.toFixed(3)} m in one frame`)
     assert.ok(minEye < 0.3, 'PIP never blinked')
-    assert.ok(maxHead > 0.2, 'PIP never turned its head')
-    assert.ok(activeShare < 0.95, `active ${activeShare}`)
+    assert.ok(maxHead > 0.2, `seed ${seed}: PIP never turned its head (${maxHead.toFixed(3)}; ${plays})`)
+    assert.ok(activeShare < 0.95, `seed ${seed}: active ${activeShare}`)
   }
   assert.equal(CV_DESK.length, 3.35)
 })
@@ -424,8 +428,8 @@ function dockFrame(dock) {
   return new Matrix4().copy(dock.object.matrixWorld).invert()
 }
 
-/** Every corner of every mesh's box under `root` (but the contact shadow), in the frame `toFrame`. */
-function cornersIn(root, toFrame, skip = /pip-shadow/) {
+/** Every corner of every mesh's box under `root` (but the contact shadow and the invisible hitboxes), in the frame `toFrame`. */
+function cornersIn(root, toFrame, skip = /pip-shadow|hitbox/) {
   root.updateMatrixWorld(true)
   const out = []
   root.traverse(o => {
@@ -469,7 +473,7 @@ test('the charging dock: a low 0.28 × 0.25 m stepped plinth in the desk’s bac
     dock.object.traverse(o => o.isMesh && o.name === name && points.push(...cornersIn(o, toDock)))
     return new Box3().setFromPoints(points)
   }
-  const shell = new Box3().setFromPoints(cornersIn(dock.object, toDock, /pip-dock-cable/))
+  const shell = new Box3().setFromPoints(cornersIn(dock.object, toDock, /pip-dock-cable|hitbox/))
   const size = shell.getSize(new Vector3())
   assert.ok(Math.abs(size.x - 0.28) < 0.002, `width ${size.x.toFixed(3)}`)
   assert.ok(Math.abs(size.z - 0.25) < 0.002, `depth ${size.z.toFixed(3)}`)
@@ -478,7 +482,7 @@ test('the charging dock: a low 0.28 × 0.25 m stepped plinth in the desk’s bac
   // Low and simple: no backrest, armrests, nameplate or black contact plate.
   const names = new Set()
   dock.object.traverse(o => o.isMesh && names.add(o.name))
-  assert.deepEqual([...names].sort(), ['pip-dock-cable', 'pip-dock-contact', 'pip-dock-disc', 'pip-dock-foot', 'pip-dock-glow', 'pip-dock-led', 'pip-dock-lip', 'pip-dock-plinth'])
+  assert.deepEqual([...names].sort(), ['pip-dock-cable', 'pip-dock-contact', 'pip-dock-disc', 'pip-dock-foot', 'pip-dock-glow', 'pip-dock-hitbox', 'pip-dock-led', 'pip-dock-lip', 'pip-dock-plinth'])
   // A 5 mm walnut foot, the desk's walnut, a touch wider than the plinth.
   const foot = bounds('pip-dock-foot')
   assert.ok(Math.abs(foot.max.y - 0.005) < 1e-6 && foot.min.y > -1e-6)
@@ -525,7 +529,7 @@ test('the charging dock: a low 0.28 × 0.25 m stepped plinth in the desk’s bac
   }
 
   // On the desk top, 3 cm and more from its edges, clear of the Mac Studio and of the window sill.
-  const deskCorners = cornersIn(dock.object, new Matrix4().fromArray(layout.deskFrameElements()).invert(), /pip-dock-cable/)
+  const deskCorners = cornersIn(dock.object, new Matrix4().fromArray(layout.deskFrameElements()).invert(), /pip-dock-cable|hitbox/)
   const half = (0.304 * deskPieceScale) / 2
   for (const c of deskCorners) {
     assert.ok(c.x > deskLeft + 0.02 && c.x < deskRight - 0.02 && c.z > deskBack + 0.02 && c.z < deskFront - 0.02, `off the desk at ${c.x.toFixed(3)}, ${c.z.toFixed(3)}`)

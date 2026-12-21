@@ -3,6 +3,7 @@ import { texture } from './artwork'
 import { Model, picture, type V3 } from './geometry'
 import { halfPi } from './interior'
 import { paintPegShadows, pegTools, type PegShadow } from './pegTools'
+import { addHitbox } from './hitbox'
 
 // The wall rack over the desk's corner end, life size, in metres.
 
@@ -46,8 +47,9 @@ function shadowLayer(group: T.Group, shadows: PegShadow[], size: [number, number
   return layer
 }
 
-function scopeTexture() {
-  return texture(300, 200, (ctx, w, h) => {
+/** The scope's screen at `phase` (radians): the traces scroll left as it grows. */
+function paintScope(ctx: CanvasRenderingContext2D, w: number, h: number, phase: number) {
+  {
     ctx.fillStyle = '#0f1a14'
     ctx.fillRect(0, 0, w, h)
     ctx.strokeStyle = 'rgba(120, 180, 140, 0.25)'
@@ -61,12 +63,18 @@ function scopeTexture() {
       for (let x = 0; x <= w; x += 2) ctx.lineTo(x, h / 2 - f(x / w) * h * 0.32)
       ctx.stroke()
     }
-    trace('#9cf0a8', t => Math.sin(t * Math.PI * 6))
-    trace('#f2d27a', t => (Math.sin(t * Math.PI * 12) > 0 ? 0.55 : -0.55) * 0.6 - 0.35)
+    trace('#9cf0a8', t => Math.sin(t * Math.PI * 6 + phase))
+    trace('#f2d27a', t => (Math.sin(t * Math.PI * 12 + 2 * phase) > 0 ? 0.55 : -0.55) * 0.6 - 0.35)
     ctx.fillStyle = '#9cf0a8'
     ctx.font = '600 13px ui-monospace, Menlo, monospace'
     ctx.fillText('CH1 1.00V  2.5ms', 8, 16)
-  })
+  }
+}
+
+export interface WallRack {
+  group: T.Group
+  /** Redraws the scope's screen with its signal at `phase` (radians): a running trace. */
+  drawScope(phase: number): void
 }
 
 /** The board lights itself a little (its own texture as glow) so it holds its grey in the dim corner. */
@@ -79,7 +87,7 @@ function pegboardMaterial(map: T.Texture) {
  * its tools hung on steel pegs (pegTools) and three light-charcoal parts bins, over a walnut shelf holding a small
  * oscilloscope and a bench power supply.
  */
-export function wallRack(root: T.Group, x: number) {
+export function wallRack(root: T.Group, x: number): WallRack {
   const group = new T.Group()
   group.position.set(x, 0, wallFace)
   const w = 0.95, ph = 0.6, py = 1.68
@@ -111,15 +119,17 @@ export function wallRack(root: T.Group, x: number) {
     m.box([sx, 1.16, 0.012], [0.02, 0.12, 0.016], '#1d1d1f', 0.002, undefined, 'metal')
     m.box([sx, 1.198, 0.09], [0.02, 0.016, 0.16], '#1d1d1f', 0.002, undefined, 'metal')
   }
-  // Oscilloscope, 0.34 × 0.17 × 0.14 m, screen to the room.
+  // Oscilloscope, 0.34 × 0.17 × 0.14 m, screen to the room: a piece of its own, so it outlines and
+  // opens on its own.
   const scopeX = -0.14, shelfTop = 1.2325
-  m.box([scopeX, shelfTop + 0.085, 0.11], [0.34, 0.17, 0.14], '#5a5d60', 0.012, undefined, 'metal')
-  m.box([scopeX, shelfTop + 0.085, 0.181], [0.33, 0.16, 0.004], '#2c2e31', 0.004)
+  const sm = new Model()
+  sm.box([scopeX, shelfTop + 0.085, 0.11], [0.34, 0.17, 0.14], '#5a5d60', 0.012, undefined, 'metal')
+  sm.box([scopeX, shelfTop + 0.085, 0.181], [0.33, 0.16, 0.004], '#2c2e31', 0.004)
   for (let i = 0; i < 6; i++) {
-    m.cylinder([scopeX + 0.06 + (i % 3) * 0.035, shelfTop + 0.125 - Math.floor(i / 3) * 0.045, 0.186], 0.011, 0.011, 0.012, '#d8d0c0', 'clay', [halfPi, 0, 0])
+    sm.cylinder([scopeX + 0.06 + (i % 3) * 0.035, shelfTop + 0.125 - Math.floor(i / 3) * 0.045, 0.186], 0.011, 0.011, 0.012, '#d8d0c0', 'clay', [halfPi, 0, 0])
   }
   for (const [i, color] of ['#e0a54c', '#3a6ea5'].entries()) {
-    m.cylinder([scopeX + 0.08 + i * 0.04, shelfTop + 0.03, 0.186], 0.008, 0.008, 0.012, color, 'metal', [halfPi, 0, 0])
+    sm.cylinder([scopeX + 0.08 + i * 0.04, shelfTop + 0.03, 0.186], 0.008, 0.008, 0.012, color, 'metal', [halfPi, 0, 0])
   }
   // Bench power supply beside it, with red and black posts.
   const psuX = 0.2
@@ -132,31 +142,51 @@ export function wallRack(root: T.Group, x: number) {
   // shelf left of the scope: nothing passes through the board.
   for (const [i, color] of ['#e0a54c', '#3a6ea5'].entries()) {
     const jack = scopeX + 0.08 + i * 0.04, coilX = -0.43 + i * 0.075, y = shelfTop + 0.004
-    m.rod([jack, shelfTop + 0.03, 0.188], [jack - 0.01, y, 0.198 + i * 0.008], 0.004, color)
-    m.rod([jack - 0.01, y, 0.198 + i * 0.008], [coilX + 0.03, y, 0.198 + i * 0.008], 0.004, color)
-    m.cylinder([coilX, y, 0.16], 0.03, 0.03, 0.006, color, 'clay')
-    m.cylinder([coilX, y + 0.0005, 0.16], 0.021, 0.021, 0.0062, '#6f4a32', 'clay')
+    sm.rod([jack, shelfTop + 0.03, 0.188], [jack - 0.01, y, 0.198 + i * 0.008], 0.004, color)
+    sm.rod([jack - 0.01, y, 0.198 + i * 0.008], [coilX + 0.03, y, 0.198 + i * 0.008], 0.004, color)
+    sm.cylinder([coilX, y, 0.16], 0.03, 0.03, 0.006, color, 'clay')
+    sm.cylinder([coilX, y + 0.0005, 0.16], 0.021, 0.021, 0.0062, '#6f4a32', 'clay')
   }
   group.add(m.finish())
+  const scopeGroup = sm.finish()
+  scopeGroup.name = 'oscilloscope'
+  scopeGroup.userData.interactiveId = 'oscilloscope'
+  group.add(scopeGroup)
 
   const boardSize: [number, number] = [w - 0.024, ph - 0.024]
   const face = 0.0235
   const board = picture(group, boardSize, [0, py, face], [0, 0, 0], pegboardMaterial(pegboardTexture(...boardSize)))
   board.raycast = () => {}
+  board.userData.interactiveId = 'pegboard'
   // The tools, modelled, on their pegs, and their soft shadows on the board.
   const tools = pegTools(...boardSize, py, face)
+  tools.object.userData.interactiveId = 'pegboard'
   group.add(tools.object)
   shadowLayer(group, tools.shadows, boardSize, [0, py, face + 0.0004])
+  // One canvas for both the colour and the glow, so a redraw is one upload.
+  const screen = texture(300, 200, (ctx, w, h) => paintScope(ctx, w, h, 0))
   const scope = picture(
-    group,
+    scopeGroup,
     [0.15, 0.1],
     [scopeX - 0.07, shelfTop + 0.095, 0.1835],
     [0, 0, 0],
-    new T.MeshStandardMaterial({ map: scopeTexture(), emissive: '#ffffff', emissiveMap: scopeTexture(), emissiveIntensity: 0.6, roughness: 0.4 }),
+    new T.MeshStandardMaterial({ map: screen, emissive: '#ffffff', emissiveMap: screen, emissiveIntensity: 0.6, roughness: 0.4 }),
   )
+  scope.name = 'oscilloscope-screen'
+  const drawScope = (phase: number) => {
+    const canvas = screen.image as HTMLCanvasElement
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    paintScope(ctx, canvas.width, canvas.height, phase)
+    screen.needsUpdate = true
+  }
   scope.raycast = () => {}
   group.userData.reconEdges = 'bbox'
   group.traverse(o => { if ((o as T.Mesh).isMesh) o.raycast = () => {} })
+  // Two stations, two boxes that never meet: the board with its tools and bins (from just over the
+  // scope's top, 1.40 m), and the scope on the shelf.
+  addHitbox(group, new T.Box3(new T.Vector3(-w / 2, py - ph / 2 + 0.035, 0.008), new T.Vector3(w / 2, py + ph / 2, 0.11)), { id: 'pegboard', pad: 0.005 })
+  addHitbox(group, new T.Box3(new T.Vector3(scopeX - 0.17, shelfTop, 0.04), new T.Vector3(scopeX + 0.17, shelfTop + 0.17, 0.19)), { id: 'oscilloscope', pad: 0.006 })
   root.add(group)
-  return group
+  return { group, drawScope }
 }

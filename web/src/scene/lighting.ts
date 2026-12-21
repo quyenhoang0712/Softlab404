@@ -2,6 +2,36 @@ export const lightingModes = ['auto', 'morning', 'day', 'sunset', 'night'] as co
 export type LightingMode = typeof lightingModes[number]
 export type Daypart = Exclude<LightingMode, 'auto'>
 
+/** The evening dayparts: the lamps on, stronger and reaching further. */
+export function isEvening(daypart: Daypart) {
+  return daypart === 'sunset' || daypart === 'night'
+}
+
+/** The three lamps the time of day switches: the desk lamp, the monitor's light bar, the bench lamp. */
+export interface DaypartLamps {
+  deskLampOn: boolean
+  lightBarOn: boolean
+  benchLampOn: boolean
+}
+
+/** By day (morning, day) the window lights the room and the lamps are off; from sunset they are on. */
+export function lampsForDaypart(daypart: Daypart): DaypartLamps {
+  const on = isEvening(daypart)
+  return { deskLampOn: on, lightBarOn: on, benchLampOn: on }
+}
+
+/**
+ * The lamps follow the time of day: when the daypart changes (a preset picked, or `auto` crossing
+ * an hour), and on the first reading (`from` null), the three lamps are set for it. Between changes
+ * the state is the user's: each lamp stays as they switched it.
+ */
+export function followDaypart<S extends DaypartLamps>(state: S, from: Daypart | null, to: Daypart): S {
+  if (from === to) return state
+  const lamps = lampsForDaypart(to)
+  if (state.deskLampOn === lamps.deskLampOn && state.lightBarOn === lamps.lightBarOn && state.benchLampOn === lamps.benchLampOn) return state
+  return { ...state, ...lamps }
+}
+
 export function localDaypart(date: Date): Daypart {
   const hour = date.getHours()
   if (hour < 6 || hour >= 19) return 'night'
@@ -44,16 +74,18 @@ export const roomLight: Record<Daypart, RoomLight> = {
     fill: '#e6e1d5', fillPower: .82, shadowStrength: .6, shadowRadius: 7,
     exposure: 1.03, shelf: .1, ceiling: .4, lamp: 1.02, bar: .75, monitor: .18, laptop: .18,
   },
+  // Evening and night: a warm, well-lit room (the walls, the glass board, the pegboard and the bench
+  // all read clearly), the lamps doing the work the sun did.
   sunset: {
-    sky: '#ffdbc0', ground: '#8c6c5b', ambient: .88,
+    sky: '#ffdcc2', ground: '#9a7864', ambient: 1.3,
     sun: '#ffa85e', sunPower: 2.6, direction: [7.5, 3.0, 2.0],
-    fill: '#c4b0bc', fillPower: .56, shadowStrength: .72, shadowRadius: 11,
-    exposure: 1.01, shelf: .38, ceiling: .76, lamp: 2.1, bar: 1.38, monitor: .45, laptop: .48,
+    fill: '#d8c2c4', fillPower: .88, shadowStrength: .66, shadowRadius: 11,
+    exposure: 1.07, shelf: .56, ceiling: .9, lamp: 2.6, bar: 1.75, monitor: .45, laptop: .48,
   },
   night: {
-    sky: '#b6c6e0', ground: '#8d7a69', ambient: 1.06,
-    sun: '#becce8', sunPower: .64, direction: [2.1, 6, 5.8],
-    fill: '#c3b8cf', fillPower: .3, shadowStrength: .44, shadowRadius: 9,
-    exposure: 1.02, shelf: .84, ceiling: .96, lamp: 3.35, bar: 2.28, monitor: .9, laptop: 2.1,
+    sky: '#c4cfe2', ground: '#a08a76', ambient: 1.52,
+    sun: '#becce8', sunPower: .72, direction: [2.1, 6, 5.8],
+    fill: '#d6c8c8', fillPower: .72, shadowStrength: .4, shadowRadius: 9,
+    exposure: 1.1, shelf: 1.05, ceiling: 1.1, lamp: 3.9, bar: 2.7, monitor: .9, laptop: 2.1,
   },
 }

@@ -1,19 +1,32 @@
 import { usePublicControls, toolAvailable } from '../../../config/publicControls'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
+  Activity,
   ArrowUpRight,
+  BatteryCharging,
   BookOpen,
+  Bot,
   Car,
+  CircuitBoard,
   Clock,
   Coffee,
   Disc3,
+  DoorOpen,
+  Gauge,
   FileText,
   Lamp,
   Laptop,
   Lock,
   Monitor,
+  Presentation,
+  Blinds,
+  Sprout,
+  Archive,
+  Armchair,
   Speaker,
   Sun,
+  Wrench,
+  Zap,
 } from 'lucide-react'
 import type { Lang } from '../../../i18n'
 import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, type InteractiveIconName, type InteractiveId } from './interactions'
@@ -46,6 +59,32 @@ export function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; si
       return <Coffee {...props} />
     case 'record':
       return <Disc3 {...props} />
+    case 'robot':
+      return <Bot {...props} />
+    case 'circuit':
+      return <CircuitBoard {...props} />
+    case 'solder':
+      return <Zap {...props} />
+    case 'meter':
+      return <Gauge {...props} />
+    case 'wave':
+      return <Activity {...props} />
+    case 'board':
+      return <Presentation {...props} />
+    case 'tools':
+      return <Wrench {...props} />
+    case 'dock':
+      return <BatteryCharging {...props} />
+    case 'blind':
+      return <Blinds {...props} />
+    case 'plant':
+      return <Sprout {...props} />
+    case 'drawer':
+      return <Archive {...props} />
+    case 'chair':
+      return <Armchair {...props} />
+    case 'door':
+      return <DoorOpen {...props} />
   }
 }
 
@@ -77,6 +116,17 @@ const MODAL_ARROW_IDS = new Set<InteractiveId>([
   'clock',
   'notebook',
   'hidden_archive',
+  'turntable',
+  'robot-arm',
+  'pcb-bench',
+  'soldering-station',
+  'multimeter',
+  'oscilloscope',
+  'whiteboard',
+  'pegboard',
+  'pip-dock',
+  'porsche-911',
+  'bench-notebook',
 ])
 
 export function RoomHotspots({

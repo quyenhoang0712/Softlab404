@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { V3 } from './geometry'
 import { deskWalnut } from './interior'
+import { addHitbox, boundsIn } from './hitbox'
 import {
   PIP_DOCK, PIP_DOCK_TIERS, deskBack, deskHeight, deskToDock, deskToWorld, deskYaw, dockPosition, dockYaw, miniPosition,
 } from './workstationLayout'
@@ -72,19 +73,40 @@ export const DOCK_INSIDE = {
   led: { radius: LED_RADIUS, width: LED_WIDTH },
 } as const
 
-const CHARGE = new T.Color('#8fbf6e')
+/**
+ * A saturated green: at the charging glow (emissive 2–4) a paler green has enough red and blue to
+ * tone-map to white, so the ring would read as a white line rather than a green LED.
+ */
+const CHARGE = new T.Color('#3fd85a')
+/** The charge light's green: it washes PIP's feet, the disc and the plinth round it. */
+const CHARGE_LIGHT_COLOR = new T.Color('#86f08a')
 const STANDBY = new T.Color('#e6b26e')
 const LED_OFF = new T.Color('#1c1e21')
 /** Seconds per breath while charging. */
 const BREATH = 3.6
+/** The flash when PIP clicks into the disc: seconds for it to fall to a third. */
+const SURGE = 0.35
+/**
+ * The charge light under PIP, candela: a centimetre over the front of the disc, between PIP's feet
+ * and the front of the plinth, so it washes up PIP's front and over the cream plinth in green
+ * (inside PIP's shell, as it was, it lit nothing one could see). Low and high in its breath, and on
+ * top of that at the surge.
+ */
+const CHARGE_LIGHT = { low: 0.03, high: 0.055, surge: 0.14, distance: 0.35 } as const
+/** Where the charge light sits on the disc: height over the disc top and how far forward of centre. */
+const CHARGE_LIGHT_AT = { up: 0.008, forward: 0.05 } as const
 
 export interface PipDock {
   object: T.Group
+  /** A short-range warm olive light on the disc, lighting PIP's feet and underside while it charges. */
+  light: T.PointLight
   /** The charcoal cable, as laid along the desk, in the dock's frame. */
   cable: T.CatmullRomCurve3
   /**
-   * Sets the pad's LED for `nowSec`: a soft olive-green breath while PIP is docked, a dim amber
-   * standby while it is out. Returns true while it is still easing from one to the other.
+   * Sets the pad's LED for `nowSec`: a bright olive-green breath while PIP is docked, a dim amber
+   * standby while it is out. The moment PIP docks the ring flashes once (a charging surge) and the
+   * light under PIP comes up; when it leaves, both ease away. Returns true while it is still easing
+   * or flashing.
    */
   update(nowSec: number, docked: boolean): boolean
   /** A still LED: for reduced motion, pauses and the reconstruction. */
@@ -232,7 +254,7 @@ export function createPipDock(): PipDock {
     polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false,
   })
   glowMaterial.userData.recon = 'skip'
-  const glow = new T.Mesh(new T.RingGeometry(LED_RADIUS - 0.008, LED_RADIUS + 0.008, 96), glowMaterial)
+  const glow = new T.Mesh(new T.RingGeometry(LED_RADIUS - 0.011, LED_RADIUS + 0.011, 96), glowMaterial)
   glow.name = 'pip-dock-glow'
   glow.rotation.x = -Math.PI / 2
   glow.position.set(0, F + 0.0005, SEAT)
@@ -255,38 +277,65 @@ export function createPipDock(): PipDock {
   wire.castShadow = false
 
   root.traverse(o => { (o as T.Mesh).raycast = () => {} })
+  // The dock is a station of its own: the plinth, lip, disc and LED outline on hover (not the cable
+  // along the desk), and one box over the plinth takes the pointer. PIP, standing in it, is nearer
+  // the eye and keeps its own clicks.
+  const station = (mesh: T.Mesh) => mesh.name !== 'pip-dock-cable' && mesh.name !== 'pip-dock-glow'
+  root.traverse(o => { if ((o as T.Mesh).isMesh && station(o as T.Mesh)) o.userData.interactiveId = 'pip-dock' })
+  addHitbox(root, boundsIn(root, root, station), { id: 'pip-dock', pad: 0.006, name: 'pip-dock-hitbox' })
   root.position.set(...deskToWorld(dockPosition))
   root.rotation.y = dockYaw + deskYaw
 
-  // The LED: `mix` eases between standby (0) and charging (1).
+  // The charge light: low over the front of the disc, shining up PIP's front. No shadow.
+  const light = new T.PointLight(CHARGE_LIGHT_COLOR, 0, CHARGE_LIGHT.distance, 2)
+  light.name = 'pip-dock-charge-light'
+  light.position.set(0, F + CHARGE_LIGHT_AT.up, SEAT + CHARGE_LIGHT_AT.forward)
+  light.castShadow = false
+  root.add(light)
+
+  // The LED: `mix` eases between standby (0) and charging (1); `surge` is the docking flash.
   let mix = 1
   let last = -1
+  let wasDocked = true
+  let surgeAt = -Infinity
+  const surgeLevel = (nowSec: number) => {
+    const since = nowSec - surgeAt
+    return since >= 0 && since < 6 * SURGE ? Math.exp(-since / SURGE) : 0
+  }
   const show = (nowSec: number, still: boolean) => {
     const breath = still ? 0.5 : 0.5 - 0.5 * Math.cos((2 * Math.PI * nowSec) / BREATH)
-    const charging = 0.75 + 0.95 * breath
+    const surge = still ? 0 : surgeLevel(nowSec)
+    const charging = 2.2 + 1.5 * breath
     const standby = 0.32
     led.emissive.copy(STANDBY).lerp(CHARGE, mix)
-    led.emissiveIntensity = standby + (charging - standby) * mix
+    led.emissiveIntensity = standby + (charging - standby) * mix + 4.8 * surge
     glowMaterial.color.copy(led.emissive)
-    glowMaterial.opacity = 0.06 + (0.1 + 0.16 * breath) * mix
+    glowMaterial.opacity = 0.06 + (0.4 + 0.3 * breath) * mix + 0.3 * surge
+    light.intensity = (CHARGE_LIGHT.low + (CHARGE_LIGHT.high - CHARGE_LIGHT.low) * breath) * mix + CHARGE_LIGHT.surge * surge
+    return surge
   }
 
   function update(nowSec: number, docked: boolean) {
     const dt = last < 0 ? 0 : Math.min(Math.max(nowSec - last, 0), 0.25)
     last = nowSec
+    // PIP has just clicked into the disc: one bright pulse to confirm it is charging.
+    if (docked && !wasDocked) surgeAt = nowSec
+    wasDocked = docked
     const target = docked ? 1 : 0
     mix += (target - mix) * (1 - Math.exp(-dt * 3))
     if (Math.abs(target - mix) < 0.002) mix = target
-    show(nowSec, false)
-    return mix !== target
+    const surge = show(nowSec, false)
+    return mix !== target || surge > 0.004
   }
 
   function rest(docked: boolean) {
     mix = docked ? 1 : 0
     last = -1
+    wasDocked = docked
+    surgeAt = -Infinity
     show(0, true)
   }
 
   rest(true)
-  return { object: root, cable, update, rest }
+  return { object: root, light, cable, update, rest }
 }

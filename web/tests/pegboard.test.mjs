@@ -85,7 +85,13 @@ test('the board texture is only the grey board and its holes; the whole rack dra
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => context }) }
   try {
     const root = new Group()
-    const rack = wallRack(root, 0)
+    const { group: rack, drawScope } = wallRack(root, 0)
+    // The scope's trace redraws in place: same canvas, a new upload.
+    const screen = rack.getObjectByName('oscilloscope-screen').material
+    assert.equal(screen.map, screen.emissiveMap, 'one canvas for colour and glow')
+    const version = screen.map.version
+    drawScope(1.2)
+    assert.ok(screen.map.version > version, 'the redraw is uploaded')
     assert.equal(rack.userData.reconEdges, 'bbox')
     assert.equal(rack.parent, root)
     assert.ok(rack.getObjectByName('peg-tools'), 'the tools are in the rack')

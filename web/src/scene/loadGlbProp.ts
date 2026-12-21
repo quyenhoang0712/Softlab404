@@ -28,6 +28,12 @@ export interface MaterialOverride {
   /** Drop the base-colour texture so `color` reads flat; normal and roughness maps stay. */
   flat?: boolean
   /**
+   * Solid, whatever the file says. Some models mark an opaque material BLEND (alpha 1): drawn as
+   * see-through it writes no depth, so its far parts paint over its near ones in one mesh (a
+   * chair's gas lift and star base through its seat).
+   */
+  opaque?: boolean
+  /**
    * Two tones by height, for a model built as one mesh with one material (a chair, say):
    * vertices below `below` (0 at the model's floor, 1 at its top) take `low`, the rest `high`.
    * With `byPart`, each connected part takes one tone, by the height of its middle, so a part
@@ -66,9 +72,11 @@ export interface GlbPropSpec {
   materials?: MaterialOverride[]
   /**
    * Merge meshes that share a material into one, so a prop of a hundred parts costs a handful of
-   * draw calls. Nodes whose names match `except` stay separate (a part that turns, say).
+   * draw calls. Nodes whose names match `except` stay separate (a part that turns, say). With
+   * `parts`, the nodes each pattern names are merged on their own, into a group of that name under
+   * the model (a robot arm's turret and boom, so each can turn while its base stays put).
    */
-  merge?: boolean | { except: RegExp }
+  merge?: boolean | { except?: RegExp; parts?: Record<string, RegExp> }
   /** Textures are scaled down to this many pixels on a side: a prop on a shelf never needs 4K. */
   maxTexture?: number
 }
@@ -183,6 +191,12 @@ function applyOverrides(root: T.Object3D, overrides: MaterialOverride[], floor: 
         for (const rule of rules) {
           if (rule.recolor) repaint(material, rule.recolor)
           if (rule.flat && material.map) material.map = null
+          if (rule.opaque) {
+            material.transparent = false
+            material.opacity = 1
+            material.depthWrite = true
+            material.alphaTest = 0
+          }
           if (rule.color !== undefined) material.color.set(rule.color)
           if (rule.roughness !== undefined) material.roughness = rule.roughness
           if (rule.metalness !== undefined) material.metalness = rule.metalness
@@ -280,25 +294,48 @@ function ownMaterials(root: T.Object3D, shared: Set<T.Material>) {
   })
 }
 
-/** Merges the static meshes of `root` per material, in the space of `root`. */
-function mergeByMaterial(root: T.Object3D, except: RegExp | undefined, shared: Set<T.BufferGeometry>) {
+/**
+ * Merges the static meshes of `root` per material, in the space of `root`; the meshes of each of
+ * `parts` per material too, into a group of the part's name (every one of them moved there, merged
+ * or not, so the group holds the whole part).
+ */
+function mergeByMaterial(root: T.Object3D, except: RegExp | undefined, shared: Set<T.BufferGeometry>, parts: Record<string, RegExp> = {}) {
   root.updateMatrixWorld(true)
   const inverse = root.matrixWorld.clone().invert()
-  const groups = new Map<T.Material, T.Mesh[]>()
-  const exempt = (object: T.Object3D) => {
-    for (let o: T.Object3D | null = object; o && o !== root; o = o.parent) if (except?.test(o.name)) return true
+  const groups = new Map<string, { material: T.Material; part: string | null; meshes: T.Mesh[] }>()
+  const named = (object: T.Object3D, test: (name: string) => boolean) => {
+    for (let o: T.Object3D | null = object; o && o !== root; o = o.parent) if (test(o.name)) return true
     return false
   }
+  const partOf = (mesh: T.Mesh) => Object.keys(parts).find(name => named(mesh, n => parts[name].test(n))) ?? null
   root.traverse(object => {
     const mesh = object as T.Mesh
     if (!mesh.isMesh || Array.isArray(mesh.material) || (mesh as T.SkinnedMesh).isSkinnedMesh) return
-    if (mesh.morphTargetInfluences?.length || exempt(mesh)) return
-    const list = groups.get(mesh.material) ?? []
-    list.push(mesh)
-    groups.set(mesh.material, list)
+    if (mesh.morphTargetInfluences?.length || named(mesh, n => Boolean(except?.test(n)))) return
+    const part = partOf(mesh)
+    const key = `${part ?? ''}:${mesh.material.uuid}`
+    const entry = groups.get(key) ?? { material: mesh.material, part, meshes: [] }
+    entry.meshes.push(mesh)
+    groups.set(key, entry)
   })
-  for (const [material, meshes] of groups) {
-    if (meshes.length < 2) continue
+  const holders = new Map<string, T.Group>()
+  const holder = (part: string | null) => {
+    if (part === null) return root
+    let group = holders.get(part)
+    if (!group) {
+      group = new T.Group()
+      group.name = part
+      root.add(group)
+      holders.set(part, group)
+    }
+    return group
+  }
+  for (const { material, part, meshes } of groups.values()) {
+    const into = holder(part)
+    if (meshes.length < 2) {
+      if (part !== null) into.attach(meshes[0])
+      continue
+    }
     // Indexed parts stay indexed (a non-indexed copy of a dense car body triples its vertices).
     const indexed = meshes.every(mesh => mesh.geometry.index)
     const geometries = meshes.map(mesh => {
@@ -309,10 +346,13 @@ function mergeByMaterial(root: T.Object3D, except: RegExp | undefined, shared: S
     const keys = (g: T.BufferGeometry) => Object.keys(g.attributes).sort().join()
     const merged = geometries.every(g => keys(g) === keys(geometries[0])) ? mergeGeometries(geometries) : null
     geometries.forEach(g => g.dispose())
-    if (!merged) continue
+    if (!merged) {
+      if (part !== null) meshes.forEach(m => into.attach(m))
+      continue
+    }
     const mesh = new T.Mesh(merged, material)
     mesh.name = `${material.name}_merged`
-    root.add(mesh)
+    into.add(mesh)
     for (const part of meshes) {
       part.removeFromParent()
       if (!shared.has(part.geometry)) part.geometry.dispose()
@@ -451,7 +491,10 @@ export async function loadGlbProp(spec: GlbPropSpec, source: GlbSource): Promise
     if (whole.isEmpty()) throw new Error('the file has no geometry')
     if (spec.materials?.length) applyOverrides(model, spec.materials, whole.min.y, whole.max.y - whole.min.y)
     ownMaterials(model, shared.materials)
-    if (spec.merge) mergeByMaterial(model, spec.merge === true ? undefined : spec.merge.except, shared.geometries)
+    if (spec.merge) {
+      const { except, parts } = spec.merge === true ? {} : spec.merge
+      mergeByMaterial(model, except, shared.geometries, parts)
+    }
     shrinkTextures(model, spec.maxTexture ?? 1024)
 
     const boxOfIn = (root: T.Object3D, match: RegExp) => {

@@ -1,6 +1,6 @@
 import type { V3 } from './geometry'
 import {
-  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, labBenchSize,
+  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, labBenchMat, labBenchSize,
   doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, rugPosition, rugSize, sideBookcasePosition,
 } from './architecture'
 import {
@@ -51,6 +51,11 @@ function rectOf(a: V3, b: V3): Rect {
 const cvDeskRect = rectOf(deskToWorld([deskLeft, 0, deskBack]), deskToWorld([deskRight, 0, deskFront]))
 const [benchEndA, benchEndB] = [benchToWorld(-labBenchSize.length / 2, -labBenchSize.depth / 2), benchToWorld(labBenchSize.length / 2, labBenchSize.depth / 2)]
 const benchRect = rectOf([benchEndA[0], 0, benchEndA[1]], [benchEndB[0], 0, benchEndB[1]])
+const [matEndA, matEndB] = [
+  benchToWorld(labBenchMat.x - labBenchMat.length / 2, labBenchMat.z - labBenchMat.depth / 2),
+  benchToWorld(labBenchMat.x + labBenchMat.length / 2, labBenchMat.z + labBenchMat.depth / 2),
+]
+const benchMatRect = rectOf([matEndA[0], 0, matEndA[1]], [matEndB[0], 0, matEndB[1]])
 const rugRect = rectAround(rugPosition, rugSize.width / 2, rugSize.depth / 2)
 
 const [dockX, , dockZ] = deskToWorld(dockPosition)
@@ -72,6 +77,8 @@ export const buddySurfaces: readonly BuddySurface[] = [
     return { name, y: deskHeight + top, ...rectAroundBox(box), box }
   }),
   { name: 'cv-desk', y: deskHeight, ...cvDeskRect },
+  // The ESD mat on the bench, 3.5 mm proud of the walnut: PIP steps up onto it.
+  { name: 'lab-mat', y: labBenchSize.height + labBenchMat.thickness, ...benchMatRect },
   { name: 'lab-bench', y: labBenchSize.height, ...benchRect },
   { name: 'rug', y: rugPosition[1] + rugSize.thickness / 2, ...rugRect },
   { name: 'floor', y: FLOOR_Y, ...roomFloor },
@@ -135,12 +142,18 @@ export const topObstacles: readonly Footprint[] = [
   // boards, notebook and the lamp on the far edge.
   ...([
     ['robot-arm', [0.82, 0.05], 0.16],
-    ['soldering-station', [-1.0, 0.05], 0.17],
-    ['multimeter', [0.3, -0.3], 0.14],
+    ['soldering-station', [-0.51, 0.21], 0.17],
+    ['multimeter', [0.3, -0.26], 0.14],
     ['breadboards', [-0.38, -0.07], 0.14],
     ['pcb', [-0.02, -0.08], 0.11],
-    ['bench-notebook', [-0.3, -0.31], 0.15],
+    ['bench-notebook', [-0.3, -0.29], 0.15],
     ['bench-lamp', [-0.1, 0.36], 0.13],
+    // The small accessories (labGear's BENCH_ACCESSORIES): the solder reel and the parts tray on
+    // the mat; the power supply and the Kapton tape on the walnut at the left end.
+    ['solder-spool', [-0.575, -0.035], 0.08],
+    ['parts-tray', [0.44, 0.05], 0.115],
+    ['power-supply', [-0.86, -0.2], 0.1],
+    ['kapton-tape', [-0.79, 0.0], 0.04],
   ] as const).map(([name, [x, z], r]): Footprint => {
     const [wx, wz] = benchToWorld(x, z)
     return { name, circle: { x: wx, z: wz, r } }
@@ -209,8 +222,7 @@ const onBench = (x: number, z: number, h: number): V3 => {
  *                                               │    └─ *rug-middle ─┘─ rug-north ──────────────────────────────────────┘
  *                                           rug-west ──┘            └─ rug-bench ──┘
  *                                               ┆                        ┆
- *   lab bench   bench-end ─ bench-west ─ *bench-middle ─ bench-east ─ *robot-arm   *bench-solder
- *                    └───────┴────────────────────────────────────────────┘
+ *   lab bench   bench-west ─ bench-end ─ *robot-arm ─ bench-east ─ *bench-middle   *bench-solder
  *               (jumps: bench-end ┆ bench-south, bench-west ┆ aisle-bench, robot-arm ┆ rug-south,
  *                bench-middle ┆ rug-west, bench-solder ┆ rug-bench)
  */
@@ -257,13 +269,18 @@ const stopList: BuddyStop[] = [
   stop('aisle-desk', -2.5, -1.45, FLOOR_Y),
 
   // The lab bench: round the robot arm at its south end, and by the PCB in its middle; its north
-  // end, by the soldering station, is cut off by the lamp and the boards and reached by a jump.
+  // end, on the bare walnut beside the mat where PIP looks across at the soldering station in the
+  // mat's corner, is cut off by the lamp and the boards and reached by a jump.
   stop('bench-end', -1.55, -1.79, bench),
   stop('bench-west', -1.64, -1.3, bench),
   stop('robot-arm', -0.95, -1.77, bench, undefined, { kind: 'robot-arm', look: onBench(0.82, 0.05, 0.4) }),
   stop('bench-east', -0.95, -1.15, bench),
-  stop('bench-middle', -1.08, -0.95, bench, undefined, { kind: 'pcb-solder', look: onBench(-0.02, -0.08, 0.03) }),
-  stop('bench-solder', -1.0, 0.0, bench, undefined, { kind: 'pcb-solder', look: onBench(-1.0, 0.05, 0.1) }),
+  // By the protractor at the mat's near edge, looking at the green board, then
+  // round at the robot arm's gripper.
+  stop('bench-middle', ...benchToWorld(0.3, 0.3), bench, undefined, {
+    kind: 'pcb-solder', look: onBench(-0.02, -0.08, 0.03), also: onBench(0.56, 0.05, 0.16),
+  }),
+  stop('bench-solder', ...benchToWorld(-0.95, 0.25), bench, undefined, { kind: 'pcb-solder', look: onBench(-0.51, 0.21, 0.1) }),
 ]
 export const buddyStops: readonly BuddyStop[] = stopList
 
@@ -301,5 +318,7 @@ export const buddyPaths: readonly BuddyPath[] = [
   jump('bench-south', 'bench-end'), jump('aisle-bench', 'bench-west'), jump('rug-south', 'robot-arm'),
   jump('rug-west', 'bench-middle'), jump('rug-bench', 'bench-solder'),
   // The lab bench.
-  walk('bench-end', 'bench-west'), walk('bench-end', 'robot-arm'), walk('robot-arm', 'bench-east'), walk('bench-east', 'bench-middle'), walk('bench-west', 'bench-middle'),
+  // Round the arm's base and along the mat's near edge; the space between the lamp and the arm
+  // (the parts tray, under the gripper) is not walked through.
+  walk('bench-end', 'bench-west'), walk('bench-end', 'robot-arm'), walk('robot-arm', 'bench-east'), walk('bench-east', 'bench-middle'),
 ]

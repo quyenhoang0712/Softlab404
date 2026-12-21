@@ -6,12 +6,15 @@ import { buildPorscheGT3RS } from './porscheModel'
 import { brunoJerseyPoster } from './archive/personalArtwork'
 import { shelfLevels } from './library'
 import type { PropSlot } from './hybridProps'
+import { makeInteractive } from './hitbox'
 
 /** A warm, shadowless fill light that brings a display compartment forward. */
 export interface AccentLight {
   light: T.PointLight
   /** Intensity at full brightness, before the time-of-day factor. */
   base: number
+  /** One of the warm pools over the lab bench: the bench lamp's switch turns it off with the lamp. */
+  bench?: boolean
 }
 
 function accent(at: V3, base: number, distance: number): AccentLight {
@@ -153,6 +156,8 @@ export function shelfDisplays(
   }
 
   const { group: carDisplay, car } = porscheOnPlinth()
+  // The 911 on its plinth is a station: the built-in car and the bought one carry the same tag.
+  makeInteractive(carDisplay, 'porsche-911', 0.008)
   carDisplay.scale.setScalar(side.scale)
   const carAt = place(carDisplay, side, cell(side.width, 1, 0, 2, 0.1))
   lightAt(side, cell(side.width, 1, 0, 2, 0.32).setY(shelfLevels[3] - 0.1), 0.1)
@@ -177,6 +182,7 @@ export function shelfDisplays(
       at: [carAt.x, carAt.y + car.position.y * side.scale, carAt.z],
       yaw: side.yaw + car.rotation.y,
       fallback: [car],
+      interactiveId: 'porsche-911',
       within: compartment(side.base, side.width, 1, 0, 2),
     },
     turntable: {

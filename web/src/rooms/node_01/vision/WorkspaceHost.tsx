@@ -1,6 +1,7 @@
 import { Component, Suspense, useState, type ReactNode } from 'react'
 import { retryableLazy } from '../../../utils/retryableLazy'
 import { useVision } from './VisionContext'
+import { stationOfWorkspace } from './interactions'
 
 const loadDevTerminalModal = retryableLazy(() => import('./workspaces/DevTerminalModal'))
 const loadCVLibraryModal = retryableLazy(() => import('./workspaces/CVLibraryModal'))
@@ -12,6 +13,7 @@ const loadClockModal = retryableLazy(() => import('./workspaces/ClockModal'))
 const loadLightingModal = retryableLazy(() => import('./workspaces/LightingModal'))
 const loadChangelogModal = retryableLazy(() => import('./workspaces/ChangelogModal'))
 const loadHiddenArchiveModal = retryableLazy(() => import('./workspaces/HiddenArchiveModal'))
+const loadStationPreviewModal = retryableLazy(() => import('./workspaces/StationPreviewModal'))
 
 function WorkspaceLoadingFallback({ lang }: { lang: 'en' | 'vi' }) {
   return (
@@ -86,7 +88,8 @@ export function WorkspaceHost({ onExitRoom }: { onExitRoom: () => void }) {
   const { activeWorkspace, closeWorkspace, lang } = useVision()
   // Bumped by Retry: every workspace chunk is then imported afresh.
   const [attempt, setAttempt] = useState(0)
-  if (!activeWorkspace || activeWorkspace === 'vision_workspace' || activeWorkspace === 'coffee_break') return null
+  if (!activeWorkspace || activeWorkspace === 'vision_workspace' || activeWorkspace === 'coffee_break' || activeWorkspace === 'lab_exit' || activeWorkspace === 'room_action') return null
+  const station = stationOfWorkspace(activeWorkspace)
 
   const DevTerminalModal = loadDevTerminalModal(attempt)
   const CVLibraryModal = loadCVLibraryModal(attempt)
@@ -98,6 +101,7 @@ export function WorkspaceHost({ onExitRoom }: { onExitRoom: () => void }) {
   const LightingModal = loadLightingModal(attempt)
   const ChangelogModal = loadChangelogModal(attempt)
   const HiddenArchiveModal = loadHiddenArchiveModal(attempt)
+  const StationPreviewModal = loadStationPreviewModal(attempt)
 
   return (
     <WorkspaceErrorBoundary workspaceKey={activeWorkspace} lang={lang} onClose={closeWorkspace} onRetry={() => setAttempt(n => n + 1)}>
@@ -112,6 +116,7 @@ export function WorkspaceHost({ onExitRoom }: { onExitRoom: () => void }) {
         {activeWorkspace === 'lighting_panel' && <LightingModal />}
         {activeWorkspace === 'changelog' && <ChangelogModal />}
         {activeWorkspace === 'hidden_archive' && <HiddenArchiveModal />}
+        {station && <StationPreviewModal key={station} station={station} />}
       </Suspense>
     </WorkspaceErrorBoundary>
   )

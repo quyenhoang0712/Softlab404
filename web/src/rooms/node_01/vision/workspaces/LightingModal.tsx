@@ -20,6 +20,7 @@ export default function LightingModal() {
             setLighting({
               lightBarOn: DEFAULT_LIGHTING.lightBarOn,
               deskLampOn: DEFAULT_LIGHTING.deskLampOn,
+              benchLampOn: DEFAULT_LIGHTING.benchLampOn,
               brightness: DEFAULT_LIGHTING.brightness,
               warmth: DEFAULT_LIGHTING.warmth,
             })
@@ -50,6 +51,14 @@ export default function LightingModal() {
               onClick={() => setLighting({ lightBarOn: !lighting.lightBarOn })}
             >
               {vi ? 'Thanh đèn' : 'Light Bar'}: {lighting.lightBarOn ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              className="ws-chip"
+              aria-pressed={lighting.benchLampOn}
+              onClick={() => setLighting({ benchLampOn: !lighting.benchLampOn })}
+            >
+              {vi ? 'Đèn bàn lab' : 'Bench Lamp'}: {lighting.benchLampOn ? 'ON' : 'OFF'}
             </button>
           </div>
         </div>

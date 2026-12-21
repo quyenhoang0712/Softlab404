@@ -3055,6 +3055,39 @@ button:disabled {
   line-height: 1.55;
 }
 
+/* The lab stations' shared preview: warm dark card, monospace labels. */
+.station-preview { gap: 14px; }
+.station-preview-head { display: flex; align-items: center; gap: 12px; }
+.station-preview-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.station-preview-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.station-preview-name { font-family: var(--font-mono); font-size: var(--text-md); color: var(--text-primary); }
+.station-preview-alt { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); }
+.station-preview-desc { margin: 0; display: grid; gap: 8px; }
+.station-preview-desc > div { display: grid; grid-template-columns: 2.6em 1fr; gap: 10px; align-items: baseline; }
+.station-preview-desc dt { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); letter-spacing: 0.08em; }
+.station-preview-desc dd { margin: 0; font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.5; }
+.station-preview-status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 .ws-note {
   margin: 0;
   padding: 10px 13px;

@@ -3,6 +3,7 @@ import { floorboards, shadowMap, texture, wallPlasterTextures } from './artwork'
 import { picture, type V3 } from './geometry'
 import { Interior, halfPi, walnut } from './interior'
 import { doorLeaf } from './door'
+import { windowBlind } from './roomEffects'
 import { paintView } from './sideWindow'
 import {
   CV_DESK, chairWorldPosition, deskBack, deskFront, deskLeft, deskRight, deskToWorld, deskYaw,
@@ -72,9 +73,23 @@ const cvDeskFront = deskToWorld([0, 0, deskFront])[0]
 export const labBenchSize = { length: 2.55, depth: 0.9, height: 0.75, top: 0.05 } as const
 export const labBenchYaw = Math.PI / 2
 export const labBenchPosition: V3 = [cvDeskFront + 1.15 + labBenchSize.depth / 2, 0, -0.62]
-/** A long anti-static runner down the middle of the bench (bench-local x, centred in depth). */
-// The black mat stops 0.25 m short of the left end, so the soldering station stands on the walnut.
-export const labBenchMat = { x: 0.17, length: 1.86, depth: 0.32 } as const
+/**
+ * The blue ESD cutting mat on the bench (bench-local, centred at x, z): 1.88 × 0.82 m, 3.5 mm of
+ * rubber with 2 cm corners. It takes in the breadboard, the green board, the notebook, the meter, the
+ * bench lamp's foot and the whole of the robot arm's base plate, and leaves an even band of walnut
+ * round it: 4 cm (4.4 %) front and back, 11 cm (4.3 %) at the arm's end. The soldering station
+ * stands in its near left corner; past the mat's left edge, the bare walnut at the bench's end is
+ * PIP's (and the tool cart's side).
+ */
+export const labBenchMat = { x: 0.225, z: 0, length: 1.88, depth: 0.82, thickness: 0.0035, radius: 0.02 } as const
+/** Whether bench-local (x, z) is on the mat, `inset` metres in from its edge. */
+export function onLabBenchMat(x: number, z: number, inset = 0) {
+  return Math.abs(x - labBenchMat.x) <= labBenchMat.length / 2 - inset && Math.abs(z - labBenchMat.z) <= labBenchMat.depth / 2 - inset
+}
+/** The height things stand at on the bench at bench-local (x, z): the mat's top, or the walnut's. */
+export function labBenchSurface(x: number, z: number) {
+  return labBenchSize.height + (onLabBenchMat(x, z) ? labBenchMat.thickness : 0)
+}
 /** Bench-local [x, z] to world [x, z]. */
 export function benchToWorld(x: number, z: number): [number, number] {
   const c = Math.cos(labBenchYaw), s = Math.sin(labBenchYaw)
@@ -164,19 +179,19 @@ function windowWall(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
   trim(cy - h / 2 - 0.045, z, 0.07, w + 0.22, 0.24, frame)
   for (const off of [-w / 4, 0, w / 4]) trim(cy, z + off, h, 0.034, 0.07, frame)
   for (const off of [-h / 6, h / 6]) trim(cy + off, z, 0.034, w, 0.07, frame)
-  // A charcoal roller blind, smooth matte cloth, rolled up tight under the head of the frame: it
-  // drops 13 % of the window, on a slim black metal hem bar, and leaves the moon in view.
+  // A charcoal roller blind, smooth matte cloth, on its roller under the head of the frame, with a
+  // slim black metal hem bar. It rolls down in three stops (see RoomMotion); open, a strip shows.
   const charcoal = '#2c2e33'
   const top = cy + h / 2 - 0.038,
-    drop = h * 0.13,
     span = w - 0.08
   scene.rod([-3.645, top - 0.022, z - span / 2 - 0.02], [-3.645, top - 0.022, z + span / 2 + 0.02], 0.044, charcoal, undefined, 'matte')
-  scene.part('board', 'matte', charcoal, [-3.655, top - 0.03 - drop / 2, z], [0.005, drop, span])
-  scene.part('block', 'metal', '#1d1d1f', [-3.654, top - 0.03 - drop, z], [0.012, 0.01, span + 0.01])
-  return (part: Daypart, timeSec = 0) => {
+  const blind = windowBlind({ x: -3.655, top: top - 0.03, z, span, height: top - 0.03 - (cy - h / 2) })
+  scene.root.add(blind.group)
+  const update = (part: Daypart, timeSec = 0) => {
     paintView(ctx, part, timeSec)
     view.needsUpdate = true
   }
+  return { update, blind }
 }
 
 function backWallWithDoor(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
@@ -211,6 +226,25 @@ function backWallWithDoor(scene: Interior, wallMaterial: T.MeshStandardMaterial)
   // the casing.
   const face = -2.853
   scene.root.add(doorLeaf({ x0: left + jamb + 0.006, x1: right - jamb - 0.006, bottom: 0.021, top: head - jamb - 0.007, face }))
+  // Behind the leaf, seen only while it swings open: a dim, warm corridor.
+  const corridor = texture(64, 128, (ctx, w, h) => {
+    const fall = ctx.createLinearGradient(0, 0, 0, h)
+    fall.addColorStop(0, '#2b2219')
+    fall.addColorStop(0.45, '#5b4631')
+    fall.addColorStop(1, '#1d1712')
+    ctx.fillStyle = fall
+    ctx.fillRect(0, 0, w, h)
+    const sides = ctx.createLinearGradient(0, 0, w, 0)
+    sides.addColorStop(0, 'rgba(0,0,0,0.45)')
+    sides.addColorStop(0.5, 'rgba(0,0,0,0)')
+    sides.addColorStop(1, 'rgba(0,0,0,0.45)')
+    ctx.fillStyle = sides
+    ctx.fillRect(0, 0, w, h)
+  })
+  const beyond = picture(scene.root, [opening, head], [cx, head / 2, roomBounds.z0 - 0.02], [0, 0, 0], new T.MeshBasicMaterial({ map: corridor }))
+  beyond.name = 'door-corridor'
+  beyond.raycast = () => {}
+  beyond.userData.recon = 'skip'
   // The light switch on the wall beside the casing.
   scene.part('board', 'matte', '#eeebe4', [left - 0.12, 1.1, -2.812], [0.08, 0.115, 0.012])
   scene.part('board', 'matte', '#d9d5cc', [left - 0.12, 1.1, -2.804], [0.026, 0.046, 0.008])
@@ -233,7 +267,7 @@ export function architecture(scene: Interior) {
   floor.raycast = () => {}
   const wallMaterial = createWallPlasterMaterial()
   backWallWithDoor(scene, wallMaterial)
-  const updateWindow = windowWall(scene, wallMaterial)
+  const { update: updateWindow, blind } = windowWall(scene, wallMaterial)
   // The plaster and skirting end at the inside face of each solid end post.
   // Run the grain up the posts and carry them from the slab to the underside of the cap.
   const shell = '#e2ded6'
@@ -276,7 +310,7 @@ export function architecture(scene: Interior) {
     ctx.textAlign = 'center'
     ctx.fillText('SOFTLAB  ·  01 / lab', 256, 61)
   })
-  return updateWindow
+  return { updateWindow, blind }
 }
 
 export function shadows(scene: Interior) {
@@ -287,8 +321,11 @@ export function shadows(scene: Interior) {
     const quarter = Math.abs(Math.sin(yaw)) > 0.5
     const p = picture(scene.root, quarter ? [d, w] : [w, d], at, [-halfPi, 0, 0], mat)
     p.raycast = () => {}
+    return p
   }
-  ground([chairWorldPosition[0], 0.01, chairWorldPosition[2]], 1.0, 0.95, deskYaw)
+  // The chair's moves with it (RoomMotion).
+  const chair = ground([chairWorldPosition[0], 0.01, chairWorldPosition[2]], 1.0, 0.95, deskYaw)
+  chair.name = 'chair-shadow'
   const deskShadow = deskToWorld([(deskLeft + deskRight) / 2, 0.011, (deskFront + deskBack) / 2 + 0.2])
   ground(deskShadow, deskRight - deskLeft + 0.3, 1.3, deskYaw)
   ground([sideBookcasePosition[0] + 0.08, 0.011, sideBookcasePosition[2]], 0.6, BOOKCASE.width + 0.2) // window-wall bookcase
@@ -297,4 +334,5 @@ export function shadows(scene: Interior) {
   ground([labBenchPosition[0], 0.011, labBenchPosition[2]], labBenchSize.length + 0.4, labBenchSize.depth + 0.4, labBenchYaw)
   // The slab's soft drop shadow, about a metre past its edges.
   ground([floorX + 0.2, -0.405, floorZ + 0.22], width + 2.0, depth + 1.8)
+  return { chair }
 }

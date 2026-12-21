@@ -13,6 +13,41 @@ export type InteractiveId =
   | 'notebook'
   | 'coffee'
   | 'turntable'
+  | 'robot-arm'
+  | 'pcb-bench'
+  | 'soldering-station'
+  | 'multimeter'
+  | 'oscilloscope'
+  | 'whiteboard'
+  | 'pegboard'
+  | 'pip-dock'
+  | 'porsche-911'
+  | 'lab-door'
+  | 'bench-lamp'
+  | 'bench-notebook'
+  | 'window-blind'
+  | 'snake-plant'
+  | 'desk-drawer'
+  | 'office-chair'
+
+/** The lab's hands-on stations: each opens its own workspace (a shared preview, for now). */
+export type StationId = Extract<
+  InteractiveId,
+  | 'robot-arm' | 'pcb-bench' | 'soldering-station' | 'multimeter' | 'oscilloscope' | 'whiteboard' | 'pegboard' | 'pip-dock' | 'porsche-911'
+  | 'bench-notebook'
+>
+
+export type StationWorkspaceId =
+  | 'station_robot_arm'
+  | 'station_pcb_bench'
+  | 'station_soldering_station'
+  | 'station_multimeter'
+  | 'station_oscilloscope'
+  | 'station_whiteboard'
+  | 'station_pegboard'
+  | 'station_pip_dock'
+  | 'station_porsche_911'
+  | 'station_bench_notebook'
 
 export type WorkspaceId =
   | 'vision_workspace'
@@ -27,6 +62,10 @@ export type WorkspaceId =
   | 'lighting_panel'
   | 'changelog'
   | 'coffee_break'
+  | 'lab_exit'
+  /** Something in the room moves or changes where it is (the chair, the drawer, the plant): no panel. */
+  | 'room_action'
+  | StationWorkspaceId
 
 export type InteractiveIconName =
   | 'monitor'
@@ -42,6 +81,19 @@ export type InteractiveIconName =
   | 'notebook'
   | 'coffee'
   | 'record'
+  | 'robot'
+  | 'circuit'
+  | 'solder'
+  | 'meter'
+  | 'wave'
+  | 'board'
+  | 'tools'
+  | 'dock'
+  | 'door'
+  | 'blind'
+  | 'plant'
+  | 'drawer'
+  | 'chair'
 
 export interface InteractiveMeta {
   id: InteractiveId
@@ -62,12 +114,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'monitor',
     anchor: [-3.205, 1.28, -0.945],
     priority: 100,
-    name: { en: 'Vision Studio', vi: 'Vision Studio' },
+    name: { en: 'Main Display', vi: 'Màn hình chính' },
     description: {
-      en: 'Open computer',
-      vi: 'Mở máy tính',
+      en: 'Opens Vision Studio',
+      vi: 'Mở Vision Studio',
     },
-    tooltip: { en: 'Open computer', vi: 'Mở máy tính' },
+    tooltip: { en: 'Open Vision Studio', vi: 'Mở Vision Studio' },
   },
   bookshelf: {
     id: 'bookshelf',
@@ -75,12 +127,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'book',
     anchor: [-3.3, 1.68, 1.52],
     priority: 90,
-    name: { en: 'Vision Library', vi: 'Thư viện thị giác' },
+    name: { en: 'Bookshelf', vi: 'Kệ sách' },
     description: {
-      en: '11 study modules',
-      vi: '11 chuyên đề',
+      en: 'Opens the Vision Library · 11 study modules',
+      vi: 'Mở Thư viện thị giác · 11 chuyên đề',
     },
-    tooltip: { en: '11 study modules', vi: '11 chuyên đề' },
+    tooltip: { en: 'Open Vision Library', vi: 'Mở Thư viện thị giác' },
   },
   macbook: {
     id: 'macbook',
@@ -88,12 +140,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'terminal',
     anchor: [-3.215, 1.0, 0.284],
     priority: 85,
-    name: { en: 'PIP Terminal', vi: 'PIP Terminal' },
+    name: { en: 'MacBook & PIP', vi: 'MacBook & PIP' },
     description: {
-      en: 'PIP companion shell',
-      vi: 'Terminal trợ lý PIP',
+      en: 'Opens the PIP Terminal',
+      vi: 'Mở PIP Terminal',
     },
-    tooltip: { en: 'PIP companion shell', vi: 'Terminal trợ lý PIP' },
+    tooltip: { en: 'Open PIP Terminal', vi: 'Mở PIP Terminal' },
   },
   compute_node: {
     id: 'compute_node',
@@ -101,12 +153,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'car',
     anchor: [-3.455, 0.88, -1.78],
     priority: 80,
-    name: { en: 'Vehicle Vision', vi: 'Thị giác xe' },
+    name: { en: 'Mac Studio', vi: 'Mac Studio' },
     description: {
-      en: '3D perception study',
-      vi: 'Khảo sát mô hình 3D',
+      en: 'Opens Vehicle Vision · 3D perception study',
+      vi: 'Mở Thị giác xe · khảo sát mô hình 3D',
     },
-    tooltip: { en: '3D perception study', vi: 'Khảo sát mô hình 3D' },
+    tooltip: { en: 'Open Vehicle Vision', vi: 'Mở Thị giác xe' },
   },
   lighting_lamp: {
     id: 'lighting_lamp',
@@ -196,12 +248,220 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'record',
     anchor: [-3.45, 0.68, 1.52],
     priority: 62,
-    name: { en: 'Turntable', vi: 'Mâm đĩa than' },
+    name: { en: 'Vinyl Turntable', vi: 'Mâm đĩa than' },
     description: {
-      en: 'Play or pause music',
-      vi: 'Bật hoặc tắt nhạc nền',
+      en: 'Background music player',
+      vi: 'Trình phát nhạc nền',
     },
-    tooltip: { en: 'Play / pause music', vi: 'Bật / tắt nhạc nền' },
+    tooltip: { en: 'Open music player', vi: 'Mở trình phát nhạc' },
+  },
+  'robot-arm': {
+    id: 'robot-arm',
+    workspace: 'station_robot_arm',
+    icon: 'robot',
+    anchor: [-1.33, 0.89, -1.44],
+    priority: 38,
+    name: { en: 'Robotic Arm', vi: 'Tay máy robot' },
+    description: {
+      en: 'Four-joint desktop arm: servos and reach',
+      vi: 'Tay máy 4 khớp: servo và tầm với',
+    },
+    tooltip: { en: 'Robotic arm station', vi: 'Trạm tay máy robot' },
+  },
+  'pcb-bench': {
+    id: 'pcb-bench',
+    workspace: 'station_pcb_bench',
+    icon: 'circuit',
+    anchor: [-1.37, 0.77, -0.46],
+    priority: 37,
+    name: { en: 'PCB & Breadboard', vi: 'Mạch PCB & Breadboard' },
+    description: {
+      en: 'MCU board and breadboard prototypes',
+      vi: 'Bo vi điều khiển và mạch thử trên breadboard',
+    },
+    tooltip: { en: 'Circuit prototyping', vi: 'Lắp mạch thử nghiệm' },
+  },
+  'soldering-station': {
+    id: 'soldering-station',
+    workspace: 'station_soldering_station',
+    icon: 'solder',
+    anchor: [-0.93, 0.84, -0.07],
+    priority: 36,
+    name: { en: 'Soldering Station', vi: 'Trạm hàn' },
+    description: {
+      en: 'Temperature-controlled iron in its stand',
+      vi: 'Trạm hàn điều nhiệt và mỏ hàn trên giá',
+    },
+    tooltip: { en: 'Solder the parts', vi: 'Hàn linh kiện' },
+  },
+  multimeter: {
+    id: 'multimeter',
+    workspace: 'station_multimeter',
+    icon: 'meter',
+    anchor: [-1.59, 0.78, -0.92],
+    priority: 36,
+    name: { en: 'Multimeter', vi: 'Đồng hồ vạn năng' },
+    description: {
+      en: 'Digital meter and its two probes',
+      vi: 'Đồng hồ đo số và hai que đo',
+    },
+    tooltip: { en: 'Measure volts, amps, ohms', vi: 'Đo điện áp, dòng, điện trở' },
+  },
+  oscilloscope: {
+    id: 'oscilloscope',
+    workspace: 'station_oscilloscope',
+    icon: 'wave',
+    anchor: [-3.36, 1.32, -2.71],
+    priority: 35,
+    name: { en: 'Oscilloscope', vi: 'Máy hiện sóng' },
+    description: {
+      en: 'Two-channel scope on the wall shelf',
+      vi: 'Máy hiện sóng 2 kênh trên kệ tường',
+    },
+    tooltip: { en: 'Read the signals', vi: 'Xem tín hiệu' },
+  },
+  whiteboard: {
+    id: 'whiteboard',
+    workspace: 'station_whiteboard',
+    icon: 'board',
+    anchor: [-1.99, 1.5, -2.77],
+    priority: 34,
+    name: { en: 'AI Research Whiteboard', vi: 'Bảng kính AI' },
+    description: {
+      en: 'Glass board of research notes',
+      vi: 'Bảng kính ghi chú nghiên cứu AI',
+    },
+    tooltip: { en: 'Research notes', vi: 'Ghi chú nghiên cứu' },
+  },
+  pegboard: {
+    id: 'pegboard',
+    workspace: 'station_pegboard',
+    icon: 'tools',
+    anchor: [-3.22, 1.7, -2.76],
+    priority: 33,
+    name: { en: 'Tool Pegboard', vi: 'Bảng dụng cụ' },
+    description: {
+      en: 'Hand tools on steel pegs',
+      vi: 'Dụng cụ cầm tay trên móc thép',
+    },
+    tooltip: { en: 'Tool wall', vi: 'Tường dụng cụ' },
+  },
+  'pip-dock': {
+    id: 'pip-dock',
+    workspace: 'station_pip_dock',
+    icon: 'dock',
+    anchor: [-3.44, 0.78, -2.25],
+    priority: 32,
+    name: { en: 'PIP Charging Dock', vi: 'Dock sạc PIP' },
+    description: {
+      en: 'Where PIP rests and recharges',
+      vi: 'Nơi PIP nghỉ và sạc pin',
+    },
+    tooltip: { en: 'PIP’s home base', vi: 'Trạm nghỉ của PIP' },
+  },
+  'porsche-911': {
+    id: 'porsche-911',
+    workspace: 'station_porsche_911',
+    icon: 'car',
+    anchor: [-3.47, 1.24, 1.52],
+    priority: 31,
+    name: { en: 'Porsche 911', vi: 'Porsche 911' },
+    description: {
+      en: 'Scale model on the bookcase',
+      vi: 'Mô hình tỉ lệ trên kệ sách',
+    },
+    tooltip: { en: 'Scale model', vi: 'Mô hình tỉ lệ' },
+  },
+  'lab-door': {
+    id: 'lab-door',
+    workspace: 'lab_exit',
+    icon: 'door',
+    anchor: [-0.25, 1.03, -2.85],
+    priority: 30,
+    name: { en: 'Lab Door', vi: 'Cửa 01 / lab' },
+    description: {
+      en: 'Leave the lab, back to the Terminal',
+      vi: 'Rời phòng, về Terminal',
+    },
+    tooltip: { en: 'Back to Terminal', vi: 'Về Terminal' },
+  },
+  'bench-lamp': {
+    id: 'bench-lamp',
+    workspace: 'lighting_panel',
+    icon: 'lamp',
+    anchor: [-0.93, 1.0, -0.52],
+    priority: 29,
+    name: { en: 'Bench Lamp', vi: 'Đèn bàn lab' },
+    description: {
+      en: 'Light over the lab bench',
+      vi: 'Đèn chiếu sáng bàn lab',
+    },
+    tooltip: { en: 'Bench light on / off', vi: 'Bật / tắt đèn bàn lab' },
+  },
+  'bench-notebook': {
+    id: 'bench-notebook',
+    workspace: 'station_bench_notebook',
+    icon: 'notebook',
+    anchor: [-1.6, 0.77, -0.32],
+    priority: 28,
+    name: { en: 'Lab Notebook', vi: 'Sổ ghi chép lab' },
+    description: {
+      en: 'Servo map and PCB notes, open on the bench',
+      vi: 'Sơ đồ servo và ghi chú PCB, mở trên bàn lab',
+    },
+    tooltip: { en: 'Read the bench notes', vi: 'Xem ghi chú trên bàn' },
+  },
+  'window-blind': {
+    id: 'window-blind',
+    workspace: 'lighting_panel',
+    icon: 'blind',
+    anchor: [-3.66, 2.12, -0.785],
+    priority: 26,
+    name: { en: 'Window Blind', vi: 'Rèm cửa sổ' },
+    description: {
+      en: 'Rolls down in three steps: open, half, closed',
+      vi: 'Kéo xuống ba nấc: mở, nửa chừng, đóng',
+    },
+    tooltip: { en: 'Lower or raise the blind', vi: 'Kéo rèm lên hoặc xuống' },
+  },
+  'snake-plant': {
+    id: 'snake-plant',
+    workspace: 'room_action',
+    icon: 'plant',
+    anchor: [-1.013, 0.62, -2.52],
+    priority: 22,
+    name: { en: 'Snake Plant', vi: 'Cây lưỡi hổ' },
+    description: {
+      en: 'A floor plant by the door: give it some water',
+      vi: 'Cây đứng cạnh cửa: tưới cho nó chút nước',
+    },
+    tooltip: { en: 'Water the plant', vi: 'Tưới cây' },
+  },
+  'desk-drawer': {
+    id: 'desk-drawer',
+    workspace: 'room_action',
+    icon: 'drawer',
+    anchor: [-2.92, 0.6, 0.65],
+    priority: 20,
+    name: { en: 'Desk Drawer', vi: 'Ngăn kéo bàn' },
+    description: {
+      en: 'The top drawer of the CV desk: pens, notes and a spare cable',
+      vi: 'Ngăn trên của bàn CV: bút, giấy nhớ và một sợi cáp dự phòng',
+    },
+    tooltip: { en: 'Open or close the drawer', vi: 'Mở hoặc đóng ngăn kéo' },
+  },
+  'office-chair': {
+    id: 'office-chair',
+    workspace: 'room_action',
+    icon: 'chair',
+    anchor: [-2.49, 0.55, -0.785],
+    priority: 21,
+    name: { en: 'Office Chair', vi: 'Ghế xoay' },
+    description: {
+      en: 'Turns to the display, the MacBook, or the lab bench',
+      vi: 'Xoay về màn hình, MacBook hoặc bàn lab',
+    },
+    tooltip: { en: 'Turn the chair', vi: 'Xoay ghế' },
   },
   hidden_archive: {
     id: 'hidden_archive',
@@ -219,6 +479,29 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
 }
 
 export const INTERACTIVE_LIST: readonly InteractiveMeta[] = Object.values(INTERACTIVE_REGISTRY)
+
+/** Each station's workspace. All share one light preview for now; each gets its own tool later. */
+export const STATION_WORKSPACES: Record<StationId, StationWorkspaceId> = {
+  'robot-arm': 'station_robot_arm',
+  'pcb-bench': 'station_pcb_bench',
+  'soldering-station': 'station_soldering_station',
+  multimeter: 'station_multimeter',
+  oscilloscope: 'station_oscilloscope',
+  whiteboard: 'station_whiteboard',
+  pegboard: 'station_pegboard',
+  'pip-dock': 'station_pip_dock',
+  'porsche-911': 'station_porsche_911',
+  'bench-notebook': 'station_bench_notebook',
+}
+
+/** The station a workspace belongs to, or null for any other workspace. */
+export function stationOfWorkspace(workspace: WorkspaceId | null): StationId | null {
+  if (!workspace) return null
+  for (const [station, ws] of Object.entries(STATION_WORKSPACES) as [StationId, StationWorkspaceId][]) {
+    if (ws === workspace) return station
+  }
+  return null
+}
 
 export type DockItem =
   | {

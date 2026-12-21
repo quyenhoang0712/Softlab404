@@ -16,6 +16,42 @@ export function deskFrame() {
   return new T.Matrix4().fromArray(deskFrameElements())
 }
 
+/**
+ * The CV desk's top left drawer, in its pedestal's frame (`base`): the front and handle, and behind
+ * them a shallow tray holding what lives in it (two pens, a pad of sticky notes, a USB stick, an SD
+ * card case). All of it tagged desk-drawer; RoomMotion slides the layer out along the desk's depth.
+ */
+function deskDrawer(
+  part: (...args: Parameters<Interior['part']>) => void,
+  rod: (...args: Parameters<Interior['rod']>) => void,
+  base: T.Matrix4,
+  w: number,
+  d: number,
+  y: number,
+) {
+  const id = 'desk-drawer' as const
+  const front = d / 2
+  part('board', 'wood', '#a58563', [0, y, front], [w - 0.035, 0.185, 0.03], undefined, base, id)
+  part('board', 'metal', iron, [0, y + 0.048, front + 0.017], [w * 0.41, 0.013, 0.02], undefined, base, id)
+  // The tray: 0.32 m deep, its floor 7 cm under the front's top edge.
+  const floor = y - 0.07, inner = w - 0.08, depth = 0.32, back = front - 0.015 - depth
+  part('board', 'wood', '#c9b08c', [0, floor, (front - 0.015 + back) / 2], [inner, 0.008, depth], undefined, base, id)
+  for (const s of [-1, 1]) part('board', 'wood', '#b89b76', [s * (inner / 2 - 0.006), floor + 0.045, (front - 0.015 + back) / 2], [0.012, 0.09, depth], undefined, base, id)
+  part('board', 'wood', '#b89b76', [0, floor + 0.045, back + 0.006], [inner, 0.09, 0.012], undefined, base, id)
+  // What is in it, toward the front, where it shows with the drawer out.
+  const on = floor + 0.004
+  const pen = (z: number, color: string) => {
+    const a: V3 = [-0.075, on + 0.005, front - z], b: V3 = [0.065, on + 0.005, front - z - 0.012]
+    const p0 = new T.Vector3(...a).applyMatrix4(base), p1 = new T.Vector3(...b).applyMatrix4(base)
+    rod(p0.toArray() as V3, p1.toArray() as V3, 0.009, color, undefined, 'matte')
+  }
+  pen(0.055, '#2c2e33')
+  pen(0.075, '#b5523b')
+  part('board', 'matte', '#f2d27a', [-0.09, on + 0.006, front - 0.16], [0.076, 0.012, 0.076], [0, 0.2, 0], base, id)
+  part('board', 'matte', '#d9d5cc', [0.09, on + 0.004, front - 0.14], [0.052, 0.008, 0.018], [0, -0.35, 0], base, id)
+  part('board', 'matte', '#3a3a37', [0.06, on + 0.005, front - 0.215], [0.045, 0.01, 0.06], [0, 0.15, 0], base, id)
+}
+
 export function workstation(scene: Interior) {
   // Parts are authored in the desk frame (see workstationLayout) and carried into the room here.
   const frame = deskFrame()
@@ -36,13 +72,20 @@ export function workstation(scene: Interior) {
   part('board', 'wood', deskWalnut, [deskX, deskHeight - top / 2, (deskFront + deskBack) / 2], [deskLength, top, deskFront - deskBack])
   part('board', 'metal', iron, [deskX, deskHeight - top - 0.05, deskBack + 0.1], [deskLength - 0.14, 0.1, 0.1])
   const pedestalWidth = 0.42, pedestalDepth = deskFront - deskBack - 0.08, body = deskHeight - top
-  for (const x of [deskLeft + pedestalWidth / 2 + 0.03, deskRight - pedestalWidth / 2 - 0.03]) {
+  for (const [k, x] of [deskLeft + pedestalWidth / 2 + 0.03, deskRight - pedestalWidth / 2 - 0.03].entries()) {
     const w = pedestalWidth, d = pedestalDepth
     const base = placement([x, 0, deskFront - 0.05 - d / 2])
     part('board', 'wood', '#574435', [0, 0.04, 0], [w - 0.06, 0.08, d - 0.06], undefined, base)
     part('board', 'wood', walnut, [0, (0.06 + body) / 2, 0], [w, body - 0.06, d], undefined, base)
     for (let i = 0; i < 3; i++) {
       const y = 0.17 + i * 0.2
+      // The left pedestal's top drawer opens (the desk-drawer): it is built on its own below.
+      if (k === 0 && i === 2) {
+        // The dark opening it leaves when it slides out; hidden behind its front while shut.
+        part('board', 'matte', '#17120e', [0, y, d / 2 + 0.0005], [w - 0.06, 0.165, 0.001], undefined, base)
+        scene.layer('deskDrawer', () => deskDrawer(part, rod, base, w, d, y))
+        continue
+      }
       part('board', 'wood', i === 2 ? '#a58563' : '#967556', [0, y, d / 2], [w - 0.035, 0.185, 0.03], undefined, base)
       part('board', 'metal', iron, [0, y + 0.048, d / 2 + 0.017], [w * 0.41, 0.013, 0.02], undefined, base)
     }

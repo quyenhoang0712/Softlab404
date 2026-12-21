@@ -23,7 +23,7 @@ import { HandCounts, type Hand } from '../../../camera/vision/hands'
 import { startTracking } from '../../../camera/vision/session'
 import { createCanvasSlots, resolveCanvasTarget, setCanvasSlot } from './canvasRouter'
 import type { WorkspaceId } from './interactions'
-import { localDaypart, type Daypart, type LightingMode } from '../../../scene/lighting'
+import { followDaypart, localDaypart, type Daypart, type LightingMode } from '../../../scene/lighting'
 import { PIP_LIGHTING_EVENT } from '../../../pip/PipContext'
 
 export type MonitorTab = 'camera' | 'pipeline' | 'tracking' | 'system'
@@ -38,6 +38,8 @@ export type WebGLStatus = 'webgl2' | 'webgl' | 'unavailable'
 export interface LightingState {
   lightBarOn: boolean
   deskLampOn: boolean
+  /** The lamp on the lab bench, and the warm light pooled over the bench. */
+  benchLampOn: boolean
   brightness: number
   warmth: number
   preset: LightingMode
@@ -46,6 +48,7 @@ export interface LightingState {
 export const DEFAULT_LIGHTING: LightingState = {
   lightBarOn: true,
   deskLampOn: true,
+  benchLampOn: true,
   brightness: 1,
   warmth: 0.45,
   preset: 'auto',
@@ -276,6 +279,13 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     lighting.preset === 'auto' ? watchLocalClock : manualClock,
     () => lighting.preset === 'auto' ? localDaypart(new Date()) : lighting.preset,
   )
+  // The lamps follow the time of day: off by day, on from sunset, set as the daypart changes (and
+  // on the first render, so the room opens lit right); in between, each is the user's to switch.
+  const [lampsDaypart, setLampsDaypart] = useState<Daypart | null>(null)
+  if (lampsDaypart !== daypart) {
+    setLampsDaypart(daypart)
+    setLightingState(prev => followDaypart(prev, lampsDaypart, daypart))
+  }
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(PIP_LIGHTING_EVENT, { detail: daypart }))
   }, [daypart])

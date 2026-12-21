@@ -30,7 +30,8 @@ const speaker = (pick: string): PropSpec => ({
   materials: [
     // Matte cream cabinets, like the lamps and the chair; the drivers stay charcoal.
     { match: /lambert3/, flat: true, color: '#f0ede6', roughness: 0.45, metalness: 0.1 },
-    { match: /lambert2/, color: japandi.charcoal, roughness: 0.75 },
+    // Marked BLEND in the file at alpha 1: solid, like the cabinets.
+    { match: /lambert2/, color: japandi.charcoal, roughness: 0.75, opaque: true },
   ],
 })
 
@@ -79,7 +80,8 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     url: `${models}office_chair_gaming_chair.glb`,
     rotation: [0, -0.574, 0],
     fit: { y: 1.12 },
-    materials: [{ flat: true, roughness: 0.86, metalness: 0, split: { below: 0.3, low: japandi.black, high: japandi.beige, byPart: true } }],
+    // The file marks its one material BLEND (alpha 1): solid, or the base shows through the seat.
+    materials: [{ flat: true, opaque: true, roughness: 0.86, metalness: 0, split: { below: 0.3, low: japandi.black, high: japandi.beige, byPart: true } }],
   },
   speakerLeft: speaker('polySurface11'),
   speakerRight: speaker('polySurface13'),
@@ -111,7 +113,16 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   robotArm: {
     url: `${models}robot_arm.glb`,
     fit: { y: 0.48 },
-    merge: true,
+    // Three parts, each merged on its own: the base (plates, feet, the box under the turntable)
+    // stays on the bench; the turret turns on it; the boom (links, forearm, gripper) tips about the
+    // shoulder axle. See the arm's slot in room.ts.
+    merge: {
+      parts: {
+        'arm-turret': /^(Cylinder_2|Cylinder00[13]_\d+|Cube00[23]_1[12]|Plane003_14)$/,
+        'arm-shoulder': /^Cylinder006_13$/,
+        'arm-boom': /^(Cylinder0(0[7-9]|1\d)|Cube00[4-7]|Plane0(0[4-9]|1\d))_\d+$/,
+      },
+    },
     materials: [
       // Its textures are rust brown: links go flat cream, plates flat charcoal, servos matte black.
       { match: /^Material\.003\b/, flat: true, color: japandi.cream, roughness: 0.6, metalness: 0.05 },
@@ -178,6 +189,8 @@ function proxy(size: T.Vector3) {
   const box = new T.Mesh(new T.BoxGeometry(size.x, size.y, size.z), proxyMaterial)
   box.position.y = size.y / 2
   box.castShadow = box.receiveShadow = false
+  // A hitbox: the hover outline draws the model's own edges, not this box's.
+  box.userData.hitbox = true
   return box
 }
 
