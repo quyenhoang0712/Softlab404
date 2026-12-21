@@ -58,7 +58,6 @@ export const lampPosition: V3 = [deskLeft + 0.12, deskHeight, deskBack + 0.16]
 // Turns the bought lamp's head (measured: it sits off its base, toward the base's -x/-z at yaw 0.5)
 // diagonally over the notebook and laptop.
 export const lampYaw = -0.68
-export const lampHeight = 0.48
 // Where the lamp's head throws its light: over the notebook, in front of the laptop.
 export const lampLightPosition: V3 = [lampPosition[0] + 0.3, deskHeight + 0.4, lampPosition[2] + 0.22]
 // The 0.27 m speakers stand 7 cm clear of the riser's ends.

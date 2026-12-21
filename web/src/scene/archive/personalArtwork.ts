@@ -334,20 +334,3 @@ export function brunoJerseyPoster() {
   })
 }
 
-export function pegboardFace() {
-  return texture(384, 288, (ctx, w, h) => {
-    ctx.fillStyle = '#d8c3a5'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = 'rgba(89, 68, 56, 0.24)'
-    ctx.lineWidth = 6
-    ctx.strokeRect(3, 3, w - 6, h - 6)
-    ctx.fillStyle = 'rgba(54, 42, 34, 0.42)'
-    for (let y = 24; y < h - 16; y += 24) {
-      for (let x = 24; x < w - 16; x += 24) {
-        ctx.beginPath()
-        ctx.arc(x, y, 2.4, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-  })
-}

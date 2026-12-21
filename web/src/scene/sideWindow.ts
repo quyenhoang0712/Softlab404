@@ -1,13 +1,5 @@
-import * as T from 'three'
-import { texture, wallFinish } from './artwork'
-import { Model, picture } from './geometry'
 import type { Daypart } from './lighting'
 
-const centerZ = 1.07
-const centerY = 2.13
-const width = 2.06
-const height = 1.43
-const halfPi = Math.PI / 2
 
 interface Sky {
   top: string
@@ -175,63 +167,4 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart, timeSec 
   }
 }
 
-function wallProfile(w: number, h: number) {
-  const wall = new T.Shape()
-  const left = -w / 2, right = w / 2, top = h / 2, bottom = -top, r = .045
-  wall.moveTo(left + r, bottom)
-  wall.lineTo(left, bottom + r)
-  wall.lineTo(left, top - r)
-  wall.quadraticCurveTo(left, top, left + r, top)
-  wall.lineTo(right - r, top)
-  wall.quadraticCurveTo(right, top, right, top - r)
-  wall.lineTo(right, bottom + r)
-  wall.quadraticCurveTo(right, bottom, right - r, bottom)
-  wall.closePath()
 
-  // Local +X maps to room -Z after the quarter turn.
-  const u = -centerZ, v = centerY - 1.86
-  const opening = new T.Path()
-  opening.moveTo(u - width / 2, v - height / 2)
-  opening.lineTo(u + width / 2, v - height / 2)
-  opening.lineTo(u + width / 2, v + height / 2)
-  opening.lineTo(u - width / 2, v + height / 2)
-  opening.closePath()
-  wall.holes.push(opening)
-  return wall
-}
-
-export function buildWindowWall(m: Model) {
-  const shell = new T.ExtrudeGeometry(wallProfile(4.89, 3.68), {
-    depth: .21, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2, curveSegments: 3,
-  })
-  m.add(shell, '#ebe3d3', [-2.875, 1.86, 0], [0, halfPi, 0])
-
-  // Retain the original painted plaster and cut its UV-mapped face at the opening.
-  const plaster = new T.ShapeGeometry(wallProfile(4.75, 3.59))
-  const pos = plaster.getAttribute('position'), uv = plaster.getAttribute('uv')
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 4.75 + .5, pos.getY(i) / 3.59 + .5)
-  const face = new T.Mesh(plaster, new T.MeshStandardMaterial({ map: wallFinish(true), roughness: .94 }))
-  face.position.set(-2.643, 1.86, 0)
-  face.rotation.y = halfPi
-  face.receiveShadow = true
-  m.group.add(face)
-
-  const z = centerZ, y = centerY
-  const stile = .080
-  for (const edge of [-1, 1]) {
-    m.box([-2.606, y, z + edge * width / 2], [.15, height, stile], '#d9c3a3', .017)
-    m.box([-2.606, y + edge * (height + stile) / 2, z], [.15, stile, width + stile], '#e3d2b7', .017)
-  }
-  m.box([-2.55, y - height / 2 - .073, z], [.30, .078, width + .25], '#dfc8a7', .023)
-  m.box([-2.642, y, z + .08], [.084, height, .042], '#c7ae8c', .012)
-  m.box([-2.594, y - height / 2 + .08, z + .08], [.035, .034, .095], '#967b59', .012, [0, 0, 0], 'metal')
-
-  const view = texture(600, 400, () => {})
-  const ctx = view.image.getContext('2d')!
-  const material = new T.MeshBasicMaterial({ map: view, toneMapped: false })
-  picture(m.group, [width + .06, height + .06], [-2.835, y, z], [0, halfPi, 0], material)
-  return (part: Daypart) => {
-    paintView(ctx, part)
-    view.needsUpdate = true
-  }
-}

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Interior, brass, halfPi, iron, ivory, oak, placement, walnut } from './interior'
+import { Interior, brass, halfPi, iron, ivory, placement } from './interior'
 
 import { chairPosition, deskPieceScale } from './workstationLayout'
 import { deskFrame } from './workstation'
@@ -55,72 +55,4 @@ export function taskChair(scene: Interior) {
   scene.rod([0, 1.5, 0.565], [0, 1.6, 0.565], 0.04, iron, base)
 }
 
-function throwBlanket(scene: Interior, base: T.Matrix4) {
-  const profile = new T.SplineCurve(
-    [
-      [-0.55, 1.08],
-      [-0.54, 1.39],
-      [-0.49, 1.45],
-      [-0.405, 1.435],
-      [-0.32, 1.2],
-      [-0.27, 0.9],
-      [-0.21, 0.685],
-      [0.03, 0.68],
-      [0.29, 0.67],
-      [0.43, 0.63],
-      [0.46, 0.53],
-      [0.47, 0.44],
-    ].map(([z, y]) => new T.Vector2(z, y)),
-  )
-  const geo = new T.PlaneGeometry(1, 1, 22, 50)
-  const p = geo.attributes.position
-  const colors = []
-  const green = new T.Color('#79806b'),
-    hem = new T.Color('#c0b49a')
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) + 0.5,
-      t = 0.5 - p.getY(i)
-    const path = profile.getPoint(t)
-    const fold = Math.sin(u * 22 + t * 3) * 0.015 + Math.cos(u * 13 - t * 3) * 0.012
-    p.setXYZ(i, 0.026 + 0.44 * u + 0.048 * Math.sin(t * 4) + 0.03 * t, path.y + fold + 0.015 * Math.sin(u * 9) * t, path.x + fold)
-    const stripe = (t > 0.85 && t < 0.88) || (t > 0.91 && t < 0.945)
-    colors.push(...(stripe ? hem : green).toArray())
-  }
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geo.computeVertexNormals()
-  const mat = scene.cloth.clone()
-  mat.vertexColors = true
-  mat.side = T.DoubleSide
-  scene.mesh(geo, mat, [0, 0, 0], base)
-  for (let i = 0; i < 16; i++) {
-    const u = i / 15,
-      x = 0.02 + u * 0.44,
-      y = 0.44 + Math.sin(u * 9) * 0.018
-    scene.rod([x, y, 0.474], [x - 0.012, y - 0.052, 0.48], 0.009, '#989780', base, 'fabric')
-  }
-}
 
-export function readingChair(scene: Interior) {
-  const base = placement([1.93, 0.024, -0.37], -0.48).scale(new T.Vector3(1.12, 1.08, 1.1))
-  for (const side of [-1, 1]) {
-    const x = side * 0.53
-    scene.rod([x, 0.075, 0.47], [side * 0.48, 0.73, 0.3], 0.08, walnut, base, 'wood')
-    scene.rod([x, 0.075, -0.48], [side * 0.48, 0.72, -0.29], 0.085, walnut, base, 'wood')
-    scene.rod([x, 0.31, 0.4], [x, 0.39, -0.44], 0.064, walnut, base, 'wood')
-    scene.rod([x, 0.41, -0.35], [side * 0.47, 1.22, -0.52], 0.074, walnut, base, 'wood')
-    scene.part('pillow', 'wood', oak, [x, 0.784, -0.015], [0.095, 0.084, 0.88], [-0.13, 0, 0], base)
-    scene.part('ball', 'metal', brass, [side * 0.568, 0.38, -0.41], [0.018, 0.036, 0.036], undefined, base)
-  }
-  scene.part('pillow', 'wood', walnut, [0, 0.42, -0.005], [1.055, 0.12, 0.94], [-0.05, 0, 0], base)
-  scene.part('pillow', 'fabric', '#dbcdb7', [0, 0.56, -0.006], [1.04, 0.245, 0.934], [-0.045, 0, 0], base)
-  scene.part('pillow', 'fabric', '#e8ddc9', [0, 1.035, -0.405], [1.024, 0.86, 0.234], [-0.22, 0, 0], base)
-  throwBlanket(scene, base)
-
-  const stool = placement([1.76, 0.024, 1.08], -0.35)
-  for (const x of [-0.3, 0.3])
-    for (const z of [-0.21, 0.21]) {
-      scene.rod([x * 1.08, 0.02, z * 1.11], [x, 0.3, z], 0.058, walnut, stool, 'wood')
-    }
-  scene.part('pillow', 'wood', walnut, [0, 0.28, 0], [0.85, 0.088, 0.67], undefined, stool)
-  scene.part('pillow', 'fabric', '#d2bea2', [0, 0.393, 0], [0.88, 0.205, 0.69], undefined, stool)
-}

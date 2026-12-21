@@ -95,9 +95,6 @@ export function createPipLaptopTexture(): AnimatedScreenTexture {
   return { texture: tex, update }
 }
 
-export function laptopScreen() {
-  return createPipLaptopTexture().texture
-}
 
 export function createClockTexture() {
   const canvas = document.createElement('canvas')
@@ -187,9 +184,6 @@ export function shadowMap() {
   })
 }
 
-export function wallFinish(_left: boolean) {
-  return wallPlasterTextures().map
-}
 
 export function wallPlasterTextures() {
   // Neutral grayscale micro-mineral plaster grain (tints cleanly with #B9AD9C without adding yellow dye).
@@ -248,21 +242,3 @@ export function wallPlasterTextures() {
   return { map: albedo, bumpMap: bump }
 }
 
-export function deskGrain() {
-  return texture(768, 256, (ctx, w, h) => {
-    const next = seeded(313)
-    ctx.fillStyle = '#594438'
-    ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 150; i++) {
-      const x = next() * w
-      const y = next() * h
-      const len = 30 + next() * 280
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(33, 28, 24, 0.28)' : 'rgba(166, 138, 100, 0.22)'
-      ctx.lineWidth = .6 + next() * 1.2
-      ctx.beginPath()
-      ctx.moveTo(x, y)
-      ctx.bezierCurveTo(x + len * .35, y - 3, x + len * .7, y + 3, x + len, y)
-      ctx.stroke()
-    }
-  })
-}
