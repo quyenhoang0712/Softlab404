@@ -2,9 +2,12 @@
 __pycache__/
 .DS_Store
 node_modules/
-.env
-.env.*
-!.env.example
 supabase/.temp/
 .vercel
+
+# Secrets: every .env file except the documented template (the exception must come last).
 .env*
+!.env.example
+
+# Local reference screenshots used while tuning the 3D scene.
+web/reference/
