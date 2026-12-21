@@ -503,7 +503,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       }
       navigateToAnchor(anchor, opts?.urgent ?? true, show)
     },
-    [navigateToAnchor],
+    [navigateToAnchor, setExpression, persistModel],
   )
 
   const goHome = useCallback(() => {
@@ -1082,7 +1082,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     pointerNearRef.current = false
     syncSnapshot()
     return decision
-  }, [visitorTier, setExpression, navigateToAnchor, playAnimation, syncSnapshot, quip])
+  }, [visitorTier, interfaceLang, muted, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip])
 
   const acceptSuggestion = useCallback((confirmedCommand?: string) => {
     const command = confirmedCommand ?? activeSuggestion?.command

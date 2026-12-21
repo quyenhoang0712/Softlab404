@@ -381,9 +381,9 @@ test('about, status and the room selector content come from the room registry', 
   assert.ok(runTerminalCommand('about', 'vi', false, [], closed).lines.some(l => l.text === 'phòng lab đang tạm đóng.'))
 
   const status = runTerminalCommand('status', 'en').lines.map(l => l.text)
-  assert.ok(status.some(t => /^  lab +online/.test(t)))
+  assert.ok(status.some(t => /^ {2}lab +online/.test(t)))
   assert.ok(!status.some(t => t.includes('room_02')), 'unimplemented rooms are not service rows')
-  assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^  lab +offline/.test(l.text) && l.tone === 'amber'))
+  assert.ok(runTerminalCommand('status', 'en', false, [], closed).lines.some(l => /^ {2}lab +offline/.test(l.text) && l.tone === 'amber'))
 
   // 'about' states SoftLab's goal: a warm 3D room to work, listen, change the light and explore experiments.
   assert.ok(about.some(l => l.text.startsWith('a warm 3D room in your browser: sit down to work, play some music, change the light')))

@@ -153,7 +153,7 @@ test('the snake plant, chair, car, arm, station and speakers carry their tags an
     saved[slot.id] = PROP_SPECS[slot.id]
     PROP_SPECS[slot.id] = { url: `/models/${slot.id}.glb`, fit: { x: 0.2 } }
   }
-  const fetchFile = async url => new Response(tinyGlb(), { status: 200, headers: { 'content-type': 'model/gltf-binary' } })
+  const fetchFile = async () => new Response(tinyGlb(), { status: 200, headers: { 'content-type': 'model/gltf-binary' } })
   let cleanup
   try {
     await withFakeCanvas(() => new Promise(resolve => {

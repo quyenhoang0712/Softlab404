@@ -91,6 +91,8 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
       track('transition_failed',activeRoom)
       track('room_load_failed')
     }
+    // Fires on phase changes only: loadAttempt is read for the event, and a retry must not re-report a failure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[phase,activeRoom])
   const stopTimeline = useCallback(() => {
     if (rafRef.current) {

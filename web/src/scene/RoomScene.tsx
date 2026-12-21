@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Environment } from '@react-three/drei/core/Environment.js'
@@ -301,6 +301,8 @@ function SceneContent({
   useEffect(() => {
     const controller = new HoverHighlightController(scene, room, monitor)
     hoverHighlightRef.current = controller
+    // React detaches refs before this cleanup runs: hold the light now, or its shadow map is never freed.
+    const keyLight = keyLightRef.current
     // The bench mat's grid stays crisp at the isometric slant: up to 8× anisotropic filtering.
     labMat.setAnisotropy(gl)
     invalidate()
@@ -308,8 +310,8 @@ function SceneContent({
       controller.dispose()
       labMat.dispose()
       hoverHighlightRef.current = null
-      keyLightRef.current?.shadow?.map?.dispose()
-      keyLightRef.current?.shadow?.mapPass?.dispose()
+      keyLight?.shadow?.map?.dispose()
+      keyLight?.shadow?.mapPass?.dispose()
       disposeModel(room)
       disposeModel(monitor)
       gl.renderLists.dispose()
@@ -397,7 +399,7 @@ function SceneContent({
    * The lamps as they fade (RoomMotion's levels), and the daylight as the blind lets it in. With
    * `materials`, the glowing bulbs and strip too (not during the reconstruction, which drives them).
    */
-  const applyLights = (scale: number, materials: boolean) => {
+  const applyLights = useCallback((scale: number, materials: boolean) => {
     const lamps = motion.lightLevels(), blindNow = lamps.blind
     if (lampLightRef.current) {
       lampLightRef.current.intensity = lampLevel * lamps.lamp * scale
@@ -422,7 +424,7 @@ function SceneContent({
     // The blind shades the room: the sun and, a little, the sky.
     if (keyLightRef.current) keyLightRef.current.intensity = mood.sunPower * brightness * (1 - .5 * blindNow)
     if (hemiLightRef.current) hemiLightRef.current.intensity = mood.ambient * brightness * (1 - .12 * blindNow)
-  }
+  }, [motion, lampLevel, lampReach, mood, brightness, evening, accentLights, accentLevel, benchLamp, lampBoost, lampBulb, lightBarStrip])
 
   useLayoutEffect(() => {
     shelfWash.emissiveIntensity = mood.shelf * brightness
@@ -553,6 +555,7 @@ function SceneContent({
     display,
     gl,
     screenRef,
+    applyLights,
     invalidate,
   ])
 
@@ -572,7 +575,6 @@ function SceneContent({
       camera.updateProjectionMatrix()
     }
     invalidate()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, size.width, size.height, view, camera, invalidate])
 
   // Subtle architectural camera glide during Spatial Reconstruction -> exact homePosition.
@@ -623,7 +625,6 @@ function SceneContent({
       }
       invalidate()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealStage, zoom, view, paused, camera, invalidate])
 
   useEffect(() => {
@@ -665,6 +666,9 @@ function SceneContent({
       commandRef.current = null
       move.current = null
     }
+    // Runs when the view changes. revealStage only seeds orbit.enabled here (the entrance glide enables it when
+    // the reconstruction ends); re-running on it would cancel a camera move in flight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, zoom, closeZoom, commandRef, invalidate, camera])
 
   useFrame((_, delta) => {

@@ -553,6 +553,8 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
 
   useEffect(() => {
     const video = sharedVideoRef.current
+    // The slots object lives as long as the provider; the canvases in it change as monitors mount.
+    const slots = canvasSlotsRef.current
     if (!expanded || !stream || !videoPlaying || !video) {
       renderFpsRef.current = 0
       return
@@ -667,11 +669,11 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
       setCameraFps(null)
       cancelAnimationFrame(raf)
       renderFpsRef.current = 0
-      clearCanvasEl(canvasSlotsRef.current.composite)
-      clearCanvasEl(canvasSlotsRef.current.overlay)
+      clearCanvasEl(slots.composite)
+      clearCanvasEl(slots.overlay)
       lastDrawnCanvasRef.current = null
     }
-  }, [stream, videoPlaying])
+  }, [expanded, stream, videoPlaying])
 
   const value = useMemo<VisionContextValue>(() => ({
     lang,
@@ -734,11 +736,13 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     openWorkspace,
     closeWorkspace,
     clock24h,
+    setClock24h,
     lighting,
     daypart,
     setLighting,
     applyLightingPreset,
     decorativePaused,
+    setDecorativePaused,
     sceneMetrics,
     getGestureSnapshot,
     cameraFps,

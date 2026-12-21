@@ -69,12 +69,13 @@ export default function DevTerminalModal({ onExitRoom: _onExitRoom }: { onExitRo
   // React gently to newly observed Room 01 events while PIP Terminal is open.
   const obsCount = pip.longTermMemory.room01.totalObservations
   const prevObsRef = useRef(obsCount)
+  const { playAnimation } = pip
   useEffect(() => {
     if (obsCount > prevObsRef.current) {
       prevObsRef.current = obsCount
-      pip.playAnimation('curious')
+      playAnimation('curious')
     }
-  }, [obsCount, pip.playAnimation])
+  }, [obsCount, playAnimation])
 
   const runCommand = useCallback((raw: string) => {
     const trimmed = raw.trim()

@@ -41,8 +41,8 @@ test('desktop: the 3D stage fills the window under a transparent, click-through 
   assert.match(bars, /background: transparent;/)
   assert.match(bars, /pointer-events: none;/)
   // Out of the grid, the stage leaves only the bars in it: they must keep the top and bottom rows.
-  assert.match(desktop, /\n  \.lab > \.topbar \{\s*grid-row: 1;\s*\}/)
-  assert.match(desktop, /\n  \.lab > \.control-bar \{\s*grid-row: 3;\s*\}/)
+  assert.match(desktop, /\n {2}\.lab > \.topbar \{\s*grid-row: 1;\s*\}/)
+  assert.match(desktop, /\n {2}\.lab > \.control-bar \{\s*grid-row: 3;\s*\}/)
   // Only the controls take the pointer back, each on its own translucent pill.
   assert.match(desktop, /\.lab > \.topbar :is\([^)]*button[^)]*\.ui-segmented\),\n\s*\.lab > \.control-bar :is\([^)]*button[^)]*\.zoom-control\) \{\s*pointer-events: auto;/)
   for (const pill of ['.ui-btn--secondary', '.ui-segmented', '.zoom-control']) {

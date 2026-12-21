@@ -130,7 +130,7 @@ test('the mat’s print has square centimetres, filtered against shimmer, and no
   assert.equal(t.anisotropy, 1)
   // Every stroke at least 1.5 px at 11 px/cm: nothing a pixel wide to shimmer when it shrinks.
   const widths = []
-  withFakeCanvas(() => mat.paintBenchMat(document.createElement('canvas').getContext('2d'), width, height), widths)
+  withFakeCanvas(() => mat.paintBenchMat(globalThis.document.createElement('canvas').getContext('2d'), width, height), widths)
   assert.ok(widths.length > 10)
   assert.ok(Math.min(...widths) >= 1.5, `a ${Math.min(...widths)} px line`)
   // The print maps edge to edge: u along the length, v from the near edge (0) to the far one (1).
