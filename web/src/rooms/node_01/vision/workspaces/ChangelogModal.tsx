@@ -1,5 +1,6 @@
 import autoReleases from 'virtual:deployment-log'
 import { mergeReleases, type ReleaseChangeCategory } from '../../../../config/releases'
+import { MODEL_CREDITS } from '../../../../scene/modelCredits'
 import { useVision } from '../VisionContext'
 import { WorkspaceDialog } from './WorkspaceDialog'
 
@@ -50,6 +51,27 @@ export default function ChangelogModal() {
             </ul>
           </article>
         ))}
+        <article className="ws-journal-entry ws-credits" aria-labelledby="ws-credits-title">
+          <header className="ws-journal-head">
+            <h3 className="ws-journal-title" id="ws-credits-title">{vi ? 'Mô hình 3D trong phòng' : '3D models in the room'}</h3>
+          </header>
+          <ul className="ws-journal-changes">
+            {MODEL_CREDITS.map(credit => (
+              <li key={credit.file} className="ws-journal-item">
+                <span className="ws-credits-license">{credit.license ?? '—'}</span>
+                <span>
+                  {credit.url
+                    ? <a href={credit.url} target="_blank" rel="noopener noreferrer">{credit.model}</a>
+                    : credit.model}
+                  {' · '}
+                  {credit.author
+                    ? (vi ? `tác giả ${credit.author}` : `by ${credit.author}`)
+                    : (vi ? 'đang xác minh nguồn' : 'source being verified')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
       </div>
     </WorkspaceDialog>
   )

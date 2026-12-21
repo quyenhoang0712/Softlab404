@@ -2298,6 +2298,24 @@ button:disabled {
   border-color: rgb(196 120 105 / 0.35);
 }
 
+/* Model credits: the licence where a release has its tag, wide enough for "CC BY-NC-ND 4.0". */
+.ws-credits .ws-journal-item {
+  grid-template-columns: 112px minmax(0, 1fr);
+}
+
+.ws-credits-license {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.ws-credits a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .ws-card {
   background: rgb(42 36 29 / 0.68);
   border: 1px solid var(--border-soft);

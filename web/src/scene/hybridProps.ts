@@ -8,6 +8,7 @@ import { monitorScale } from './workstationLayout'
  * Hybrid room: walls, floor, desk, bench, bookcases, glass board and hotspots stay procedural;
  * the main pieces are bought models from /public/models. Each model has a procedural stand-in that
  * shows while it loads, if its file is missing, and on devices that skip the heavy ones.
+ * Every model here is credited in modelCredits.ts.
  */
 
 export type PropId =
@@ -103,12 +104,11 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     // The platter stays its own mesh so it can turn.
     merge: { except: /plateau|tapis|pointe/ },
   },
-  // 1.05 m: half the 2.1 m door. One textured material: the pot keeps its texture lightly warmed,
-  // the leaves are toned down to a muted olive.
+  // 1.05 m: half the 2.1 m door. Shown exactly as its author made it: the model is licensed
+  // CC BY-NC-ND 4.0 (no derivatives), so it gets no material overrides, only its size.
   snakePlant: {
     url: `${models}snake_plant_in_pot__game-ready_3d_model.glb`,
     fit: { y: 1.05 },
-    materials: [{ roughness: 0.8, metalness: 0, split: { below: 0.3, low: '#f3ede2', high: '#a7ae86' } }],
   },
   robotArm: {
     url: `${models}robot_arm.glb`,
@@ -353,17 +353,3 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
     source.dispose()
   }
 }
-
-/** Sources of the bought models. Every CC BY one must be credited where visitors can see it. */
-export const MODEL_CREDITS = [
-  { model: 'Office Monitor / Workstation Monitor', author: 'DatSketch', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-monitor-workstation-monitor-6a7b0147890242418a49f6db26657ab4' },
-  { model: 'Office chair gaming chair', author: 'Chenchanchong', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-chair-gaming-chair-c0fbfbd6a3f54dffaba765c52054eb0e' },
-  { model: 'Speakers Low Poly', author: 'Condo', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/speakers-low-poly-b2e3d6ecef4e40d994066416c395bf0a' },
-  { model: 'Turntable', author: 'Mazou', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/turntable-f4a60d727e6c47818f71f312c5b9f78b' },
-  { model: 'Robot Arm', author: 'David06', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/robot-arm-2370f3522d4446eaabd1a319d10b7e22' },
-  { model: 'Soldering Iron Station', author: 'deslancer', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/soldering-iron-station-563f3a638d0e471baef919d0dacf77c3' },
-  { model: 'MultiMeter - FREE', author: 'Mathieu Godard', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/multimeter-free-79ac684e66b34554ba869bd2fc3c2653' },
-  { model: 'Snake Plant in Pot', author: 'CHEN', license: 'CC BY-NC-ND 4.0', url: 'https://sketchfab.com/3d-models/snake-plant-in-pot-game-ready-3d-model-aee11e6a64644d3691a1a4fbe47323ef' },
-  { model: 'Desk lamp', author: 'KaramellGlass', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/desk-lamp-7377ec591df04445a1aae370017aaa13' },
-  { model: 'Porsche 911', author: 'Arslon.Aminboyv', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/porsche-911-b142254332b14f38ba61f44fcec8d54a' },
-] as const
