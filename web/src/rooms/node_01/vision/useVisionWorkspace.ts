@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { softlabCore } from '../../../core'
+import { track } from '../../../analytics/events'
+import { toolAvailable, type usePublicControls } from '../../../config/publicControls'
+import type { Webcam } from '../../../camera/useWebcam'
+import type { WorkspaceId } from './interactions'
+import type { VisionMedia } from './useVisionMedia'
+
+/**
+ * Which workspace is open: Vision Studio, which owns the camera, or one of the room's other tools. Closing the
+ * studio releases the camera and resumes it on reopen; opening and closing a tool are reported.
+ */
+export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
+  controls: ReturnType<typeof usePublicControls>['controls']
+  studioEnabled: boolean
+  webcam: Webcam
+  media: Pick<VisionMedia, 'gestureRuntimeRef' | 'latestHands' | 'setCameraFps' | 'lastDrawnCanvasRef'>
+}) {
+  const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef } = media
+  const [studioOpen, setStudioOpen] = useState(false)
+  const [requestedWorkspace, setActiveWorkspace] = useState<WorkspaceId | null>(null)
+  const expanded = studioOpen && studioEnabled
+  const activeWorkspace = requestedWorkspace && toolAvailable(controls, requestedWorkspace) ? requestedWorkspace : null
+  const resumeCameraOnReopenRef = useRef(false)
+  const setExpanded = useCallback((open: boolean) => setStudioOpen(open && studioEnabled), [studioEnabled])
+  useEffect(() => {
+    if (!studioEnabled) setStudioOpen(false)
+    if (requestedWorkspace && !activeWorkspace) setActiveWorkspace(null)
+  }, [studioEnabled, requestedWorkspace, activeWorkspace])
+
+  // Strict Vision Studio camera lifecycle: stop tracks, clear stale frames, and release
+  // MediaPipe/gesture resources when exiting Vision Studio; restart if it was live on reopen.
+  const prevExpandedRef = useRef(false)
+  useEffect(() => {
+    const wasOpen = prevExpandedRef.current
+    prevExpandedRef.current = expanded
+    if (wasOpen && !expanded) {
+      resumeCameraOnReopenRef.current = webcam.state.status === 'live'
+      webcam.stop()
+      gestureRuntimeRef.current?.reset(performance.now(), 'camera_stop')
+      latestHands.current = []
+      setCameraFps(null)
+      const canvas = lastDrawnCanvasRef.current
+      if (canvas) {
+        const ctx = canvas.getContext('2d')
+        ctx?.setTransform(1, 0, 0, 1, 0, 0)
+        ctx?.clearRect(0, 0, canvas.width, canvas.height)
+        lastDrawnCanvasRef.current = null
+      }
+    } else if (!wasOpen && expanded && resumeCameraOnReopenRef.current) {
+      resumeCameraOnReopenRef.current = false
+      void webcam.start()
+    }
+  }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
+  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace
+  useEffect(() => {
+    if (!displayedTool) return
+    const start=performance.now()
+    let cancelled = false
+    let opened = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      opened = true
+      track('tool_opened', displayedTool)
+      if (displayedTool === 'vehicle_vision') track('vehicle_viewer_opened', displayedTool)
+      softlabCore.events.emit(
+        'room.workspace.opened',
+        'room',
+        { roomId: 'node_01', workspace: displayedTool },
+        { dedupeKey: `room.ws.open:${displayedTool}`, dedupeWindowMs: 250 },
+      )
+    })
+    return () => {
+      cancelled = true
+      if (opened) {
+        const dur = performance.now() - start
+        track('tool_closed', displayedTool, dur)
+        softlabCore.events.emit(
+          'room.workspace.closed',
+          'room',
+          { roomId: 'node_01', workspace: displayedTool, durationMs: Math.round(dur) },
+          { dedupeKey: `room.ws.close:${displayedTool}`, dedupeWindowMs: 250 },
+        )
+      }
+    }
+  },[displayedTool])
+
+  const openWorkspace = useCallback((workspace: WorkspaceId) => {
+    if (!toolAvailable(controls, workspace)) return
+    if (workspace === 'vision_workspace') {
+      setActiveWorkspace(null)
+      setExpanded(true)
+      return
+    }
+    setExpanded(false)
+    setActiveWorkspace(workspace)
+  }, [controls, setExpanded])
+
+  const closeWorkspace = useCallback(() => {
+    setActiveWorkspace(null)
+  }, [])
+
+  return { expanded, setExpanded, activeWorkspace, openWorkspace, closeWorkspace }
+}

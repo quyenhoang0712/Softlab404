@@ -1,8 +1,6 @@
-import { getServiceHealth, refreshPublicControls, usePublicControls, workspaceAvailable } from '../config/publicControls'
-import { softlabCore } from '../core'
+import { refreshPublicControls, usePublicControls, workspaceAvailable } from '../config/publicControls'
 import { adminModeEvent, inAdminMode, switchTerminalMode } from './adminMode'
 import { lazy, Suspense } from 'react'
-import { track } from '../analytics/events'
 import {
   useCallback,
   useEffect,
@@ -10,26 +8,21 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
 } from 'react'
 import { CornerDownLeft, ArrowLeft, ArrowRight, Volume2, VolumeX } from 'lucide-react'
 import { getSessionIdentity, SYSTEM_CONFIG } from '../config/system'
 import { detectRuntimeEnvironment } from './runtimeEnv'
 import { useI18n } from '../i18n'
-import { executePipCommand, PipLoader, usePip } from '../pip'
-import { applyRoomOverrides, isRoomAvailable, resolveRoomTarget, type RoomId } from '../rooms/registry'
-import {
-  suggestCommands,
-  getInlineSuggestion,
-  QUICK_TERMINAL_COMMANDS,
-  TOP_LEVEL_COMMANDS,
-  runTerminalCommand,
-  type TerminalLine,
-} from './commands'
-import { ASCII_REVEAL_DELAYS_MS, BOOT_STEP_DELAYS_MS, SOFTLAB_ASCII_LOGO } from './TerminalBoot'
-import { nextOption } from './keyboard'
-import { useCommandHistory } from './useCommandHistory'
-import { softlabSound } from './sound'
+import { PipLoader, usePip } from '../pip'
+import { applyRoomOverrides, isRoomAvailable, type RoomId } from '../rooms/registry'
+import { QUICK_TERMINAL_COMMANDS, type TerminalLine } from './commands'
+import { SOFTLAB_ASCII_LOGO } from './TerminalBoot'
+import { handlePromptKey } from './promptKeys'
+import { bootLine, renderLineTokens, statusClass as statusClassFor, statusText as statusTextFor } from './terminalStatus'
+import { usePromptCompletion } from './usePromptCompletion'
+import { useTerminalBoot } from './useTerminalBoot'
+import { useTerminalExecute } from './useTerminalExecute'
+import { useTerminalFocus } from './useTerminalFocus'
 import type { ConnectionLogLine } from '../transition/ConnectionSequence'
 import { isTransitionRunning, type TransitionPhase } from '../transition/types'
 
@@ -101,30 +94,11 @@ export function TerminalWindow({
     }
   }, [])
   const initialBootDone = alreadyBooted || prefersReduced || admin
-  const [booted, setBooted] = useState(initialBootDone)
-  const [visibleAsciiCount, setVisibleAsciiCount] = useState(
-    initialBootDone ? SOFTLAB_ASCII_LOGO.length : 0,
-  )
-  const [visibleBootCount, setVisibleBootCount] = useState(
-    initialBootDone ? BOOT_STEP_DELAYS_MS.length : 0,
-  )
   const [lines, setLines] = useState<TerminalLine[]>([])
-  const [input, setInput] = useState('')
-  const [keyboardOpen, setKeyboardOpen] = useState(false)
-
-  const { history, pushCommand, stepUp, stepDown, resetCursor } = useCommandHistory()
-
-  const [dismissed, setDismissed] = useState(true)
-  const [searchHistory, setSearchHistory] = useState(false)
-  const [activeOption, setActiveOption] = useState(-1)
-  const pendingProbe = useRef<AbortController | null>(null)
-  useEffect(() => () => pendingProbe.current?.abort(), [])
-  const options = useMemo(() => {
-    if (dismissed) return []
-    if (searchHistory) return [...new Set([...history].reverse())]
-      .filter(command => command.toLowerCase().includes(input.toLowerCase())).slice(0, 5)
-    return suggestCommands(input).filter(command => command !== input.trim().toLowerCase())
-  }, [dismissed, searchHistory, history, input])
+  const {
+    input, setInput, history, pushCommand, stepUp, stepDown, resetCursor, dismissed, setDismissed, searchHistory,
+    setSearchHistory, activeOption, setActiveOption, options, suggestion, closeOptions,
+  } = usePromptCompletion()
 
   const nextId = useRef(0)
   const pageRef = useRef<HTMLElement>(null)
@@ -142,282 +116,24 @@ export function TerminalWindow({
     [],
   )
 
-  const skipBoot = useCallback(() => {
-    setVisibleAsciiCount(SOFTLAB_ASCII_LOGO.length)
-    setVisibleBootCount(BOOT_STEP_DELAYS_MS.length)
-    setBooted(true)
-    onBootComplete()
-    pip.notifyBootComplete(lang)
-  }, [onBootComplete, pip, lang])
-
-  useEffect(() => {
-    if (booted) {
-      onBootComplete()
-      pip.notifyBootComplete(lang)
-      return
-    }
-    const asciiTimers = ASCII_REVEAL_DELAYS_MS.map((delayMs, idx) =>
-      window.setTimeout(() => {
-        setVisibleAsciiCount(idx + 1)
-      }, delayMs),
-    )
-    const timers = BOOT_STEP_DELAYS_MS.map((delayMs, idx) =>
-      window.setTimeout(() => {
-        setVisibleBootCount(idx + 1)
-        if (idx === BOOT_STEP_DELAYS_MS.length - 1) {
-          setBooted(true)
-          onBootComplete()
-          pip.notifyBootComplete(lang)
-        }
-      }, delayMs),
-    )
-    return () => {
-      asciiTimers.forEach(id => window.clearTimeout(id))
-      timers.forEach(id => window.clearTimeout(id))
-    }
-  }, [booted, onBootComplete, pip, lang])
+  const { booted, visibleAsciiCount, visibleBootCount, setVisibleBootCount, skipBoot } = useTerminalBoot({
+    initialBootDone, admin, transitioning, pageRef, lang, onBootComplete, pip,
+  })
 
   useEffect(() => {
     const el = bodyRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [visibleBootCount, lines, booted, selectingRoom, connectionLines.length, phase, sceneError, options.length, searchHistory])
 
-  useEffect(() => {
-    const vv = window.visualViewport
-    const page = pageRef.current
-    if (!vv || !page) return
-    const syncViewport = () => {
-      const h = Math.round(vv.height)
-      const top = Math.max(0, Math.round(vv.offsetTop))
-      const kbd = window.innerHeight - vv.height > 120
-      page.style.setProperty('--vv-height', `${h}px`)
-      page.style.setProperty('--vv-top', `${top}px`)
-      setKeyboardOpen(kbd)
-      if (kbd && document.activeElement === inputRef.current) {
-        window.requestAnimationFrame(() => {
-          const out = bodyRef.current
-          if (out) out.scrollTop = out.scrollHeight
-        })
-      }
-    }
-    syncViewport()
-    vv.addEventListener('resize', syncViewport)
-    vv.addEventListener('scroll', syncViewport)
-    return () => {
-      vv.removeEventListener('resize', syncViewport)
-      vv.removeEventListener('scroll', syncViewport)
-      page.style.removeProperty('--vv-height')
-      page.style.removeProperty('--vv-top')
-    }
-  }, [])
+  const { keyboardOpen } = useTerminalFocus({
+    pageRef, bodyRef, inputRef, admin, booted, transitioning, isLocked, selectingRoom, rooms, onCloseSelector, onSelectRoom,
+  })
 
-  useEffect(() => {
-    if (!transitioning) return
-    inputRef.current?.blur()
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
-  }, [transitioning])
-
-  useEffect(() => {
-    if (admin || (booted && !transitioning)) return
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return
-      if (e.target instanceof Element && e.target !== document.body && !pageRef.current?.contains(e.target)) return
-      if (!booted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
-        e.preventDefault()
-        skipBoot()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [admin, booted, transitioning, skipBoot])
-
-  useEffect(() => {
-    if (admin || !selectingRoom || isLocked) return
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return
-      if (e.target instanceof Element && e.target !== document.body && !pageRef.current?.contains(e.target)) return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onCloseSelector()
-        return
-      }
-      if (/^[1-9]$/.test(e.key) && document.activeElement !== inputRef.current) {
-        const room = resolveRoomTarget(e.key, rooms)
-        if (room && isRoomAvailable(room)) {
-          e.preventDefault()
-          onSelectRoom(room.id)
-        }
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [admin, selectingRoom, isLocked, onCloseSelector, onSelectRoom, rooms])
-
-  useEffect(() => {
-    if (admin || !booted || isLocked) return
-    if (!window.matchMedia('(pointer: coarse)').matches) {
-      inputRef.current?.focus({ preventScroll: true })
-    }
-  }, [admin, booted, isLocked, selectingRoom])
-
-  const execute = useCallback(
-    (rawValue: string) => {
-      if (isLocked) return
-      setDismissed(true)
-      setSearchHistory(false)
-      setActiveOption(-1)
-      const trimmed = rawValue.trim()
-      if (/^\/admin(?:\s|$)/i.test(trimmed) && runTerminalCommand(trimmed).kind === 'admin') {
-        if (!config.health.adminAvailable) {
-          const sessionId = getSessionIdentity()
-          setLines(prev => [
-            ...prev,
-            ...makeLines([
-              { text: `${sessionId}:~$ ${rawValue}`, tone: 'muted' },
-              {
-                text:
-                  lang === 'vi'
-                    ? `[ WARN ] /admin tạm tắt vì Backend API/Auth đang ${config.health.api} (mode: ${config.health.mode}). Terminal và PIP vẫn hoạt động bình thường.`
-                    : `[ WARN ] /admin unavailable because Backend API/Auth is ${config.health.api} (mode: ${config.health.mode}). Terminal and PIP remain operational.`,
-                tone: 'amber',
-              },
-            ]),
-          ])
-          setInput('')
-          return
-        }
-        setInput('')
-        if (selectingRoom) onCloseSelector()
-        switchTerminalMode(true)
-        return
-      }
-      const name = trimmed.split(/\s+/)[0].toLowerCase()
-      if (TOP_LEVEL_COMMANDS.includes(name)) track('terminal_command', name)
-      else if (trimmed && !(selectingRoom && resolveRoomTarget(trimmed))) track('command_not_found')
-      const sessionId = getSessionIdentity()
-      const promptEcho: Omit<TerminalLine, 'id'> = {
-        text: `${sessionId}:~$ ${rawValue}`,
-        tone: 'muted',
-      }
-      const nextHistory = trimmed ? [...history, trimmed] : history
-      const result = runTerminalCommand(rawValue, lang, selectingRoom, nextHistory, rooms, soundEnabled)
-
-      if (trimmed) {
-        pushCommand(trimmed)
-        pip.recordTerminalCommand(trimmed)
-        const ok = !(result.kind === 'output' && result.lines.some(l => l.tone === 'error'))
-        softlabCore.events.emit(
-          'terminal.command.executed',
-          'terminal',
-          { command: trimmed.split(/\s+/)[0].toLowerCase(), ok, source: 'root' },
-        )
-      }
-
-      if (result.kind === 'admin') return
-      if (result.kind === 'sound') {
-        if (soundEnabled !== result.enabled) onToggleSound()
-        setLines(prev => [...prev, ...makeLines([promptEcho, { text: 'sound ' + (result.enabled ? 'on' : 'off'), tone: 'sage' }])])
-        setInput('')
-        return
-      }
-      if (result.kind === 'network') {
-        pendingProbe.current?.abort()
-        const controller = new AbortController()
-        pendingProbe.current = controller
-        setInput('')
-        setLines(prev => [...prev, ...makeLines([promptEcho])])
-        const started = performance.now()
-        const lite = config.health.mode === 'lite'
-        void (lite ? Promise.resolve() : refreshPublicControls(true, controller.signal)).then(() => {
-          if (controller.signal.aborted) return
-          pendingProbe.current = null
-          const health = getServiceHealth()
-          const ok = !lite && health.api === 'online'
-          const latency = result.probe === 'api ping' ? ' · ' + Math.round(performance.now() - started) + ' ms' : ''
-          const detail = lite ? 'Lite Mode' : health.api + latency
-          const hint = !ok && !lite ? (lang === 'vi' ? ' · kiểm tra kết nối rồi dùng api retry' : ' · check connection, then use api retry') : ''
-          const feedback = pip.observeTerminalResult(trimmed, !ok && !lite, lang, { kind: 'api_unreachable' })
-          setLines(prev => [...prev, ...makeLines([{ text: 'API · ' + detail + hint, tone: ok ? 'sage' : 'amber' }, ...feedback])])
-        })
-        return
-      }
-      if (result.kind === 'pip') {
-        const pipLines = executePipCommand(result.args, lang, pip)
-        const tutorFeedback = pip.observeTerminalResult(trimmed, pipLines.some(line => line.tone === 'error'), lang)
-        setLines(prev => [...prev, ...makeLines([promptEcho, ...pipLines, ...tutorFeedback])])
-        setInput('')
-        return
-      }
-      if (result.kind === 'clear') {
-        pendingProbe.current?.abort()
-        setVisibleBootCount(0)
-        setLines([])
-        setInput('')
-        pip.notifyClearCommand()
-        return
-      }
-
-      if (result.kind === 'room-selector') {
-        inputRef.current?.blur()
-        const tutorFeedback = pip.observeTerminalResult(trimmed, false, lang)
-        setLines(prev => [...prev, ...makeLines([promptEcho, ...tutorFeedback])])
-        onOpenSelector()
-        setInput('')
-        return
-      }
-
-      if (result.kind === 'back') {
-        setLines(prev => [...prev, ...makeLines([promptEcho])])
-        onCloseSelector()
-        setInput('')
-        return
-      }
-
-      if (result.kind === 'set-lang') {
-        setLang(result.lang)
-        setLines(prev => [...prev, ...makeLines([promptEcho, ...result.lines])])
-        setInput('')
-        return
-      }
-
-      if (result.kind === 'enter') {
-        inputRef.current?.blur()
-        setLines(prev => [...prev, ...makeLines([promptEcho])])
-        setInput('')
-        onSelectRoom(result.roomId)
-        return
-      }
-
-      const isErrorResult = result.lines.some(line => line.tone === 'error')
-      const tutorFeedback = trimmed ? pip.observeTerminalResult(trimmed, isErrorResult, lang, isErrorResult ? suggestCommands(trimmed)[0] : undefined) : []
-      setLines(prev => [...prev, ...makeLines([promptEcho, ...result.lines, ...tutorFeedback])])
-      setInput('')
-    },
-    [
-      isLocked, config.health.mode, config.health.adminAvailable, config.health.api, soundEnabled, onToggleSound,
-      history,
-      lang,
-      selectingRoom,
-      rooms,
-      pushCommand,
-      makeLines,
-      onOpenSelector,
-      onCloseSelector,
-      setLang,
-      onSelectRoom,
-      pip,
-    ],
-  )
-
-  useEffect(() => {
-    pip.registerCommandRunner(cmd => {
-      if (!booted) skipBoot()
-      execute(cmd)
-    })
-    return () => pip.registerCommandRunner(null)
-  }, [pip, booted, skipBoot, execute])
+  const { execute, abortProbe } = useTerminalExecute({
+    isLocked, config, soundEnabled, onToggleSound, history, lang, selectingRoom, rooms, pushCommand, makeLines, setLines,
+    setInput, closeOptions, setVisibleBootCount, inputRef, onOpenSelector, onCloseSelector, setLang, onSelectRoom, pip,
+    booted, skipBoot,
+  })
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -428,143 +144,22 @@ export function TerminalWindow({
     if (!searchHistory) execute(input)
   }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) {
-      if (e.key === 'Enter') e.preventDefault()
-      return
-    }
-    const key = e.key.toLowerCase()
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && ['l', 'c', 'r'].includes(key)) {
-      if (key === 'c' && e.currentTarget.selectionStart !== e.currentTarget.selectionEnd) return
-      e.preventDefault()
-      if (key === 'r') {
-        setSearchHistory(true)
-        setActiveOption(0)
-        setDismissed(false)
-      } else {
-        pendingProbe.current?.abort()
-        if (key === 'l') execute('clear')
-        setInput('')
-        setSearchHistory(false)
-        setDismissed(true)
-        resetCursor()
-      }
-      return
-    }
-    if (key === 'escape' && (!dismissed || searchHistory)) {
-      e.preventDefault()
-      e.stopPropagation()
-      setDismissed(true)
-      setSearchHistory(false)
-      setActiveOption(-1)
-      return
-    }
-    if (options.length && (key === 'arrowdown' || key === 'arrowup')) {
-      e.preventDefault()
-      const direction = key === 'arrowdown' ? 1 : -1
-      setActiveOption(i => nextOption(i, options.length, direction))
-      return
-    }
-    // Tab never leaves the prompt: complete when there is something to complete, otherwise reopen suggestions.
-    // (Shift+Tab keeps its native behaviour so keyboard users can still move focus out.)
-    if (key === 'tab' && !e.shiftKey && !options.length) {
-      e.preventDefault()
-      if (suggestion) {
-        setInput(input + suggestion)
-        setDismissed(true)
-      } else if (input.trim()) {
-        setDismissed(false)
-        setActiveOption(-1)
-      }
-      return
-    }
-    if ((key === 'tab' && !e.shiftKey) || (key === 'enter' && (searchHistory || activeOption >= 0))) {
-      e.preventDefault()
-      const selected = options[Math.max(0, activeOption)]
-      if (selected && key === 'enter' && !searchHistory) {
-        execute(selected)
-        return
-      }
-      if (selected) setInput(selected)
-      setDismissed(true)
-      setSearchHistory(false)
-      setActiveOption(-1)
-      resetCursor()
-      return
-    }
-    if (key === 'arrowright' && suggestion && e.currentTarget.selectionStart === input.length) {
-      e.preventDefault()
-      setInput(input + suggestion)
-      setDismissed(true)
-      return
-    }
-    if (key === 'arrowup' || key === 'arrowdown') {
-      e.preventDefault()
-      const previous = key === 'arrowup' ? stepUp(input) : stepDown()
-      if (previous !== null) setInput(previous)
-      setDismissed(true)
-      return
-    }
-    if (e.key.length === 1 && soundEnabled) {
-      softlabSound.playKeystroke()
-    }
-  }
+  const onKeyDown = (e: Parameters<typeof handlePromptKey>[0]) => handlePromptKey(e, {
+    input, setInput, options, activeOption, setActiveOption, dismissed, setDismissed, searchHistory, setSearchHistory,
+    suggestion, stepUp, stepDown, resetCursor, execute, abortProbe, soundEnabled,
+  })
 
   const runtimeEnv = useMemo(
     () => detectRuntimeEnvironment(typeof window !== 'undefined' ? window.location.hostname : undefined),
     [],
   )
 
-  const suggestion = dismissed || searchHistory ? '' : getInlineSuggestion(input)
-  const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map((line): Omit<TerminalLine, 'id'> => {
-    if (line.kind !== 'api') return line
-    if (config.state === 'local' || config.state === 'lite') {
-      return {
-        text: lang === 'vi' ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng` : `[ OK ] ${runtimeEnv} environment ready`,
-        tone: 'sage',
-      }
-    }
-    if (config.state === 'ready') {
-      return {
-        text: lang === 'vi'
-          ? `[ OK ] ${runtimeEnv} · máy chủ điều khiển (API) đã kết nối`
-          : `[ OK ] ${runtimeEnv} · control API connected`,
-        tone: 'sage',
-      }
-    }
-    if (config.state === 'error') {
-      return {
-        text: lang === 'vi'
-          ? `[ OK ] môi trường ${runtimeEnv} đã sẵn sàng (API ngoại tuyến) · gõ 'status' để xem dịch vụ`
-          : `[ OK ] ${runtimeEnv} workspace ready (API offline) · type 'status' for service status`,
-        tone: 'sage',
-      }
-    }
-    return line
-  })
-
-  const statusText = useMemo(() => {
-    if (phase === 'connecting') return t.terminal.connecting
-    if (phase === 'wireframe') return t.terminal.reconstructing
-    if (phase === 'materials') return t.terminal.mapping
-    if (phase === 'lighting') return t.terminal.calibrating
-    if (phase === 'failed') return 'error'
-    if (config.state === 'local' || config.state === 'lite') return lang === 'vi' ? `${runtimeEnv} · sẵn sàng` : `${runtimeEnv} · ready`
-    if (config.state === 'loading') return lang === 'vi' ? `${runtimeEnv} · đang kiểm tra api` : `${runtimeEnv} · checking api`
-    if (config.state === 'error') {
-      if (config.health.api === 'timeout') return lang === 'vi' ? `${runtimeEnv} · api timeout` : `${runtimeEnv} · degraded`
-      if (config.health.api === 'degraded') return lang === 'vi' ? `${runtimeEnv} · gián đoạn` : `${runtimeEnv} · degraded`
-      return lang === 'vi' ? `${runtimeEnv} · api ngoại tuyến` : `${runtimeEnv} · api offline`
-    }
-    return lang === 'vi' ? `${runtimeEnv} · trực tuyến` : `${runtimeEnv} · online`
-  }, [phase, t, config.state, config.health.api, lang, runtimeEnv])
-
-  const statusClass =
-    phase === 'failed'
-      ? 'is-critical'
-      : transitioning || config.state === 'error' || config.state === 'loading'
-        ? 'is-amber'
-        : 'is-ready'
+  const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map(line => bootLine(line, config, runtimeEnv, lang))
+  const statusText = useMemo(
+    () => statusTextFor(phase, t.terminal, config, lang, runtimeEnv),
+    [phase, t, config, lang, runtimeEnv],
+  )
+  const statusClass = statusClassFor(phase, transitioning, config)
 
   return (
     <main
@@ -795,7 +390,7 @@ export function TerminalWindow({
                     aria-expanded={options.length > 0}
                     aria-controls="terminal-suggestions"
                     aria-activedescendant={options[activeOption] ? 'terminal-option-' + activeOption : undefined}
-                    onBlur={() => { setDismissed(true); setSearchHistory(false); setActiveOption(-1) }}
+                    onBlur={closeOptions}
                     value={input}
                     onChange={e => {
                       setDismissed(false)
@@ -833,7 +428,7 @@ export function TerminalWindow({
               <div id="terminal-suggestions" role="listbox" aria-label={searchHistory ? t.terminal.historyHeader : 'Autocomplete'} hidden={!options.length} className="terminal-options">
                 {options.map((command, i) => <div key={command} id={'terminal-option-' + i} role="option"
                   aria-selected={activeOption === i} onMouseDown={e => e.preventDefault()}
-                  onClick={() => { setInput(command); setDismissed(true); setSearchHistory(false); setActiveOption(-1); inputRef.current?.focus() }}>
+                  onClick={() => { setInput(command); closeOptions(); inputRef.current?.focus() }}>
                   {command}
                 </div>)}
               </div>
@@ -904,32 +499,4 @@ export function TerminalWindow({
       </div>
     </main>
   )
-}
-
-function renderLineTokens(text: string) {
-  if (text.startsWith('[ OK ]')) {
-    return (
-      <>
-        <span className="status-ok">[ OK ]</span>
-        <span>{text.slice(6)}</span>
-      </>
-    )
-  }
-  if (text.startsWith('[ WARN ]')) {
-    return (
-      <>
-        <span className="status-amber">[ WARN ]</span>
-        <span>{text.slice(8)}</span>
-      </>
-    )
-  }
-  if (text.startsWith('[ OFFLINE ]')) {
-    return (
-      <>
-        <span className="status-amber">[ OFFLINE ]</span>
-        <span>{text.slice(11)}</span>
-      </>
-    )
-  }
-  return text
 }

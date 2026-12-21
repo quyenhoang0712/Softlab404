@@ -43,7 +43,8 @@ test('Day and morning switch the three lamps off; sunset and night switch them o
 })
 
 test('The lighting state follows the daypart in the room’s context, and the evening is clearly brighter than before', async () => {
-  const context = await readFile(new URL('../src/rooms/node_01/vision/VisionContext.tsx', import.meta.url), 'utf8')
+  const context = (await Promise.all(['VisionContext.tsx', 'useRoomPreferences.ts'].map(file =>
+    readFile(new URL(`../src/rooms/node_01/vision/${file}`, import.meta.url), 'utf8')))).join('\n')
   assert.match(context, /followDaypart\(prev, lampsDaypart, daypart\)/)
   // Sunset and night: the sky, the fill and the lamps up on the old 0.88 / 0.56 and 1.06 / 0.3.
   assert.ok(roomLight.sunset.ambient >= 1.25 && roomLight.sunset.fillPower >= 0.8)
