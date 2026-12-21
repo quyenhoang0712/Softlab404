@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import type { Lang } from '../../i18n'
+import type { PipExpressionId } from '../animation/expressions'
+import type { PipDialogue } from '../autonomy/dialogue'
+import type { PipSpeechBubble } from '../FloatingDialogue'
+import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
+import type { PipCommandPrediction } from '../types'
+import type { PipEngines } from './engines'
+import type { PipRefs } from './refs'
+
+interface SpeechDeps {
+  interfaceLang: Lang
+  dialogue: PipDialogue
+  visible: boolean
+  setVisible: Dispatch<SetStateAction<boolean>>
+  paused: boolean
+  autoMode: boolean
+  followMode: boolean
+  setExpression: (expr: PipExpressionId) => void
+  navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
+  exploreTerminal: () => SpatialAnchorId
+  persistModel: () => void
+}
+
+/** What PIP says: its speech bubble, quips, and the command it suggests (which fades after 18 s). */
+export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDeps) {
+  const { interfaceLang, dialogue, visible, setVisible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
+  const [activeSuggestion, setActiveSuggestion] = useState<PipCommandPrediction | null>(null)
+  const [speechBubble, setSpeechBubble] = useState<PipSpeechBubble | null>(null)
+
+  // Gently fade out unengaged suggestions after 18s WITHOUT treating ignore as negative feedback
+  useEffect(() => {
+    if (!activeSuggestion) return
+    const timer = window.setTimeout(() => {
+      setActiveSuggestion(null)
+    }, 18_000)
+    return () => window.clearTimeout(timer)
+  }, [activeSuggestion])
+
+  const quip = useCallback((topic: Parameters<PipDialogue['next']>[0]) => {
+    const now = Date.now()
+    if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || paused || refs.introActive.current) return
+    const gap = engines.internal.getState().socialPreference < 0.5 ? 22000 : 9000
+    refs.nextQuip.current.set(topic, now + gap)
+    const line = { id: ++refs.speechId.current, text: dialogue.next(topic, interfaceLang), autoDismissMs: 3400 }
+    setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
+  }, [dialogue, interfaceLang, visible, paused, engines, refs])
+
+  const dismissSpeech = useCallback(() => {
+    setSpeechBubble(null)
+    setActiveSuggestion(null)
+  }, [])
+
+  const moveToAndSpeak = useCallback(
+    (
+      anchor: SpatialAnchorId,
+      text: string,
+      opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number },
+    ) => {
+      setVisible(true)
+      const show = () => {
+        refs.speechId.current += 1
+        setSpeechBubble({
+          id: refs.speechId.current,
+          text,
+          command: opts?.command ?? null,
+          autoDismissMs: opts?.autoDismissMs ?? (opts?.command ? 14_000 : 6_500),
+          onVoluntaryFeedback: opts?.command
+            ? helpful => {
+                const entry = engines.model.recordFeedback(
+                  helpful ? 1.0 : -1.0,
+                  helpful ? 'explicit_positive' : 'explicit_negative',
+                )
+                engines.tutor.teaching.recordOutcome(helpful ? 1.0 : -1.0)
+                engines.memory.recordVoluntaryFeedback(helpful, opts.command ?? anchor)
+                engines.internal.onInteraction(helpful ? 'feedback_pos' : 'feedback_neg')
+                engines.decision.attachActualReward(entry.reward)
+                setExpression(helpful ? 'proud' : 'confused')
+                setSpeechBubble(null)
+                persistModel()
+              }
+            : undefined,
+        })
+      }
+      navigateToAnchor(anchor, opts?.urgent ?? true, show)
+    },
+    [navigateToAnchor, setExpression, persistModel, engines, refs, setVisible, setSpeechBubble],
+  )
+
+  useEffect(() => {
+    if (!speechBubble?.autoDismissMs) return
+    const timer = window.setTimeout(() => {
+      setSpeechBubble(null)
+      if (speechBubble.command && visible && autoMode && !paused && !followMode &&
+          Date.now() - refs.lastKeystrokeMs.current > 5000) {
+        exploreTerminal()
+      }
+    }, speechBubble.autoDismissMs)
+    return () => window.clearTimeout(timer)
+  }, [speechBubble, visible, autoMode, paused, followMode, exploreTerminal, refs])
+
+  return { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, dismissSpeech, moveToAndSpeak }
+}

@@ -1,0 +1,138 @@
+import { useCallback, useEffect } from 'react'
+import { softlabCore } from '../../core'
+import type { Lang } from '../../i18n'
+import type { PipExpressionId } from '../animation/expressions'
+import { buildRoom01ContextualLine, type PipDialogue } from '../autonomy/dialogue'
+import type { AutonomousDecisionRecord } from '../autonomy/decisionEngine'
+import type { VisitorTier } from '../intro/pipIntro'
+import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
+import type { PipAnimationId } from '../types'
+import type { PipEngines } from './engines'
+import type { PipRefs } from './refs'
+
+interface AutonomyDeps {
+  interfaceLang: Lang
+  visitorTier: VisitorTier
+  muted: boolean
+  visible: boolean
+  paused: boolean
+  autoMode: boolean
+  setExpression: (expr: PipExpressionId) => void
+  playAnimation: (id: PipAnimationId) => void
+  quip: (topic: Parameters<PipDialogue['next']>[0]) => void
+  navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
+  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number }) => void
+  syncSnapshot: () => void
+}
+
+/** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
+export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
+  const { interfaceLang, visitorTier, muted, visible, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+
+  const runAutonomousCycle = useCallback((): AutonomousDecisionRecord | null => {
+    const now = Date.now()
+    const model = engines.model
+    const map = refs.spatialMap.current
+    const idleSec = (now - refs.lastActivityMs.current) / 1000
+    const isTyping = now - refs.lastKeystrokeMs.current < 4_500
+    const isReading = now - refs.lastScrollMs.current < 5_000
+
+    const internal = engines.internal.tick(12, {
+      isSleeping: engines.machine.getCurrentAnimation() === 'sleep',
+      isMoving: engines.movement.isMoving(),
+      idleSec,
+    })
+
+    const snap = model.getSnapshot(now, engines.storage.backend)
+    const bkt = engines.tutor.getBktSnapshot()
+    const decision = engines.decision.decide(
+      {
+        nowMs: now,
+        pointerNearPip: refs.pointerNear.current,
+        isUserTyping: isTyping,
+        isUserReading: isReading,
+        idleSec,
+        recentErrorCount: refs.recentErrorCount.current,
+        recentSuccessCount: refs.recentSuccessCount.current,
+        roomOnline: false,
+        onboardingComplete: visitorTier !== 'first_visit',
+        isCompactViewport: map?.isCompact ?? false,
+        currentAnchor: engines.movement.getCurrentAnchor(),
+        bktOverallMastery: bkt.overallMastery,
+        activeLesson: Boolean(engines.tutor.getActiveLesson()),
+      },
+      internal,
+      snap.armScores,
+    )
+
+    softlabCore.events.emit(
+      'pip.action.selected',
+      'pip',
+      {
+        goal: decision.plan.goal,
+        action: decision.plan.targetAnchor,
+        animation: decision.plan.animation,
+      },
+      { dedupeKey: `pip.action:${decision.plan.goal}:${decision.plan.targetAnchor}`, dedupeWindowMs: 500 },
+    )
+
+    if (decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55 && !engines.tutor.getActiveLesson()) {
+      const r01Line = buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang)
+      if (r01Line && !muted) {
+        moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200 })
+      } else {
+        quip('idle')
+      }
+    }
+    setExpression(decision.plan.expression)
+    if (map && decision.plan.targetAnchor !== engines.movement.getCurrentAnchor() && !isTyping) {
+      navigateToAnchor(decision.plan.targetAnchor, false, () => playAnimation(decision.plan.animation))
+    } else {
+      playAnimation(decision.plan.animation)
+    }
+
+    refs.pointerNear.current = false
+    syncSnapshot()
+    return decision
+  }, [visitorTier, interfaceLang, muted, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
+
+  // Track user reading/scrolling in terminal-body for environmental awareness
+  useEffect(() => {
+    const onScroll = () => {
+      refs.lastScrollMs.current = Date.now()
+    }
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    return () => window.removeEventListener('scroll', onScroll, true)
+  }, [refs])
+
+  // Autonomous Cognitive Loop (Perception -> Memory -> Goal Selection -> Planning -> Action -> Feedback -> Learning)
+  useEffect(() => {
+    if (!autoMode || !visible || paused) return
+    let timerId = 0
+
+    const scheduleNext = () => {
+      const delayMs = 11_000 + Math.floor(Math.random() * 8_000)
+      timerId = window.setTimeout(() => {
+        const cur = engines.machine.getCurrentAnimation()
+        if (
+          document.visibilityState === 'hidden' ||
+          refs.introActive.current ||
+          engines.movement.isMoving() ||
+          cur === 'training' ||
+          cur === 'learning' ||
+          cur === 'model_update'
+        ) {
+          scheduleNext()
+          return
+        }
+        runAutonomousCycle()
+        scheduleNext()
+      }, delayMs)
+    }
+
+    scheduleNext()
+    return () => window.clearTimeout(timerId)
+  }, [autoMode, visible, paused, runAutonomousCycle, engines, refs])
+
+  return { runAutonomousCycle }
+}

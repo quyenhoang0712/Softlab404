@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import type { PipExpressionId } from '../animation/expressions'
+import type { SpatialAnchorId, TerminalSpatialMap } from '../spatial/terminalEnvironment'
+import type { PipAnimationId } from '../types'
+import type { PipEngines } from './engines'
+import type { PipRefs } from './refs'
+
+/** PIP's body: the animation and face it shows, and its walks between the Terminal's anchors. */
+export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dispatch<SetStateAction<boolean>>) {
+  const [reducedMotion, setReducedMotion] = useState(engines.initialReducedMotion)
+  const [followMode, setFollowMode] = useState(false)
+  const [currentAnimation, setCurrentAnimation] = useState<PipAnimationId>('sitting')
+  const [currentExpression, setCurrentExpression] = useState<PipExpressionId>('neutral')
+
+  // Listen for OS prefers-reduced-motion changes
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = () => {
+      setReducedMotion(mq.matches)
+      engines.machine.setReducedMotion(mq.matches)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [engines])
+
+  const registerSpatialMap = useCallback((map: TerminalSpatialMap | null) => {
+    refs.spatialMap.current = map
+    if (map) {
+      engines.movement.syncMap(map)
+    }
+  }, [engines, refs])
+
+  const playAnimation = useCallback((id: PipAnimationId) => {
+    engines.machine.play(id, true)
+    setCurrentAnimation(id)
+  }, [engines])
+
+  const setExpression = useCallback((expr: PipExpressionId) => {
+    engines.machine.setExpression(expr)
+    setCurrentExpression(expr)
+  }, [engines])
+
+  useEffect(() => {
+    if (!['angry', 'rage', 'annoyed', 'surprised', 'embarrassed', 'smug'].includes(currentExpression)) return
+    const timer = window.setTimeout(() => setExpression('neutral'), 3200)
+    return () => window.clearTimeout(timer)
+  }, [currentExpression, setExpression])
+
+  const navigateToAnchor = useCallback(
+    (anchor: SpatialAnchorId, urgent = false, onArrive?: () => void) => {
+      const map = refs.spatialMap.current
+      if (!map) {
+        onArrive?.()
+        return
+      }
+      let arrived = false
+      const res = engines.movement.navigateTo(anchor, map, {
+        urgent,
+        reducedMotion,
+        onArrive: () => {
+          arrived = true
+          engines.memory.recordAnchorVisit(anchor)
+          onArrive?.()
+        },
+      })
+      if (!arrived || !onArrive) playAnimation(res.animationHint)
+    },
+    [reducedMotion, playAnimation, engines, refs],
+  )
+
+  const goHome = useCallback(() => {
+    setVisible(true)
+    setFollowMode(false)
+    navigateToAnchor('top_right', false, () => playAnimation('sitting'))
+  }, [navigateToAnchor, playAnimation, setVisible])
+
+  const exploreTerminal = useCallback((): SpatialAnchorId => {
+    setVisible(true)
+    const map = refs.spatialMap.current
+    const decision = engines.planner.planFromBanditArm({
+      arm: 'scan_focus',
+      isCompact: map?.isCompact ?? false,
+      isUserTyping: false,
+      idleSec: 0,
+      currentAnchor: engines.movement.getCurrentAnchor(),
+    })
+    navigateToAnchor(decision.anchor, false, () => playAnimation(decision.animation))
+    return decision.anchor
+  }, [navigateToAnchor, playAnimation, engines, refs, setVisible])
+
+  const toggleFollowMode = useCallback(
+    (enable?: boolean): boolean => {
+      const next = typeof enable === 'boolean' ? enable : !followMode
+      setFollowMode(next)
+      if (next) {
+        setVisible(true)
+        navigateToAnchor('input_edge', false, () => playAnimation('cursor_tracking'))
+      }
+      return next
+    },
+    [followMode, navigateToAnchor, playAnimation, setVisible],
+  )
+
+  // Sync currentAnimation state when state machine transitions internally
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = engines.machine.getCurrentAnimation()
+      if (next) {
+        setCurrentAnimation(prev => (prev === next ? prev : next))
+      }
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [engines])
+
+  return {
+    reducedMotion, followMode, setFollowMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
+    navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
+  }
+}
