@@ -1,4 +1,3 @@
-.monitor-os.hand-monitor { display: block; padding: 0; }
 .hand-camera {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
