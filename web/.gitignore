@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tsbuildinfo
 public/hand-vision/
+test-results/
+playwright-report/

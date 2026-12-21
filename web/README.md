@@ -24,6 +24,17 @@ npm run build
 npm test
 ```
 
+Lint, the browser smoke test, and the check that PIP's training data still matches the Terminal's commands:
+
+```sh
+npm run lint
+npx playwright install chromium   # once
+npm run build && npm run e2e      # serves dist/ with vercel.json's headers (CSP included) and drives headless Chromium
+npm run ml:drift                  # warns when ml/pip_tutor/data lags behind shared/commandNames.mjs
+```
+
+The E2E test mocks `/api/**`, so it needs no database. It goes through the Terminal, `join lab`, the 3D room (hover and click on objects drawn by their `.glb`), and Vision Studio with Chromium's fake camera. The room takes up to a minute to appear under software WebGL.
+
 ## Architecture
 
 - `src/terminal/`: Whitelisted command parser (`commands.ts`) and boot-sequenced interactive terminal (`TerminalLanding.tsx`).
