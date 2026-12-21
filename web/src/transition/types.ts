@@ -25,6 +25,9 @@ export const RECONSTRUCTION_TIMELINE_MS = {
   wireframeEnd: 1450,
   materialsEnd: 2150,
   lightingEnd: 2800,
+  /** Longest wait for the room's code (the lazy chunks) to download, on a slow network. */
+  chunkTimeout: 25000,
+  /** Once the code is in, longest wait for the first WebGL frame. */
   sceneTimeout: 12000,
   animationStallTimeout: 6500,
   /** After the first frame, longest wait for the models before the reconstruction starts anyway. */
@@ -81,4 +84,17 @@ export function toReconstructionStage(phase: TransitionPhase): ReconstructionSta
     default:
       return 'hidden'
   }
+}
+
+/** A lazy chunk that failed to download (Chrome, Firefox, Safari and Vite's CSS preload wording). */
+export function isChunkLoadError(message: string | null | undefined): boolean {
+  return Boolean(message && /dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(message))
+}
+
+/**
+ * Retry imports the room's chunk afresh; some browsers keep a failed module import for the rest
+ * of the page's life, so when the fresh attempt fails too, the next Retry reloads the page.
+ */
+export function retryNeedsReload(loadAttempt: number, error: string | null | undefined): boolean {
+  return loadAttempt > 0 && isChunkLoadError(error)
 }

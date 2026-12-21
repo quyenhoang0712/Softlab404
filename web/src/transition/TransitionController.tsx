@@ -16,6 +16,7 @@ import {
   isTransitionRunning,
   phaseAtElapsedMs,
   RECONSTRUCTION_TIMELINE_MS,
+  retryNeedsReload,
   toReconstructionStage,
   type AssetProgress,
   type ReconstructionStage,
@@ -208,6 +209,10 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   const handleRetryEnter = useCallback(() => {
     const room = activeRoomRef.current
     if (!online || !room || !canRenderRoom(room)) return
+    if (retryNeedsReload(loadAttempt, sceneErrorRef.current)) {
+      window.location.reload()
+      return
+    }
     resetTransitionState()
     setLoadAttempt(n => n + 1)
     preloadRoom(room)
@@ -217,7 +222,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     } else {
       setPhase('connecting')
     }
-  }, [online, resetTransitionState, preloadRoom, prefersReduced])
+  }, [online, loadAttempt, resetTransitionState, preloadRoom, prefersReduced])
 
   const handleExitToTerminal = useCallback(() => {
     const exitingRoom = activeRoomRef.current
@@ -346,13 +351,14 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   }, [running, sceneReady, assetsReady, sceneError])
 
   // Safety recovery: if animation stalls despite scene readiness, safely reveal Workspace;
-  // if scene fails to initialize within sceneTimeout, surface real error with Retry/Return.
+  // if the room's code or its first frame never comes, surface a real error with Retry/Return.
+  // The two waits are separate, so a slow download never eats into the time WebGL gets to start.
   useEffect(() => {
     if (!isTransitionRunning(phase) || sceneError) return
     if (!sceneReady) {
       const timer = window.setTimeout(() => {
         handleSceneError(t.terminal.loadErrorHint)
-      }, RECONSTRUCTION_TIMELINE_MS.sceneTimeout)
+      }, chunkLoaded ? RECONSTRUCTION_TIMELINE_MS.sceneTimeout : RECONSTRUCTION_TIMELINE_MS.chunkTimeout)
       return () => window.clearTimeout(timer)
     }
     // Waiting on the models has a timer of its own; the stall clock starts with the reconstruction.
@@ -363,7 +369,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
       setPhase('completed')
     }, RECONSTRUCTION_TIMELINE_MS.animationStallTimeout)
     return () => window.clearTimeout(recoveryTimer)
-  }, [phase, sceneReady, assetsReady, sceneError, handleSceneError, stopTimeline, t.terminal.loadErrorHint])
+  }, [phase, chunkLoaded, sceneReady, assetsReady, sceneError, handleSceneError, stopTimeline, t.terminal.loadErrorHint])
 
   const showRoom = canRenderRoom(activeRoom) && isSceneMountedPhase(phase)
   const showTerminal =

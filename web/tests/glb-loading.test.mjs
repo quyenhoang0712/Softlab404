@@ -308,7 +308,7 @@ test('meshopt-quantised vertices come back as plain floats before a prop is fitt
   assert.ok(Math.abs(geometry.getAttribute('position').getX(0) - 3) < 1e-3)
 })
 
-test('deploy: a missing model is a 404, not the app, and the models are cached for a week', async () => {
+test('deploy: a missing model is a 404, not the app, and the models are cached for a week, revalidated within two days', async () => {
   const vercel = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'))
   const [rewrite] = vercel.rewrites
   const spa = new RegExp(`^${rewrite.source.replace(/:path\*/g, '.*')}$`)
@@ -317,7 +317,7 @@ test('deploy: a missing model is a 404, not the app, and the models are cached f
   assert.ok(!spa.test('/models/mac-studio/source/mac%20studio2.glb'))
   assert.ok(spa.test('/') && spa.test('/lab') && spa.test('/admin'), 'app routes still reach the SPA')
   const models = vercel.headers.find(h => h.source === '/models/(.*)')
-  assert.deepEqual(models?.headers, [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }])
+  assert.deepEqual(models?.headers, [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=172800' }])
 })
 
 test('a two-tone split paints each part one tone: no part is cut in half by the line', async () => {
