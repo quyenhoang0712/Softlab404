@@ -16,7 +16,7 @@ import { isEvening, roomLight } from './lighting'
 import { MonitorOS } from '../rooms/node_01/vision/MonitorOS'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
-import { findInteractiveTarget, type InteractiveTarget } from './hitbox'
+import { findInteractiveTarget, targetAlong, type InteractiveTarget } from './hitbox'
 import { SpatialReconstructionController } from './SpatialReconstruction'
 import { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
@@ -100,25 +100,6 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
 
 const NO_TARGET: InteractiveTarget = { id: null, pip: false }
-
-function within(object: T.Object3D, root: T.Object3D) {
-  for (let o: T.Object3D | null = object; o; o = o.parent) if (o === root) return true
-  return false
-}
-
-/**
- * What the pointer is on, along the whole ray: the nearest hit in `root` that stands for something
- * (a tagged object, or PIP), looking past the untagged pieces in front of it. A hit outside `root`
- * (the monitor) ends the search: that object takes the event itself.
- */
-function targetAlong(intersections: readonly { object: T.Object3D }[], root: T.Object3D): InteractiveTarget {
-  for (const { object } of intersections) {
-    if (!within(object, root)) break
-    const target = findInteractiveTarget(object)
-    if (target.id) return target
-  }
-  return NO_TARGET
-}
 
 /** Ms after pressing on PIP that a click still counts as on PIP, even if it walked out from under the pointer. */
 const PIP_PRESS_MS = 700

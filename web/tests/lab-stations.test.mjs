@@ -7,7 +7,7 @@ const { outputFiles } = await build({
     contents: `
       export { makeRoom } from './src/scene/room';
       export { createDeskBuddy } from './src/scene/deskBuddy';
-      export { findInteractiveTarget } from './src/scene/hitbox';
+      export { findInteractiveTarget, shown, targetAlong } from './src/scene/hitbox';
       export { mountGlbProps, PROP_SPECS } from './src/scene/hybridProps';
       export { glbSource } from './src/scene/loadGlbProp';
       export * as layout from './src/scene/workstationLayout';
@@ -23,7 +23,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  makeRoom, createDeskBuddy, findInteractiveTarget, mountGlbProps, PROP_SPECS, glbSource, layout, map,
+  makeRoom, createDeskBuddy, findInteractiveTarget, shown, targetAlong, mountGlbProps, PROP_SPECS, glbSource, layout, map,
   INTERACTIVE_REGISTRY, STATION_WORKSPACES, stationOfWorkspace, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -61,12 +61,12 @@ const HOME_VIEW = new T.Vector3(8.8, 7.6, 10.8).normalize()
  * past untagged pieces, as RoomScene's pointer handlers resolve it.
  */
 function pick(root, point, view = HOME_VIEW) {
-  const raycaster = new T.Raycaster(point.clone().addScaledVector(view, 40), view.clone().negate(), 0, 80)
-  for (const hit of raycaster.intersectObject(root, true)) {
-    const target = findInteractiveTarget(hit.object)
-    if (target.id) return target
-  }
-  return { id: null, pip: false }
+  return targetAlong(rayHits(root, point, view), root)
+}
+
+/** Everything a ray through `point` from `view` hits, hidden objects included (three.js casts them too). */
+function rayHits(root, point, view = HOME_VIEW) {
+  return new T.Raycaster(point.clone().addScaledVector(view, 40), view.clone().negate(), 0, 80).intersectObject(root, true)
 }
 
 /** Every invisible hitbox under `root`, with the id it stands for. */
@@ -426,3 +426,34 @@ function tinyGlb() {
   out.set(binChunk, 28 + jsonChunk.length)
   return out.buffer
 }
+
+test('a desk stand-in hidden behind its model takes no hover or click: the pointer looks past it', () => {
+  const slots = room.propSlots.filter(slot => ['laptop', 'deskLamp', 'speakerLeft', 'speakerRight'].includes(slot.id))
+  const standIns = [...new Set(slots.flatMap(slot => slot.fallback))]
+  assert.ok(standIns.length >= 3)
+  // Hidden as mountGlbProps hides them once their models are in (here no model takes their place).
+  standIns.forEach(o => { o.visible = false })
+  try {
+    room.room.updateMatrixWorld(true)
+    let ghostRays = 0
+    for (const standIn of standIns) {
+      standIn.traverse(o => {
+        if (!o.isMesh || o.userData.hitbox) return
+        for (const point of samples(o)) {
+          const hits = rayHits(room.room, point)
+          // three.js still reports the hidden stand-in...
+          if (hits.some(h => !shown(h.object) && findInteractiveTarget(h.object).id)) ghostRays++
+          // ...but what the pointer lands on is always something that shows.
+          const target = targetAlong(hits, room.room)
+          if (!target.id) continue
+          const shownIds = new Set(hits.filter(h => shown(h.object)).map(h => findInteractiveTarget(h.object).id))
+          assert.ok(shownIds.has(target.id), `${target.id} picked through a hidden stand-in`)
+        }
+      })
+    }
+    assert.ok(ghostRays > 0, 'the rays should cross the hidden stand-ins')
+  } finally {
+    standIns.forEach(o => { o.visible = true })
+    room.room.updateMatrixWorld(true)
+  }
+})

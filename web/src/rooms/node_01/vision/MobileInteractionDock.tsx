@@ -66,7 +66,11 @@ interface MobileInteractionDockProps {
   onOpenStudio: () => void
   onToggleMonitorFocus: () => void
   onSelectObject: (id: InteractiveId) => void
+  /** Objects not in the room (their model failed to load): no card for them. */
+  unavailable?: readonly InteractiveId[]
 }
+
+const NO_OBJECTS: readonly InteractiveId[] = []
 
 export function MobileInteractionDock({
   ready,
@@ -75,6 +79,7 @@ export function MobileInteractionDock({
   onOpenStudio,
   onToggleMonitorFocus,
   onSelectObject,
+  unavailable = NO_OBJECTS,
 }: MobileInteractionDockProps) {
   const { lang } = useI18n()
   const vision = useVision()
@@ -83,7 +88,11 @@ export function MobileInteractionDock({
   const [canRight, setCanRight] = useState(true)
 
   const { controls } = usePublicControls()
-  const items = useMemo(() => buildMobileDockItems().filter(item => item.kind === 'focus' || toolAvailable(controls, item.workspace)), [controls])
+  const items = useMemo(
+    () => buildMobileDockItems().filter(item =>
+      item.kind === 'focus' || (toolAvailable(controls, item.workspace) && !(item.kind === 'object' && unavailable.includes(item.objectId)))),
+    [controls, unavailable],
+  )
 
   const syncScrollIndicators = useCallback(() => {
     const el = trackRef.current

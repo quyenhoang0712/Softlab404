@@ -10,7 +10,11 @@ import { INTERACTIVE_REGISTRY, type InteractiveId } from '../rooms/node_01/visio
 
 export const HITBOX_NAME = 'interactive-hitbox'
 
-function shown(object: T.Object3D) {
+/**
+ * Whether `object` and every ancestor are visible. three.js ray-casts hidden objects too, so a
+ * procedural stand-in hidden behind its .glb model would still take the pointer without this.
+ */
+export function shown(object: T.Object3D) {
   for (let o: T.Object3D | null = object; o; o = o.parent) if (!o.visible) return false
   return true
 }
@@ -86,6 +90,27 @@ export function findInteractiveTarget(object: T.Object3D | null): InteractiveTar
     const id = cursor.userData?.interactiveId as InteractiveId | undefined
     if (id && id in INTERACTIVE_REGISTRY) return { id, pip: false }
     cursor = cursor.parent
+  }
+  return { id: null, pip: false }
+}
+
+function within(object: T.Object3D, root: T.Object3D) {
+  for (let o: T.Object3D | null = object; o; o = o.parent) if (o === root) return true
+  return false
+}
+
+/**
+ * What the pointer is on, along the whole ray: the nearest hit in `root` that stands for something
+ * (a tagged object, or PIP), looking past the untagged pieces in front of it and past anything
+ * hidden (a stand-in behind its .glb model). A hit outside `root` (the monitor) ends the search:
+ * that object takes the event itself.
+ */
+export function targetAlong(intersections: readonly { object: T.Object3D }[], root: T.Object3D): InteractiveTarget {
+  for (const { object } of intersections) {
+    if (!within(object, root)) break
+    if (!shown(object)) continue
+    const target = findInteractiveTarget(object)
+    if (target.id) return target
   }
   return { id: null, pip: false }
 }

@@ -105,6 +105,8 @@ interface RoomHotspotsProps {
   cursorPos: CursorPoint | null
   onHoverChange: (id: InteractiveId | null) => void
   onActivate: (id: InteractiveId) => void
+  /** Objects not in the room (their model failed to load): no hotspot for them. */
+  unavailable?: readonly InteractiveId[]
 }
 
 const MODAL_ARROW_IDS = new Set<InteractiveId>([
@@ -136,11 +138,13 @@ export function RoomHotspots({
   cursorPos,
   onHoverChange,
   onActivate,
+  unavailable = [],
 }: RoomHotspotsProps) {
   const tooltipRef = useRef<HTMLDivElement>(null)
   const [coords, setCoords] = useState<{ left: number; top: number } | null>(null)
   const { controls } = usePublicControls()
-  const activeMeta = visible && activeId && toolAvailable(controls, INTERACTIVE_REGISTRY[activeId].workspace) ? INTERACTIVE_REGISTRY[activeId] : null
+  const shown = (meta: { id: InteractiveId; workspace: string }) => toolAvailable(controls, meta.workspace) && !unavailable.includes(meta.id)
+  const activeMeta = visible && activeId && shown(INTERACTIVE_REGISTRY[activeId]) ? INTERACTIVE_REGISTRY[activeId] : null
 
   useLayoutEffect(() => {
     if (!activeMeta || !cursorPos) {
@@ -202,7 +206,7 @@ export function RoomHotspots({
         aria-label={lang === 'vi' ? 'Vật thể tương tác trong phòng' : 'Interactive room objects'}
         aria-hidden={!visible}
       >
-        {INTERACTIVE_LIST.filter(meta => toolAvailable(controls, meta.workspace)).map(meta => (
+        {INTERACTIVE_LIST.filter(shown).map(meta => (
           <button
             key={meta.id}
             type="button"

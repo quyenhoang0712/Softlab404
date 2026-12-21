@@ -7,6 +7,7 @@ import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
 import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../../../scene/RoomScene'
+import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
@@ -104,6 +105,12 @@ function VisionRoomShell({
   const [cursorPos, setCursorPos] = useState<CursorPoint | null>(null)
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
+  // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
+  const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
+  const handleModelsProgress = useCallback((progress: GlbProgress) => {
+    onAssetsProgress?.(progress)
+    setMissingObjects(prev => (prev.join() === progress.missing.join() ? prev : progress.missing))
+  }, [onAssetsProgress])
   const command = useRef<((command: RoomCommand) => void) | null>(null)
   // The room's own answer to a click (the blind rolls, the door swings, PIP heads home…).
   const sceneReact = useRef<SceneReact | null>(null)
@@ -509,7 +516,7 @@ function VisionRoomShell({
                   reactRef={sceneReact}
                   activeHotspotId={activeHotspotId}
                   frameInsets={hudInsets}
-                  onModelsProgress={onAssetsProgress}
+                  onModelsProgress={handleModelsProgress}
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
                   onHoverAnchor={setPipAnchor}
@@ -539,6 +546,7 @@ function VisionRoomShell({
             cursorPos={hotspotHoveredId ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
             onHoverChange={setHotspotHoveredId}
             onActivate={handleSelectInteractive}
+            unavailable={missingObjects}
           />
         </div>
       </section>
@@ -550,6 +558,7 @@ function VisionRoomShell({
         onOpenStudio={openStudio}
         onToggleMonitorFocus={isFocused ? unfocusMonitor : focusMonitor}
         onSelectObject={handleSelectInteractive}
+        unavailable={missingObjects}
       />
 
       <footer className="control-bar" ref={controlBarRef}>

@@ -219,6 +219,11 @@ export interface GlbProgress {
   failed: number
   /** The file being fitted, or the last one settled. */
   current?: string
+  /**
+   * Interactive objects drawn by their model alone (no stand-in) whose model is not in the room:
+   * it failed, or this device leaves it out. Nothing stands for them, so their hotspots go too.
+   */
+  missing: InteractiveId[]
 }
 
 export interface MountOptions {
@@ -269,8 +274,14 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
 
   const bySlot = new Map(slots.map(slot => [slot.id, slot]))
   const ids = propsToLoad(slots, skipHeavy)
-  const progress: GlbProgress = { total: ids.length, settled: 0, failed: 0 }
-  const report = () => onProgress?.({ ...progress })
+  const progress: GlbProgress = { total: ids.length, settled: 0, failed: 0, missing: [] }
+  const markMissing = (slot: PropSlot) => {
+    if (slot.interactiveId && !slot.fallback.length && !progress.missing.includes(slot.interactiveId)) {
+      progress.missing.push(slot.interactiveId)
+    }
+  }
+  slots.filter(slot => !ids.includes(slot.id)).forEach(markMissing)
+  const report = () => onProgress?.({ ...progress, missing: [...progress.missing] })
   report()
   // Every download starts now and runs in parallel; a failed one is reported when its turn comes.
   for (const url of new Set(ids.map(id => PROP_SPECS[id].url))) source.load(url).catch(() => {})
@@ -319,7 +330,10 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
         }
       }
       progress.settled++
-      if (!placed) progress.failed++
+      if (!placed) {
+        progress.failed++
+        markMissing(slot)
+      }
       report()
       if (placed) onChange()
       // Let a frame through between models.

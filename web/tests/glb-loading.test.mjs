@@ -349,3 +349,42 @@ test('a two-tone split paints each part one tone: no part is cut in half by the 
 
   assert.equal(chairSplit?.byPart, true, 'the chair is split by part')
 })
+
+test('an interactive object drawn by its model alone is reported missing when its model is not in', async () => {
+  const saved = { ...PROP_SPECS }
+  // No stand-in: the plant (file breaks), the bench lamp (loads), the car (heavy, skipped here).
+  // With a stand-in: the chair (file breaks, but its stand-in stays and keeps the hotspot).
+  PROP_SPECS.snakePlant = { url: '/models/plant.glb', fit: { y: 0.2 } }
+  PROP_SPECS.benchLamp = { url: '/models/lamp.glb', fit: { y: 0.2 } }
+  PROP_SPECS.porsche = { url: '/models/car.glb', fit: { x: 0.2 }, heavy: true }
+  PROP_SPECS.chair = { url: '/models/chair-broken.glb', fit: { y: 0.2 } }
+  const slots = slotsFor(['snakePlant', 'benchLamp', 'porsche', 'chair'], {
+    snakePlant: { fallback: [], interactiveId: 'snake-plant' },
+    benchLamp: { fallback: [], interactiveId: 'bench-lamp' },
+    porsche: { fallback: [], interactiveId: 'porsche-911' },
+    chair: { interactiveId: 'office-chair' },
+  })
+  const { fetchFile } = fakeFetch({ '/models/lamp.glb': glbResponse, '/models/car.glb': glbResponse })
+  const progress = []
+  let cleanup
+  try {
+    await capturingErrors(() => new Promise(resolve => {
+      cleanup = mountGlbProps(slots, {
+        skipHeavy: true, delay: 0, source: glbSource(fetchFile), onChange: () => {},
+        onProgress: p => {
+          progress.push(p)
+          if (p.settled === p.total) resolve()
+        },
+      })
+    }))
+    // The skipped car is missing from the start; the plant once its file has failed.
+    assert.deepEqual(progress[0].missing, ['porsche-911'])
+    assert.deepEqual(progress.at(-1).missing, ['porsche-911', 'snake-plant'])
+    assert.equal(progress.at(-1).failed, 2)
+    // Each report is a copy: a later one never changes an earlier one.
+    assert.deepEqual(progress[0].missing, ['porsche-911'])
+  } finally {
+    cleanup?.()
+    Object.assign(PROP_SPECS, saved)
+  }
+})
