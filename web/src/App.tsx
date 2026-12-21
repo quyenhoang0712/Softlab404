@@ -60,6 +60,7 @@ function SoftlabShell() {
           reconstructionRef,
           onSceneReady,
           onSceneError,
+          onAssetsProgress,
           onExitToTerminal,
         }) => {
           const RoomComponent = getRoomComponent(roomId, loadAttempt)
@@ -79,6 +80,7 @@ function SoftlabShell() {
                   reconstructionRef={reconstructionRef}
                   onSceneReady={onSceneReady}
                   onSceneError={onSceneError}
+                  onAssetsProgress={onAssetsProgress}
                   onExitToTerminal={onExitToTerminal}
                 />
               </Suspense>

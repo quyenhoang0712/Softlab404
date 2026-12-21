@@ -56,11 +56,12 @@ export class Model {
     this.cylinder([center.x, center.y, center.z], radius, radius, direction.length(), color, surface, [e.x, e.y, e.z])
   }
 
-  finish() {
+  /** Merges each surface's parts into one mesh; `finishes` overrides a surface's roughness and metalness. */
+  finish(finishes: Partial<Record<Exclude<Surface, 'light'>, { roughness: number, metalness: number }>> = {}) {
     for (const [name, parts] of this.batches) {
       const material = name === 'light'
         ? new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
-        : new T.MeshStandardMaterial({ ...surfaces[name], vertexColors: true })
+        : new T.MeshStandardMaterial({ ...surfaces[name], ...finishes[name], vertexColors: true })
       const mesh = new T.Mesh(mergeGeometries(parts)!, material)
       mesh.castShadow = name !== 'light'
       mesh.receiveShadow = name !== 'light'

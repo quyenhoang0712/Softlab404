@@ -4,6 +4,9 @@ import { Interior, walnut, oak, brass } from './interior'
 import type { V3 } from './geometry'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 
+/** Shelf heights from the floor, bottom to top. */
+export const shelfLevels = [0.79, 1.29, 1.8, 2.3, 2.81, 3.34] as const
+
 const jackets = ['#afa382', '#596355', '#d3bca1', '#845b48', '#363e3a', '#e3d7bf', '#8c8a75', '#b4795c', '#677673']
 
 function shelfGarden(scene: Interior, base: Matrix4, x: number, y: number) {
@@ -30,7 +33,21 @@ function shelfGarden(scene: Interior, base: Matrix4, x: number, y: number) {
   }
 }
 
-export function bookcase(scene: Interior, base: Matrix4, width: number, bays: number, seed: number, archive: boolean) {
+/**
+ * `emptyCells` lists `[bay, row]` compartments left bare for display pieces. The archive bay's
+ * hidden volume (bay 0, `archiveRow`) is never emptied, because its hotspot points at it.
+ * `omitShelves` leaves out shelf boards by index into `shelfLevels`, merging two compartments.
+ */
+export function bookcase(
+  scene: Interior,
+  base: Matrix4,
+  width: number,
+  bays: number,
+  seed: number,
+  archive: boolean,
+  emptyCells: readonly (readonly [number, number])[] = [],
+  { omitShelves = [] as readonly number[], archiveRow = 2 } = {},
+) {
   const rand = seeded(seed)
   const library = 'bookshelf'
   const box = (finish: 'wood' | 'matte' | 'metal' | 'glow', color: string, at: V3, size: V3, id: InteractiveId = library) =>
@@ -41,12 +58,13 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
   for (let i = 0; i <= bays; i++) {
     box('wood', walnut, [-width / 2 + i * bay, 1.73, 0.03], [0.065, 3.28, 0.53])
   }
-  const levels = [0.79, 1.29, 1.8, 2.3, 2.81, 3.34]
-  for (const y of levels) {
-    box('wood', walnut, [0, y, 0.04], [width + 0.065, 0.06, 0.56])
+  const levels = shelfLevels
+  levels.forEach((y, index) => {
+    const omitted = omitShelves.includes(index)
+    if (!omitted) box('wood', walnut, [0, y, 0.04], [width + 0.065, 0.06, 0.56])
     if (y > 1) scene.part('block', 'niche', '#ffffff', [0, y - 0.254, -0.135], [width - 0.045, 0.48, 0.012], undefined, base, library)
-    if (y > 1) box('glow', '#e9c891', [0, y - 0.036, 0.217], [width - 0.08, 0.013, 0.032])
-  }
+    if (y > 1 && !omitted) box('glow', '#e9c891', [0, y - 0.036, 0.217], [width - 0.08, 0.013, 0.032])
+  })
   for (let j = 0; j < bays; j++) {
     const left = -width / 2 + j * bay + 0.063
     const center = left + (bay - 0.12) / 2
@@ -57,19 +75,22 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
     }
     for (let row = 0; row < 5; row++) {
       const y = levels[row] + 0.032
+      const keepsArchive = archive && j === 0 && row === archiveRow
+      if (!keepsArchive && emptyCells.some(([bay, r]) => bay === j && r === row)) continue
       if (!archive && row === 3) {
         shelfGarden(scene, base, center - 0.1, y)
         continue
       }
       const style = (row + j * 2 + seed) % 5
       let x = left + 0.025
-      const stop = left + bay - (style < 2 ? 0.51 : 0.19)
+      // One tidy cluster per compartment; the rest of the shelf stays clear.
+      const stop = left + bay * 0.58
       let bookIndex = 0
       while (x < stop - 0.11) {
         const w = 0.036 + rand() * 0.068,
           h = 0.2 + rand() * 0.195,
           d = 0.21 + rand() * 0.095
-        const isArchive = archive && j === 0 && row === 2 && bookIndex === 0
+        const isArchive = archive && j === 0 && row === archiveRow && bookIndex === 0
         const z = 0.056 + rand() * 0.038 + (isArchive ? 0.12 : 0)
         // Natural leaning variation at cluster ends and subtle spine tilt without clipping neighbors
         const atClusterEnd = x + 0.25 > stop && (style === 3 || style === 4)
@@ -97,9 +118,9 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
         x += w + gap
         bookIndex += 1
       }
-      if (style === 0 || style === 4) {
-        const stackCount = style === 0 ? 3 : 2
-        for (let k = 0; k < stackCount; k++) {
+      // A single short stack of lying books in some compartments; no storage boxes.
+      if (style === 0) {
+        for (let k = 0; k < 2; k++) {
           const stackH = 0.048 + rand() * 0.016
           const pos: V3 = [left + bay - 0.35 + (rand() - 0.5) * 0.03, y + stackH / 2 + k * 0.056, 0.082 + (rand() - 0.5) * 0.016]
           scene.part(
@@ -113,10 +134,6 @@ export function bookcase(scene: Interior, base: Matrix4, width: number, bays: nu
             library,
           )
         }
-      } else if (style === 1) {
-        box('matte', '#aaa591', [left + bay - 0.33, y + 0.105, 0.085], [0.32, 0.21, 0.285])
-        box('matte', '#c8bda7', [left + bay - 0.33, y + 0.205, 0.085], [0.337, 0.032, 0.3])
-        box('metal', brass, [left + bay - 0.33, y + 0.121, 0.23], [0.097, 0.045, 0.009])
       }
     }
   }

@@ -10,6 +10,15 @@ export type TransitionPhase =
 
 export type ReconstructionStage = 'hidden' | 'wireframe' | 'materials' | 'lighting' | 'active'
 
+/** The room's 3D models while they load: each settles loaded, or failed (its stand-in stays). */
+export interface AssetProgress {
+  total: number
+  settled: number
+  failed: number
+  /** The file being fitted, or the last one settled. */
+  current?: string
+}
+
 // Target timeline in milliseconds (~2.8s total once assets are ready).
 export const RECONSTRUCTION_TIMELINE_MS = {
   connectingEnd: 700,
@@ -18,6 +27,8 @@ export const RECONSTRUCTION_TIMELINE_MS = {
   lightingEnd: 2800,
   sceneTimeout: 12000,
   animationStallTimeout: 6500,
+  /** After the first frame, longest wait for the models before the reconstruction starts anyway. */
+  assetWaitTimeout: 7000,
   reducedMotionReveal: 240,
 } as const
 

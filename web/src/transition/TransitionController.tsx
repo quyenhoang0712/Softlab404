@@ -9,7 +9,7 @@ import { canRenderRoom, preloadRoomResources } from '../rooms/roomLoader'
 import type { ReconstructionProgressState } from '../scene/RoomScene'
 import { softlabSound } from '../terminal/sound'
 import { TerminalWindow } from '../terminal/TerminalWindow'
-import { computeRealConnectionProgress, getConnectionSequenceLines } from './ConnectionSequence'
+import { computeRealConnectionProgress, getConnectionSequenceLines, type AssetStatus } from './ConnectionSequence'
 import {
   isSceneMountedPhase,
   isTerminalVisiblePhase,
@@ -17,6 +17,7 @@ import {
   phaseAtElapsedMs,
   RECONSTRUCTION_TIMELINE_MS,
   toReconstructionStage,
+  type AssetProgress,
   type ReconstructionStage,
   type TransitionPhase,
 } from './types'
@@ -29,6 +30,7 @@ interface TransitionControllerProps {
     reconstructionRef: RefObject<ReconstructionProgressState>
     onSceneReady: () => void
     onSceneError: (msg: string) => void
+    onAssetsProgress: (progress: AssetProgress) => void
     onExitToTerminal: () => void
   }) => React.ReactNode
 }
@@ -45,6 +47,9 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   const [chunkLoaded, setChunkLoaded] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
   const [sceneError, setSceneError] = useState<string | null>(null)
+  // The room's .glb models: the loading screen stays until each has settled, or the wait times out.
+  const [assets, setAssets] = useState<AssetProgress | null>(null)
+  const [assetsTimedOut, setAssetsTimedOut] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [elapsedMs, setElapsedMs] = useState(0)
 
@@ -60,6 +65,12 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   sceneReadyRef.current = sceneReady
   const sceneErrorRef = useRef(sceneError)
   sceneErrorRef.current = sceneError
+  const assetsReady = assetsTimedOut || (assets !== null && assets.settled >= assets.total)
+  // The reconstruction starts when the first frame is in and the models are in place: never with
+  // the room half-furnished, so nothing pops in once the wireframe has drawn it.
+  const roomReady = sceneReady && assetsReady
+  const roomReadyRef = useRef(roomReady)
+  roomReadyRef.current = roomReady
 
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -93,6 +104,8 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     setChunkLoaded(false)
     setSceneReady(false)
     setSceneError(null)
+    setAssets(null)
+    setAssetsTimedOut(false)
     reconstructionRef.current = { stage: 'hidden', progress: 0 }
   }, [stopTimeline])
 
@@ -130,6 +143,18 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true)
+  }, [])
+
+  const handleAssetsProgress = useCallback((progress: AssetProgress) => {
+    setAssets(prev =>
+      prev &&
+      prev.total === progress.total &&
+      prev.settled === progress.settled &&
+      prev.failed === progress.failed &&
+      prev.current === progress.current
+        ? prev
+        : { ...progress },
+    )
   }, [])
 
   const handleSceneError = useCallback((msg: string) => {
@@ -238,7 +263,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
       const dt = Math.min(48, Math.max(0, now - prevNow))
       prevNow = now
 
-      if (!sceneReadyRef.current) {
+      if (!roomReadyRef.current) {
         effectiveElapsed = Math.min(effectiveElapsed + dt, RECONSTRUCTION_TIMELINE_MS.connectingEnd - 1)
       } else {
         if (effectiveElapsed < RECONSTRUCTION_TIMELINE_MS.connectingEnd) {
@@ -299,13 +324,26 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
 
   // Reduced motion: no timeline, reveal shortly once the scene is ready.
   useEffect(() => {
-    if (!prefersReduced || phase !== 'lighting' || !sceneReady || sceneError) return
+    if (!prefersReduced || phase !== 'lighting' || !roomReady || sceneError) return
     const id = window.setTimeout(() => {
       reconstructionRef.current = { stage: 'active', progress: 1 }
       setPhase('completed')
     }, RECONSTRUCTION_TIMELINE_MS.reducedMotionReveal)
     return () => window.clearTimeout(id)
-  }, [prefersReduced, phase, sceneReady, sceneError])
+  }, [prefersReduced, phase, roomReady, sceneError])
+
+  // Models that take too long do not hold the room back: after assetWaitTimeout from the first
+  // frame the reconstruction starts, and the rest go on loading and swap in as they arrive.
+  const running = isTransitionRunning(phase)
+  useEffect(() => {
+    if (!running || !sceneReady || assetsReady || sceneError) return
+    const timer = window.setTimeout(() => {
+      console.warn('[GLB Load] still loading after the wait: the room opens and they swap in as they arrive')
+      setAssetsTimedOut(true)
+    }, RECONSTRUCTION_TIMELINE_MS.assetWaitTimeout)
+    return () => window.clearTimeout(timer)
+    // On `running`, not `phase`: the wait spans one entry, whatever the phase does meanwhile.
+  }, [running, sceneReady, assetsReady, sceneError])
 
   // Safety recovery: if animation stalls despite scene readiness, safely reveal Workspace;
   // if scene fails to initialize within sceneTimeout, surface real error with Retry/Return.
@@ -317,13 +355,15 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
       }, RECONSTRUCTION_TIMELINE_MS.sceneTimeout)
       return () => window.clearTimeout(timer)
     }
+    // Waiting on the models has a timer of its own; the stall clock starts with the reconstruction.
+    if (!assetsReady) return
     const recoveryTimer = window.setTimeout(() => {
       stopTimeline()
       reconstructionRef.current = { stage: 'active', progress: 1 }
       setPhase('completed')
     }, RECONSTRUCTION_TIMELINE_MS.animationStallTimeout)
     return () => window.clearTimeout(recoveryTimer)
-  }, [phase, sceneReady, sceneError, handleSceneError, stopTimeline, t.terminal.loadErrorHint])
+  }, [phase, sceneReady, assetsReady, sceneError, handleSceneError, stopTimeline, t.terminal.loadErrorHint])
 
   const showRoom = canRenderRoom(activeRoom) && isSceneMountedPhase(phase)
   const showTerminal =
@@ -332,16 +372,26 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
       (phase === 'wireframe' && elapsedMs < RECONSTRUCTION_TIMELINE_MS.connectingEnd + 280))
   const revealStage = toReconstructionStage(phase)
 
+  const assetStatus = useMemo<AssetStatus | null>(
+    () => (assets ? { ...assets, ready: assetsReady, timedOut: assetsTimedOut } : null),
+    [assets, assetsReady, assetsTimedOut],
+  )
+
   const connectionLines = useMemo(() => {
     if (!activeRoom || !isTransitionRunning(phase)) return []
     const room = getRoom(activeRoom)
-    return getConnectionSequenceLines(room, lang, chunkLoaded, sceneReady, phase, elapsedMs)
-  }, [activeRoom, phase, lang, chunkLoaded, sceneReady, elapsedMs])
+    return getConnectionSequenceLines(room, lang, chunkLoaded, sceneReady, phase, elapsedMs, assetStatus)
+  }, [activeRoom, phase, lang, chunkLoaded, sceneReady, elapsedMs, assetStatus])
 
   const connectionProgress = useMemo(() => {
     if (!isTransitionRunning(phase)) return 0
-    return computeRealConnectionProgress({ phase, chunkLoaded, sceneReady, elapsedMs })
-  }, [phase, chunkLoaded, sceneReady, elapsedMs])
+    return computeRealConnectionProgress({ phase, chunkLoaded, sceneReady, elapsedMs, assets: assetStatus })
+  }, [phase, chunkLoaded, sceneReady, elapsedMs, assetStatus])
+
+  const connectionDetail =
+    assetStatus && phase === 'connecting' && sceneReady
+      ? `${Math.min(assetStatus.settled, assetStatus.total)}/${assetStatus.total} ${lang === 'vi' ? 'mô hình' : 'models'}`
+      : undefined
 
   const statusText = useMemo(() => {
     if (phase === 'wireframe') return t.terminal.reconstructing
@@ -364,6 +414,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
           reconstructionRef,
           onSceneReady: handleSceneReady,
           onSceneError: handleSceneError,
+          onAssetsProgress: handleAssetsProgress,
           onExitToTerminal: handleExitToTerminal,
         })}
 
@@ -375,6 +426,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
           soundEnabled={soundEnabled}
           connectionLines={connectionLines}
           connectionProgress={connectionProgress}
+          connectionDetail={connectionDetail}
           sceneError={sceneError}
           onBootComplete={handleBootComplete}
           onToggleSound={handleToggleSound}

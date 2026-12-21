@@ -1,13 +1,13 @@
 import { copyTextSafely } from '../../../utils/clipboard'
 import { usePublicControls } from '../../../config/publicControls'
 import { track } from '../../../analytics/events'
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
-import type { ReconstructionProgressState, RoomCommand, View } from '../../../scene/RoomScene'
-import type { ReconstructionStage } from '../../../transition/types'
+import type { FrameInsets, ReconstructionProgressState, RoomCommand, View } from '../../../scene/RoomScene'
+import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
@@ -18,6 +18,42 @@ import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
+
+/**
+ * How far the header and footer reach over the 3D stage, in CSS pixels. On desktop the stage fills
+ * the window under a floating HUD; the room frames itself in the band between the bars. In the
+ * stacked mobile layout the bars sit outside the stage and both insets are 0. Layout offsets, not
+ * client rects, so the bars' reveal slide (a transform) does not shift the frame.
+ */
+function useHudInsets(
+  stageRef: RefObject<HTMLElement | null>,
+  topRef: RefObject<HTMLElement | null>,
+  bottomRef: RefObject<HTMLElement | null>,
+): FrameInsets {
+  const [insets, setInsets] = useState<FrameInsets>({ top: 0, bottom: 0 })
+  useLayoutEffect(() => {
+    const measure = () => {
+      const stage = stageRef.current
+      if (!stage) return
+      const top = topRef.current, bottom = bottomRef.current
+      const stageTop = stage.offsetTop, stageBottom = stage.offsetTop + stage.offsetHeight
+      const next = {
+        top: top ? Math.max(0, Math.round(top.offsetTop + top.offsetHeight - stageTop)) : 0,
+        bottom: bottom ? Math.max(0, Math.round(stageBottom - bottom.offsetTop)) : 0,
+      }
+      setInsets(prev => (prev.top === next.top && prev.bottom === next.bottom ? prev : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const ref of [stageRef, topRef, bottomRef]) if (ref.current) observer.observe(ref.current)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [stageRef, topRef, bottomRef])
+  return insets
+}
 
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onFailure: (error: Error) => void },
@@ -37,6 +73,7 @@ interface VisionRoomShellProps {
   setView: (view: View) => void
   onSceneReady: () => void
   onSceneError: (msg: string) => void
+  onAssetsProgress?: (progress: AssetProgress) => void
   onExitToTerminal: () => void
 }
 
@@ -48,6 +85,7 @@ function VisionRoomShell({
   setView,
   onSceneReady,
   onSceneError,
+  onAssetsProgress,
   onExitToTerminal,
 }: VisionRoomShellProps) {
   const { lang, setLang, t } = useI18n()
@@ -66,6 +104,10 @@ function VisionRoomShell({
   const [cursorPos, setCursorPos] = useState<CursorPoint | null>(null)
   const command = useRef<((command: RoomCommand) => void) | null>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLElement>(null)
+  const topbarRef = useRef<HTMLElement>(null)
+  const controlBarRef = useRef<HTMLElement>(null)
+  const hudInsets = useHudInsets(stageRef, topbarRef, controlBarRef)
   const notifiedReady = useRef(false)
 
   const markReady = useCallback(() => {
@@ -80,9 +122,11 @@ function VisionRoomShell({
     if (failed && !notifiedReady.current) {
       track('webgl_error')
       notifiedReady.current = true
+      // No 3D room, so no models to wait for.
+      onAssetsProgress?.({ total: 0, settled: 0, failed: 0 })
       onSceneReady()
     }
-  }, [failed, onSceneReady])
+  }, [failed, onSceneReady, onAssetsProgress])
 
   const focusMonitor = useCallback(() => {
     setView(failed ? 'room' : 'focusing')
@@ -192,6 +236,24 @@ function VisionRoomShell({
       )
       return
     }
+    if (id === 'turntable') {
+      // Read the state before toggling: the snapshot is updated synchronously.
+      const nextPlaying = !musicEngine.getSnapshot().playing
+      musicEngine.togglePlay()
+      showRoomToast(
+        lang === 'vi'
+          ? `Đĩa than: ${nextPlaying ? 'Đang phát' : 'Đã dừng'}`
+          : `Turntable: ${nextPlaying ? 'Playing' : 'Paused'}`,
+        {
+          label: lang === 'vi' ? 'Danh sách nhạc' : 'Playlist',
+          onClick: () => {
+            setRoomToast(null)
+            vision.openWorkspace('music_player')
+          },
+        },
+      )
+      return
+    }
     const entry = INTERACTIVE_REGISTRY[id]
     if (!entry) return
     vision.openWorkspace(entry.workspace)
@@ -278,7 +340,7 @@ function VisionRoomShell({
     >
       <div className="space-backdrop" aria-hidden="true" />
 
-      <header className="topbar">
+      <header className="topbar" ref={topbarRef}>
         <div className="brand-stack">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">&gt;_</span>
@@ -358,7 +420,7 @@ function VisionRoomShell({
         </div>
       )}
 
-      <section className="stage" aria-label="softlab node_01 workspace">
+      <section className="stage" ref={stageRef} aria-label="softlab node_01 workspace">
         <div
           ref={viewportRef}
           className="scene-viewport"
@@ -371,6 +433,8 @@ function VisionRoomShell({
               y: e.clientY - rect.top,
               boundsW: rect.width,
               boundsH: rect.height,
+              safeTop: hudInsets.top,
+              safeBottom: hudInsets.bottom,
             })
           }}
           onMouseLeave={() => {
@@ -397,6 +461,8 @@ function VisionRoomShell({
                   vision={vision}
                   commandRef={command}
                   activeHotspotId={activeHotspotId}
+                  frameInsets={hudInsets}
+                  onModelsProgress={onAssetsProgress}
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
                   onFocusMonitor={() => {
@@ -438,7 +504,7 @@ function VisionRoomShell({
         onSelectObject={handleSelectInteractive}
       />
 
-      <footer className="control-bar">
+      <footer className="control-bar" ref={controlBarRef}>
         <span className="credit-mark room-credit">{SYSTEM_CONFIG.creditText}</span>
 
         <div className="tools" role="group" aria-label={lang === 'vi' ? 'Điều khiển góc nhìn 3D' : '3D Camera controls'}>
@@ -490,6 +556,7 @@ interface VisionRoomProps {
   reconstructionRef?: RefObject<ReconstructionProgressState>
   onSceneReady: () => void
   onSceneError: (msg: string) => void
+  onAssetsProgress?: (progress: AssetProgress) => void
   onExitToTerminal: () => void
 }
 
@@ -499,6 +566,7 @@ export function VisionRoom({
   reconstructionRef,
   onSceneReady,
   onSceneError,
+  onAssetsProgress,
   onExitToTerminal,
 }: VisionRoomProps) {
   const [view, setView] = useState<View>('room')
@@ -519,6 +587,7 @@ export function VisionRoom({
         setView={setView}
         onSceneReady={onSceneReady}
         onSceneError={onSceneError}
+        onAssetsProgress={onAssetsProgress}
         onExitToTerminal={onExitToTerminal}
       />
     </VisionProvider>

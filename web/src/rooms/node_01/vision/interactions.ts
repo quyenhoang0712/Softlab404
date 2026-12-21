@@ -12,6 +12,7 @@ export type InteractiveId =
   | 'lighting_bar'
   | 'notebook'
   | 'coffee'
+  | 'turntable'
 
 export type WorkspaceId =
   | 'vision_workspace'
@@ -40,6 +41,7 @@ export type InteractiveIconName =
   | 'lightbar'
   | 'notebook'
   | 'coffee'
+  | 'record'
 
 export interface InteractiveMeta {
   id: InteractiveId
@@ -58,7 +60,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'main_computer',
     workspace: 'vision_workspace',
     icon: 'monitor',
-    anchor: [-0.41, 1.84, -2.12],
+    anchor: [-3.205, 1.28, -0.945],
     priority: 100,
     name: { en: 'Vision Studio', vi: 'Vision Studio' },
     description: {
@@ -71,7 +73,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'bookshelf',
     workspace: 'cv_library',
     icon: 'book',
-    anchor: [-3.14, 2.62, 1.67],
+    anchor: [-3.3, 1.68, 1.52],
     priority: 90,
     name: { en: 'Vision Library', vi: 'Thư viện thị giác' },
     description: {
@@ -84,7 +86,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'macbook',
     workspace: 'dev_terminal',
     icon: 'terminal',
-    anchor: [-3.11, 1.45, -0.66],
+    anchor: [-3.215, 1.0, 0.284],
     priority: 85,
     name: { en: 'PIP Terminal', vi: 'PIP Terminal' },
     description: {
@@ -97,7 +99,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'compute_node',
     workspace: 'vehicle_vision',
     icon: 'car',
-    anchor: [0.235, 1.16, -1.99],
+    anchor: [-3.455, 0.88, -1.78],
     priority: 80,
     name: { en: 'Vehicle Vision', vi: 'Thị giác xe' },
     description: {
@@ -110,7 +112,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'lighting_lamp',
     workspace: 'lighting_panel',
     icon: 'lamp',
-    anchor: [-3.17, 1.54, 0.27],
+    anchor: [-3.45, 1.15, 0.77],
     priority: 72,
     name: { en: 'Desk Lamp', vi: 'Đèn bàn' },
     description: {
@@ -123,7 +125,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'speakers',
     workspace: 'music_player',
     icon: 'speaker',
-    anchor: [-0.002, 1.31, -2.47],
+    anchor: [-3.425, 0.98, -1.45],
     priority: 65,
     name: { en: 'Speakers', vi: 'Loa bàn' },
     description: {
@@ -136,7 +138,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'clock',
     workspace: 'clock_panel',
     icon: 'clock',
-    anchor: [-0.026, 1.17, -1.719],
+    anchor: [-3.37, 0.8, -0.785],
     priority: 60,
     minZoomRatio: 0.78,
     name: { en: 'Flip Clock', vi: 'Đồng hồ bàn' },
@@ -150,7 +152,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'lighting_bar',
     workspace: 'lighting_panel',
     icon: 'lightbar',
-    anchor: [-1.02, 2.08, -2.13],
+    anchor: [-3.44, 1.45, -0.785],
     priority: 55,
     minZoomRatio: 0.8,
     name: { en: 'Light Bar', vi: 'Đèn thanh' },
@@ -164,7 +166,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'notebook',
     workspace: 'changelog',
     icon: 'notebook',
-    anchor: [-2.866, 1.055, 0.27],
+    anchor: [-3.08, 0.78, 0.653],
     priority: 50,
     minZoomRatio: 0.82,
     name: { en: 'Notebook', vi: 'Sổ tay' },
@@ -178,7 +180,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'coffee',
     workspace: 'coffee_break',
     icon: 'coffee',
-    anchor: [-2.08, 1.17, -1.79],
+    anchor: [-3.04, 0.88, -0.285],
     priority: 45,
     minZoomRatio: 0.82,
     name: { en: 'Coffee', vi: 'Cà phê' },
@@ -188,11 +190,24 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     },
     tooltip: { en: 'Quiet pause', vi: 'Khoảng nghỉ nhẹ' },
   },
+  turntable: {
+    id: 'turntable',
+    workspace: 'music_player',
+    icon: 'record',
+    anchor: [-3.45, 0.68, 1.52],
+    priority: 62,
+    name: { en: 'Turntable', vi: 'Mâm đĩa than' },
+    description: {
+      en: 'Play or pause music',
+      vi: 'Bật hoặc tắt nhạc nền',
+    },
+    tooltip: { en: 'Play / pause music', vi: 'Bật / tắt nhạc nền' },
+  },
   hidden_archive: {
     id: 'hidden_archive',
     workspace: 'hidden_archive',
     icon: 'lock',
-    anchor: [-3.12, 2.1, 2.75],
+    anchor: [-3.35, 1.6, 1.72],
     priority: 40,
     name: { en: 'Unlisted Volume', vi: 'Tập lưu trữ ẩn' },
     description: {
@@ -233,6 +248,7 @@ const DOCK_OBJECT_ORDER: readonly InteractiveId[] = [
   'bookshelf',
   'compute_node',
   'speakers',
+  'turntable',
   'clock',
   'lighting_lamp',
   'lighting_bar',

@@ -23,7 +23,7 @@ test('interactive registry contains the active studio’s bilingual objects with
   const activeIds = INTERACTIVE_LIST.map(item => item.id).sort()
   assert.deepEqual(activeIds, [
     'bookshelf', 'clock', 'coffee', 'compute_node', 'hidden_archive', 'lighting_bar',
-    'lighting_lamp', 'macbook', 'main_computer', 'notebook', 'speakers',
+    'lighting_lamp', 'macbook', 'main_computer', 'notebook', 'speakers', 'turntable',
   ])
   for (const item of INTERACTIVE_LIST) {
     assert.equal(INTERACTIVE_REGISTRY[item.id], item)
@@ -33,6 +33,7 @@ test('interactive registry contains the active studio’s bilingual objects with
   }
   assert.equal(INTERACTIVE_REGISTRY.hidden_archive.workspace, 'hidden_archive')
   assert.equal(INTERACTIVE_REGISTRY.compute_node.workspace, 'vehicle_vision')
+  assert.equal(INTERACTIVE_REGISTRY.turntable.workspace, 'music_player')
 })
 
 test('dev terminal engine handles whitelisted commands, updated protocol outputs, and blocks arbitrary commands', () => {

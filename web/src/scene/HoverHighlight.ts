@@ -60,8 +60,9 @@ export class HoverHighlightController {
       positions.push(v.x + nudge.x, v.y + nudge.y, v.z + nudge.z)
     }
 
+    // Only what is shown: a procedural stand-in hidden behind a .glb model keeps its tag but gets no outline.
     const collect = (root: T.Group) => {
-      root.traverse(obj => {
+      root.traverseVisible(obj => {
         if (positions.length / 3 >= maxVerts) return
         if (!('isMesh' in obj && (obj as T.Mesh).isMesh)) return
         const mesh = obj as T.Mesh
@@ -114,6 +115,18 @@ export class HoverHighlightController {
     this.cache.set(id, segments)
     this.group.add(segments)
     return segments
+  }
+
+  /** Forgets the cached outlines, after models were swapped in or out. */
+  reset(): void {
+    for (const segments of this.cache.values()) {
+      segments.removeFromParent()
+      segments.geometry.dispose()
+    }
+    this.cache.clear()
+    const active = this.activeId
+    this.activeId = null
+    if (active) this.setHovered(active)
   }
 
   setHovered(id: InteractiveId | null): void {

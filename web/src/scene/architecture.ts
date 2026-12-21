@@ -1,17 +1,92 @@
 import * as T from 'three'
 import { floorboards, shadowMap, texture, wallPlasterTextures } from './artwork'
 import { picture, type V3 } from './geometry'
-import { Interior, brass, halfPi, iron, oak, walnut } from './interior'
+import { Interior, halfPi, walnut } from './interior'
+import { doorLeaf } from './door'
 import { paintView } from './sideWindow'
-import { chairPosition } from './workstationLayout'
+import {
+  CV_DESK, chairWorldPosition, deskBack, deskFront, deskLeft, deskRight, deskToWorld, deskYaw,
+} from './workstationLayout'
 import type { Daypart } from './lighting'
 
-const width = 7.8,
-  depth = 6.0,
-  height = 3.55
+// Real metres throughout: 1 unit = 1 m. Two walls meet in the back-left corner: wall A, the window
+// wall (inner face x = -3.725), and wall B, the door wall (inner face z = -2.82). The other two
+// sides are open, like a cut-away model. The floor inside the walls is ROOM_W × ROOM_D.
+export const ROOM_W = 4.8
+export const ROOM_D = 4.8
+export const WALL_H = 2.75
+const wallA = -3.725
+const wallB = -2.82
+export const roomBounds = { x0: wallA - 0.175, x1: wallA + ROOM_W, z0: wallB - 0.18, z1: wallB + ROOM_D } as const
+/** The ROOM_W × ROOM_D floor between the walls' inner faces and the two open edges. */
+export const roomFloor = { x0: wallA, x1: wallA + ROOM_W, z0: wallB, z1: wallB + ROOM_D } as const
+/** The floorboards' face: the rug and everything standing on the floor rest on it. */
+export const FLOOR_Y = 0.006
+const width = roomBounds.x1 - roomBounds.x0,
+  depth = roomBounds.z1 - roomBounds.z0,
+  height = WALL_H
+export const roomFloorCenter: V3 = [(roomBounds.x0 + roomBounds.x1) / 2, 0, (roomBounds.z0 + roomBounds.z1) / 2]
+const [floorX, , floorZ] = roomFloorCenter
 const postWidth = 0.09
-const backPostStart = width / 2 - postWidth
-const windowPostStart = depth / 2 - postWidth
+const backPostStart = roomBounds.x1 - postWidth
+const windowPostStart = roomBounds.z1 - postWidth
+
+/** The two one-bay bookcases, symmetrical: wall A's open end and wall B's open end, behind the door. */
+export const BOOKCASE = { width: 0.72, depth: 0.42, height: 2.15 } as const
+// `bookcase()` is drawn in its own joinery units (3.37 tall, 0.555 deep); its frame scales it to size.
+export const bookcaseScale = BOOKCASE.height / 3.37
+export const bookcaseDepthScale = BOOKCASE.depth / 0.555
+/** The width to hand `bookcase()` so that, with its end uprights, it scales to BOOKCASE.width. */
+export const bookcaseDrawnWidth = BOOKCASE.width / bookcaseScale - 0.065
+const bookcaseBackDepth = 0.235 * bookcaseDepthScale + 0.004
+export const backBookcaseX = backPostStart - 0.01 - BOOKCASE.width / 2
+export const backBookcaseZ = wallB + bookcaseBackDepth
+export const sideBookcasePosition: V3 = [wallA + bookcaseBackDepth, 0, windowPostStart - 0.01 - BOOKCASE.width / 2]
+
+/** The door, just left of the back bookcase: clear opening and head height. */
+export const DOOR = { width: 0.9, height: 2.1 } as const
+const casing = 0.068
+export const doorCenterX = backBookcaseX - BOOKCASE.width / 2 - 0.02 - casing / 2 - DOOR.width / 2
+export const doorCasingLeft = doorCenterX - DOOR.width / 2 - casing / 2
+
+/** The night window on wall A, centred over the desk. */
+export const WINDOW = { width: 2.35, height: 1.35, sill: 0.95 } as const
+const windowCenterZ = deskToWorld([(deskLeft + deskRight) / 2, 0, 0])[2]
+
+/** The messy glass board on wall B, left of the plant. */
+export const glassBoardSize = { width: 1.45, height: 1.0 } as const
+export const glassBoardCenterY = 1.5
+// The snake plant (about 0.5 m across at 1.05 m tall) stands between the board and the door casing.
+export const floorPlantPosition: V3 = [doorCasingLeft - 0.03 - 0.25, 0, wallB + 0.3]
+export const glassBoardX = floorPlantPosition[0] - 0.25 - glassBoardSize.width / 2
+/** The wall rack (pegboard, shelf and oscilloscope) between the corner and the board. */
+export const wallRack = { width: 0.95, x: glassBoardX - glassBoardSize.width / 2 - 0.03 - 0.95 / 2 } as const
+
+/** The computer-vision desk along wall A, between the left bookcase and the slatted corner. */
+export { CV_DESK }
+const cvDeskFront = deskToWorld([0, 0, deskFront])[0]
+
+// The hardware bench stands in the middle of the floor, parallel to wall A, exactly 1.15 m from
+// the desk's front edge: room for the desk chair to turn.
+// Bench-local x runs along its length (toward the back wall), local z across it (toward the door side).
+export const labBenchSize = { length: 2.55, depth: 0.9, height: 0.75, top: 0.05 } as const
+export const labBenchYaw = Math.PI / 2
+export const labBenchPosition: V3 = [cvDeskFront + 1.15 + labBenchSize.depth / 2, 0, -0.62]
+/** A long anti-static runner down the middle of the bench (bench-local x, centred in depth). */
+// The black mat stops 0.25 m short of the left end, so the soldering station stands on the walnut.
+export const labBenchMat = { x: 0.17, length: 1.86, depth: 0.32 } as const
+/** Bench-local [x, z] to world [x, z]. */
+export function benchToWorld(x: number, z: number): [number, number] {
+  const c = Math.cos(labBenchYaw), s = Math.sin(labBenchYaw)
+  return [labBenchPosition[0] + x * c + z * s, labBenchPosition[2] - x * s + z * c]
+}
+// The woven rug lies in front of the bench, on the door side where one stands to work, clear of
+// its legs. width runs along world x, depth along world z; 10 mm thick, its y the centre of that,
+// lying on the floorboards (their face at FLOOR_Y).
+export const rugSize = { width: 1.15, depth: 2.25, thickness: 0.01 } as const
+export const rugPosition: V3 = [
+  labBenchPosition[0] + labBenchSize.depth / 2 + 0.08 + rugSize.width / 2, 0.0065 + rugSize.thickness / 2, labBenchPosition[2],
+]
 
 function plate(scene: Interior, at: V3, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const map = texture(512, 96, draw)
@@ -22,7 +97,7 @@ function plate(scene: Interior, at: V3, w: number, h: number, draw: (ctx: Canvas
 function createWallPlasterMaterial(): T.MeshStandardMaterial {
   const { map, bumpMap } = wallPlasterTextures()
   return new T.MeshStandardMaterial({
-    color: '#B9AD9C',
+    color: '#D3C7B3',
     map,
     bumpMap,
     bumpScale: 0.0022,
@@ -52,45 +127,52 @@ function worldScaledBox(sx: number, sy: number, sz: number): T.BoxGeometry {
 }
 
 function windowWall(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
+  // Centred over the desk, its sill 0.2 m above the desk top.
   const x = -3.81,
-    z = -1.055,
-    cy = 2.24,
-    w = 2.78,
-    h = 1.52
+    z = windowCenterZ,
+    w = WINDOW.width,
+    h = WINDOW.height,
+    cy = WINDOW.sill + h / 2
   const edge = (za: number, zb: number, bottom: number, top: number) =>
     scene.mesh(
       worldScaledBox(0.17, top - bottom, zb - za),
       wallMaterial,
       [x, (bottom + top) / 2, (za + zb) / 2],
     )
-  edge(-3, z - w / 2, 0, height)
+  edge(roomBounds.z0, z - w / 2, 0, height)
   edge(z + w / 2, windowPostStart, 0, height)
   edge(z - w / 2, z + w / 2, 0, cy - h / 2)
   edge(z - w / 2, z + w / 2, cy + h / 2, height)
 
-  const view = texture(600, 400, (ctx) => paintView(ctx, 'day'))
+  // The view is painted at 1.5× its 600 × 400 design size so the moon and skyline stay crisp.
+  const viewScale = 1.5
+  const view = texture(600 * viewScale, 400 * viewScale, (ctx) => {
+    ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0)
+    paintView(ctx, 'day')
+  })
   const ctx = (view.image as HTMLCanvasElement).getContext('2d')!
   picture(scene.root, [w, h], [x - 0.048, cy, z], [0, halfPi, 0], new T.MeshBasicMaterial({ map: view, toneMapped: false }))
   const trim = (y: number, zz: number, sy: number, sz: number, thick: number, color: string) =>
     scene.part('board', 'wood', color, [-3.72, y, zz], [thick, sy, sz])
+  // Dark walnut frame and a 4 × 3 grid of glazing bars.
+  const frame = '#4e3324'
   for (const side of [-1, 1]) {
-    trim(cy, z + (side * w) / 2, h + 0.09, 0.065, 0.16, oak)
-    trim(cy + (side * h) / 2, z, 0.067, w + 0.1, 0.16, oak)
+    trim(cy, z + (side * w) / 2, h + 0.1, 0.075, 0.17, frame)
+    trim(cy + (side * h) / 2, z, 0.075, w + 0.1, 0.17, frame)
   }
-  trim(cy - h / 2 - 0.04, z, 0.078, w + 0.2, 0.35, oak)
-  for (const off of [-w / 6, w / 6]) trim(cy, z + off, h, 0.032, 0.07, '#8e795e')
-  trim(cy - 0.18, z, 0.03, w, 0.06, '#8e795e')
-  // Folded linen Roman blind and its timber headrail sit inside the reveal.
-  for (let i = 0; i < 4; i++) {
-    scene.part(
-      'pillow',
-      'fabric',
-      ['#c7bda6', '#dfd2b9', '#eae0ca', '#d5c7af'][i],
-      [-3.68 + i * 0.009, cy + h / 2 - 0.035 - i * 0.072, z],
-      [0.064, 0.12, w - 0.05],
-    )
-  }
-  trim(cy + h / 2 + 0.035, z, 0.08, w + 0.16, 0.21, walnut)
+  // The sill stays shallow (12 cm into the room) so nothing on the desk runs into it.
+  trim(cy - h / 2 - 0.045, z, 0.07, w + 0.22, 0.24, frame)
+  for (const off of [-w / 4, 0, w / 4]) trim(cy, z + off, h, 0.034, 0.07, frame)
+  for (const off of [-h / 6, h / 6]) trim(cy + off, z, 0.034, w, 0.07, frame)
+  // A charcoal roller blind, smooth matte cloth, rolled up tight under the head of the frame: it
+  // drops 13 % of the window, on a slim black metal hem bar, and leaves the moon in view.
+  const charcoal = '#2c2e33'
+  const top = cy + h / 2 - 0.038,
+    drop = h * 0.13,
+    span = w - 0.08
+  scene.rod([-3.645, top - 0.022, z - span / 2 - 0.02], [-3.645, top - 0.022, z + span / 2 + 0.02], 0.044, charcoal, undefined, 'matte')
+  scene.part('board', 'matte', charcoal, [-3.655, top - 0.03 - drop / 2, z], [0.005, drop, span])
+  scene.part('block', 'metal', '#1d1d1f', [-3.654, top - 0.03 - drop, z], [0.012, 0.01, span + 0.01])
   return (part: Daypart, timeSec = 0) => {
     paintView(ctx, part, timeSec)
     view.needsUpdate = true
@@ -98,20 +180,20 @@ function windowWall(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
 }
 
 function backWallWithDoor(scene: Interior, wallMaterial: T.MeshStandardMaterial) {
-  const cx = 2.92, jamb = 0.047, opening = 1.14, head = 2.62
+  const cx = doorCenterX, jamb = 0.047, opening = DOOR.width, head = DOOR.height
   const left = cx - opening / 2, right = cx + opening / 2
   const wall = new T.Shape()
-  wall.moveTo(-width / 2, 0)
+  wall.moveTo(roomBounds.x0, 0)
   wall.lineTo(left, 0)
   wall.lineTo(left, head)
   wall.lineTo(right, head)
   wall.lineTo(right, 0)
   wall.lineTo(backPostStart, 0)
   wall.lineTo(backPostStart, height)
-  wall.lineTo(-width / 2, height)
+  wall.lineTo(roomBounds.x0, height)
   wall.closePath()
   scene.mesh(new T.ExtrudeGeometry(wall, { depth: 0.18, bevelEnabled: false }),
-    wallMaterial, [0, 0, -3])
+    wallMaterial, [0, 0, roomBounds.z0])
 
   // Seat the jamb inside the opening, with the architrave slightly proud of the plaster.
   for (const side of [-1, 1]) {
@@ -122,51 +204,31 @@ function backWallWithDoor(scene: Interior, wallMaterial: T.MeshStandardMaterial)
   scene.part('block', 'wood', walnut, [cx, head - jamb / 2, -2.91], [opening - 2 * jamb, jamb, 0.18])
   scene.part('board', 'wood', walnut, [cx, head, -2.812], [opening + 0.068, 0.068, 0.032])
   for (const [start, end] of [[-3.725, left - 0.034], [right + 0.034, backPostStart]]) {
-    scene.part('block', 'wood', '#b8a184', [(start + end) / 2, 0.091, -2.797], [end - start, 0.17, 0.046])
+    scene.part('block', 'wood', '#b8a184', [(start + end) / 2, 0.055, -2.797], [end - start, 0.1, 0.046])
   }
 
-  // Assemble the leaf around a glazed light. Its front face sits behind the casing.
-  const bottom = 0.021, top = head - jamb - 0.007, face = -2.853
-  const paneX = cx + 0.20, paneWidth = 0.175, sill = 1.43, lintel = 2.31
-  const paneLeft = paneX - paneWidth / 2, paneRight = paneX + paneWidth / 2
-  const leafBoard = (x0: number, x1: number, y0: number, y1: number) =>
-    scene.part('block', 'wood', '#a07b57', [(x0 + x1) / 2, (y0 + y1) / 2, face - 0.027],
-      [y1 - y0, x1 - x0, 0.054], [0, 0, halfPi])
-  leafBoard(left + jamb + 0.006, paneLeft, bottom, top)
-  leafBoard(paneRight, right - jamb - 0.006, bottom, top)
-  leafBoard(paneLeft, paneRight, bottom, sill)
-  leafBoard(paneLeft, paneRight, lintel, top)
-  const paneY = (sill + lintel) / 2
-  scene.part('block', 'matte', '#c3c4af', [paneX, paneY, face - 0.023], [paneWidth, lintel - sill, 0.012])
-  for (const x of [paneLeft, paneRight]) {
-    scene.part('board', 'wood', walnut, [x, paneY, face], [0.018, lintel - sill, 0.021])
-  }
-  for (const y of [sill, lintel]) {
-    scene.part('board', 'wood', walnut, [paneX, y, face], [paneWidth + 0.018, 0.018, 0.021])
-  }
-  scene.part('board', 'metal', iron, [cx - 0.34, 1.067, face + 0.009], [0.065, 0.156, 0.018])
-  scene.part('cylinder', 'metal', brass, [cx - 0.34, 1.09, face + 0.047], [0.03, 0.065, 0.03], [halfPi, 0, 0])
-  scene.part('board', 'metal', brass, [cx - 0.28, 1.09, face + 0.078], [0.15, 0.027, 0.031])
-  plate(scene, [cx - 0.165, 1.78, face + 0.002], 0.366, 0.077, (ctx) => {
-    ctx.fillStyle = '#48453c'
-    ctx.fillRect(0, 0, 512, 96)
-    ctx.fillStyle = '#eee2c6'
-    ctx.font = '500 49px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('STUDIO 01', 256, 66)
-  })
+  // A frame-and-panel walnut-oak leaf with its name plate and lever; its front face sits behind
+  // the casing.
+  const face = -2.853
+  scene.root.add(doorLeaf({ x0: left + jamb + 0.006, x1: right - jamb - 0.006, bottom: 0.021, top: head - jamb - 0.007, face }))
+  // The light switch on the wall beside the casing.
+  scene.part('board', 'matte', '#eeebe4', [left - 0.12, 1.1, -2.812], [0.08, 0.115, 0.012])
+  scene.part('board', 'matte', '#d9d5cc', [left - 0.12, 1.1, -2.804], [0.026, 0.046, 0.008])
 }
 
 export function architecture(scene: Interior) {
-  scene.part('board', 'wood', '#392d26', [0, -0.27, 0], [7.91, 0.245, 6.12])
-  scene.part('board', 'metal', '#9c7d52', [0, -0.157, 0], [7.92, 0.023, 6.14])
-  scene.part('board', 'wood', '#8b6749', [0, -0.074, 0], [7.96, 0.15, 6.18])
+  // A pale grey shell: plinth, wall ends and caps, like a cut-away model.
+  scene.part('board', 'matte', '#a8a39a', [floorX, -0.27, floorZ], [width + 0.11, 0.245, depth + 0.12])
+  scene.part('board', 'matte', '#c4bfb6', [floorX, -0.157, floorZ], [width + 0.12, 0.023, depth + 0.14])
+  scene.part('board', 'matte', '#dcd8d0', [floorX, -0.074, floorZ], [width + 0.16, 0.15, depth + 0.18])
+  // About 0.2 m planks.
+  const boards = floorboards(Math.round(depth / 0.2))
   const floor = picture(
     scene.root,
     [width, depth],
-    [0, 0.006, 0],
+    [floorX, FLOOR_Y, floorZ],
     [-halfPi, 0, 0],
-    new T.MeshStandardMaterial({ map: floorboards(23), color: '#eadfcb', roughness: 0.82 }),
+    new T.MeshStandardMaterial({ map: boards, color: '#f6ece0', roughness: 0.62 }),
   )
   floor.raycast = () => {}
   const wallMaterial = createWallPlasterMaterial()
@@ -174,26 +236,37 @@ export function architecture(scene: Interior) {
   const updateWindow = windowWall(scene, wallMaterial)
   // The plaster and skirting end at the inside face of each solid end post.
   // Run the grain up the posts and carry them from the slab to the underside of the cap.
-  scene.part('block', 'wood', '#b89c7c', [backPostStart + postWidth / 2, height / 2, -2.887],
+  const shell = '#e2ded6'
+  scene.part('block', 'matte', shell, [backPostStart + postWidth / 2, height / 2, -2.887],
     [height, postWidth, 0.226], [0, 0, halfPi])
-  scene.part('block', 'wood', '#b89c7c', [-3.783, height / 2, windowPostStart + postWidth / 2],
+  scene.part('block', 'matte', shell, [-3.783, height / 2, windowPostStart + postWidth / 2],
     [height, 0.224, postWidth], [0, 0, halfPi])
-  scene.part('block', 'wood', '#9c7956', [0, height + 0.0325, -2.887], [width + 0.055, 0.065, 0.25])
-  scene.part('block', 'wood', '#9c7956', [-3.783, height + 0.0325, 0.128], [0.25, 0.065, 5.78])
+  scene.part('block', 'matte', shell, [floorX, height + 0.0325, -2.887], [width + 0.055, 0.065, 0.25])
+  const capStart = -2.762, capEnd = roomBounds.z1 + 0.018
+  scene.part('block', 'matte', shell, [-3.783, height + 0.0325, (capStart + capEnd) / 2], [0.25, 0.065, capEnd - capStart])
   const skirtingStart = -2.82
-  scene.part('block', 'wood', '#b8a184', [-3.698, 0.091, (skirtingStart + windowPostStart) / 2],
-    [0.054, 0.17, windowPostStart - skirtingStart])
+  scene.part('block', 'wood', '#b8a184', [-3.698, 0.055, (skirtingStart + windowPostStart) / 2],
+    [0.054, 0.1, windowPostStart - skirtingStart])
 
-  // Alternate timber battens and linen acoustic panels in one recessed joinery frame.
-  scene.part('board', 'wood', '#6a5140', [-1.44, 1.96, -2.765], [4.12, 2.17, 0.094])
-  for (let i = 0; i < 17; i++) {
-    scene.part('board', 'wood', i % 3 === 0 ? '#886d55' : '#ac8f71', [-3.444 + i * 0.077, 1.96, -2.686], [0.045, 2.13, 0.06])
+  // Floor-to-ceiling walnut slats: on wall A in the corner behind the desk's end, and behind each
+  // bookcase, where they rise above it.
+  const slatsAlongBack = (from: number, to: number) => {
+    scene.part('block', 'wood', '#3a2619', [(from + to) / 2, height / 2, -2.814], [to - from, height, 0.012])
+    for (let x = from + 0.03; x < to - 0.02; x += 0.088) {
+      scene.part('block', 'wood', '#5c3c28', [x + 0.024, height / 2, -2.792], [0.048, height - 0.01, 0.032])
+    }
   }
-  for (let i = 0; i < 3; i++) {
-    scene.part('board', 'fabric', '#c8bda6', [-1.72 + i * 0.929, 1.96, -2.683], [0.915, 2.11, 0.079])
+  const slatsAlongWindowWall = (from: number, to: number) => {
+    scene.part('block', 'wood', '#3a2619', [-3.719, height / 2, (from + to) / 2], [0.012, height, to - from])
+    for (let z = from + 0.03; z < to - 0.02; z += 0.088) {
+      scene.part('block', 'wood', '#5c3c28', [-3.697, height / 2, z + 0.024], [0.032, height - 0.01, 0.048])
+    }
   }
+  slatsAlongWindowWall(wallB, windowCenterZ - WINDOW.width / 2 - 0.12)
+  slatsAlongBack(backBookcaseX - BOOKCASE.width / 2, backPostStart)
+  slatsAlongWindowWall(sideBookcasePosition[2] - BOOKCASE.width / 2, windowPostStart)
 
-  plate(scene, [-2.12, -0.243, 3.066], 1.46, 0.148, (ctx) => {
+  plate(scene, [floorX, -0.243, roomBounds.z1 + 0.066], 1.1, 0.111, (ctx) => {
     ctx.fillStyle = '#443b2e'
     ctx.fillRect(0, 0, 512, 96)
     ctx.strokeStyle = '#a18a63'
@@ -201,7 +274,7 @@ export function architecture(scene: Interior) {
     ctx.fillStyle = '#edddba'
     ctx.font = '500 38px monospace'
     ctx.textAlign = 'center'
-    ctx.fillText('SOFTLAB  /  NODE 01', 256, 61)
+    ctx.fillText('SOFTLAB  ·  01 / lab', 256, 61)
   })
   return updateWindow
 }
@@ -209,14 +282,19 @@ export function architecture(scene: Interior) {
 export function shadows(scene: Interior) {
   const texture = shadowMap()
   const mat = new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.78 })
-  const ground = (at: V3, w: number, d: number) => {
-    const p = picture(scene.root, [w, d], at, [-halfPi, 0, 0], mat)
+  // Shadows are axis-aligned; a footprint in the desk frame swaps its sides when the frame turns a quarter.
+  const ground = (at: V3, w: number, d: number, yaw = 0) => {
+    const quarter = Math.abs(Math.sin(yaw)) > 0.5
+    const p = picture(scene.root, quarter ? [d, w] : [w, d], at, [-halfPi, 0, 0], mat)
     p.raycast = () => {}
   }
-  ground([chairPosition[0], 0.01, chairPosition[2]], 1.48, 1.34)
-  ground([-1.36, 0.011, -1.9], 4.7, 2.12)
-  ground([-3.42, 0.011, 1.73], 0.88, 2.48) // left bookcase contact shadow
-  ground([1.44, 0.011, -2.48], 1.52, 0.84) // back bookcase contact shadow
-  ground([3.23, 0.012, -0.66], 1.08, 0.96) // floor plant contact shadow
-  ground([0.26, -0.405, 0.29], 10.4, 8.4)
+  ground([chairWorldPosition[0], 0.01, chairWorldPosition[2]], 1.0, 0.95, deskYaw)
+  const deskShadow = deskToWorld([(deskLeft + deskRight) / 2, 0.011, (deskFront + deskBack) / 2 + 0.2])
+  ground(deskShadow, deskRight - deskLeft + 0.3, 1.3, deskYaw)
+  ground([sideBookcasePosition[0] + 0.08, 0.011, sideBookcasePosition[2]], 0.6, BOOKCASE.width + 0.2) // window-wall bookcase
+  ground([backBookcaseX, 0.011, backBookcaseZ + 0.08], BOOKCASE.width + 0.2, 0.6) // back bookcase contact shadow
+  ground([floorPlantPosition[0], 0.012, floorPlantPosition[2]], 0.75, 0.65) // floor plant contact shadow
+  ground([labBenchPosition[0], 0.011, labBenchPosition[2]], labBenchSize.length + 0.4, labBenchSize.depth + 0.4, labBenchYaw)
+  // The slab's soft drop shadow, about a metre past its edges.
+  ground([floorX + 0.2, -0.405, floorZ + 0.22], width + 2.0, depth + 1.8)
 }

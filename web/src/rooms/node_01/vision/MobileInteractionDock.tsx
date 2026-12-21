@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Coffee,
+  Disc3,
   FileText,
   Focus,
   Lamp,
@@ -53,6 +54,8 @@ function DockIcon({ name }: { name: InteractiveIconName }) {
       return <FileText {...props} />
     case 'coffee':
       return <Coffee {...props} />
+    case 'record':
+      return <Disc3 {...props} />
   }
 }
 

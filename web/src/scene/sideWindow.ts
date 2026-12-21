@@ -27,7 +27,7 @@ const skies: Record<Daypart, Sky> = {
   day: {
     top: '#79b6d6', horizon: '#d9ece4', haze: '#fbf4dc',
     ridges: ['#98b4b9', '#799b96', '#638973'], trees: '#486f60',
-    disc: [.75, .24, .063, '#fff5ce'],
+    disc: [.75, .37, .063, '#fff5ce'],
   },
   sunset: {
     top: '#a297b5', horizon: '#ffbb7f', haze: '#ffe1ad',
@@ -37,7 +37,7 @@ const skies: Record<Daypart, Sky> = {
   night: {
     top: '#203052', horizon: '#6d7698', haze: '#d6def4',
     ridges: ['#586581', '#45546d', '#35455c'], trees: '#29394a',
-    disc: [.73, .28, .084, '#fff0c5'],
+    disc: [.73, .38, .084, '#fff0c5'],
   },
 }
 
@@ -63,7 +63,8 @@ export function paintView(ctx: CanvasRenderingContext2D, part: Daypart, timeSec 
   if (part === 'night') {
     for (let i = 1; i <= 52; i++) {
       const sx = ((i * 173 + i * i * 13) % 599)
-      const sy = 8 + (i * 67 % 220)
+      // Below the roller blind's hem, above the hills.
+      const sy = 98 + (i * 67 % 135)
       if (Math.hypot(sx - x, sy - y) < r * 1.4) continue
       const twinkle = 0.55 + 0.45 * Math.sin(timeSec * (0.9 + (i % 5) * 0.25) + i * 1.7)
       ctx.save()

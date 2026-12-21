@@ -95,56 +95,6 @@ export function createPipLaptopTexture(): AnimatedScreenTexture {
   return { texture: tex, update }
 }
 
-/**
- * Secondary vertical/side monitor: minimal SoftLab terminal with blinking cursor.
- */
-export function createSecondaryTerminalTexture(): AnimatedScreenTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 288
-  const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-
-  const update = (tick: number) => {
-    const ctx = canvas.getContext('2d')!
-    const w = 512, h = 288
-    ctx.fillStyle = '#171410'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#221d18'
-    ctx.fillRect(0, 0, w, 30)
-    ctx.fillStyle = '#baa78c'
-    ctx.font = '600 13px ui-monospace, Menlo, monospace'
-    ctx.fillText('softlab · node_01 / shell', 16, 20)
-
-    ctx.fillStyle = '#91a187'
-    ctx.fillText('[ OK ] core_engine v1 ready', 18, 66)
-    ctx.fillStyle = '#d9c4a5'
-    ctx.fillText('[ OK ] gesture_protocol v1', 18, 92)
-    ctx.fillStyle = '#baa78c'
-    ctx.fillText('[ OK ] pip_memory synced', 18, 118)
-
-    ctx.fillStyle = 'rgba(217, 196, 165, 0.14)'
-    ctx.fillRect(18, 138, w - 36, 1)
-
-    ctx.fillStyle = '#e8dece'
-    ctx.fillText('guest@softlab:~$ status', 18, 168)
-    ctx.fillStyle = '#8f806e'
-    ctx.fillText('  room: node_01 · mode: local', 18, 194)
-
-    ctx.fillStyle = '#e8dece'
-    ctx.fillText('guest@softlab:~$', 18, 228)
-    if (tick % 2 === 0) {
-      ctx.fillStyle = '#d9c4a5'
-      ctx.fillRect(160, 215, 9, 15)
-    }
-    tex.needsUpdate = true
-  }
-
-  update(0)
-  return { texture: tex, update }
-}
-
 export function laptopScreen() {
   return createPipLaptopTexture().texture
 }
@@ -194,14 +144,15 @@ export function floorboards(rows = 12) {
   return texture(1024, 870, (ctx, w, h) => {
     const next = seeded(461)
     const rowHeight = h / rows
-    const tones = ['#d7c2a4', '#decbb0', '#d2bc9c', '#e2d0b6', '#cfb898', '#dac6a9']
+    // Warm walnut, kept within a narrow band so the planks read even rather than patchy.
+    const tones = ['#7a5238', '#80573c', '#744d34', '#865d40', '#7d5439', '#714b33']
     for (let row = 0; row < rows; row++) {
       const y = row * rowHeight
       for (let col = -1; col < 4; col++) {
         const x = (col + ((row * .41) % 1)) * 436
         ctx.fillStyle = tones[Math.floor(next() * tones.length)]
         ctx.fillRect(x, y, 436, rowHeight)
-        ctx.strokeStyle = 'rgba(89, 68, 56, 0.24)'
+        ctx.strokeStyle = 'rgba(38, 24, 16, 0.42)'
         ctx.lineWidth = 2
         ctx.strokeRect(x, y, 436, rowHeight)
         for (let i = 0; i < 18; i++) {
@@ -211,14 +162,14 @@ export function floorboards(rows = 12) {
           ctx.beginPath()
           ctx.moveTo(lx, ly)
           ctx.bezierCurveTo(lx + length * .4, ly - 1.4, lx + length * .83, ly + 1.7, lx + length, ly)
-          ctx.strokeStyle = next() > .4 ? 'rgba(89, 68, 56, 0.14)' : 'rgba(245, 240, 230, 0.28)'
+          ctx.strokeStyle = next() > .4 ? 'rgba(40, 25, 16, 0.22)' : 'rgba(214, 170, 120, 0.18)'
           ctx.lineWidth = .7 + next()
           ctx.stroke()
         }
       }
     }
     const shade = ctx.createLinearGradient(0, 0, w * .34, h)
-    shade.addColorStop(0, 'rgba(33, 28, 24, 0.22)')
+    shade.addColorStop(0, 'rgba(33, 28, 24, 0.1)')
     shade.addColorStop(.8, 'rgba(33, 28, 24, 0)')
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, w, h)

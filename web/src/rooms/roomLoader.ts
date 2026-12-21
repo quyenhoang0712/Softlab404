@@ -1,7 +1,7 @@
 import type { ComponentType, LazyExoticComponent, RefObject } from 'react'
 import { retryableLazy } from '../utils/retryableLazy'
 import type { ReconstructionProgressState } from '../scene/RoomScene'
-import type { ReconstructionStage } from '../transition/types'
+import type { AssetProgress, ReconstructionStage } from '../transition/types'
 import { getRoom, isRoomAvailable, type RoomId } from './registry'
 
 export interface RoomShellProps {
@@ -10,6 +10,8 @@ export interface RoomShellProps {
   reconstructionRef?: RefObject<ReconstructionProgressState>
   onSceneReady: () => void
   onSceneError: (msg: string) => void
+  /** The room's models as they settle: the loading screen waits for them. */
+  onAssetsProgress?: (progress: AssetProgress) => void
   onExitToTerminal: () => void
 }
 

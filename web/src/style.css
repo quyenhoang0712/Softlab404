@@ -620,17 +620,47 @@ button:disabled {
 }
 
 .connection-progress-fill {
+  position: relative;
   display: block;
   height: 100%;
   border-radius: 999px;
   background: var(--success);
-  transition: width 140ms linear;
+  /* Glides between real steps (each model settled) instead of jumping. */
+  transition: width 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+/* A soft sheen while it waits, so a long model still reads as working. */
+.connection-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 244 222 / 0.32), transparent);
+  transform: translateX(-100%);
+  animation: connection-progress-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes connection-progress-sheen {
+  to { transform: translateX(100%); }
 }
 
 .connection-progress-pct {
+  min-width: 3.2ch;
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
+}
+
+.connection-progress-detail {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-progress-fill { transition: none; }
+  .connection-progress-fill::after { animation: none; }
 }
 
 .terminal-prompt-row {
@@ -849,6 +879,47 @@ button:disabled {
   .lab > .control-bar .tools {
     grid-column: 3;
     justify-self: end;
+  }
+
+  /* The room fills the whole window: the stage leaves the grid and spans the padding too, so a
+     zoomed room runs on under the header and footer instead of stopping in a hard line at them. */
+  .lab > .stage {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    z-index: var(--z-stage);
+  }
+
+  /* Header and footer float over the room as a transparent HUD: the bars let drags, orbits and
+     wheel zoom through to the canvas; only their pills and buttons take the pointer. */
+  .lab > .topbar,
+  .lab > .control-bar {
+    background: transparent;
+    pointer-events: none;
+  }
+
+  /* With the stage out of the grid, pin the bars to its first and last rows (top and bottom edge). */
+  .lab > .topbar {
+    grid-row: 1;
+  }
+
+  .lab > .control-bar {
+    grid-row: 3;
+  }
+
+  .lab > .topbar :is(button, a, select, label, input, .ui-btn, .ui-segmented),
+  .lab > .control-bar :is(button, a, select, label, input, .ui-btn, .zoom-control) {
+    pointer-events: auto;
+  }
+
+  /* Bare text on the HUD keeps a soft dark halo so it reads over a bright room sliding behind it. */
+  .lab > .topbar :is(.brand, .room-meta),
+  .lab > .control-bar .room-credit {
+    text-shadow: 0 0 1px rgb(20 16 12 / 0.9), 0 1px 3px rgb(20 16 12 / 0.9), 0 0 12px rgb(20 16 12 / 0.6);
+  }
+
+  .lab > .control-bar .room-credit {
+    opacity: 0.92;
   }
 }
 

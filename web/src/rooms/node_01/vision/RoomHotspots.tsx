@@ -6,6 +6,7 @@ import {
   Car,
   Clock,
   Coffee,
+  Disc3,
   FileText,
   Lamp,
   Laptop,
@@ -43,6 +44,8 @@ export function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; si
       return <FileText {...props} />
     case 'coffee':
       return <Coffee {...props} />
+    case 'record':
+      return <Disc3 {...props} />
   }
 }
 
@@ -51,6 +54,9 @@ export interface CursorPoint {
   y: number
   boundsW: number
   boundsH: number
+  /** Pixels at the top and bottom covered by the floating HUD: the tooltip stays out from under them. */
+  safeTop?: number
+  safeBottom?: number
 }
 
 interface RoomHotspotsProps {
@@ -105,11 +111,13 @@ export function RoomHotspots({
     }
     left = Math.max(pad, Math.min(cursorPos.boundsW - tipW - pad, left))
 
+    const minTop = pad + (cursorPos.safeTop ?? 0)
+    const maxTop = cursorPos.boundsH - (cursorPos.safeBottom ?? 0) - tipH - pad
     let top = cursorPos.y - tipH - offsetY
-    if (top < pad) {
+    if (top < minTop) {
       top = cursorPos.y + offsetY + 8
     }
-    top = Math.max(pad, Math.min(cursorPos.boundsH - tipH - pad, top))
+    top = Math.max(minTop, Math.min(maxTop, top))
 
     setCoords({ left: Math.round(left), top: Math.round(top) })
   }, [activeMeta, cursorPos])

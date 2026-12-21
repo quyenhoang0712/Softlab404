@@ -4,7 +4,9 @@ import { seeded, texture } from './artwork'
 import type { V3 } from './geometry'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 
-export const walnut = '#674b3a'
+export const walnut = '#70482f'
+/** The thick, warm top shared by the vision desk and the hardware bench. */
+export const deskWalnut = '#7a4e33'
 export const oak = '#ad9073'
 export const iron = '#393933'
 export const ivory = '#e8ddc9'
@@ -122,7 +124,39 @@ export class Interior {
     }),
     glow: new T.MeshStandardMaterial({ emissive: '#ffe1a5', emissiveIntensity: 0.5 }),
   }
-  private batches = new Map<string, { shape: Part; finish: Finish; id?: InteractiveId; pieces: Instance[] }>()
+  private batches = new Map<string, { shape: Part; finish: Finish; id?: InteractiveId; layer?: string; pieces: Instance[] }>()
+  private layerName?: string
+  private layers = new Map<string, T.Group>()
+
+  /**
+   * Builds what `build` adds into its own group instead of the shared batches, so the piece can be
+   * hidden on its own later (when a .glb model stands in for it, say). It costs a few draw calls.
+   */
+  layer<R>(name: string, build: () => R): R {
+    const previous = this.layerName
+    this.layerName = name
+    try {
+      return build()
+    } finally {
+      this.layerName = previous
+    }
+  }
+
+  /** The group a layer's pieces end up in, once `finish` has run. */
+  group(name: string): T.Group {
+    let group = this.layers.get(name)
+    if (!group) {
+      group = new T.Group()
+      group.name = name
+      this.layers.set(name, group)
+      this.root.add(group)
+    }
+    return group
+  }
+
+  private get target() {
+    return this.layerName ? this.group(this.layerName) : this.root
+  }
 
   part(
     shape: Part,
@@ -134,10 +168,11 @@ export class Interior {
     parent?: T.Matrix4,
     id?: InteractiveId,
   ) {
-    const key = [shape, finish, id].join('/')
+    const layer = this.layerName
+    const key = [shape, finish, id, layer].join('/')
     let batch = this.batches.get(key)
     if (!batch) {
-      batch = { shape, finish, id, pieces: [] }
+      batch = { shape, finish, id, layer, pieces: [] }
       this.batches.set(key, batch)
     }
     const matrix = new T.Matrix4().compose(
@@ -168,7 +203,7 @@ export class Interior {
   }
 
   finish() {
-    for (const { shape, finish, id, pieces } of this.batches.values()) {
+    for (const { shape, finish, id, layer, pieces } of this.batches.values()) {
       const mesh = new T.InstancedMesh(this.shapes[shape], this.finishes[finish], pieces.length)
       pieces.forEach(({ matrix, color }, index) => {
         mesh.setMatrixAt(index, matrix)
@@ -182,7 +217,7 @@ export class Interior {
       mesh.receiveShadow = true
       if (id) mesh.userData.interactiveId = id
       else mesh.raycast = () => {}
-      this.root.add(mesh)
+      ;(layer ? this.group(layer) : this.root).add(mesh)
     }
     this.batches.clear()
     return { room: this.root, cabinetLighting: this.finishes.glow, shelfWash: this.finishes.niche }
@@ -194,7 +229,7 @@ export class Interior {
     if (parent) mesh.applyMatrix4(parent)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.raycast = () => {}
-    this.root.add(mesh)
+    this.target.add(mesh)
     return mesh
   }
 

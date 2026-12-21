@@ -1,6 +1,7 @@
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipPose, PipThemeMode } from '../types'
 import { PipMlOverlay } from './PipMlOverlay'
+import { PIP_COLORS } from '../palette'
 
 export interface PipCharacterSvgProps {
   expression?: PipExpressionId
@@ -47,9 +48,9 @@ export function PipCharacterSvg({
   className = '',
   label = 'PIP Machine Learning Companion',
 }: PipCharacterSvgProps) {
-  const bodyFill = '#B4BCA8'
-  const bodyStroke = '#88947C'
-  const eyeFill = '#292822'
+  const bodyFill = PIP_COLORS.body
+  const bodyStroke = PIP_COLORS.trim
+  const eyeFill = PIP_COLORS.screen
   const heated = expression === 'angry' || expression === 'rage'
   const pulse = reducedMotion ? 0 : Math.sin(timeSec * 10)
   const stomp = heated || expression === 'annoyed' ? Math.max(0, pulse) * 4 : 0
@@ -112,13 +113,13 @@ export function PipCharacterSvg({
               {['smug','happy','proud','playful'].includes(expression) && <rect x="54" y="55" width="3" height="4"/>}
             </g>
           </g>
-          <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? '#CB7962' : bodyStroke}/></g>
+          <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? PIP_COLORS.heat : bodyStroke}/></g>
           <g className="pip-part-left-arm" transform={leftArmTransform}>{folded ? <path transform="rotate(7 35 66)" d="M17 61h13v3h21v7H24v-3h-7z"/> : <path d="M13 43h9v10h-3v7H9V48h4z"/>}</g>
           <g className="pip-part-right-arm" transform={rightArmTransform}>{folded ? <path transform="rotate(-7 65 66)" d="M83 61H70v3H48v7h28v-3h7z"/> : <path d="M78 43h9v5h4v12H81v-7h-3z"/>}</g>
           <g className="pip-part-emotion-effects" transform={`translate(0 ${-pulse})`}>
-            {heated && <path fill="#CB7962" d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
+            {heated && <path fill={PIP_COLORS.heat} d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
             {expression === 'surprised' && <path fill={bodyFill} d="M25 42h12v2H25zM65 54h11v2H65z"/>}
-            {expression === 'embarrassed' && <path fill="#CB7962" d="M29 54h6v3h-6zM66 54h6v3h-6z"/>}
+            {expression === 'embarrassed' && <path fill={PIP_COLORS.heat} d="M29 54h6v3h-6zM66 54h6v3h-6z"/>}
           </g>
         </g>
 

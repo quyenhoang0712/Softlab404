@@ -79,15 +79,16 @@ export function buildSpeakers(placements: readonly { pos: V3; rotY: number; volu
   const container = new T.Group()
   for (const p of placements) {
     const m = new Model()
-    m.box([0, .011, 0], [.165, .022, .185], '#3b3029', .006, [0, 0, 0], 'soft')
-    m.box([0, .155, 0], [.185, .265, .195], '#6b503f', .016, [-.06, 0, 0], 'clay')
-    m.box([0, .155, .088], [.162, .242, .022], '#2b231e', .008, [-.06, 0, 0], 'clay')
+    // Matte cream cabinets with charcoal drivers, like the bought models they stand in for.
+    m.box([0, .011, 0], [.165, .022, .185], '#cfc9bd', .006, [0, 0, 0], 'soft')
+    m.box([0, .155, 0], [.185, .265, .195], '#f0ede6', .016, [-.06, 0, 0], 'clay')
+    m.box([0, .155, .088], [.162, .242, .022], '#e4dfd5', .008, [-.06, 0, 0], 'clay')
     // Woofer & dome tweeter
-    m.cylinder([0, .105, .096], .056, .056, .016, '#d8c3a5', 'soft', [halfPi - .06, 0, 0])
-    m.ball([0, .105, .102], [.024, .024, .014], '#4f3f34', [-.06, 0, 0], 'clay')
-    m.cylinder([0, .215, .102], .028, .028, .012, '#a68a64', 'metal', [halfPi - .06, 0, 0])
+    m.cylinder([0, .105, .096], .056, .056, .016, '#2a2c30', 'soft', [halfPi - .06, 0, 0])
+    m.ball([0, .105, .102], [.024, .024, .014], '#3a3d42', [-.06, 0, 0], 'clay')
+    m.cylinder([0, .215, .102], .028, .028, .012, '#c9ccd0', 'metal', [halfPi - .06, 0, 0])
     if (p.volumeKnob) {
-      m.cylinder([.065, .048, .102], .014, .014, .016, '#d8c3a5', 'metal', [halfPi - .06, 0, 0])
+      m.cylinder([.065, .048, .102], .014, .014, .016, '#c9ccd0', 'metal', [halfPi - .06, 0, 0])
     }
     const g = m.finish()
     g.position.set(...p.pos)

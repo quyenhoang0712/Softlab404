@@ -41,6 +41,8 @@ export interface TerminalWindowProps {
   soundEnabled: boolean
   connectionLines: readonly ConnectionLogLine[]
   connectionProgress: number
+  /** What the bar is waiting on, beside the percentage: "5/12 models". */
+  connectionDetail?: string
   sceneError: string | null
   onBootComplete: () => void
   onToggleSound: () => void
@@ -58,6 +60,7 @@ export function TerminalWindow({
   soundEnabled,
   connectionLines,
   connectionProgress,
+  connectionDetail,
   sceneError,
   onBootComplete,
   onToggleSound,
@@ -729,7 +732,14 @@ export function TerminalWindow({
                   </p>
                 ))}
                 {transitioning && (
-                  <div className="connection-progress-row" aria-label={`${connectionProgress}%`}>
+                  <div
+                    className="connection-progress-row"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={connectionProgress}
+                    aria-valuetext={connectionDetail ? `${connectionProgress}% · ${connectionDetail}` : `${connectionProgress}%`}
+                  >
                     <span className="connection-progress-track">
                       <span
                         className="connection-progress-fill"
@@ -737,6 +747,7 @@ export function TerminalWindow({
                       />
                     </span>
                     <span className="connection-progress-pct">{connectionProgress}%</span>
+                    {connectionDetail && <span className="connection-progress-detail">{connectionDetail}</span>}
                   </div>
                 )}
               </div>

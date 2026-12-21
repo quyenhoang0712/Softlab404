@@ -1,10 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
+import { Environment } from '@react-three/drei/core/Environment.js'
+import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
-import { makeMonitor, makeRoom, monitorPosition, monitorYaw, monitorScale, lampPosition, barPosition } from './room'
+import {
+  makeMonitor, makeRoom, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, monitorScale,
+  lampLightWorldPosition, barWorldPosition, roomFloorCenter,
+} from './room'
 import { disposeModel } from './geometry'
+import { mountGlbProps, type GlbProgress } from './hybridProps'
+import { monitorPropSlot } from './workstation'
 import { roomLight } from './lighting'
 import { MonitorOS } from '../rooms/node_01/vision/MonitorOS'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
@@ -13,6 +20,7 @@ import { SpatialReconstructionController } from './SpatialReconstruction'
 import { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
 import { usePip } from '../pip'
+import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 
 interface PipScreenMeta {
   obs: number
@@ -44,9 +52,18 @@ interface SceneProps {
   onArrive: (view: 'focused' | 'room') => void
   onZoom: (percent: number) => void
   onReady: () => void
+  /** How far a floating header and footer reach over the canvas: the room frames itself between them. */
+  frameInsets?: FrameInsets
+  /** The bought .glb models: reported as they settle, so the loading screen can wait for them. */
+  onModelsProgress?: (progress: GlbProgress) => void
 }
 
-const roomCenter = new T.Vector3(0, 1.61, 0)
+/** CSS pixels covered by the HUD at the canvas's top and bottom edges. */
+export interface FrameInsets { top: number; bottom: number }
+const NO_INSETS: FrameInsets = { top: 0, bottom: 0 }
+
+// Orbit around the middle of the enlarged floor, not the old origin.
+const roomCenter = new T.Vector3(roomFloorCenter[0], 1.2, roomFloorCenter[2])
 const homePosition = roomCenter.clone().add(new T.Vector3(8.8, 7.6, 10.8))
 const entrancePosition = roomCenter.clone().add(new T.Vector3(10.1, 8.6, 12.2))
 const displayCenter = new T.Vector3(...monitorPosition).add(new T.Vector3(Math.sin(monitorYaw) * .046 * monitorScale, 0, Math.cos(monitorYaw) * .046 * monitorScale))
@@ -59,6 +76,9 @@ function findInteractiveId(object: T.Object3D | null): InteractiveId | null {
   while (cursor) {
     const id = cursor.userData?.interactiveId as InteractiveId | undefined
     if (id && id in INTERACTIVE_REGISTRY) return id
+    // PIP walks, so it carries no tag of its own (hover outlines are baked in place): it stands for
+    // its terminal, so hovering it outlines the MacBook and a click opens the PIP Terminal.
+    if (cursor.userData?.pipBuddy) return 'macbook'
     cursor = cursor.parent
   }
   return null
@@ -69,6 +89,7 @@ interface Move { from: Pose; to: Pose; start: number; duration: number; arrival?
 
 const NEUTRAL_WARM = new T.Color('#fff4e2')
 const AMBER_WARM = new T.Color('#ffb879')
+const LAMP_BULB_GLOW = new T.Color('#ffd28a')
 
 function SceneContent({
   visible = true,
@@ -89,6 +110,8 @@ function SceneContent({
   onArrive,
   onZoom,
   onReady,
+  frameInsets = NO_INSETS,
+  onModelsProgress,
 }: SceneProps & {
   screenRef: RefObject<HTMLDivElement | null>
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
@@ -101,6 +124,9 @@ function SceneContent({
   const saved = useRef<Pose | null>(null)
   const hover = useRef(false)
   const hoveredIdRef = useRef<InteractiveId | null>(null)
+  // PIP moves only while the ambient loop runs (not hidden, paused or reduced motion) and the room is live.
+  const buddyLiveRef = useRef(false)
+  const buddyRestingRef = useRef(true)
   const lastPercent = useRef(100)
 
   const hemiLightRef = useRef<T.HemisphereLight>(null)
@@ -117,14 +143,20 @@ function SceneContent({
     laptopDisplay,
     laptopScreenCtrl,
     steamGroup,
-    secondaryDisplay,
-    secondaryScreenCtrl,
     statusLedMat,
     canopies,
     cabinetLighting,
     shelfWash,
-  } = useMemo(makeRoom, [])
-  const { monitor, display, lightBarStrip } = useMemo(makeMonitor, [])
+    turntable,
+    accentLights,
+    propSlots,
+    monitorStand,
+    deskLampHead,
+    buddy,
+    dock,
+  } = useMemo(() => makeRoom({ accentLights: !coarsePointer() }), [])
+  const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
+  const { monitor, display, lightBarStrip, housing } = useMemo(makeMonitor, [])
   const projected = useMemo(() => new T.Vector3(), [])
   const reconControllerRef = useRef<SpatialReconstructionController | null>(null)
   const hoverHighlightRef = useRef<HoverHighlightController | null>(null)
@@ -153,9 +185,46 @@ function SceneContent({
   const readyNotifiedRef = useRef(false)
 
   const isPortrait = size.width < size.height && size.width < 680
-  const zoom = Math.min(size.width * (isPortrait ? .968 : .93) / 10.08, size.height * .95 / 9.60)
+  // The divisors are the room's projected width and height in metres from the home view: the
+  // 4.8 × 4.8 m floor with its slab, walls (2.75 m) and caps. The room fills about 85 % of the frame.
+  // The canvas fills the window under a floating header and footer: frame the room (and the
+  // focused monitor) in the band between them, so 100 % looks the same as before the HUD floated.
+  const frameHeight = Math.max(160, size.height - frameInsets.top - frameInsets.bottom)
+  const zoom = Math.min(size.width * (isPortrait ? .92 : .85) / 7.0, frameHeight * .85 / 6.18)
   const closeZoom = Math.min(size.width * (isPortrait ? .92 : .84) / (1.71 * monitorScale),
-    size.height * .81 / (.98 * monitorScale))
+    frameHeight * .81 / (.98 * monitorScale))
+
+  // ...and centre it in that band: a view offset moves the projection itself, so raycasts, the
+  // projected hotspots and the monitor's DOM screen all stay registered with the picture.
+  useLayoutEffect(() => {
+    const shift = (frameInsets.bottom - frameInsets.top) / 2
+    if (Math.abs(shift) < 0.5) camera.clearViewOffset()
+    else camera.setViewOffset(size.width, size.height, 0, shift, size.width, size.height)
+    camera.updateProjectionMatrix()
+    invalidate()
+  }, [camera, size.width, size.height, frameInsets.top, frameInsets.bottom, invalidate])
+
+  // Bought .glb models replace their procedural stand-ins as they arrive; phones keep the light ones only.
+  const glbSlots = useMemo(
+    () => [monitorPropSlot(monitor, housing, monitorStand), ...propSlots],
+    [monitor, housing, monitorStand, propSlots],
+  )
+  // Through a ref, so a new callback never restarts (and re-downloads) the models.
+  const modelsProgressRef = useRef(onModelsProgress)
+  modelsProgressRef.current = onModelsProgress
+  useEffect(() => mountGlbProps(glbSlots, {
+    skipHeavy: coarsePointer(),
+    onProgress: progress => modelsProgressRef.current?.(progress),
+    onChange: () => {
+      // The sun's shadow map is baked once per period: bake it again with the new model in it.
+      if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
+      // A soft warm light, no shadow, in the shade of whichever desk lamp is showing.
+      lampLightRef.current?.position.copy(deskLampHead)
+      hoverHighlightRef.current?.reset()
+      reconControllerRef.current?.rescan()
+      invalidate()
+    },
+  }), [glbSlots, deskLampHead, invalidate])
 
   useEffect(() => {
     const controller = new HoverHighlightController(scene, room, monitor)
@@ -211,15 +280,26 @@ function SceneContent({
     updateWindow(vision.daypart)
     gl.toneMappingExposure = mood.exposure
     laptopDisplay.emissiveIntensity = mood.laptop
-    secondaryDisplay.emissiveIntensity = .3 + mood.monitor * .66
     invalidate()
-  }, [vision.daypart, mood, gl, laptopDisplay, secondaryDisplay, updateWindow, invalidate])
+  }, [vision.daypart, mood, gl, laptopDisplay, updateWindow, invalidate])
+
+  // Display compartments and the bench glow warmer as the day goes on.
+  const accentLevel = brightness * (0.35 + mood.shelf)
+  // The desk lamp pools on the desk top; at full strength it burned a hot spot onto the wall beside it.
+  const lampLevel = deskLampOn ? mood.lamp * brightness * 0.6 : 0
+  // Reflections follow the daylight: full by day, a third of it at night.
+  const environmentLevel = brightness * (0.12 + 0.22 * Math.min(1, mood.sunPower / 2.4))
+  useLayoutEffect(() => {
+    for (const { light, base } of accentLights) light.intensity = base * accentLevel
+    invalidate()
+  }, [accentLights, accentLevel, invalidate])
 
   useLayoutEffect(() => {
     shelfWash.emissiveIntensity = mood.shelf * brightness
     cabinetLighting.emissiveIntensity = mood.ceiling * brightness
-    lampBulb.emissive.copy(warmColor)
-    lampBulb.emissiveIntensity = deskLampOn ? mood.lamp * brightness : .025
+    // The bulb inside the desk lamp's shade: a small warm glow, the same in every mood.
+    lampBulb.emissive.set(LAMP_BULB_GLOW)
+    lampBulb.emissiveIntensity = deskLampOn ? 1.5 * brightness : .025
     lightBarStrip.emissive.copy(warmColor)
     lightBarStrip.emissiveIntensity = lightBarOn ? mood.bar * brightness : .025
     invalidate()
@@ -234,11 +314,12 @@ function SceneContent({
       statusLedMat.emissiveIntensity = 0.75
       updateWindow(vision.daypart, 0)
       laptopScreenCtrl.update(0, pipMetaRef.current)
-      secondaryScreenCtrl.update(0)
+      buddyLiveRef.current = false
       invalidate()
       return
     }
     steamGroup.visible = true
+    buddyLiveRef.current = true
     let tickCount = 0
     const startMs = performance.now()
     const timer = window.setInterval(() => {
@@ -266,20 +347,25 @@ function SceneContent({
         canopies[1].rotation.x = Math.cos(tSec * 0.61 + 0.9) * 0.008
       }
 
-      // 3) Subtle compute node LED breathing
+      // 3) The record turns while music plays (33⅓ rpm).
+      if (musicPlaying) turntable.record.rotation.y = -tSec * 3.49
+
+      // 4) Subtle compute node LED breathing
       statusLedMat.emissiveIntensity = 0.55 + (Math.sin(tSec * 1.45) + 1) * 0.35
 
-      // 4) Every ~560ms: dynamic window clouds/stars/rain, secondary terminal cursor, and PIP MacBook status
+      // 5) Every ~560ms: dynamic window clouds/stars/rain and PIP MacBook status
       if (tickCount % 4 === 0) {
         const step = tickCount / 4
         updateWindow(vision.daypart, tSec)
-        secondaryScreenCtrl.update(step)
         laptopScreenCtrl.update(step, pipMetaRef.current)
       }
 
       invalidate()
     }, 140)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearInterval(timer)
+      buddyLiveRef.current = false
+    }
   }, [
     visible,
     paused,
@@ -290,9 +376,10 @@ function SceneContent({
     statusLedMat,
     updateWindow,
     laptopScreenCtrl,
-    secondaryScreenCtrl,
     pipMetaRef,
     invalidate,
+    musicPlaying,
+    turntable,
   ])
 
   // Spatial Reconstruction lifecycle: non-destructive overlay & material restoration.
@@ -309,8 +396,9 @@ function SceneContent({
         keyLightRef.current.shadow.intensity = mood.shadowStrength
       }
       if (fillLightRef.current) fillLightRef.current.intensity = mood.fillPower * brightness
-      if (lampLightRef.current) lampLightRef.current.intensity = deskLampOn ? mood.lamp * brightness : 0
+      if (lampLightRef.current) lampLightRef.current.intensity = lampLevel
       if (barLightRef.current) barLightRef.current.intensity = lightBarOn ? mood.bar * brightness : 0
+      for (const { light, base } of accentLights) light.intensity = base * accentLevel
       // Emissive materials were given back by the controller's dispose(); the monitor glow is driven per frame.
       display.emissiveIntensity = mood.monitor
       gl.toneMappingExposure = mood.exposure
@@ -337,7 +425,6 @@ function SceneContent({
     lampBulb,
     lightBarStrip,
     laptopDisplay,
-    secondaryDisplay,
     display,
     gl,
     screenRef,
@@ -469,6 +556,21 @@ function SceneContent({
     }
     lastFrameAtRef.current = now
 
+    // PIP on the desk: the ambient tick keeps it breathing; a step, turn, blink, wave or hop asks
+    // for the frames it needs. Outside the live room it stands at home, facing the user. Its dock's
+    // LED breathes green while PIP charges (on the ambient tick: no extra frames) and eases to an
+    // amber standby while it is out.
+    if (buddyLiveRef.current && revealStage === 'active' && !document.hidden) {
+      buddyRestingRef.current = false
+      const moving = buddy.update(now / 1000)
+      const easing = dock.update(now / 1000, buddy.docked())
+      if (moving || easing) invalidate()
+    } else if (!buddyRestingRef.current) {
+      buddyRestingRef.current = true
+      buddy.rest()
+      dock.rest(true)
+    }
+
     const orbit = controls.current
     if (!orbit) return
     const animation = move.current
@@ -500,8 +602,9 @@ function SceneContent({
         keyLightRef.current.shadow.intensity = mood.shadowStrength * cal.shadowScale
       }
       if (fillLightRef.current) fillLightRef.current.intensity = mood.fillPower * brightness * cal.lightScale
-      if (lampLightRef.current) lampLightRef.current.intensity = deskLampOn ? mood.lamp * brightness * cal.emissiveScale : 0
+      if (lampLightRef.current) lampLightRef.current.intensity = lampLevel * cal.emissiveScale
       if (barLightRef.current) barLightRef.current.intensity = lightBarOn ? mood.bar * brightness * cal.emissiveScale : 0
+      for (const { light, base } of accentLights) light.intensity = base * accentLevel * cal.emissiveScale
       if (screenRef.current) {
         screenRef.current.style.opacity = String(cal.screenOpacity)
       }
@@ -569,6 +672,7 @@ function SceneContent({
   function updateHoveredObject(id: InteractiveId | null) {
     if (hoveredIdRef.current === id) return
     hoveredIdRef.current = id
+    if (id === 'macbook' && buddyLiveRef.current) buddy.react('hover', performance.now() / 1000)
     onHoverInteractive?.(id)
     hoverHighlightRef.current?.setHovered(view === 'room' && !paused && revealStage === 'active' ? id : null)
     gl.domElement.style.cursor = (id !== null || hover.current) && view === 'room' ? 'pointer' : 'grab'
@@ -578,14 +682,21 @@ function SceneContent({
   return <>
     <hemisphereLight ref={hemiLightRef} color={mood.sky} groundColor={mood.ground} intensity={mood.ambient * brightness} />
     <directionalLight ref={keyLightRef} position={mood.direction} color={sunlight} intensity={mood.sunPower * brightness} castShadow
-      shadow-mapSize-width={coarsePointer() ? 512 : 1024} shadow-camera-left={-5.6} shadow-camera-right={5.6}
-      shadow-mapSize-height={coarsePointer() ? 512 : 1024} shadow-camera-top={5.6} shadow-camera-bottom={-5.6}
+      shadow-mapSize-width={coarsePointer() ? 512 : 1024} shadow-camera-left={-6.9} shadow-camera-right={6.9}
+      shadow-mapSize-height={coarsePointer() ? 512 : 1024} shadow-camera-top={6.9} shadow-camera-bottom={-6.9}
       shadow-camera-near={.3} shadow-camera-far={20} shadow-bias={-.00035} shadow-normalBias={.017}
       shadow-intensity={mood.shadowStrength} shadow-radius={mood.shadowRadius} shadow-blurSamples={12}
       shadow-autoUpdate={false} />
     <directionalLight ref={fillLightRef} position={[4, 4, -4]} color={mood.fill} intensity={mood.fillPower * brightness} />
-    <pointLight ref={lampLightRef} position={[lampPosition[0] + .12, lampPosition[1] + .40, lampPosition[2]]} color={warmColor} intensity={deskLampOn ? mood.lamp * brightness : 0} distance={2.8} />
-    <pointLight ref={barLightRef} position={barPosition} color={warmColor} intensity={lightBarOn ? mood.bar * brightness : 0} distance={2.6} />
+    <pointLight ref={lampLightRef} position={lampLightWorldPosition} color={warmColor} intensity={lampLevel} distance={1.7} />
+    <pointLight ref={barLightRef} position={barWorldPosition} color={warmColor} intensity={lightBarOn ? mood.bar * brightness : 0} distance={1.9} />
+    {/* Warm studio reflections for wood, metal, paint and glass, rendered once into a small cube map. */}
+    <Environment resolution={256} frames={1} environmentIntensity={environmentLevel}>
+      <Lightformer form="rect" color="#ffe4c4" intensity={2.2} position={[0, 7, 0]} scale={[12, 9, 1]} />
+      <Lightformer form="rect" color="#ffd2a0" intensity={1.6} position={[-8, 2.6, 0]} scale={[7, 2.6, 1]} />
+      <Lightformer form="rect" color="#f4e6d2" intensity={0.8} position={[8, 2.4, 3]} scale={[9, 3, 1]} />
+      <Lightformer form="ring" color="#ffc98c" intensity={1.3} position={[3, 3.4, 8]} scale={2.4} />
+    </Environment>
 
     <primitive
       object={room}
@@ -605,6 +716,7 @@ function SceneContent({
         if (!id) return
         event.stopPropagation()
         updateHoveredObject(null)
+        if (id === 'macbook' && buddyLiveRef.current) buddy.react('click', performance.now() / 1000)
         onSelectInteractive?.(id)
       }}
     />
