@@ -144,8 +144,8 @@ export const TOPICS = [
       vi: 'Pipeline nhận diện một lượt truyền thẳng đa tỷ lệ cho video thời gian thực.',
     },
     note: {
-      en: 'Paired with MediaPipe HandLandmarker in this repository Python pipeline (yolo11n).',
-      vi: 'Được kết hợp cùng MediaPipe HandLandmarker trong pipeline Python của repo (yolo11n).',
+      en: "Paired with MediaPipe HandLandmarker in Softlab's original Python desktop pipeline (yolo11n), kept at the git tag desktop-final.",
+      vi: 'Từng được kết hợp cùng MediaPipe HandLandmarker trong pipeline Python desktop đầu tiên của Softlab (yolo11n), lưu ở tag git desktop-final.',
     },
     diagram: 'yolo',
   },

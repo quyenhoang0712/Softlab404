@@ -17,8 +17,9 @@ export const commandRegistry = [
   command('SYSTEM', 'date', 'Giờ địa phương', 'Local time'),
   command('WORKSPACE', 'room list', 'Danh sách phòng', 'List rooms', ['rooms', 'ls']),
   // 'join lab' is the taught way in: with one room there is nothing to choose, so no argument is needed.
-  // 'join room', 'joinroom' and 'enter' keep working for anyone who learned them earlier.
-  command('WORKSPACE', 'room join', 'Vào phòng lab', 'Enter the lab', ['join lab', 'join room', 'joinroom', 'enter'], 'join lab'),
+  // 'join room', 'joinroom' and 'enter' keep working for anyone who learned them earlier; a bare
+  // 'join' takes a room the way 'joinroom' does ('join 01'), or enters the lab with none.
+  command('WORKSPACE', 'room join', 'Vào phòng lab', 'Enter the lab', ['join lab', 'join room', 'joinroom', 'join', 'enter'], 'join lab'),
   command('WORKSPACE', 'room info', 'Thông tin phòng', 'Room details', [], 'room info 01'),
   command('WORKSPACE', 'room exit', 'Về Terminal gốc', 'Return to root', ['back', 'exit']),
   command('WORKSPACE', 'room status', 'Trạng thái các phòng', 'Room availability'),

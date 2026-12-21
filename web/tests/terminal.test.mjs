@@ -74,7 +74,9 @@ test('terminal V2 command registry handles joinroom, cd, rooms, history, neofetc
   assert.match(runTerminalCommand('ls').lines[1].text, /01 \/ lab/)
   // 'rooms' lists only enterable rooms; 'room status' reports every room.
   const roomList = runTerminalCommand('rooms').lines.map(l => l.text).join('\n')
-  assert.ok(roomList.includes('joinroom 01'))
+  // The hint is the taught spelling.
+  assert.ok(roomList.includes('join lab'))
+  assert.ok(!roomList.includes('joinroom'))
   assert.ok(!roomList.includes('personal'))
   const roomStatus = runTerminalCommand('room status').lines
   assert.match(roomStatus[1].text, /01 \/ lab\s+online/)
@@ -426,6 +428,10 @@ test("'join lab' and every earlier spelling enter 01 / lab directly, without a t
     assert.equal(result.roomId, 'node_01', input)
   }
   assert.equal(runTerminalCommand('join lab 02').lines[0].tone, 'amber')
+  // A bare 'join' takes a room like 'joinroom' does, and enters the lab with none.
+  for (const input of ['join', 'join 01', 'join 1', 'JOIN LAB']) assert.equal(runTerminalCommand(input).roomId, 'node_01', input)
+  assert.equal(runTerminalCommand('join 02').lines[0].tone, 'amber')
+  assert.equal(runTerminalCommand('join nowhere').lines[0].tone, 'error')
   // Hidden multi-room and system commands keep working.
   for (const input of ['rooms', 'ls', 'room list', 'room status', 'room info 01', 'neofetch', 'version', 'history', 'whoami', 'date', 'config', 'api status', 'language']) {
     assert.equal(runTerminalCommand(input).kind, 'output', input)
@@ -433,4 +439,14 @@ test("'join lab' and every earlier spelling enter 01 / lab directly, without a t
   assert.equal(runTerminalCommand('enterroom').kind, 'room-selector')
   assert.equal(runTerminalCommand('cls').kind, 'clear')
   assert.equal(runTerminalCommand('/admin').kind, 'admin')
+})
+
+test("bare 'sound' tells how it stands, in the Terminal's language; a bad argument is a localized usage error", () => {
+  assert.match(runTerminalCommand('sound', 'en', false, [], undefined, true).lines[0].text, /^sound: on · type 'sound on' or 'sound off'$/)
+  assert.match(runTerminalCommand('sound', 'vi', false, [], undefined, false).lines[0].text, /^âm thanh: off/)
+  assert.equal(runTerminalCommand('sound', 'en').lines[0].tone, 'sand')
+  const bad = runTerminalCommand('sound loud', 'vi').lines[0]
+  assert.equal(bad.tone, 'error')
+  assert.equal(bad.text, 'Cú pháp: sound on|off')
+  assert.deepEqual(runTerminalCommand('sound on'), { kind: 'sound', enabled: true })
 })

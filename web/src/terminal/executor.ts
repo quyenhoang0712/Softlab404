@@ -139,7 +139,10 @@ export function runTerminalCommand(
       return { kind: 'network', probe: cmd }
     case 'config': return output('lang ' + lang + ' · sound ' + (soundEnabled ? 'on' : 'off') + ' · ' + getServiceHealth().mode)
     case 'sound':
-      return ['on','off'].includes(rest) ? { kind: 'sound', enabled: rest === 'on' } : output('sound on|off', 'error')
+      if (rest === 'on' || rest === 'off') return { kind: 'sound', enabled: rest === 'on' }
+      // Bare 'sound' says how it stands and how to change it; anything else is a usage error.
+      if (!rest) return output((lang === 'vi' ? 'âm thanh: ' : 'sound: ') + (soundEnabled ? 'on' : 'off') + (lang === 'vi' ? " · gõ 'sound on' hoặc 'sound off'" : " · type 'sound on' or 'sound off'"))
+      return output((lang === 'vi' ? 'Cú pháp: ' : 'Usage: ') + 'sound on|off', 'error')
     case 'about': {
       const intro = dict.terminal.aboutLines
       // Only the lab a visitor can enter is described; rooms still in development are not mentioned.
@@ -165,7 +168,7 @@ export function runTerminalCommand(
         lines: [
           { text: head !== 'ls' ? dict.terminal.roomsHeader : dict.terminal.lsHeader, tone: 'sand' },
           ...open.map((room, idx) => ({
-            text: `${idx === open.length - 1 ? '└──' : '├──'} ${room.shortPath} — ${room.description[lang]} · joinroom ${room.code}`,
+            text: `${idx === open.length - 1 ? '└──' : '├──'} ${room.shortPath} — ${room.description[lang]} · join ${room.slug}`,
             tone: 'sage' as const,
           })),
         ],
