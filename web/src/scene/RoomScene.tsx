@@ -17,7 +17,7 @@ import { usePip } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
-  coarsePointer, homePosition, LAMP_CONE, LAMP_REACH, NO_INSETS, roomCenter,
+  coarsePointer, homePosition, LAMP_CONE, LAMP_REACH, maxPixelRatio, NO_INSETS, roomCenter, SUN_SHADOW, SUN_TARGET,
   type FrameInsets, type PipScreenMeta, type ReconstructionProgressState, type RoomCommand, type SceneReact, type View,
 } from './roomView'
 import { useRoomAmbient } from './useRoomAmbient'
@@ -107,6 +107,13 @@ function SceneContent({
   const motionQuery = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
   const monitorParts = useMemo(makeMonitor, [])
+  // The sun looks at the middle of the room; the target is not in the scene, so its matrix is set here.
+  const sunTarget = useMemo(() => {
+    const target = new T.Object3D()
+    target.position.copy(SUN_TARGET)
+    target.updateMatrixWorld()
+    return target
+  }, [])
   const { monitor, display, lightBarStrip } = monitorParts
   const projected = useMemo(() => new T.Vector3(), [])
 
@@ -220,11 +227,15 @@ function SceneContent({
 
   return <>
     <hemisphereLight ref={hemiLightRef} color={mood.sky} groundColor={mood.ground} intensity={mood.ambient * brightness} />
-    <directionalLight ref={keyLightRef} position={mood.direction} color={sunlight} intensity={mood.sunPower * brightness} castShadow
-      shadow-mapSize-width={coarsePointer() ? 512 : 1024} shadow-camera-left={-6.9} shadow-camera-right={6.9}
-      shadow-mapSize-height={coarsePointer() ? 512 : 1024} shadow-camera-top={6.9} shadow-camera-bottom={-6.9}
+    <directionalLight ref={keyLightRef} target={sunTarget}
+      position={[SUN_TARGET.x + mood.direction[0], SUN_TARGET.y + mood.direction[1], SUN_TARGET.z + mood.direction[2]]}
+      color={sunlight} intensity={mood.sunPower * brightness} castShadow
+      shadow-mapSize-width={coarsePointer() ? SUN_SHADOW.coarseMapSize : SUN_SHADOW.mapSize}
+      shadow-mapSize-height={coarsePointer() ? SUN_SHADOW.coarseMapSize : SUN_SHADOW.mapSize}
+      shadow-camera-left={-SUN_SHADOW.reach} shadow-camera-right={SUN_SHADOW.reach}
+      shadow-camera-top={SUN_SHADOW.reach} shadow-camera-bottom={-SUN_SHADOW.reach}
       shadow-camera-near={.3} shadow-camera-far={20} shadow-bias={-.00035} shadow-normalBias={.017}
-      shadow-intensity={mood.shadowStrength} shadow-radius={mood.shadowRadius} shadow-blurSamples={12}
+      shadow-intensity={mood.shadowStrength} shadow-radius={mood.shadowRadius * SUN_SHADOW.softness} shadow-blurSamples={16}
       shadow-autoUpdate={false} />
     <directionalLight ref={fillLightRef} position={[4, 4, -4]} color={mood.fill} intensity={mood.fillPower * brightness} />
     {/* Their strength fades with the switches, frame by frame (applyLights). */}
@@ -287,7 +298,7 @@ export default function RoomScene(props: SceneProps) {
     <Canvas
       orthographic
       frameloop={active ? 'demand' : 'never'}
-      dpr={[1, coarse ? 1.25 : 1.7]}
+      dpr={[1, maxPixelRatio(coarse)]}
       camera={{ position: homePosition.toArray(), zoom: 70, near: .1, far: 70 }}
       shadows={{ type: T.VSMShadowMap }}
       gl={{ alpha: true, antialias: true, powerPreference: 'low-power', preserveDrawingBuffer: true }}

@@ -4,6 +4,7 @@ import type { ReconstructionStage } from '../transition/types'
 import type { InteractiveTarget } from './hitbox'
 import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
 import { deskHeight } from './workstationLayout'
+import { WALL_H } from './architecture'
 
 // The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
 
@@ -80,6 +81,26 @@ export const BULB_GLOW = 2.4
 export const BENCH_SPOT = 1.7
 /** How far (metres) the desk lamp, the light bar and the bench lamp reach by day; further at night. */
 export const LAMP_REACH = { lamp: 1.7, bar: 1.9, bench: 1.5 } as const
+/**
+ * The sun's shadow camera looks at the middle of the room, from the daypart's direction as before
+ * (it used to look at the world origin, 1.5 m off to one side, and needed a 13.8 m square to cover
+ * the room). The room fits in a 3.8 m sphere, so a 8.4 m square does, from any direction: with a
+ * 2048 map its texels are 4 mm, not 13.5. The shadows are baked once per daypart, so the size costs
+ * only memory. The blur is counted in texels: `softness` widens it so the edges stay soft.
+ */
+export const SUN_TARGET = new T.Vector3(roomFloorCenter[0], WALL_H / 2, roomFloorCenter[2])
+export const SUN_SHADOW = { reach: 4.2, mapSize: 2048, coarseMapSize: 512, softness: 1.6 } as const
+
+/**
+ * The most device pixels per CSS pixel the room draws at: 1.25 on touch devices; on a desktop up to
+ * 2 (sharp text on the glass board and the monitors on a retina screen), less on very large screens
+ * where 2 would mean over 9 million pixels a frame, but never under the 1.7 it had.
+ */
+export function maxPixelRatio(coarse: boolean, width = window.innerWidth, height = window.innerHeight) {
+  if (coarse) return 1.25
+  return Math.min(2, Math.max(1.7, Math.sqrt(9e6 / Math.max(1, width * height))))
+}
+
 /** The desk lamp's cone (radians from its axis) and soft edge: wide enough to spill softly onto the wall above the desk. */
 export const LAMP_CONE = { angle: 1.15, penumbra: 0.75 } as const
 
