@@ -50,8 +50,8 @@ async function joinLab(page: Page) {
   const input = page.getByLabel('Terminal command input')
   await input.fill('join lab')
   await input.press('Enter')
-  // Software WebGL is slow: the room waits for every model before it reveals, which can take most of a minute.
-  await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 60_000 })
+  // Software WebGL is slow: the room waits for every model before it reveals, which takes 50-60 s on an M1.
+  await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 120_000 })
 }
 
 test('the Terminal loads clean', async ({ page }) => {

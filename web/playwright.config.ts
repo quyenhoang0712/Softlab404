@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Smoke test of the built app: `npm run build && npm run e2e`. The API is mocked in the test, so no database is needed.
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 90_000,
+  timeout: 180_000,
   expect: { timeout: 20_000 },
   reporter: [['list']],
   use: {
