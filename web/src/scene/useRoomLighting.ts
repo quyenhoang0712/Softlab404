@@ -4,7 +4,7 @@ import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
 import { isEvening, roomLight } from './lighting'
 import type { makeMonitor, makeRoom } from './room'
 import type { RoomMotion } from './roomMotion'
-import { AMBER_WARM, BENCH_SPOT, BULB_GLOW, LAMP_BULB_GLOW, LAMP_REACH, NEUTRAL_WARM } from './roomView'
+import { aimDeskLamp, AMBER_WARM, BENCH_SPOT, BULB_GLOW, LAMP_BULB_GLOW, LAMP_REACH, NEUTRAL_WARM } from './roomView'
 
 type Room = ReturnType<typeof makeRoom>
 type Monitor = ReturnType<typeof makeMonitor>
@@ -29,11 +29,11 @@ export function useRoomLighting({
   gl: T.WebGLRenderer
   invalidate: () => void
 }) {
-  const { accentLights, benchLamp, lampBulb, shelfWash, cabinetLighting, laptopDisplay, updateWindow } = parts
+  const { accentLights, benchLamp, lampBulb, shelfWash, cabinetLighting, laptopDisplay, updateWindow, deskLampHead } = parts
   const hemiLightRef = useRef<T.HemisphereLight>(null)
   const keyLightRef = useRef<T.DirectionalLight>(null)
   const fillLightRef = useRef<T.DirectionalLight>(null)
-  const lampLightRef = useRef<T.PointLight>(null)
+  const lampLightRef = useRef<T.SpotLight>(null)
   const barLightRef = useRef<T.PointLight>(null)
 
   const { lightBarOn, deskLampOn, benchLampOn, warmth, brightness } = vision.lighting
@@ -50,6 +50,10 @@ export function useRoomLighting({
     lampsSetRef.current = true
     invalidate()
   }, [motion, deskLampOn, lightBarOn, benchLampOn, invalidate])
+  // The desk lamp points at the desk from the built-in lamp's head; the bought lamp moves it (useRoomResources).
+  useLayoutEffect(() => {
+    if (lampLightRef.current) aimDeskLamp(lampLightRef.current, deskLampHead)
+  }, [deskLampHead])
   const warmColor = useMemo(() => NEUTRAL_WARM.clone().lerp(AMBER_WARM, warmth), [warmth])
   const sunlight = useMemo(
     () => new T.Color(mood.sun).multiply(new T.Color('white').lerp(AMBER_WARM, warmth * .26)),

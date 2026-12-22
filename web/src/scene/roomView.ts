@@ -3,6 +3,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { ReconstructionStage } from '../transition/types'
 import type { InteractiveTarget } from './hitbox'
 import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
+import { deskHeight } from './workstationLayout'
 
 // The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
 
@@ -79,3 +80,17 @@ export const BULB_GLOW = 2.4
 export const BENCH_SPOT = 1.7
 /** How far (metres) the desk lamp, the light bar and the bench lamp reach by day; further at night. */
 export const LAMP_REACH = { lamp: 1.7, bar: 1.9, bench: 1.5 } as const
+/** The desk lamp's cone (radians from its axis) and soft edge: wide enough to spill softly onto the wall above the desk. */
+export const LAMP_CONE = { angle: 1.15, penumbra: 0.75 } as const
+
+/**
+ * Puts the desk lamp's spot in its shade and points it at the desk top under it, a little toward the
+ * chair (world +x). A point light there lit the window wall 0.44 m behind it as hard as the desk
+ * 0.4 m below, and the pale plaster burned white; the cone keeps the light on the desk.
+ */
+export function aimDeskLamp(light: T.SpotLight, head: T.Vector3) {
+  light.position.copy(head)
+  light.target.position.set(head.x + 0.08, deskHeight, head.z)
+  // The target is not in the scene: its world matrix is set here, once per move.
+  light.target.updateMatrixWorld()
+}

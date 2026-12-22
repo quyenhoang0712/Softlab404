@@ -17,7 +17,7 @@ import { usePip } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
-  coarsePointer, homePosition, LAMP_REACH, NO_INSETS, roomCenter,
+  coarsePointer, homePosition, LAMP_CONE, LAMP_REACH, NO_INSETS, roomCenter,
   type FrameInsets, type PipScreenMeta, type ReconstructionProgressState, type RoomCommand, type SceneReact, type View,
 } from './roomView'
 import { useRoomAmbient } from './useRoomAmbient'
@@ -228,7 +228,8 @@ function SceneContent({
       shadow-autoUpdate={false} />
     <directionalLight ref={fillLightRef} position={[4, 4, -4]} color={mood.fill} intensity={mood.fillPower * brightness} />
     {/* Their strength fades with the switches, frame by frame (applyLights). */}
-    <pointLight ref={lampLightRef} position={lampLightWorldPosition} color={warmColor} intensity={0} distance={LAMP_REACH.lamp} />
+    <spotLight ref={lampLightRef} position={lampLightWorldPosition} color={warmColor} intensity={0} distance={LAMP_REACH.lamp}
+      angle={LAMP_CONE.angle} penumbra={LAMP_CONE.penumbra} decay={2} />
     <pointLight ref={barLightRef} position={barWorldPosition} color={warmColor} intensity={0} distance={LAMP_REACH.bar} />
     {/* Warm studio reflections for wood, metal, paint and glass, rendered once into a small cube map. */}
     <Environment resolution={256} frames={1} environmentIntensity={environmentLevel}>

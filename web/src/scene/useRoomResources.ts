@@ -4,7 +4,7 @@ import { disposeModel } from './geometry'
 import { HoverHighlightController } from './HoverHighlight'
 import { mountGlbProps, type GlbProgress } from './hybridProps'
 import type { makeMonitor, makeRoom } from './room'
-import { coarsePointer } from './roomView'
+import { aimDeskLamp, coarsePointer } from './roomView'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { RoomLights } from './useRoomLighting'
 import { monitorPropSlot } from './workstation'
@@ -55,8 +55,8 @@ export function useRoomResources({
     onChange: () => {
       // The sun's shadow map is baked once per period: bake it again with the new model in it.
       if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
-      // A soft warm light, no shadow, in the shade of whichever desk lamp is showing.
-      lampLightRef.current?.position.copy(deskLampHead)
+      // A soft warm spot, no shadow, in the shade of whichever desk lamp is showing.
+      if (lampLightRef.current) aimDeskLamp(lampLightRef.current, deskLampHead)
       hoverHighlightRef.current?.reset()
       reconControllerRef.current?.rescan()
       invalidate()
