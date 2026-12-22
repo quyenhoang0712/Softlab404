@@ -124,10 +124,11 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
       },
     },
     materials: [
-      // Its textures are rust brown: links go flat cream, plates flat charcoal, servos matte black.
+      // Its textures are rust brown: links go flat cream, plates flat charcoal, servos a dark satin
+      // charcoal (matte near-black showed only their outline).
       { match: /^Material\.003\b/, flat: true, color: japandi.cream, roughness: 0.6, metalness: 0.05 },
       { match: /^Material\.004\b/, flat: true, color: japandi.charcoal, roughness: 0.5, metalness: 0.45 },
-      { match: /^Material\.00[12]\b/, color: japandi.black, roughness: 0.85, metalness: 0.1 },
+      { match: /^Material\.00[12]\b/, flat: true, color: '#2c2b2d', roughness: 0.55, metalness: 0.2 },
     ],
   },
   // 0.30 m wide, measured on the station and its iron stand (nodes 2, 3, 5), not the long mains

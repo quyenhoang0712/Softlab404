@@ -47,13 +47,15 @@ export function labBench(scene: Interior) {
   scene.part('cylinder', 'metal', '#9aa3a8', [0, 0.0012, 0], [0.016, 0.0024, 0.016], undefined, base.clone().multiply(snap))
   scene.part('cylinder', 'metal', '#c9cfd2', [0, 0.003, 0], [0.008, 0.0016, 0.008], undefined, base.clone().multiply(snap))
 
-  // Two matte black lidded bins, 0.44 × 0.36 × 0.32 m, side by side under the robot-arm end and
-  // toward the far side, leaving the knee space on the chair side of the working half clear.
+  // Two lidded felt bins in warm charcoal, 0.44 × 0.36 × 0.32 m, side by side under the robot-arm end
+  // and toward the far side, leaving the knee space on the chair side of the working half clear.
+  // Near-black (#1f2022) read as one flat shape in shadow; the lighter lid and the darker handle
+  // slot mark the box out.
   for (const x of [0.35, 0.82]) {
     const bin = placement([x, 0, 0.07])
-    scene.part('board', 'matte', '#1f2022', [0, 0.15, 0], [0.44, 0.3, 0.36], undefined, base.clone().multiply(bin))
-    scene.part('board', 'matte', '#2a2b2e', [0, 0.31, 0], [0.45, 0.02, 0.37], undefined, base.clone().multiply(bin))
-    scene.part('board', 'matte', '#141516', [0, 0.25, 0.181], [0.12, 0.03, 0.004], undefined, base.clone().multiply(bin))
+    scene.part('board', 'matte', '#3a3633', [0, 0.15, 0], [0.44, 0.3, 0.36], undefined, base.clone().multiply(bin))
+    scene.part('board', 'matte', '#4a4541', [0, 0.31, 0], [0.45, 0.02, 0.37], undefined, base.clone().multiply(bin))
+    scene.part('board', 'matte', '#1a1817', [0, 0.25, 0.181], [0.12, 0.03, 0.004], undefined, base.clone().multiply(bin))
   }
   return { mat }
 }
