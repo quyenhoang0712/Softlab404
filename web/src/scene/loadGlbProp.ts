@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { perfMeasure, perfNow } from '../utils/perfMarks'
 import { disposeModel } from './geometry'
 
 /** The room's palette, for light overrides that pull a bought model into the Japandi look. */
@@ -427,6 +428,10 @@ export function dequantize(root: T.Object3D) {
   })
 }
 
+export function fileName(url: string) {
+  return decodeURI(url.split('/').pop() ?? url)
+}
+
 function message(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
@@ -454,6 +459,7 @@ export async function loadGlbProp(spec: GlbPropSpec, source: GlbSource): Promise
   let shared: SharedParts | null = null
   try {
     const gltf = await source.load(spec.url)
+    const fitStart = perfNow()
     shared = source.sharedParts(spec.url)
     // The parsed file is cached per URL and shared by every prop made from it (two desk lamps, two
     // speakers), so each prop works on its own deep copy. Handing out `gltf.scene` itself would let
@@ -524,6 +530,7 @@ export async function loadGlbProp(spec: GlbPropSpec, source: GlbSource): Promise
     object.name = spec.url
 
     const root = object, parts = shared
+    perfMeasure(`glb-fit ${fileName(spec.url)}`, fitStart)
     return {
       object: root,
       source: model,
@@ -573,6 +580,7 @@ export function glbSource(fetchFile: Fetch = (url, init) => fetch(url, init)): G
   const warnedHeavy = new Set<string>()
 
   async function read(url: string): Promise<GLTF> {
+    const fetchStart = perfNow()
     const response = await fetchFile(url, { signal: abort.signal })
     if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
     const type = response.headers.get('content-type') ?? ''
@@ -587,13 +595,18 @@ export function glbSource(fetchFile: Fetch = (url, init) => fetch(url, init)): G
       console.warn(`[GLB Size] ${decodeURI(url)}: ${(buffer.byteLength / MB).toFixed(1)} MB (over 3 MB slows the room's first load)`)
     }
     if (abort.signal.aborted) throw new DOMException('aborted', 'AbortError')
+    perfMeasure(`glb-fetch ${fileName(url)}`, fetchStart)
+    const parseStart = perfNow()
     const gltf = await loader.parseAsync(buffer, T.LoaderUtils.extractUrlBase(url))
     if (abort.signal.aborted) {
       disposeModel(gltf.scene)
       throw new DOMException('aborted', 'AbortError')
     }
+    perfMeasure(`glb-parse ${fileName(url)}`, parseStart)
+    const dequantizeStart = perfNow()
     dequantize(gltf.scene)
     parts.set(url, partsOf(gltf.scene))
+    perfMeasure(`glb-dequantize ${fileName(url)}`, dequantizeStart)
     return gltf
   }
 

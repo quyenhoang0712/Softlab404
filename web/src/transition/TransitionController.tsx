@@ -1,11 +1,12 @@
 import { usePublicControls, workspaceAvailable } from '../config/publicControls'
 import { softlabCore } from '../core'
 import { track } from '../analytics/events'
+import { perfMark } from '../utils/perfMarks'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { SYSTEM_CONFIG } from '../config/system'
 import { useI18n } from '../i18n'
-import { getRoom, type RoomId } from '../rooms/registry'
-import { canRenderRoom, preloadRoomResources } from '../rooms/roomLoader'
+import { DEFAULT_ROOM_ID, getRoom, type RoomId } from '../rooms/registry'
+import { canRenderRoom, preloadRoomResources, scheduleRoomPreload } from '../rooms/roomLoader'
 import type { ReconstructionProgressState } from '../scene/RoomScene'
 import { softlabSound } from '../terminal/sound'
 import { TerminalWindow } from '../terminal/TerminalWindow'
@@ -78,6 +79,14 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     [],
   )
 
+  // DevTools Timings: where each entry spends its time (see utils/perfMarks).
+  useEffect(() => {
+    if (activeRoom) perfMark(`phase ${phase}`)
+  }, [phase, activeRoom])
+  useEffect(() => {
+    if (roomReady) perfMark('room-ready')
+  }, [roomReady])
+
   const attemptAt = useRef(0)
   const enteredAt = useRef(0)
   useEffect(() => {
@@ -133,6 +142,12 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     setHasBooted(true)
   }, [])
 
+  // Once the Terminal is up and idle, the lab's code loads in the background: 'join lab' then starts from memory.
+  useEffect(() => {
+    if (!hasBooted || !online || phase !== 'idle') return
+    return scheduleRoomPreload(DEFAULT_ROOM_ID)
+  }, [hasBooted, online, phase])
+
   const handleOpenSelector = useCallback(() => {
     if (phaseRef.current === 'idle') {
       track('room_selector_open')
@@ -145,6 +160,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   }, [])
 
   const handleSceneReady = useCallback(() => {
+    perfMark('first-frame')
     setSceneReady(true)
   }, [])
 
@@ -174,6 +190,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
     enteredAt.current=0
     void preloadRoomResources(roomId)
       .then(() => {
+        perfMark('chunk-ready')
         setChunkLoaded(true)
       })
       .catch(err => {
@@ -184,6 +201,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
   const startRoomEntry = useCallback(
     (roomId: RoomId) => {
       if (!online || isTransitionRunning(phaseRef.current) || !canRenderRoom(roomId)) return
+      perfMark('join')
       setHasBooted(true)
       setSelectingRoom(false)
       setActiveRoom(roomId)

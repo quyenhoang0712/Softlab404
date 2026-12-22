@@ -5,7 +5,8 @@ import { Environment } from '@react-three/drei/core/Environment.js'
 import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
-import { makeMonitor, makeRoom, lampLightWorldPosition, barWorldPosition } from './room'
+import { lampLightWorldPosition, barWorldPosition } from './room'
+import { takeRoom } from './roomPrebuild'
 import type { GlbProgress } from './hybridProps'
 import { MonitorOS } from '../rooms/node_01/vision/MonitorOS'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
@@ -26,8 +27,10 @@ import { useRoomLighting } from './useRoomLighting'
 import { useRoomPicking } from './useRoomPicking'
 import { useRoomReconstruction } from './useRoomReconstruction'
 import { useRoomResources } from './useRoomResources'
+import { useRoomWarmup } from './useRoomWarmup'
 
 export type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from './roomView'
+export { prepareRoom, primeRoom } from './roomPrebuild'
 
 interface SceneProps {
   visible?: boolean
@@ -100,13 +103,15 @@ function SceneContent({
   const reconControllerRef = useRef<SpatialReconstructionController | null>(null)
   const hoverHighlightRef = useRef<HoverHighlightController | null>(null)
 
-  const parts = useMemo(() => makeRoom({ accentLights: !coarsePointer() }), [])
+  // Built while the Terminal was idle (roomPrebuild), or now.
+  const built = useMemo(takeRoom, [])
+  const parts = built.parts
   const { room, rig } = parts
   // The blind, the chair, the drawer, the door, the lamps' fades and the rest of what moves.
   const motion = useMemo(() => createRoomMotion(rig, performance.now() / 1000), [rig])
   const motionQuery = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
-  const monitorParts = useMemo(makeMonitor, [])
+  const monitorParts = built.monitor
   // The sun looks at the middle of the room; the target is not in the scene, so its matrix is set here.
   const sunTarget = useMemo(() => {
     const target = new T.Object3D()
@@ -135,7 +140,9 @@ function SceneContent({
     lights, mood, brightness, deskLampOn, benchLampOn, lightBarOn, warmColor, sunlight, environmentLevel, applyLights,
   } = useRoomLighting({ vision, motion, parts, lightBarStrip, gl, invalidate })
   const { hemiLightRef, keyLightRef, fillLightRef, lampLightRef, barLightRef } = lights
-  useRoomResources({ scene, parts, monitor: monitorParts, lights, hoverHighlightRef, reconControllerRef, onModelsProgress, gl, invalidate })
+  // Shaders compile in the background before the first frame and as each model lands; it also draws each frame.
+  const warmup = useRoomWarmup({ gl, scene, camera, revealStage, reconControllerRef, invalidate })
+  useRoomResources({ scene, parts, monitor: monitorParts, lights, hoverHighlightRef, reconControllerRef, onModelsProgress, warm: warmup.warm, gl, invalidate })
   const picking = useRoomPicking({
     visible, paused, revealStage, view, activeHotspotId, parts, motion, motionQuery, hoverHighlightRef, buddyLiveRef,
     controls, camera, size, gl, events, invalidate, domHoverSetterRef, pointerMissedRef, reactRef,
@@ -151,6 +158,7 @@ function SceneContent({
   })
 
   useFrame((_, delta) => {
+    if (!warmup.ready()) return
     if (!readyNotifiedRef.current) {
       readyNotifiedRef.current = true
       onReady()

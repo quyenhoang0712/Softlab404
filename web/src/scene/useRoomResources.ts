@@ -24,6 +24,7 @@ export function useRoomResources({
   hoverHighlightRef,
   reconControllerRef,
   onModelsProgress,
+  warm,
   gl,
   invalidate,
 }: {
@@ -34,6 +35,8 @@ export function useRoomResources({
   hoverHighlightRef: MutableRefObject<HoverHighlightController | null>
   reconControllerRef: MutableRefObject<SpatialReconstructionController | null>
   onModelsProgress?: (progress: GlbProgress) => void
+  /** Compiles a model's shaders in the background (useRoomWarmup). */
+  warm: (root: T.Object3D) => Promise<unknown>
   gl: T.WebGLRenderer
   invalidate: () => void
 }) {
@@ -49,16 +52,20 @@ export function useRoomResources({
   // Through a ref, so a new callback never restarts (and re-downloads) the models.
   const modelsProgressRef = useRef(onModelsProgress)
   modelsProgressRef.current = onModelsProgress
+  const warmRef = useRef(warm)
+  warmRef.current = warm
   useEffect(() => mountGlbProps(glbSlots, {
     skipHeavy: coarsePointer(),
     onProgress: progress => modelsProgressRef.current?.(progress),
-    onChange: () => {
+    onChange: model => {
       // The sun's shadow map is baked once per period: bake it again with the new model in it.
       if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
       // A soft warm spot, no shadow, in the shade of whichever desk lamp is showing.
       if (lampLightRef.current) aimDeskLamp(lampLightRef.current, deskLampHead)
       hoverHighlightRef.current?.reset()
       reconControllerRef.current?.rescan()
+      // After the rescan, so the reconstruction knows its meshes: their programs and the clay's, off the main thread.
+      void warmRef.current(model)
       invalidate()
     },
   }), [glbSlots, deskLampHead, keyLightRef, lampLightRef, hoverHighlightRef, reconControllerRef, invalidate])

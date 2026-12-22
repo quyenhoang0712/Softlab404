@@ -1,7 +1,8 @@
 import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { V3 } from './geometry'
-import { glbSource, japandi, loadGlbProp, reportGlbError, type GlbProp, type GlbPropSpec, type GlbSource, type Paint } from './loadGlbProp'
+import { perfMeasure, perfNow } from '../utils/perfMarks'
+import { fileName, glbSource, japandi, loadGlbProp, reportGlbError, type GlbProp, type GlbPropSpec, type GlbSource, type Paint } from './loadGlbProp'
 import { monitorScale } from './workstationLayout'
 
 /*
@@ -228,8 +229,8 @@ export interface GlbProgress {
 export interface MountOptions {
   /** Leave the heavy models out and keep their stand-ins. */
   skipHeavy: boolean
-  /** Called after each model goes in: re-bake shadows, rescan the reconstruction, redraw. */
-  onChange: () => void
+  /** Called after each model goes in, with it: re-bake shadows, rescan the reconstruction, compile its shaders, redraw. */
+  onChange: (model: T.Object3D) => void
   /** Called at the start and after each model settles. */
   onProgress?: (progress: GlbProgress) => void
   /** Ms to wait before fitting the first model, so the room paints first. Downloads start at once. */
@@ -316,10 +317,14 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
       if (stopped) return
       const slot = bySlot.get(id)!
       const spec = PROP_SPECS[id]
-      progress.current = decodeURI(spec.url.split('/').pop() ?? spec.url)
+      progress.current = fileName(spec.url)
       const prop = await loadGlbProp(spec, source)
+      // Fitting a model and placing it (with the rescan and shader warm-up that follow) are each a few
+      // dozen ms on a slow machine: a task each, so the loading screen keeps its frames.
+      if (prop) await new Promise(resolve => setTimeout(resolve, 0))
       if (stopped) return void prop?.dispose()
       let placed = false
+      const placeStart = perfNow()
       if (prop) {
         try {
           place(prop, slot)
@@ -334,7 +339,8 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
         markMissing(slot)
       }
       report()
-      if (placed) onChange()
+      if (placed && prop) onChange(prop.object)
+      perfMeasure(`glb-place ${progress.current}`, placeStart)
       // Let a frame through between models.
       await new Promise(resolve => setTimeout(resolve, 0))
     }

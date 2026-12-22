@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { ReconstructionStage } from '../transition/types'
+import { perfMeasure, perfNow } from '../utils/perfMarks'
 
 interface MeshSnapshot {
   mesh: T.Mesh
@@ -90,6 +91,53 @@ function easeOutCubic(t: number): number {
 function easeInOutQuad(t: number): number {
   const c = Math.max(0, Math.min(1, t))
   return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2
+}
+
+interface EdgeEntry {
+  threshold: number
+  position: number
+  index: number
+  edges: Float32Array
+}
+
+const edgeCache = new WeakMap<T.BufferGeometry, EdgeEntry>()
+
+/** Crease angle (degrees) of the drafted edges, and the largest mesh (vertices) that gets them. */
+function edgeRules(lowTier: boolean) {
+  return { threshold: lowTier ? 28 : 22, maxMeshVertices: lowTier ? 2800 : 9000 }
+}
+
+/**
+ * A geometry's crease edges, in its own space, kept per geometry (and freed with it). The room is
+ * rescanned each time a model lands (a dozen times while it loads), and running EdgesGeometry over
+ * every piece of it each time was most of that work. An edited geometry (a new attribute version)
+ * is read again.
+ */
+function creaseEdges(geometry: T.BufferGeometry, threshold: number): Float32Array {
+  const position = (geometry.attributes.position as T.BufferAttribute | undefined)?.version ?? -1
+  const index = geometry.index?.version ?? -1
+  const known = edgeCache.get(geometry)
+  if (known && known.threshold === threshold && known.position === position && known.index === index) return known.edges
+  const built = new T.EdgesGeometry(geometry, threshold)
+  // dispose() frees only GPU buffers, and this geometry never reached the GPU: its array stays readable.
+  const edges = (built.attributes.position?.array as Float32Array | undefined) ?? new Float32Array(0)
+  built.dispose()
+  edgeCache.set(geometry, { threshold, position, index, edges })
+  return edges
+}
+
+/**
+ * Works out, ahead, the crease edges the reconstruction will draft for `root` (a room built while the
+ * Terminal was idle), so its first scan, as the room mounts, finds them ready.
+ */
+export function primeReconstructionEdges(root: T.Object3D, lowTier: boolean): void {
+  const { threshold, maxMeshVertices } = edgeRules(lowTier)
+  root.traverse(object => {
+    const mesh = object as T.Mesh
+    if (!mesh.isMesh || object.userData.recon === 'skip') return
+    if ((mesh.geometry.attributes.position?.count ?? 0) > maxMeshVertices) return
+    creaseEdges(mesh.geometry, threshold)
+  })
 }
 
 /**
@@ -202,6 +250,7 @@ export class SpatialReconstructionController {
   }
 
   private scan(): void {
+    const scanStart = perfNow()
     const room = this.room
     const monitor = this.monitor
     room.updateWorldMatrix(true, true)
@@ -228,7 +277,7 @@ export class SpatialReconstructionController {
     const instanceMatrix = new T.Matrix4()
     const composedMatrix = new T.Matrix4()
     const lowTier = this.lowTier
-    const edgeThresholdDeg = lowTier ? 28 : 22
+    const { threshold: edgeThresholdDeg, maxMeshVertices } = edgeRules(lowTier)
     const maxEdgeVertices = lowTier ? 44000 : 92000
     let vertexCountTotal = 0
     const seenEmissive = new Set<T.Material>()
@@ -290,12 +339,12 @@ export class SpatialReconstructionController {
       // Crisp structural silhouette edges, batched into one LineSegments buffer.
       if (boxEdges || vertexCountTotal >= maxEdgeVertices) return
       const triVerts = mesh.geometry.attributes.position?.count ?? 0
-      if (triVerts > (lowTier ? 2800 : 9000)) return
+      if (triVerts > maxMeshVertices) return
       if (lowTier && maxDim < 0.06) return
 
-      const edges = new T.EdgesGeometry(mesh.geometry, edgeThresholdDeg)
-      const posAttr = edges.attributes.position
-      if (posAttr && posAttr.count > 0) {
+      const edges = creaseEdges(mesh.geometry, edgeThresholdDeg)
+      const edgeCount = edges.length / 3
+      if (edgeCount > 0) {
         const isInstanced = 'isInstancedMesh' in mesh && Boolean((mesh as T.InstancedMesh).isInstancedMesh)
         const copies = isInstanced ? Math.min((mesh as T.InstancedMesh).count, 40) : 1
         for (let k = 0; k < copies && vertexCountTotal < maxEdgeVertices; k++) {
@@ -305,13 +354,12 @@ export class SpatialReconstructionController {
           } else {
             composedMatrix.copy(mesh.matrixWorld)
           }
-          for (let i = 0; i < posAttr.count; i++) {
-            pushVertex(vTemp.fromBufferAttribute(posAttr, i).applyMatrix4(composedMatrix), order)
+          for (let i = 0; i < edgeCount; i++) {
+            pushVertex(vTemp.fromArray(edges, i * 3).applyMatrix4(composedMatrix), order)
           }
-          vertexCountTotal += posAttr.count
+          vertexCountTotal += edgeCount
         }
       }
-      edges.dispose()
     }
 
     const visit = (obj: T.Object3D, order: number | undefined, boxEdges: boolean) => {
@@ -335,6 +383,7 @@ export class SpatialReconstructionController {
     this.edgeGeometry.setAttribute('position', new T.Float32BufferAttribute(posChunks, 3))
     this.edgeGeometry.setAttribute('aOrder', new T.Float32BufferAttribute(orderChunks, 1))
     this.edgeGeometry.computeBoundingSphere()
+    perfMeasure('recon-scan', scanStart)
   }
 
   /** Scales every emissive material of the room, re-reading values the scene wrote meanwhile. */
@@ -346,6 +395,32 @@ export class SpatialReconstructionController {
       const next = rec.base * scale
       rec.material.emissiveIntensity = next
       rec.written = next
+    }
+  }
+
+  /**
+   * Starts compiling, ahead, every program the sweep will draw with: each mesh in its own material
+   * (the materials stage swaps them back one by one) and in clay. `compile` is called once per set,
+   * with the meshes wearing it, and must read them at once (renderer.compile does); what each mesh
+   * wears is given back right after. The two sets are a task apart, so neither makes a long one.
+   */
+  async precompile(compile: () => void): Promise<void> {
+    const sets = [
+      () => this.snapshots.forEach(snap => { snap.mesh.material = snap.originalMaterial }),
+      () => this.setAllToClay(),
+    ]
+    for (const [i, wear] of sets.entries()) {
+      if (this.disposed) return
+      if (i > 0) await new Promise(resolve => setTimeout(resolve, 0))
+      const worn = this.snapshots.map(snap => snap.mesh.material)
+      try {
+        wear()
+        compile()
+      } finally {
+        this.snapshots.forEach((snap, k) => {
+          snap.mesh.material = worn[k]
+        })
+      }
     }
   }
 
