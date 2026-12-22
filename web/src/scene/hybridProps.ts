@@ -129,7 +129,6 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
       { match: /^Material\.004\b/, flat: true, color: japandi.charcoal, roughness: 0.5, metalness: 0.45 },
       { match: /^Material\.00[12]\b/, color: japandi.black, roughness: 0.85, metalness: 0.1 },
     ],
-    heavy: true,
   },
   // 0.30 m wide, measured on the station and its iron stand (nodes 2, 3, 5), not the long mains
   // lead (node 4). Toned to matte charcoal and black.
@@ -139,7 +138,6 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     fitNode: /^Object_[235]$/,
     merge: true,
     materials: [{ recolor: solderPaint }],
-    heavy: true,
   },
   // 0.24 m along its longer side.
   multimeter: { url: `${models}multimeter_-_free.glb`, fit: { x: 0.24, z: 0.24 } },
@@ -157,7 +155,7 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   benchLamp: { url: `${models}desk_lamp.glb`, fit: { y: 0.42 }, materials: lampFinish, merge: true },
 }
 
-/** Loading order: what the room is about first, the car (126k triangles) last. */
+/** Loading order: what the room is about first, the car (82k triangles) last. */
 const ORDER: PropId[] = [
   'monitor', 'chair', 'speakerLeft', 'speakerRight', 'deskLamp', 'benchLamp', 'laptop', 'macStudio', 'turntable',
   'snakePlant', 'robotArm', 'solderingStation', 'multimeter', 'porsche',

@@ -71,6 +71,11 @@ export default function ChangelogModal() {
               </li>
             ))}
           </ul>
+          <p className="ws-muted">
+            {vi
+              ? 'Trừ chậu lưỡi hổ, các mô hình được chỉnh cho căn phòng: đổi màu theo bảng màu của phòng, giảm đa giác và nén cho web.'
+              : 'Apart from the snake plant, the models are adapted for the room: recoloured to its palette, reduced and compressed for the web.'}
+          </p>
         </article>
       </div>
     </WorkspaceDialog>
