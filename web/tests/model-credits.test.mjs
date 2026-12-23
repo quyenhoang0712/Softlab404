@@ -34,6 +34,13 @@ test('a complete credit names the author, the licence and a Sketchfab source', (
   }
 })
 
+test('a credit still being verified is left whole: no licence or link without its author', () => {
+  for (const credit of MODEL_CREDITS.filter(c => !c.author)) {
+    assert.equal(credit.license, undefined, credit.file)
+    assert.equal(credit.url, undefined, credit.file)
+  }
+})
+
 test('the snake plant (CC BY-NC-ND: no derivatives) is shown as its author made it', () => {
   const credit = MODEL_CREDITS.find(c => c.file === fileOf(PROP_SPECS.snakePlant.url))
   assert.equal(credit.license, 'CC BY-NC-ND 4.0')

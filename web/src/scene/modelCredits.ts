@@ -16,6 +16,10 @@ export const MODEL_CREDITS: readonly ModelCredit[] = [
   { file: 'office_monitor__workstation_monitor.glb', model: 'Office Monitor / Workstation Monitor', author: 'DatSketch', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-monitor-workstation-monitor-6a7b0147890242418a49f6db26657ab4' },
   { file: 'office_chair_gaming_chair.glb', model: 'Office chair gaming chair', author: 'Chenchanchong', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-chair-gaming-chair-c0fbfbd6a3f54dffaba765c52054eb0e' },
   { file: 'speakers_low_poly.glb', model: 'Speakers Low Poly', author: 'Condo', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/speakers-low-poly-b2e3d6ecef4e40d994066416c395bf0a' },
+  // Source not confirmed yet: both files were optimised with glTF-Transform, which dropped their
+  // glTF metadata (no author, licence or link left in them), and no record of where they came from
+  // is in the repository. Until one is confirmed they carry no author, licence or link, and the
+  // Deployment Journal says "source being verified"; fill in all three together once it is.
   { file: 'macbook/source/ASSET.glb', model: 'MacBook' },
   { file: 'mac-studio/source/mac studio2.glb', model: 'Mac Studio' },
   { file: 'turntable.glb', model: 'Turntable', author: 'Mazou', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/turntable-f4a60d727e6c47818f71f312c5b9f78b' },

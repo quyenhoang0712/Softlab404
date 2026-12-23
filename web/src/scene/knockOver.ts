@@ -166,5 +166,3 @@ export function createKnockOver({ styles, apply, onPhase, hold = KNOCK_HOLD }: K
     down: () => KNOCK_ITEMS.filter(item => items.get(item)!.phase !== 'upright'),
   }
 }
-
-export type KnockOver = ReturnType<typeof createKnockOver>
