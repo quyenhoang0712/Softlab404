@@ -4,7 +4,7 @@ import type { ComponentRef } from 'react'
 import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { ReconstructionStage } from '../transition/types'
-import { createBuddyDriver } from './deskBuddy'
+import { createBuddyDriver, type BuddyMode } from './deskBuddy'
 import { findInteractiveTarget, targetAlong, type InteractiveTarget } from './hitbox'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { makeRoom } from './room'
@@ -232,7 +232,7 @@ export function useRoomPicking({
    * workspace or the monitor open, the room hidden or paused, the tab away) PIP stands frozen where
    * it is, and its clock with it; the reconstruction and reduced motion stand it at home.
    */
-  function stepPip(now: number) {
+  function stepPip(now: number): BuddyMode {
     const live = buddyLiveRef.current && revealStage === 'active' && !document.hidden
     // While the pointer is on PIP, it stays put and looks at the camera.
     if (live && hoveredPipRef.current) buddy.attend(pipNow(), cameraYaw())
@@ -250,6 +250,7 @@ export function useRoomPicking({
         events.update?.()
       }
     }
+    return mode
   }
 
   /** The hover label rides on PIP's head while the pointer is on it. */
@@ -354,6 +355,8 @@ export function useRoomPicking({
     /** The object under the pointer (the robot arm holds still while it is). */
     hoveredId: () => hoveredIdRef.current,
     monitorHovered: () => hover.current,
+    /** PIP's clock: it stands still while PIP is frozen. */
+    pipNow,
     stepPip,
     trackPipLabel,
     roomHandlers,

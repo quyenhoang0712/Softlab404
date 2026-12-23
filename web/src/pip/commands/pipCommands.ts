@@ -7,6 +7,7 @@ import { companionHandlers } from './handlers/companion'
 import { insightHandlers } from './handlers/insight'
 import { tutorHandlers } from './handlers/tutor'
 import { say, type LineOut, type PipCommandHandler } from './handlers/types'
+import { isMischiefItem, requestKnock } from '../labMischief'
 export { buildPipHelpLines, autocompletePipCommand, PIP_SUBCOMMANDS } from './registry'
 
 /** Every action a 'pip …' path resolves to (registry.ts), each answered by one handler. */
@@ -18,6 +19,13 @@ function unknown(input: string, candidates: string[], lang: Lang): LineOut[] {
     .sort((a,b) => a.distance - b.distance).slice(0, 2)
   const hint = closest.map(c => 'pip ' + c.path).join(' / ')
   return [{ text: (lang === 'vi' ? 'Lệnh chưa đúng' : 'Unknown command') + (hint ? ' → ' + hint : ': pip ' + input), tone: 'error' }]
+}
+
+/** 'pip knock': what PIP says to it. */
+function knockLines(answer: ReturnType<typeof requestKnock>, lang: Lang): LineOut[] {
+  if (answer === 'queued') return [say(lang, 'PIP rón rén lại gần… 👀', 'PIP tiptoes over… 👀', 'sand')]
+  if (answer === 'still') return [say(lang, 'Đang bật giảm chuyển động: PIP ngồi yên, không làm đổ gì cả.', 'Reduced motion is on: PIP sits tight and knocks nothing over.', 'muted')]
+  return [say(lang, "PIP chỉ nghịch được trong lab: gõ 'join lab' trước đã.", "PIP can only make mischief in the lab: 'join lab' first.", 'muted')]
 }
 
 /** Runs 'pip <args>': help and group guides here, every other action through HANDLERS. */
@@ -42,6 +50,10 @@ export function executePipCommand(
       guide.push({ text: (lang === 'vi' ? 'Mức thành thạo' : 'Estimated mastery') + ' · ' + progress + '%' })
     }
     return guide
+  }
+  // Hidden, for fun and for testing: not in the registry, the help or the autocomplete.
+  if (head === 'knock' && (words.length === 1 || (words.length === 2 && isMischiefItem(child)))) {
+    return knockLines(requestKnock(isMischiefItem(child) ? child : undefined), lang)
   }
   if (head && head !== 'ask') {
     const route = resolvePipPath(words)

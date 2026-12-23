@@ -28,6 +28,7 @@ import { useRoomPicking } from './useRoomPicking'
 import { useRoomReconstruction } from './useRoomReconstruction'
 import { useRoomResources } from './useRoomResources'
 import { useRoomWarmup } from './useRoomWarmup'
+import { useLabMischief } from './useLabMischief'
 
 export type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from './roomView'
 export { prepareRoom, primeRoom } from './roomPrebuild'
@@ -149,6 +150,8 @@ function SceneContent({
     onMonitorHover, onHoverInteractive, onSelectInteractive, onHoverAnchor,
   })
   useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate })
+  // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
+  const mischief = useLabMischief({ parts, pipNow: picking.pipNow, invalidate })
   const { stepReconstruction } = useRoomReconstruction({
     revealStage, reconstructionRef, reconControllerRef, scene, parts, monitor: monitorParts, lights, mood, brightness,
     deskLampOn, benchLampOn, lightBarOn, applyLights, screenRef, gl, invalidate,
@@ -172,7 +175,9 @@ function SceneContent({
     }
     lastFrameAtRef.current = now
 
-    picking.stepPip(now)
+    const pipMode = picking.stepPip(now)
+    // Knocked over, or standing back up (on PIP's clock: frozen with PIP).
+    const knocking = mischief.step(pipMode)
 
     // The room's own motion: what a click set off asks for every frame while it runs; the
     // background (the arm's sway, the trace, the record, smoke, LEDs) rides on the ambient tick and
@@ -185,11 +190,15 @@ function SceneContent({
         armHeld: picking.hoveredId() === 'robot-arm',
       })
       applyLights(1, true)
-      if (busy) {
+      if (busy || knocking) {
         invalidate()
-        // The sun's shadows are baked, not live: bake them again while the chair, the drawer or the door moves.
+        // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
+        // door or a knocked mug moves.
         if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
       }
+    } else if (knocking) {
+      invalidate()
+      if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
     }
 
     picking.trackPipLabel()

@@ -167,11 +167,13 @@ export function workstation(scene: Interior) {
     { pos: speakerLeft, rotY: 0.21, volumeKnob: false },
   ])
   const notebook = buildNotebookAndPen(notebookPosition, notebookYaw)
-  const { cupGroup, steamGroup } = buildCoffeeMug(coffeePosition, -0.35)
+  const { cupGroup, mugGroup, steamGroup, steamHolder } = buildCoffeeMug(coffeePosition, -0.35)
   for (const piece of [laptop, lampGroup, notebook, cupGroup, ...speakers.children]) piece.scale.setScalar(K)
   desk.add(cupGroup, laptop, lampGroup, clockGroup, speakers, notebook)
   return {
     steamGroup,
+    /** The mug on its coaster (in the coaster's frame) and the steam's holder: PIP can knock it over. */
+    mug: { cup: cupGroup, mug: mugGroup, steam: steamHolder },
     laptopDisplay,
     laptopScreenCtrl,
     statusLedMat,

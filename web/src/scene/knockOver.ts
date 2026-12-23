@@ -1,0 +1,170 @@
+/*
+ * PIP's mischief: now and then, passing a light thing on the desk or the bench, it bumps it over.
+ * The thing rattles, falls (or skids) and lies there a few seconds, then stands itself back up; a
+ * click on it, or the toast's button, stands it up at once.
+ *
+ * This is the timing and nothing else, as RoomMotion is: it hands each item's pose to `apply`
+ * (`tip` 0 upright … 1 fallen, past it for a bounce; `slide` 0 home … 1 shoved all the way), and
+ * the room turns that into a transform (see knockables.ts). It runs, and is tested, without a
+ * renderer. Under reduced motion nothing gets knocked, and anything down stands back up at once.
+ */
+
+/** The light, safe things PIP can knock: the coffee mug on the CV desk, the Kapton tape on the bench. */
+export const KNOCK_ITEMS = ['mug', 'tape'] as const
+export type KnockItem = (typeof KNOCK_ITEMS)[number]
+
+/** How an item goes over: a mug topples onto its side; a flat roll of tape skids and spins. */
+export type KnockStyle = 'topple' | 'shove'
+
+export type KnockPhase = 'upright' | 'falling' | 'down' | 'righting'
+
+export interface KnockPose {
+  /** 0 upright … 1 fallen (a little past or short of it in a bounce or a rattle). */
+  tip: number
+  /** 0 where it stood … 1 shoved as far as it goes. */
+  slide: number
+}
+
+/** The rattle before it goes, seconds. */
+export const KNOCK_RATTLE = 0.22
+/** Rattle, fall and bounce: then it lies still. */
+export const KNOCK_FALL = 1.2
+/** How long it lies there before it stands itself back up, seconds. */
+export const KNOCK_HOLD = 6
+/** Back up, and a last little wobble on its foot. */
+export const KNOCK_RIGHT = 0.8
+
+const UPRIGHT: KnockPose = { tip: 0, slide: 0 }
+const DOWN: KnockPose = { tip: 1, slide: 0 }
+
+const clamp01 = (k: number) => Math.min(1, Math.max(0, k))
+const smooth = (k: number) => k * k * (3 - 2 * k)
+const easeOut = (k: number) => 1 - (1 - k) ** 3
+
+/** The pose `s` seconds after the bump. */
+export function fallPose(style: KnockStyle, s: number): KnockPose {
+  if (s <= 0) return UPRIGHT
+  // A nudge: it rattles on its foot first.
+  const rattle = 0.045 * Math.sin(s * 2 * Math.PI * 9) * (1 - s / KNOCK_RATTLE)
+  if (s < KNOCK_RATTLE) return { tip: rattle, slide: 0 }
+  const t = s - KNOCK_RATTLE
+  if (style === 'topple') {
+    // Over it goes, faster and faster, then two small bounces where it lands.
+    const FALL = 0.4
+    if (t < FALL) return { tip: (t / FALL) ** 2, slide: 0 }
+    const u = t - FALL
+    return { tip: 1 - 0.06 * Math.exp(-u * 7) * Math.abs(Math.sin(u * 16)), slide: 0 }
+  }
+  // Shoved: it skids off, its trailing edge lifting, and wobbles flat again.
+  const SKID = 0.6
+  if (t < SKID) {
+    const k = t / SKID
+    return { tip: 0.22 * Math.sin(Math.PI * k), slide: easeOut(k) }
+  }
+  const u = t - SKID
+  return { tip: 0.04 * Math.exp(-u * 8) * Math.sin(u * 25), slide: 1 }
+}
+
+/** The pose `s` seconds into standing back up from `from`. */
+export function rightPose(from: KnockPose, s: number): KnockPose {
+  const BACK = 0.55
+  if (s < BACK) {
+    const k = 1 - smooth(clamp01(s / BACK))
+    return { tip: from.tip * k, slide: from.slide * k }
+  }
+  const u = s - BACK
+  // Down on its foot with a tiny wobble.
+  return { tip: u < KNOCK_RIGHT - BACK ? 0.025 * Math.exp(-u * 10) * Math.sin(u * 30) : 0, slide: 0 }
+}
+
+/** Where a style comes to rest, fallen. */
+export const restPose = (style: KnockStyle): KnockPose => (style === 'topple' ? DOWN : { tip: 0, slide: 1 })
+
+interface ItemState { phase: KnockPhase; t0: number; from: KnockPose; pose: KnockPose }
+
+export interface KnockOverOptions {
+  styles: Record<KnockItem, KnockStyle>
+  /** Puts an item in its pose. */
+  apply: (item: KnockItem, pose: KnockPose) => void
+  /** Each change of phase, as it happens. */
+  onPhase?: (item: KnockItem, phase: KnockPhase) => void
+  /** Seconds it lies there before it stands itself back up. */
+  hold?: number
+}
+
+export function createKnockOver({ styles, apply, onPhase, hold = KNOCK_HOLD }: KnockOverOptions) {
+  const items = new Map<KnockItem, ItemState>(KNOCK_ITEMS.map(item => [item, { phase: 'upright', t0: 0, from: UPRIGHT, pose: UPRIGHT }]))
+  const set = (item: KnockItem, state: ItemState, phase: KnockPhase, nowSec: number) => {
+    state.phase = phase
+    state.t0 = nowSec
+    onPhase?.(item, phase)
+  }
+
+  /** Bumps an item over; false if it is not standing (or motion is unwelcome). */
+  function knock(item: KnockItem, nowSec: number, still = false) {
+    const state = items.get(item)!
+    if (still || state.phase !== 'upright') return false
+    set(item, state, 'falling', nowSec)
+    return true
+  }
+
+  /** Stands an item back up from wherever it is; false if it is already up (or on its way). */
+  function right(item: KnockItem, nowSec: number, still = false) {
+    const state = items.get(item)!
+    if (state.phase === 'upright' || state.phase === 'righting') return false
+    state.from = state.pose
+    if (still) {
+      state.pose = UPRIGHT
+      apply(item, UPRIGHT)
+      set(item, state, 'upright', nowSec)
+    } else set(item, state, 'righting', nowSec)
+    return true
+  }
+
+  /** Poses whatever is moving; true while something is (it needs the next frame). */
+  function update(nowSec: number, still = false) {
+    let busy = false
+    for (const [item, state] of items) {
+      if (state.phase === 'upright') continue
+      // Reduced motion: nothing lies about, nothing moves. Up it stands.
+      if (still) {
+        right(item, nowSec, true)
+        busy = true
+        continue
+      }
+      const s = nowSec - state.t0
+      if (state.phase === 'falling') {
+        if (s >= KNOCK_FALL) {
+          state.pose = restPose(styles[item])
+          set(item, state, 'down', nowSec)
+        } else state.pose = fallPose(styles[item], s)
+        apply(item, state.pose)
+        busy = true
+      } else if (state.phase === 'down') {
+        if (s >= hold) {
+          right(item, nowSec)
+          busy = true
+        }
+      } else if (state.phase === 'righting') {
+        if (s >= KNOCK_RIGHT) {
+          state.pose = UPRIGHT
+          set(item, state, 'upright', nowSec)
+        } else state.pose = rightPose(state.from, s)
+        apply(item, state.pose)
+        busy = true
+      }
+    }
+    return busy
+  }
+
+  return {
+    knock,
+    right,
+    update,
+    phase: (item: KnockItem) => items.get(item)!.phase,
+    /** The items not standing as they were. */
+    down: () => KNOCK_ITEMS.filter(item => items.get(item)!.phase !== 'upright'),
+  }
+}
+
+export type KnockOver = ReturnType<typeof createKnockOver>

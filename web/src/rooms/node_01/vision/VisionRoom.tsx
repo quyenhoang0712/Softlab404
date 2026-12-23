@@ -17,6 +17,7 @@ import { WorkspaceHost } from './WorkspaceHost'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
+import { isKnocked, requestRight, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -198,6 +199,19 @@ function VisionRoomShell({
     }
   }, [])
 
+  // PIP knocked something over: its "oops", and a button that stands it back up.
+  useEffect(() => watchMischief(event => {
+    if (event.kind !== 'knocked') return
+    const vi = lang === 'vi'
+    showRoomToast(mischiefLine(event, vi), {
+      label: vi ? 'Dựng lại' : 'Stand it up',
+      onClick: () => {
+        setRoomToast(null)
+        requestRight(event.item)
+      },
+    })
+  }), [lang, showRoomToast])
+
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)
     setHotspotHoveredId(null)
@@ -205,6 +219,12 @@ function VisionRoomShell({
     setPipAnchor(null)
     if (id === 'main_computer') {
       vision.setExpanded(true)
+      return
+    }
+    if (id === 'coffee' && isKnocked('mug')) {
+      // Knocked over: a click stands it back up (the coffee break waits for the next one).
+      requestRight('mug')
+      showRoomToast(lang === 'vi' ? 'Đã dựng cốc lại · PIP hứa sẽ cẩn thận hơn' : 'Mug back up · PIP promises to be careful')
       return
     }
     if (id === 'coffee') {
@@ -657,6 +677,15 @@ const CHAIR_POSE_NAMES = {
 } as const
 
 /** The toast for what a click did in the room, and the button it carries (a station's details, the lighting panel). */
+/** PIP's "oops" for what it knocked over: owned up to on a command, sheepish on a stroll. */
+function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: boolean) {
+  const what = event.item === 'mug'
+    ? (vi ? 'làm đổ cốc cà phê rồi' : 'knocked the coffee mug over')
+    : (vi ? 'hất văng cuộn băng Kapton rồi' : 'sent the Kapton tape skidding')
+  if (event.source === 'stroll') return vi ? `PIP: Ối… lỡ ${what}! Không phải cố ý đâu 🙈` : `PIP: Oops… ${what}! Didn't mean to 🙈`
+  return vi ? `PIP: Ối! Mình ${what} 😳` : `PIP: Oops! I ${what} 😳`
+}
+
 function reactionToast(reaction: SceneReaction, vi: boolean): [string, 'details' | 'lighting' | null] {
   switch (reaction.kind) {
     case 'pip':

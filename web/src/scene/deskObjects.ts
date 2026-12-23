@@ -118,17 +118,29 @@ export function buildRetroClock(at: V3, yaw: number) {
 }
 
 export function buildCoffeeMug(at: V3, yaw: number) {
+  // Warm sand-cork coaster
+  const base = new Model()
+  base.cylinder([0, .007, 0], .092, .092, .014, '#c7af8e', 'soft')
+  const cupGroup = base.finish()
+
+  // + ceramic mug + dark espresso coffee: a group of its own on the coaster, so PIP can knock it
+  // over (it tips about the rim of its foot) and it can be stood back up.
   const m = new Model()
-  // Warm sand-cork coaster + ceramic mug + dark espresso coffee
-  m.cylinder([0, .007, 0], .092, .092, .014, '#c7af8e', 'soft')
   m.cylinder([0, .068, 0], .064, .058, .112, '#efe6d5', 'clay')
   m.cylinder([0, .122, 0], .055, .055, .008, '#3b261c', 'metal')
   // Mug handle on right side
   m.box([.074, .068, 0], [.038, .066, .018], '#efe6d5', .008)
+  const mugGroup = m.finish()
+  mugGroup.name = 'coffee-mug'
+  // One mesh a surface, in the order first drawn: the ceramic, then the coffee.
+  const coffee = mugGroup.children[1]
+  if (coffee) coffee.name = 'coffee-surface'
+  cupGroup.add(mugGroup)
 
-  const cupGroup = m.finish()
-
-  // Subtle translucent steam wisps (animated/paused via decorativePaused)
+  // Subtle translucent steam wisps (animated/paused via decorativePaused); in a holder of their own
+  // that the knock hides while the mug is down.
+  const steamHolder = new T.Group()
+  steamHolder.name = 'coffee-steam'
   const steamGroup = new T.Group()
   steamGroup.userData.recon = 'skip'
   const steamMat = new T.MeshBasicMaterial({
@@ -144,10 +156,11 @@ export function buildCoffeeMug(at: V3, yaw: number) {
     plane.rotation.y = i * 0.65
     steamGroup.add(plane)
   }
-  cupGroup.add(steamGroup)
+  steamHolder.add(steamGroup)
+  cupGroup.add(steamHolder)
   cupGroup.position.set(...at)
   cupGroup.rotation.y = yaw
-  return { cupGroup: tagInteractive(cupGroup, 'coffee'), steamGroup }
+  return { cupGroup: tagInteractive(cupGroup, 'coffee'), mugGroup, steamGroup, steamHolder }
 }
 
 export function buildNotebookAndPen(at: V3, yaw: number) {

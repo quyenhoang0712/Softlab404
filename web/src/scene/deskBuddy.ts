@@ -52,6 +52,13 @@ export interface DeskBuddy {
   docked(): boolean
   /** What PIP is doing at a point of interest, while it does it. */
   activity(): BuddyActivity | null
+  /**
+   * Off to a stop, by the paths, dropping whatever it was up to (a jump in flight lands first);
+   * from the dock, with a hop. False for no such stop, or when PIP already stands there.
+   */
+  visit(stop: number, nowSec: number): boolean
+  /** The stop PIP stands on (home included), or null while it is on its way between two. */
+  standingAt(): number | null
 }
 
 export interface DeskBuddyOptions {
@@ -770,11 +777,38 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL })
   }
 
+  function visit(goal: number, nowSec: number) {
+    if (!Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
+    if (at === goal && !leg) return false
+    play = null
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    nextAction = nowSec
+    homeAfterLanding = false
+    if (leg && (leg.phase === 'air' || leg.phase === 'land')) {
+      // Mid-jump: land on the stop it is jumping to, then on from there.
+      trip = leg.to === goal ? [goal] : [leg.to, ...route(leg.to, goal)]
+      return true
+    }
+    if (leg) {
+      // Mid-walk: back onto the path at its nearer end, then on.
+      stranded = leg.path
+      leg = null
+      at = null
+    }
+    if (at === 0) hopStart = nowSec
+    planTrip(goal)
+    return true
+  }
+
   rest()
   return {
-    object: root, update, react, attend, toggleDock, status, rest,
+    object: root, update, react, attend, toggleDock, status, rest, visit,
     docked: () => at === 0 && !leg,
     activity: () => (play && play.t0 !== null ? play.kind : null),
+    standingAt: () => (leg ? null : at),
   }
 }
 
