@@ -5,9 +5,12 @@ import type { BuddyMode, DeskBuddy } from './deskBuddy'
 import { KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import { createKnockOver, KNOCK_ITEMS, type KnockItem } from './knockOver'
 
-/** On a stroll, the odds PIP bumps the thing by the stop it comes to, and how seldom at most. */
-export const STROLL_KNOCK_CHANCE = 0.12
-export const STROLL_KNOCK_COOLDOWN = 120
+/**
+ * On a stroll, the odds PIP bumps the thing by the stop it comes to, and the least time between two
+ * such bumps (seconds). PIP comes by one of the two about 23 times an hour: one bump every 5–6 minutes.
+ */
+export const STROLL_KNOCK_CHANCE = 0.5
+export const STROLL_KNOCK_COOLDOWN = 45
 /** How long PIP has to get there on 'pip knock' before it gives up, PIP-seconds (the bench is ~40 s from the dock). */
 export const COMMAND_KNOCK_WITHIN = 90
 

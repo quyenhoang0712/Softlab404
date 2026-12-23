@@ -206,7 +206,7 @@ test('the plan: a command sends PIP to the item and knocks on arrival; a stroll 
   assert.equal(planMischief({ ...arrive, lastStroll: 100 - STROLL_KNOCK_COOLDOWN / 2 }).kind, 'idle', 'too soon after the last')
   assert.equal(planMischief({ ...arrive, upright: () => false }).kind, 'idle', 'already down')
   assert.equal(planMischief({ ...base, standing: 0 }).kind, 'idle', 'nothing to knock at home')
-  assert.ok(STROLL_KNOCK_CHANCE <= 0.15 && STROLL_KNOCK_COOLDOWN >= 60)
+  assert.ok(STROLL_KNOCK_CHANCE <= 0.5 && STROLL_KNOCK_COOLDOWN >= 45, 'mischief, not a rampage')
 })
 
 test('PIP finds its way to the stop it is sent to, and says when it stands there', () => {
