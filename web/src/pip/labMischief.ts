@@ -1,12 +1,16 @@
 /*
  * The line between PIP's commands and 01 / lab: the hidden 'pip knock' asks the room to have PIP
- * knock something over, the room says what fell and what stood back up, and the room's UI listens
- * (for PIP's "oops" and a click that stands the thing back up). No three.js here: the command and
- * the toast load it without the room.
+ * knock something over ('pip nap' and 'pip zap', for a nap on the chair or a shock off the scope),
+ * the room says what fell and what stood back up and what PIP got up to, and the room's UI listens
+ * (for PIP's "oops", and a click that stands the thing back up or wakes PIP). No three.js here: the
+ * command and the toast load it without the room.
  */
 
 /** What PIP can knock over: the coffee mug on the CV desk, the roll of Kapton tape on the bench. */
 export type MischiefItem = 'mug' | 'tape'
+
+/** PIP's antics: a nap on the desk chair, a shock off the oscilloscope's probe. */
+export type PipAntic = 'nap' | 'zap'
 
 export type KnockAnswer =
   /** The room took it: PIP heads over (the room may be paused: it goes once the room is live). */
@@ -19,10 +23,14 @@ export type KnockAnswer =
 export type MischiefEvent =
   | { kind: 'knocked'; item: MischiefItem; source: 'command' | 'stroll' }
   | { kind: 'righted'; item: MischiefItem }
+  /** Fallen asleep on the chair, or just got the shock. */
+  | { kind: 'antic'; antic: PipAntic; source: 'command' | 'stroll' }
 
 interface RoomEnd {
   knock: (item?: MischiefItem) => void
   right: (item?: MischiefItem) => void
+  antic: (kind: PipAntic) => void
+  wake: () => void
 }
 
 let room: RoomEnd | null = null
@@ -41,6 +49,19 @@ export function requestKnock(item?: MischiefItem): KnockAnswer {
   if (!room) return 'away'
   room.knock(item)
   return 'queued'
+}
+
+/** 'pip nap' and 'pip zap': asks the room for it. */
+export function requestAntic(kind: PipAntic): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room) return 'away'
+  room.antic(kind)
+  return 'queued'
+}
+
+/** Wakes PIP from its nap. */
+export function requestWake() {
+  room?.wake()
 }
 
 /** Stands an item (or everything) back up. */
@@ -66,7 +87,7 @@ export function attachRoom(end: RoomEnd) {
 /** The room says what happened. */
 export function reportMischief(event: MischiefEvent) {
   if (event.kind === 'knocked') down.add(event.item)
-  else down.delete(event.item)
+  else if (event.kind === 'righted') down.delete(event.item)
   for (const watch of [...watchers]) watch(event)
 }
 

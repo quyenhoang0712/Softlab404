@@ -7,7 +7,7 @@ import { companionHandlers } from './handlers/companion'
 import { insightHandlers } from './handlers/insight'
 import { tutorHandlers } from './handlers/tutor'
 import { say, type LineOut, type PipCommandHandler } from './handlers/types'
-import { isMischiefItem, requestKnock } from '../labMischief'
+import { isMischiefItem, requestAntic, requestKnock, type PipAntic } from '../labMischief'
 export { buildPipHelpLines, autocompletePipCommand, PIP_SUBCOMMANDS } from './registry'
 
 /** Every action a 'pip …' path resolves to (registry.ts), each answered by one handler. */
@@ -26,6 +26,17 @@ function knockLines(answer: ReturnType<typeof requestKnock>, lang: Lang): LineOu
   if (answer === 'queued') return [say(lang, 'PIP rón rén lại gần… 👀', 'PIP tiptoes over… 👀', 'sand')]
   if (answer === 'still') return [say(lang, 'Đang bật giảm chuyển động: PIP ngồi yên, không làm đổ gì cả.', 'Reduced motion is on: PIP sits tight and knocks nothing over.', 'muted')]
   return [say(lang, "PIP chỉ nghịch được trong lab: gõ 'join lab' trước đã.", "PIP can only make mischief in the lab: 'join lab' first.", 'muted')]
+}
+
+/** 'pip nap' and 'pip zap': what PIP says to them. */
+function anticLines(kind: PipAntic, answer: ReturnType<typeof requestAntic>, lang: Lang): LineOut[] {
+  if (answer === 'queued') {
+    return kind === 'nap'
+      ? [say(lang, 'PIP ngáp một cái rõ dài rồi lững thững ra phía cái ghế… 😪', 'PIP gives a big yawn and wanders off toward the chair… 😪', 'sand')]
+      : [say(lang, 'PIP nhìn chằm chằm cái máy hiện sóng trên kệ… có gì đó nhấp nháy 👀⚡', 'PIP stares up at the oscilloscope on the shelf… something is blinking 👀⚡', 'sand')]
+  }
+  if (answer === 'still') return [say(lang, 'Đang bật giảm chuyển động: PIP ngồi yên trong dock.', 'Reduced motion is on: PIP stays put in its dock.', 'muted')]
+  return [say(lang, "PIP chỉ quậy được trong lab: gõ 'join lab' trước đã.", "PIP can only get up to that in the lab: 'join lab' first.", 'muted')]
 }
 
 /** Runs 'pip <args>': help and group guides here, every other action through HANDLERS. */
@@ -55,6 +66,7 @@ export function executePipCommand(
   if (head === 'knock' && (words.length === 1 || (words.length === 2 && isMischiefItem(child)))) {
     return knockLines(requestKnock(isMischiefItem(child) ? child : undefined), lang)
   }
+  if ((head === 'nap' || head === 'zap') && words.length === 1) return anticLines(head, requestAntic(head), lang)
   if (head && head !== 'ask') {
     const route = resolvePipPath(words)
     if (!route) {

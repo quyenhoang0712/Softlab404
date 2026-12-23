@@ -336,6 +336,20 @@ export const BENCH_ACCESSORIES = {
 type Accessory = keyof typeof BENCH_ACCESSORIES
 
 /**
+ * The strip of tape a roll unspools: `width` wide, lying flat from its stuck end at the origin along
+ * +x for a metre (scaled to the length unspooled), with a faint crinkle so it reads as film.
+ */
+export function kaptonStrip(width: number) {
+  const g = new T.PlaneGeometry(1, width, 24, 1)
+  g.rotateX(-Math.PI / 2)
+  g.translate(0.5, 0, 0)
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) p.setY(i, 0.0006 * Math.max(0, Math.sin(p.getX(i) * 41 + p.getZ(i) * 90)))
+  g.computeVertexNormals()
+  return g
+}
+
+/**
  * Draws onto `m` at an accessory's place (on whatever it stands on there, the mat or the walnut),
  * turned and scaled as it says: one Model, so the accessories share their materials and draw calls.
  */
@@ -472,11 +486,12 @@ function benchAccessories() {
     extra.push(readout)
   }
 
-  // The Kapton tape: a roll of amber, see-through film on a paper core, lying flat.
+  // The Kapton tape: a roll of amber, see-through film on a paper core, lying flat. The core rides
+  // in the roll, so PIP can knock the two over together; and the strip it unspools, rolling off,
+  // lies on the walnut behind it, hidden until it does (knockables).
   {
     const d = placedOn(m, 'kaptonTape')
     const outer = 0.033, core = 0.019, width = 0.025
-    d.cylinder([0, width / 2, 0], core, core, width, '#d9c9a8')
     const film = new T.CylinderGeometry(outer, outer, width, 40, 1, true)
     const ring = new T.RingGeometry(core, outer, 40)
     ring.rotateX(-Math.PI / 2)
@@ -490,6 +505,17 @@ function benchAccessories() {
     tape.name = 'bench-kapton-tape'
     d.place(tape, [0, width / 2, 0])
     extra.push(tape)
+    const paper = new T.Mesh(
+      new T.CylinderGeometry(core, core, width * 0.98, 24, 1, true),
+      new T.MeshStandardMaterial({ color: '#d9c9a8', roughness: 0.9, metalness: 0, side: T.DoubleSide }),
+    )
+    paper.name = 'bench-kapton-core'
+    tape.add(paper)
+    const strip = new T.Mesh(kaptonStrip(width), tape.material)
+    strip.name = 'bench-kapton-strip'
+    strip.visible = false
+    d.place(strip, [0, 0.0004, 0])
+    extra.push(strip)
   }
 
   const group = m.finish({ metal: { roughness: 0.34, metalness: 0.62 } })
@@ -497,6 +523,11 @@ function benchAccessories() {
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)
   }
+  const core = group.getObjectByName('bench-kapton-core')
+  if (core) core.castShadow = core.receiveShadow = true
+  // Flat on the walnut: it takes shadows, casts none.
+  const strip = group.getObjectByName('bench-kapton-strip')
+  if (strip) strip.castShadow = false
   group.name = 'bench-accessories'
   // Decoration: the stations around them keep their clicks.
   group.traverse(o => { (o as T.Mesh).raycast = () => {} })

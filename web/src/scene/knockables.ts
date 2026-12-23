@@ -12,35 +12,28 @@ export interface KnockRigSpec {
   axis: T.Vector3
   /** Radians about `axis` at tip 1. */
   angle: number
-  /** Where a shove carries it, at slide 1. */
-  slide?: T.Vector3
-  /** Radians it spins about its own up on the way, at slide 1. */
-  spin?: number
   /** Hidden while it is tipped over (the mug's steam). */
   hide?: T.Object3D[]
 }
 
-/** Puts an item in a pose: tipped about its edge, shoved and spun, from where it was built. */
-export function knockRig({ object, pivot, axis, angle, slide, spin = 0, hide = [] }: KnockRigSpec) {
+/** Puts an item in a pose: tipped about its edge, from where it was built. */
+export function knockRig({ object, pivot, axis, angle, hide = [] }: KnockRigSpec) {
   const homePosition = object.position.clone()
   const homeQuaternion = object.quaternion.clone()
-  const up = new T.Vector3(0, 1, 0)
-  const tilt = new T.Quaternion(), turn = new T.Quaternion(), v = new T.Vector3()
-  return ({ tip, slide: carried }: KnockPose) => {
+  const tilt = new T.Quaternion(), v = new T.Vector3()
+  return ({ tip }: KnockPose) => {
     tilt.setFromAxisAngle(axis, tip * angle)
-    turn.setFromAxisAngle(up, spin * carried)
-    object.quaternion.copy(tilt).multiply(turn).multiply(homeQuaternion)
+    object.quaternion.copy(tilt).multiply(homeQuaternion)
     v.copy(homePosition).sub(pivot).applyQuaternion(tilt).add(pivot)
-    if (slide) v.addScaledVector(slide, carried)
     object.position.copy(v)
     // A rattle on its foot keeps the steam; over it goes, the steam goes.
-    const upright = Math.abs(tip) < 0.1 && carried < 0.05
+    const upright = Math.abs(tip) < 0.1
     for (const o of hide) o.visible = upright
   }
 }
 
 /** How each item goes over. */
-export const KNOCK_STYLES: Record<KnockItem, KnockStyle> = { mug: 'topple', tape: 'shove' }
+export const KNOCK_STYLES: Record<KnockItem, KnockStyle> = { mug: 'topple', tape: 'roll' }
 
 /**
  * Where PIP stands to knock each one: the free strip between the mug and the MacBook; the walnut
@@ -63,8 +56,41 @@ const MUG_FOOT = { radius: 0.058, y: 0.012 }
  * coaster (0.112 m of mug, 6 mm wider at the lip than at its foot, the foot 12 mm up).
  */
 export const MUG_TIP = Math.PI / 2 + 0.054
-/** The roll of tape: radius, half its width; how far it skids and spins. */
-const TAPE = { radius: 0.033, half: 0.0125, skid: 0.05, spin: 1.3, lift: 1 }
+/**
+ * The roll of tape: its radius and half its width, and how far it rolls (bench-local -x, along the
+ * walnut toward the bench's end: past PIP's toes, clear of the power supply and off the mat).
+ */
+export const TAPE_ROLL = { radius: 0.033, half: 0.0125, distance: 0.28 } as const
+
+/**
+ * The roll for a pose: flipped up onto its edge (about the way it rolls), rolling along on it (its
+ * turn about its own axis just what the distance takes), and flat again where it stops. Its loose
+ * end stays stuck where it lay: the strip runs from there to where the roll touches the bench, and
+ * winds back up as it is put back.
+ */
+export function tapeRig(tape: T.Object3D, strip: T.Object3D | null) {
+  const home = tape.position.clone()
+  const homeQuaternion = tape.quaternion.clone()
+  const { radius, half, distance } = TAPE_ROLL
+  const way = new T.Vector3(-1, 0, 0)
+  const edge = new T.Vector3(1, 0, 0)
+  const own = new T.Vector3(0, 1, 0)
+  const tilt = new T.Quaternion(), turn = new T.Quaternion()
+  if (strip) strip.rotation.y = Math.atan2(-way.z, way.x)
+  return ({ tip, slide }: KnockPose) => {
+    const up = (tip * Math.PI) / 2
+    tilt.setFromAxisAngle(edge, up)
+    turn.setFromAxisAngle(own, (slide * distance) / radius)
+    tape.quaternion.copy(tilt).multiply(turn).multiply(homeQuaternion)
+    tape.position.copy(home).addScaledVector(way, slide * distance)
+    // Resting on the bench: on its face, its edge, or between.
+    tape.position.y = home.y - half + half * Math.cos(up) + radius * Math.abs(Math.sin(up))
+    if (strip) {
+      strip.visible = slide > 0.002
+      strip.scale.x = Math.max(1e-4, slide * distance)
+    }
+  }
+}
 
 /**
  * The spilt coffee for a pose: the drops fly out from the lip as it lands and run into the puddle,
@@ -128,8 +154,7 @@ export interface KnockableParts {
 /**
  * The rigs for the room's knockable things. The mug falls across the room view, beside where PIP
  * stands, so its spilt coffee shows (in the coaster's frame: over its foot toward -z turned by
- * MUG_FALL_TURN, the handle, on +x, turning up). The tape skids toward the chair (bench-local -z),
- * away from PIP.
+ * MUG_FALL_TURN, the handle, on +x, turning up). The tape rolls off along the walnut, unspooling.
  */
 export function knockRigs({ mug, tape }: KnockableParts) {
   const up = new T.Vector3(0, 1, 0)
@@ -143,21 +168,11 @@ export function knockRigs({ mug, tape }: KnockableParts) {
     hide: [mug.steam],
   })
   const spilt = mug.spill ? spillRig(mug.spill, mug.mug.getObjectByName('coffee-surface') ?? null) : () => {}
-  const tapeRig = tape
-    ? knockRig({
-        object: tape,
-        // Its leading edge, on the bench, ahead of it as it skids.
-        pivot: tape.position.clone().add(new T.Vector3(0, -TAPE.half, 0)).addScaledVector(toward, TAPE.radius),
-        axis: new T.Vector3(0, 1, 0).cross(toward).normalize(),
-        angle: TAPE.lift,
-        slide: toward.clone().multiplyScalar(TAPE.skid),
-        spin: TAPE.spin,
-      })
-    : () => {}
+  const rolled = tape ? tapeRig(tape, tape.parent?.getObjectByName('bench-kapton-strip') ?? null) : () => {}
   return (item: KnockItem, pose: KnockPose) => {
     if (item === 'mug') {
       mugRig(pose)
       spilt(pose)
-    } else tapeRig(pose)
+    } else rolled(pose)
   }
 }

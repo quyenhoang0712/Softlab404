@@ -60,8 +60,18 @@ export const glassBoardCenterY = 1.5
 // The snake plant (about 0.5 m across at 1.05 m tall) stands between the board and the door casing.
 export const floorPlantPosition: V3 = [doorCasingLeft - 0.03 - 0.25, 0, wallB + 0.3]
 export const glassBoardX = floorPlantPosition[0] - 0.25 - glassBoardSize.width / 2
-/** The wall rack (pegboard, shelf and oscilloscope) between the corner and the board. */
-export const wallRack = { width: 0.95, x: glassBoardX - glassBoardSize.width / 2 - 0.03 - 0.95 / 2 } as const
+/**
+ * The wall rack (pegboard, shelf and oscilloscope) between the corner and the board: its middle's
+ * x on wall B's face; the shelf's top and depth; the scope's middle along it, and its two probe jacks
+ * (x along from the scope's middle, height above the shelf, out from the wall).
+ */
+export const wallRack = {
+  width: 0.95,
+  x: glassBoardX - glassBoardSize.width / 2 - 0.03 - 0.95 / 2,
+  face: -2.82,
+  shelf: { top: 1.2325, depth: 0.22 },
+  scope: { x: -0.14, jacks: [0.08, 0.12], jackY: 0.03, jackZ: 0.188 },
+} as const
 
 /** The computer-vision desk along wall A, between the left bookcase and the slatted corner. */
 export { CV_DESK }

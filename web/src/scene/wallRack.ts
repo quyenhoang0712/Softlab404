@@ -4,10 +4,11 @@ import { Model, picture, type V3 } from './geometry'
 import { halfPi } from './interior'
 import { paintPegShadows, pegTools, type PegShadow } from './pegTools'
 import { addHitbox } from './hitbox'
+import { wallRack as spot } from './architecture'
 
 // The wall rack over the desk's corner end, life size, in metres.
 
-const wallFace = -2.82
+const wallFace = spot.face
 
 // 1600 px per metre: the hole grid stays crisp at the closest zoom.
 const pegPx = 1600
@@ -121,7 +122,7 @@ export function wallRack(root: T.Group, x: number): WallRack {
   }
   // Oscilloscope, 0.34 × 0.17 × 0.14 m, screen to the room: a piece of its own, so it outlines and
   // opens on its own.
-  const scopeX = -0.14, shelfTop = 1.2325
+  const scopeX = spot.scope.x, shelfTop = spot.shelf.top
   const sm = new Model()
   sm.box([scopeX, shelfTop + 0.085, 0.11], [0.34, 0.17, 0.14], '#5a5d60', 0.012, undefined, 'metal')
   sm.box([scopeX, shelfTop + 0.085, 0.181], [0.33, 0.16, 0.004], '#2c2e31', 0.004)
@@ -129,7 +130,7 @@ export function wallRack(root: T.Group, x: number): WallRack {
     sm.cylinder([scopeX + 0.06 + (i % 3) * 0.035, shelfTop + 0.125 - Math.floor(i / 3) * 0.045, 0.186], 0.011, 0.011, 0.012, '#d8d0c0', 'clay', [halfPi, 0, 0])
   }
   for (const [i, color] of ['#e0a54c', '#3a6ea5'].entries()) {
-    sm.cylinder([scopeX + 0.08 + i * 0.04, shelfTop + 0.03, 0.186], 0.008, 0.008, 0.012, color, 'metal', [halfPi, 0, 0])
+    sm.cylinder([scopeX + spot.scope.jacks[i], shelfTop + spot.scope.jackY, 0.186], 0.008, 0.008, 0.012, color, 'metal', [halfPi, 0, 0])
   }
   // Bench power supply beside it, with red and black posts.
   const psuX = 0.2
@@ -141,8 +142,8 @@ export function wallRack(root: T.Group, x: number): WallRack {
   // Its two probes run from the front jacks along the shelf's front edge to two coils lying on the
   // shelf left of the scope: nothing passes through the board.
   for (const [i, color] of ['#e0a54c', '#3a6ea5'].entries()) {
-    const jack = scopeX + 0.08 + i * 0.04, coilX = -0.43 + i * 0.075, y = shelfTop + 0.004
-    sm.rod([jack, shelfTop + 0.03, 0.188], [jack - 0.01, y, 0.198 + i * 0.008], 0.004, color)
+    const jack = scopeX + spot.scope.jacks[i], coilX = -0.43 + i * 0.075, y = shelfTop + 0.004
+    sm.rod([jack, shelfTop + spot.scope.jackY, spot.scope.jackZ], [jack - 0.01, y, 0.198 + i * 0.008], 0.004, color)
     sm.rod([jack - 0.01, y, 0.198 + i * 0.008], [coilX + 0.03, y, 0.198 + i * 0.008], 0.004, color)
     sm.cylinder([coilX, y, 0.16], 0.03, 0.03, 0.006, color, 'clay')
     sm.cylinder([coilX, y + 0.0005, 0.16], 0.021, 0.021, 0.0062, '#6f4a32', 'clay')

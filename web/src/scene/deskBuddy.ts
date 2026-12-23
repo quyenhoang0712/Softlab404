@@ -3,6 +3,7 @@ import { Model, type V3 } from './geometry'
 import { PIP_COLORS } from '../pip/palette'
 import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop } from './buddyMap'
 import { addHitbox } from './hitbox'
+import { createBuddyFx, type SparkBurst } from './buddyFx'
 
 /**
  * The 3D PIP in 01 / lab: the same pixel robot as the 2D companion, built from PipCharacterSvg's
@@ -68,8 +69,52 @@ export interface DeskBuddy {
   mischief(plan: BuddyMischief, nowSec: number): boolean
   /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
   unhide(nowSec: number): void
-  /** Up to mischief, running off to hide, or hiding; null otherwise. */
-  mood(): 'oops' | 'fleeing' | 'hiding' | null
+  /**
+   * A nap, from where PIP stands: it walks up beside the chair, jumps onto the seat, yawns, lies
+   * down on its back and sleeps (riding the chair if it moves, and waking with a start) until
+   * `length` is up or it is woken; then a stretch, down again and back to its stop. False while it
+   * is on its way somewhere or busy, at home, or with no seat.
+   */
+  nap(plan: BuddyNap, nowSec: number): boolean
+  /**
+   * A shock, from where PIP stands: it goes to `spot`, gazes up, leaps and catches the shelf's edge,
+   * touches the live jack (`onZap`) and gets a jolt (arcs, sparks, lit up and shaking); flung off,
+   * it lands on its back, lies dazed and smoking, gets up, shakes it off and goes back to its stop.
+   */
+  zap(plan: BuddyZap, nowSec: number): boolean
+  /** Asleep (or settling down): it wakes with a start, gets down and carries on. */
+  wake(nowSec: number): void
+  /** Up to mischief, running off to hide, hiding, napping on the chair, or shocked; null otherwise. */
+  mood(): 'oops' | 'fleeing' | 'hiding' | 'napping' | 'zapped' | null
+  /** What the antics give off (the Zzz, arcs, sparks and smoke): add it beside `object`, in its frame. */
+  fx: T.Object3D
+}
+
+/** A seat in PIP's parent's frame, and the way its chair faces (yaw, forward = (sin, cos)). */
+export interface BuddySeat { at: V3; yaw: number }
+
+export interface BuddyNap {
+  /** Where the seat is now, or null with no chair to sit on. */
+  seat: () => BuddySeat | null
+  /** Where on the ground PIP jumps onto it from (and back down to), coming from `from`; null if nowhere. */
+  spot: (seat: BuddySeat, from: V3) => V3 | null
+  /** Seconds asleep, unless it is woken. */
+  length: number
+  /** Fallen asleep, now (PIP's time). */
+  onSleep?: (nowSec: number) => void
+}
+
+export interface BuddyZap {
+  /** Where PIP jumps from, on the surface by its stop. */
+  spot: V3
+  /** Where its feet are as its hands catch the shelf's edge. */
+  grab: V3
+  /** The live jack it touches. */
+  contact: V3
+  /** Where it comes down, flung off backwards. */
+  land: V3
+  /** The jolt, now (PIP's time). */
+  onZap?: (nowSec: number) => void
 }
 
 export interface BuddyMischief {
@@ -150,8 +195,11 @@ interface PlayPose {
   swipe: number
   /** Eyes this much bigger: 1 as ever, more when startled. */
   wide: number
+  /** 0 … 1: lying down on its side (asleep), or on its back (knocked flat). */
+  side: number
+  back: number
 }
-const STILL: PlayPose = { pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, arms: 0, eyes: 1, calm: 0, reach: 0, swipe: 0, wide: 1 }
+const STILL: PlayPose = { pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, arms: 0, eyes: 1, calm: 0, reach: 0, swipe: 0, wide: 1, side: 0, back: 0 }
 
 /** Mischief, seconds: the swipe (it touches at SWIPE_TOUCH of it), the startled jump back, face hidden, the guilty glance. */
 const SWIPE = 0.5
@@ -166,6 +214,71 @@ const FRONT_GAP = 0.085
 /** Running off to hide: this many times its walking pace. Hiding: out again on its own after this long. */
 const RUN = 2.4
 const HIDE_MAX = 30
+
+/** A nap, seconds: settling on the seat (a yawn), lying down, waking (with a start: quicker), a stretch. */
+const NAP_SETTLE = 1.2
+const NAP_LIE = 0.9
+const NAP_WAKE = 1
+const NAP_STARTLE = 0.35
+const NAP_STRETCH = 1.2
+/** Asleep on its back, rolled this far onto its side (0 … 1), curled up a little. */
+const SLEEP_ROLL = 0.18
+/** The arc of its jump onto the seat: high enough to clear an armrest. */
+const SEAT_RISE = 0.4
+/** The chair stood still this long: PIP gets down. */
+const SEAT_STILL = 0.3
+/** A shock, seconds: gazing up, hanging on, the jolt, the fall, dazed, up again, shaking it off; the smoke. */
+const ZAP_GAZE = 1.4
+const ZAP_HANG = 0.35
+const ZAP_JOLT = 1.1
+const ZAP_FALL = 0.6
+const ZAP_DAZED = 2.6
+const ZAP_UP = 0.7
+const ZAP_SHAKE = 0.9
+const ZAP_SMOKE = 5.5
+/** Arms up over its head, catching the shelf. */
+const HANG_REACH = 2.75
+
+type AnticPhase =
+  | 'out' | 'aim' | 'crouch' | 'leap' | 'land' | 'back'
+  | 'settle' | 'lie' | 'sleep' | 'wake' | 'stretch' | 'off-aim' | 'off-crouch' | 'off-leap' | 'off-land'
+  | 'gaze' | 'hang' | 'jolt' | 'fall' | 'dazed' | 'up' | 'shake'
+
+/** A nap or a shock under way, off the stop graph and back to its stop. */
+interface Antic {
+  nap: BuddyNap | null
+  zap: BuddyZap | null
+  phase: AnticPhase
+  t0: number
+  /** The stop it set out from, and goes back to. */
+  stop: number
+  /** Where it jumps from, on the ground. */
+  spot: T.Vector3
+  jumpFrom: T.Vector3
+  jumpTo: T.Vector3
+  flight: number
+  rise: number
+  /** On the seat: where it was and the chair's yaw last frame (PIP rides along), when it last moved, and PIP's heading there. */
+  seat: T.Vector3 | null
+  seatYaw: number
+  seatMoved: number
+  face: number
+  /** How far it lay down when it woke, and whether with a start. */
+  side: number
+  startled: boolean
+  sleepUntil: number
+  hopped: boolean
+  /** The jolt and the landing, when (for sparks and smoke). */
+  zappedAt: number | null
+  landedAt: number | null
+  /** Asked for meanwhile (a visit, or 0 for the dock): off there once it is back on its stop. */
+  queued: number | null
+}
+
+const smoothstep = (k: number) => {
+  const c = Math.min(1, Math.max(0, k))
+  return c * c * (3 - 2 * c)
+}
 
 function piece(build: (m: Model) => void, at: V3 = [0, 0, 0]) {
   const m = new Model()
@@ -283,11 +396,24 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   const arm = (x: number) => piece(m => m.box([0, -7.5, 0], [13, 17, 16], trim, 3), [x, 32, 0])
   const armL = arm(-34.5)
   const armR = arm(34.5)
-  torso.add(eyeL, eyeR, antenna, armL, armR)
-  root.add(footL, footR, torso)
+  // Lit up by a shock: a see-through, glowing shell round the shell, shown only then.
+  const glowMat = new T.MeshBasicMaterial({
+    color: '#4fc8ff', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false,
+  })
+  glowMat.userData.recon = 'skip'
+  // (Never below the shell's bottom: in the dock it clears the plinth as the shell does.)
+  const glow = new T.Mesh(new T.BoxGeometry(68, 53.5, 50), glowMat)
+  glow.position.set(0, 27.25, 0)
+  glow.visible = false
+  glow.raycast = () => {}
+  torso.add(eyeL, eyeR, antenna, armL, armR, glow)
+  // The feet and everything above them: it lies down (on its side, or its back) as one.
+  const frame = new T.Group()
+  frame.add(footL, footR, torso)
+  root.add(frame)
   const named: [T.Object3D, string][] = [
     [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'],
-    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'],
+    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
 
@@ -298,6 +424,28 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   // so the little robot is as easy to hover and click walking or jumping as standing still. In the
   // dock it is PIP's own size, leaving the dock round it to the dock.
   const hitbox = addHitbox(root, new T.Box3(new T.Vector3(-43, 0, -25), new T.Vector3(43, 78, 25)), { pad: 4, name: 'pip-hitbox' })
+  const fx = createBuddyFx(viewYaw)
+
+  // Lying down: the shell's corners and the feet's, to keep the lowest of them on the surface, and
+  // the shell's middle, kept over where PIP stands.
+  const corners: T.Vector3[] = []
+  for (const x of [-31, 31]) for (const y of [8, 59]) for (const z of [-22, 22]) corners.push(new T.Vector3(x, y, z))
+  for (const x of [-21, 21]) for (const z of [-9, 13]) corners.push(new T.Vector3(x, 0, z))
+  const middle = new T.Vector3(0, 33.5, 0)
+  const corner = new T.Vector3()
+  function lie(side: number, back: number) {
+    if (side <= 0 && back <= 0) {
+      frame.rotation.set(0, 0, 0)
+      frame.position.set(0, 0, 0)
+      return
+    }
+    frame.rotation.set((-back * Math.PI) / 2, 0, (side * Math.PI) / 2)
+    let low = Infinity
+    for (const c of corners) low = Math.min(low, corner.copy(c).applyQuaternion(frame.quaternion).y)
+    corner.copy(middle).applyQuaternion(frame.quaternion)
+    const k = Math.max(side, back)
+    frame.position.set(-corner.x * k, -low, -corner.z * k)
+  }
 
   const rand = seeded(seed)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
@@ -361,6 +509,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   let hiding: { stop: number; target: V3; arrived: number | null; until: number } | null = null
   /** Running, not walking. */
   let hurry = false
+  /** A nap or a shock under way. */
+  let antic: Antic | null = null
   /** The last few points of interest visited, latest last. */
   let recent: number[] = []
   let strolls = 0
@@ -539,6 +689,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     /** 1 inside the dock, where the arms swing forward rather than out to the sides. */
     tuck: number
     play: PlayPose
+    /** The surface it stands on, where that is not the room's (a chair's seat). */
+    ground?: number
   }
 
   /** How far inside the dock PIP is: 1 within `reach` of home, easing to 0 a few centimetres out. */
@@ -548,7 +700,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     return Math.max(0, Math.min(1, (dock.reach + 0.03 - d) / 0.03))
   }
 
-  function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p }: Pose) {
+  function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on }: Pose) {
     hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
     const rootY = pos.y + hopY + p.lift
     root.position.set(pos.x, rootY, pos.z)
@@ -580,8 +732,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       e.position.x = x + gaze
       e.scale.set(p.wide, eyeOpen * p.wide, 1)
     }
+    lie(p.side, p.back)
     // The shadow lies on the surface straight below, smaller and fainter the higher PIP is above it.
-    const ground = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)
+    const ground = on ?? groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)
     const up = Math.max(0, rootY - ground)
     const near = 1 / (1 + up * 3)
     shadow.position.y = (ground - rootY) / scale + 0.3
@@ -611,14 +764,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       nextAction = nowSec + 1.5 + rand() * 1.4
     }
     // Hidden long enough with nobody making it safe: out it comes.
-    if (hiding && nowSec >= hiding.until) unhide(nowSec)
+    if (hiding && !antic && nowSec >= hiding.until) unhide(nowSec)
     // Stopped on its way to hide (the user had its attention): off again, running.
     if (hiding && hiding.arrived === null && !oops && !leg && !trip.length && nowSec >= attentionUntil) {
       hurry = true
       planTrip(hiding.stop)
       if (!trip.length) hiding.arrived = nowSec
     }
-    if (!leg && !trip.length && !play && !oops && !hiding && nowSec >= nextAction && nowSec >= attentionUntil) {
+    if (!leg && !trip.length && !play && !oops && !hiding && !antic && nowSec >= nextAction && nowSec >= attentionUntil) {
       if (rand() < 0.85) planTrip()
       else {
         headTarget = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.3)
@@ -702,9 +855,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       }
     }
 
-    // Mischief, or hiding after it: its own heading and pose, over any play.
+    // Mischief, or hiding after it, or an antic: its own heading and pose, over any play.
     let mischiefPose: PlayPose | null = null
-    if (oops && !leg) {
+    let perched: number | undefined
+    if (antic && !leg) {
+      const step = anticStep(nowSec, dt)
+      facing = step.facing
+      stepping = step.stepping
+      crouch = step.crouch ?? 0
+      air = step.air ?? 0
+      squash = step.squash ?? 0
+      rise = step.rise ?? 0
+      perched = step.ground
+      mischiefPose = step.pose
+      active = true
+    } else if (oops && !leg) {
       const step = mischiefStep(nowSec, dt)
       facing = step.facing
       stepping = step.stepping
@@ -773,23 +938,32 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     }
 
     eyeOpen = Math.min(eyeOpen, played.eyes)
-    pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played })
+    pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played, ground: perched })
+    drawFx(nowSec)
     return active
   }
 
   function attend(nowSec: number, faceYaw?: number) {
+    // Napping or shocked, PIP is in no state to look round.
+    if (antic) return
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
     if (faceYaw !== undefined) attentionYaw = faceYaw
   }
 
-  const headingHome = () => homeAfterLanding || (trip.length > 0 && trip[trip.length - 1] === 0)
+  const headingHome = () => homeAfterLanding || antic?.queued === 0 || (trip.length > 0 && trip[trip.length - 1] === 0)
   function status(): 'docked' | 'returning' | 'out' {
-    if (at === 0 && !leg) return 'docked'
+    if (at === 0 && !leg && !antic) return 'docked'
     return headingHome() ? 'returning' : 'out'
   }
 
   function toggleDock(nowSec: number): 'leaving' | 'returning' {
+    // Napping or shocked: it gets itself back to its stop first (woken, if asleep), then home.
+    if (antic) {
+      antic.queued = 0
+      if (antic.nap) wake(nowSec)
+      return 'returning'
+    }
     // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
     dropMischief()
     play = null
@@ -821,6 +995,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   function react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number) {
+    // Asleep, a click wakes it with a start (a hover lets it sleep); shocked, it has its hands full.
+    if (antic) {
+      if (kind === 'click' && antic.nap) wake(nowSec)
+      return
+    }
     // The user comes first: whatever PIP was playing at stops; mischief it had not yet done, too
     // (once done, it carries on: off to hide).
     if (oops && !oops.bumped) {
@@ -851,6 +1030,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
   function rest() {
     dropMischief()
+    antic = null
+    fx.hide()
+    glow.visible = false
     pos.set(...home.at)
     at = 0
     stranded = null
@@ -963,7 +1145,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   function mischief(plan: BuddyMischief, nowSec: number) {
-    if (leg || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
+    if (leg || antic || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
     play = null
     trip = []
     attentionUntil = 0
@@ -997,8 +1179,447 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     hurry = false
   }
 
+  // ------------------------------------------------------------------ antics: a nap, a shock
+
+  /** Off its stop on an antic, from where it stands: false if it is busy or between stops. */
+  function startAntic(nowSec: number, plan: { nap?: BuddyNap; zap?: BuddyZap }): Antic | null {
+    if (leg || antic || oops || hiding || at === null || at === 0 || trip.length) return null
+    play = null
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    nextAction = Infinity
+    return {
+      nap: plan.nap ?? null, zap: plan.zap ?? null, phase: 'out', t0: nowSec, stop: at, spot: pos.clone(),
+      jumpFrom: new T.Vector3(), jumpTo: new T.Vector3(), flight: 1, rise: 0,
+      seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, hopped: false,
+      zappedAt: null, landedAt: null, queued: null,
+    }
+  }
+
+  function nap(plan: BuddyNap, nowSec: number) {
+    const seat = plan.seat()
+    const spot = seat && at !== null ? plan.spot(seat, stops[at].at) : null
+    if (!spot) return false
+    const a = startAntic(nowSec, { nap: plan })
+    if (!a) return false
+    a.spot.set(...spot)
+    antic = a
+    return true
+  }
+
+  function zap(plan: BuddyZap, nowSec: number) {
+    const a = startAntic(nowSec, { zap: plan })
+    if (!a) return false
+    a.spot.set(...plan.spot)
+    antic = a
+    return true
+  }
+
+
+  /** Asleep or settling down on the seat: awake, with a start (and a hop), then down. */
+  function wake(nowSec: number) {
+    const a = antic
+    if (!a?.nap || !['settle', 'lie', 'sleep'].includes(a.phase)) return
+    wakeUp(a, nowSec, true)
+  }
+
+  function wakeUp(a: Antic, nowSec: number, startled: boolean) {
+    a.startled = startled
+    a.phase = 'wake'
+    a.t0 = nowSec
+    if (startled) hopStart = nowSec
+  }
+
+  /** Walks toward `target` on the surface it is on; `there` once it has arrived. */
+  function walkToward(target: T.Vector3, dt: number) {
+    const dx = target.x - pos.x, dz = target.z - pos.z
+    const dist = Math.hypot(dx, dz)
+    if (dist <= 0.003) return { facing: heading, stepping: false, there: true }
+    const facing = Math.atan2(dx, dz)
+    const off = Math.abs(shortestAngle(facing - heading))
+    const step = off < 0.5 ? Math.min(dist, WALK_SPEED * dt) : 0
+    pos.x += (dx / dist) * step
+    pos.z += (dz / dist) * step
+    pos.y = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y + 0.02)
+    return { facing, stepping: step > 0, there: dist - step <= 0.003 }
+  }
+
+  /** Along the jump's arc at `p` (0 … 1); returns its upward speed in body heights a second (for the antenna). */
+  function arcAt(a: Antic, p: number) {
+    const { jumpFrom: f, jumpTo: e } = a
+    pos.set(f.x + (e.x - f.x) * p, f.y + (e.y - f.y) * p + 4 * a.rise * p * (1 - p), f.z + (e.z - f.z) * p)
+    return (e.y - f.y + 4 * a.rise * (1 - 2 * p)) / a.flight / height
+  }
+
+  function jump(a: Antic, to: T.Vector3, flight: number, rise: number, phase: AnticPhase, nowSec: number) {
+    a.jumpFrom.copy(pos)
+    a.jumpTo.copy(to)
+    a.flight = flight
+    a.rise = rise
+    a.phase = phase
+    a.t0 = nowSec
+  }
+
+  const seatNow = new T.Vector3()
+  /** On the seat: PIP stays on it, and turns with it, wherever the chair goes. True if it moved. */
+  function ride(a: Antic, nowSec: number) {
+    const seat = a.nap?.seat()
+    if (!seat) return false
+    seatNow.set(...seat.at)
+    let moved = false
+    if (a.seat) {
+      const turn = shortestAngle(seat.yaw - a.seatYaw)
+      moved = seatNow.distanceTo(a.seat) > 0.0015 || Math.abs(turn) > 0.002
+      a.face += turn
+      heading += turn
+      a.seat.copy(seatNow)
+    } else a.seat = seatNow.clone()
+    if (moved) a.seatMoved = nowSec
+    a.seatYaw = seat.yaw
+    pos.copy(seatNow)
+    return moved
+  }
+
+  /** Back on its stop: the antic is over, and off it goes about its day (or where it was asked). */
+  function endAntic(a: Antic, nowSec: number) {
+    antic = null
+    pos.set(...stops[a.stop].at)
+    at = a.stop
+    stranded = null
+    fx.hide()
+    glow.visible = false
+    nextAction = nowSec + 1 + rand()
+    if (a.queued !== null) {
+      nextAction = nowSec
+      if (a.queued !== at) planTrip(a.queued)
+    }
+  }
+
+  interface AnticFrame {
+    facing: number
+    stepping: boolean
+    pose: PlayPose
+    crouch?: number
+    air?: number
+    squash?: number
+    rise?: number
+    /** Standing on a seat, at this height. */
+    ground?: number
+  }
+
+  /** Square to the shelf's edge: from where it hangs toward the jack. */
+  const wallward = (z: BuddyZap) => Math.atan2(z.contact[0] - z.grab[0], z.contact[2] - z.grab[2])
+
+  /** One frame of a nap or a shock. */
+  function anticStep(nowSec: number, dt: number): AnticFrame {
+    const a = antic!
+    const s = nowSec - a.t0
+    const p = { ...STILL }
+    const next = (phase: AnticPhase) => {
+      a.phase = phase
+      a.t0 = nowSec
+    }
+    const toward = (v: { x: number; z: number }) => Math.atan2(v.x - pos.x, v.z - pos.z)
+    switch (a.phase) {
+      case 'out': {
+        const w = walkToward(a.spot, dt)
+        if (w.there) next('aim')
+        return { facing: w.facing, stepping: w.stepping, pose: p }
+      }
+      case 'aim': {
+        // Square to the seat, or to the shelf.
+        const to = a.nap ? a.nap.seat() : null
+        const target = to ? { x: to.at[0], z: to.at[2] } : { x: a.zap!.grab[0], z: a.zap!.grab[2] }
+        const facing = toward(target)
+        if (Math.abs(shortestAngle(facing - heading)) < 0.08) next(a.nap ? 'crouch' : 'gaze')
+        if (!a.nap?.seat() && a.nap) next('back')
+        return { facing, stepping: false, pose: p }
+      }
+      case 'gaze': {
+        // Up at the scope's trace: wide-eyed, antenna twitching, a little hop of excitement.
+        const facing = toward({ x: a.zap!.grab[0], z: a.zap!.grab[2] })
+        const k = Math.min(1, s / 0.3)
+        p.pitch = -0.36 * k
+        p.wide = 1.15
+        p.antenna = Math.sin(s * 16) * 0.3
+        if (!a.hopped && s > 0.8) {
+          a.hopped = true
+          hopStart = nowSec
+        }
+        if (s >= ZAP_GAZE) next('crouch')
+        return { facing, stepping: false, pose: p }
+      }
+      case 'crouch': {
+        const k = Math.min(1, s / (a.zap ? 0.3 : CROUCH))
+        if (a.zap) p.pitch = -0.2
+        if (k >= 1) {
+          if (a.nap) {
+            const seat = a.nap.seat()
+            if (!seat) {
+              next('back')
+              return { facing: heading, stepping: false, pose: p }
+            }
+            jump(a, seatNow.set(...seat.at), 0.75, SEAT_RISE, 'leap', nowSec)
+          } else jump(a, seatNow.set(...a.zap!.grab), 0.55, 0.08, 'leap', nowSec)
+        }
+        return { facing: heading, stepping: false, pose: p, crouch: Math.sin((k * Math.PI) / 2) }
+      }
+      case 'leap': {
+        // Onto the seat (it may be on the move), or up at the shelf, arms reaching for its edge.
+        const seat = a.nap?.seat()
+        if (seat) a.jumpTo.set(...seat.at)
+        const k = Math.min(1, s / a.flight)
+        const rise = arcAt(a, k)
+        if (a.zap) p.reach = HANG_REACH * Math.min(1, k * 1.6)
+        if (k >= 1) {
+          if (a.nap) {
+            a.seat = null
+            next('land')
+          } else next('hang')
+        }
+        // Up at the shelf it turns square to the wall, to catch its edge with both hands.
+        const facing = a.zap ? wallward(a.zap) : heading
+        return { facing, stepping: false, pose: p, air: a.zap ? 0 : Math.sin(Math.PI * Math.min(1, k * 1.4)), rise }
+      }
+      case 'land': {
+        ride(a, nowSec)
+        const k = s / LAND
+        if (k >= 1) {
+          a.face = viewYaw
+          next('settle')
+        }
+        return { facing: heading, stepping: false, pose: p, squash: Math.max(0, 1 - k) * Math.min(1, k * 6), ground: pos.y }
+      }
+      case 'settle': {
+        // Round to face out, down onto its seat, and a big yawn, arms up.
+        ride(a, nowSec)
+        const yawn = s > 0.45 ? Math.sin((Math.PI * Math.min(1, (s - 0.45) / (NAP_SETTLE - 0.45)))) : 0
+        p.reach = 2.7 * yawn
+        p.pitch = -0.18 * yawn
+        p.eyes = 1 - 0.75 * yawn
+        if (s >= NAP_SETTLE) next('lie')
+        return { facing: a.face, stepping: false, pose: p, crouch: 0.5 * smoothstep(s / 0.4), ground: pos.y }
+      }
+      case 'lie': {
+        ride(a, nowSec)
+        const k = smoothstep(s / NAP_LIE)
+        a.side = k
+        p.back = k
+        p.side = SLEEP_ROLL * k
+        p.eyes = 1 - 0.97 * k
+        p.calm = k
+        if (s >= NAP_LIE) {
+          next('sleep')
+          a.sleepUntil = nowSec + a.nap!.length
+          a.nap!.onSleep?.(nowSec)
+        }
+        return { facing: a.face, stepping: false, pose: p, crouch: 0.5 * (1 - k), ground: pos.y }
+      }
+      case 'sleep': {
+        // Fast asleep: slow breaths, antenna drooping, now and then a twitch. The chair moving wakes it.
+        const moved = ride(a, nowSec)
+        a.side = 1
+        p.back = 1
+        p.side = SLEEP_ROLL
+        p.eyes = 0.03
+        p.calm = 1
+        p.antenna = 0.4
+        p.arms = 0.25 * Math.max(0, Math.sin(s * 0.9)) ** 30
+        if (moved) wakeUp(a, nowSec, true)
+        else if (nowSec >= a.sleepUntil) wakeUp(a, nowSec, false)
+        return { facing: a.face, stepping: false, pose: p, ground: pos.y }
+      }
+      case 'wake': {
+        ride(a, nowSec)
+        const length = a.startled ? NAP_STARTLE : NAP_WAKE
+        const k = smoothstep(s / length)
+        p.back = a.side * (1 - k)
+        p.side = SLEEP_ROLL * a.side * (1 - k)
+        p.eyes = a.startled ? 1 : 0.1 + 0.9 * k
+        p.wide = a.startled ? 1.45 : 1
+        if (a.startled) p.antenna = Math.sin(s * 40) * 0.4
+        if (s >= length) next(a.startled ? 'off-aim' : 'stretch')
+        return { facing: a.face, stepping: false, pose: p, ground: pos.y }
+      }
+      case 'stretch': {
+        ride(a, nowSec)
+        const y = Math.sin(Math.PI * Math.min(1, s / NAP_STRETCH))
+        p.reach = 2.9 * y
+        p.pitch = -0.22 * y
+        p.eyes = 1 - 0.6 * y
+        p.lift = 0.006 * y
+        if (s >= NAP_STRETCH) next('off-aim')
+        return { facing: a.face, stepping: false, pose: p, ground: pos.y }
+      }
+      case 'off-aim': {
+        // Once the chair stands still: turned to where it jumps down.
+        ride(a, nowSec)
+        // Where the chair is now (it may have been moved); where it came up from, if nowhere else will do.
+        const seat = a.nap!.seat()
+        const spot = seat ? a.nap!.spot(seat, stops[a.stop].at) : null
+        if (spot) a.spot.set(...spot)
+        const facing = toward(a.spot)
+        if (a.startled) p.wide = 1.25
+        if (nowSec - a.seatMoved >= SEAT_STILL && Math.abs(shortestAngle(facing - heading)) < 0.1) next('off-crouch')
+        return { facing, stepping: false, pose: p, ground: pos.y }
+      }
+      case 'off-crouch': {
+        ride(a, nowSec)
+        const k = Math.min(1, s / CROUCH)
+        if (k >= 1) {
+          a.seat = null
+          jump(a, a.spot, 0.6, 0.15, 'off-leap', nowSec)
+        }
+        return { facing: heading, stepping: false, pose: p, crouch: Math.sin((k * Math.PI) / 2), ground: pos.y }
+      }
+      case 'off-leap': {
+        const k = Math.min(1, s / a.flight)
+        const rise = arcAt(a, k)
+        if (k >= 1) next('off-land')
+        return { facing: heading, stepping: false, pose: p, air: Math.sin(Math.PI * Math.min(1, k * 1.4)), rise }
+      }
+      case 'off-land': {
+        const k = s / LAND
+        if (k >= 1) next('back')
+        return { facing: heading, stepping: false, pose: p, squash: Math.max(0, 1 - k) * Math.min(1, k * 6) }
+      }
+      case 'hang': {
+        // Caught the shelf's edge: hanging on, feet dangling, a hand on the probe's live jack.
+        const z = a.zap!
+        pos.set(...z.grab)
+        pos.y -= 0.004 * Math.sin(s * 14)
+        p.reach = HANG_REACH
+        p.wide = 1.2
+        if (s >= ZAP_HANG) {
+          next('jolt')
+          a.zappedAt = nowSec
+          z.onZap?.(nowSec)
+        }
+        return { facing: wallward(z), stepping: false, pose: p, air: 0.35, ground: z.grab[1] - 0.6 }
+      }
+      case 'jolt': {
+        // The shock: stiff, shaking, lit up, eyes flashing wide and shut, antenna buzzing.
+        const z = a.zap!
+        pos.set(z.grab[0] + 0.004 * Math.sin(s * 97), z.grab[1] + 0.003 * Math.sin(s * 83), z.grab[2] + 0.004 * Math.sin(s * 71))
+        p.reach = HANG_REACH + 0.15 * Math.sin(s * 80)
+        p.roll = 0.1 * Math.sin(s * 71)
+        p.pitch = 0.08 * Math.sin(s * 53)
+        p.wide = Math.floor(s * 24) % 2 ? 1.6 : 0.35
+        p.antenna = 0.35 * Math.sin(s * 90)
+        if (s >= ZAP_JOLT) {
+          const land = seatNow.set(...z.land)
+          jump(a, land, ZAP_FALL, 0.05, 'fall', nowSec)
+        }
+        return { facing: wallward(z), stepping: false, pose: p, air: 0.5 + 0.3 * Math.sin(s * 60), ground: z.grab[1] - 0.6 }
+      }
+      case 'fall': {
+        // Flung off, tumbling back, arms flailing.
+        const k = Math.min(1, s / a.flight)
+        const rise = arcAt(a, k)
+        p.back = smoothstep(k * 1.15)
+        p.arms = 0.6 * Math.sin(s * 30)
+        p.wide = 1.4
+        if (k >= 1) {
+          next('dazed')
+          a.landedAt = nowSec
+        }
+        return { facing: heading, stepping: false, pose: p, air: 0.8, rise }
+      }
+      case 'dazed': {
+        // Flat on its back, seeing stars: eyes rolling, antenna drooping and smoking.
+        p.back = 1
+        p.eyes = 0.45 + 0.1 * Math.sin(s * 3)
+        p.wide = 0.85
+        p.antenna = 0.5
+        headTarget = 0.45 * Math.sin(s * 4.2)
+        if (s >= ZAP_DAZED) {
+          headTarget = 0
+          next('up')
+        }
+        return { facing: heading, stepping: false, pose: p, squash: s < 0.3 ? 1 - s / 0.3 : 0 }
+      }
+      case 'up': {
+        p.back = 1 - smoothstep(s / ZAP_UP)
+        p.eyes = 0.5
+        if (s >= ZAP_UP) next('shake')
+        return { facing: heading, stepping: false, pose: p }
+      }
+      case 'shake': {
+        const k = 1 - s / ZAP_SHAKE
+        p.roll = 0.22 * Math.sin(s * 30) * k
+        p.antenna = 0.4 * Math.sin(s * 35) * k
+        p.eyes = 0.45
+        if (s >= ZAP_SHAKE) next('back')
+        return { facing: heading, stepping: false, pose: p }
+      }
+      case 'back': {
+        // Back to its stop, a little wobbly after a shock.
+        const w = walkToward(new T.Vector3(...stops[a.stop].at), dt)
+        if (a.zap) p.roll = 0.06 * Math.sin(s * 7)
+        if (w.there) endAntic(a, nowSec)
+        return { facing: w.facing, stepping: w.stepping, pose: p }
+      }
+    }
+  }
+
+  /** The antics' effects, where PIP is this frame: the Zzz, the shock's arcs, sparks and glow, the smoke. */
+  const fxAt = { head: new T.Vector3(), tip: new T.Vector3(), left: new T.Vector3(), right: new T.Vector3(), contact: new T.Vector3() }
+  let fxShown = false
+  function inParent(o: T.Object3D, local: V3, out: T.Vector3) {
+    out.set(...local)
+    o.localToWorld(out)
+    return root.parent ? root.parent.worldToLocal(out) : out
+  }
+  function drawFx(nowSec: number) {
+    const a = antic
+    if (!a) {
+      if (fxShown) {
+        fx.hide()
+        glow.visible = false
+        fxShown = false
+      }
+      return
+    }
+    fxShown = true
+    root.updateWorldMatrix(true, true)
+    fx.zzz(a.phase === 'sleep' ? inParent(torso, [0, 62, 0], fxAt.head) : null, nowSec - a.t0)
+    const z = a.zap
+    if (z && a.phase === 'jolt') {
+      const s = nowSec - a.t0
+      fxAt.contact.set(...z.contact)
+      fx.arcs(fxAt.contact, [inParent(armL, [0, -15, 0], fxAt.left), inParent(armR, [0, -15, 0], fxAt.right), inParent(antenna, [0, 15, 0], fxAt.tip)], s)
+      glow.visible = Math.floor(s * 20) % 3 !== 2
+      glowMat.opacity = 0.12 + 0.16 * Math.abs(Math.sin(s * 47))
+    } else {
+      fx.arcs(null, [], 0)
+      glow.visible = false
+    }
+    const bursts: SparkBurst[] = []
+    if (z && a.zappedAt !== null) {
+      fxAt.contact.set(...z.contact)
+      bursts.push({ at: fxAt.contact, s: nowSec - a.zappedAt, count: 10, speed: 0.9, seed: 3 })
+      bursts.push({ at: fxAt.contact, s: nowSec - a.zappedAt - 0.45, count: 8, speed: 0.75, seed: 11 })
+      bursts.push({ at: fxAt.contact, s: nowSec - a.zappedAt - 0.9, count: 6, speed: 0.6, seed: 17 })
+    }
+    const since = a.landedAt === null ? -1 : nowSec - a.landedAt
+    if (since >= 0) {
+      inParent(antenna, [0, 15, 0], fxAt.tip)
+      bursts.push({ at: fxAt.tip, s: since, count: 4, speed: 0.4, seed: 29 })
+    }
+    fx.sparks(bursts)
+    fx.smoke(since >= 0 && since < ZAP_SMOKE ? fxAt.tip : null, since, Math.max(0, (since - (ZAP_SMOKE - 1.5)) / 1.5))
+  }
+
   function visit(goal: number, nowSec: number) {
     if (!Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
+    if (antic) {
+      // Back on its stop first (woken, if asleep), then off.
+      antic.queued = goal
+      if (antic.nap) wake(nowSec)
+      return true
+    }
     if (at === goal && !leg) return false
     dropMischief()
     play = null
@@ -1026,11 +1647,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
   rest()
   return {
-    object: root, update, react, attend, toggleDock, status, rest, visit, mischief, unhide,
-    mood: () => (oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
-    docked: () => at === 0 && !leg,
+    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
+    mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
+    docked: () => at === 0 && !leg && !antic,
     activity: () => (play && play.t0 !== null ? play.kind : null),
-    standingAt: () => (leg ? null : at),
+    standingAt: () => (leg || antic ? null : at),
   }
 }
 

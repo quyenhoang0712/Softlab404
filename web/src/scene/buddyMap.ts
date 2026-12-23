@@ -1,7 +1,7 @@
 import type { V3 } from './geometry'
 import {
   BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, labBenchMat, labBenchSize,
-  doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, rugPosition, rugSize, sideBookcasePosition,
+  doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
 import {
   PIP_DOCK, PIP_DOCK_TIERS, buddyDeskStops, buddyYaw, chairWorldPosition, deskBack, deskFront, deskHeight, deskLeft, deskPieceScale, deskRight,
@@ -322,3 +322,86 @@ export const buddyPaths: readonly BuddyPath[] = [
   // (the parts tray, under the gripper) is not walked through.
   walk('bench-end', 'bench-west'), walk('bench-end', 'robot-arm'), walk('robot-arm', 'bench-east'), walk('bench-east', 'bench-middle'),
 ]
+
+// ------------------------------------------------------------------ PIP's antics
+
+/**
+ * The chair's seat, measured off its model (1.12 m tall): its cushion's top 0.44 m up, its middle
+ * 0.12 m ahead of the base's (toward the front edge, off the backrest; there PIP shows past the back
+ * from the room view).
+ */
+export const CHAIR_SEAT = { height: 0.44, forward: 0.12 } as const
+
+/** The seat for the chair standing at (x, z), facing `yaw` (forward = (sin, cos)), the floor under it at `floor`. */
+export function chairSeatAt(x: number, z: number, yaw: number, floor = chairWorldPosition[1]): { at: V3; yaw: number } {
+  return { at: [x + Math.sin(yaw) * CHAIR_SEAT.forward, floor + CHAIR_SEAT.height, z + Math.cos(yaw) * CHAIR_SEAT.forward], yaw }
+}
+
+/** How far from the seat PIP jumps up from (and down to); how far from the base's middle it keeps. */
+export const NAP_REACH = 0.45
+const CHAIR_BASE = 0.38
+
+/** How far (x, z) is outside a footprint: negative inside it. */
+function gapTo(f: Footprint, x: number, z: number) {
+  if ('circle' in f) return Math.hypot(x - f.circle.x, z - f.circle.z) - f.circle.r
+  if ('rect' in f) {
+    const dx = Math.max(f.rect.x0 - x, 0, x - f.rect.x1), dz = Math.max(f.rect.z0 - z, 0, z - f.rect.z1)
+    return dx || dz ? Math.hypot(dx, dz) : -Math.min(x - f.rect.x0, f.rect.x1 - x, z - f.rect.z0, f.rect.z1 - z)
+  }
+  const [u, v] = inBox(f.box, x, z)
+  const du = Math.abs(u) - f.box.hw, dv = Math.abs(v) - f.box.hd
+  return du > 0 || dv > 0 ? Math.hypot(Math.max(du, 0), Math.max(dv, 0)) : Math.max(du, dv)
+}
+
+/**
+ * Where PIP jumps onto the seat from, coming from `from` (a stop): beside the seat on the side
+ * nearer the stop, else ahead of it, else on its far side; never from behind (over its back). It
+ * takes the first that is open floor (nothing over it: not under the desk or the bench), clear of
+ * what stands on the floor, and that PIP can walk straight to from `from` without crossing the
+ * chair's base or anything else. Null if there is none.
+ */
+export function napSpot(seat: { at: V3; yaw: number }, from: V3): V3 | null {
+  const [sx, sy, sz] = seat.at
+  const fx = Math.sin(seat.yaw), fz = Math.cos(seat.yaw)
+  const cx = sx - fx * CHAIR_SEAT.forward, cz = sz - fz * CHAIR_SEAT.forward
+  let ux = fz, uz = -fx
+  if ((from[0] - sx) * ux + (from[2] - sz) * uz < 0) {
+    ux = -ux
+    uz = -uz
+  }
+  const others = floorObstacles.filter(f => f.name !== 'chair')
+  const clear = (x: number, z: number) => surfaceBelow(x, z) < 0.3 && others.every(f => gapTo(f, x, z) > PIP_CLEARANCE)
+  for (const [dx, dz] of [[ux, uz], [fx, fz], [-ux, -uz]]) {
+    const x = sx + dx * NAP_REACH, z = sz + dz * NAP_REACH
+    let ok = clear(x, z)
+    // The walk there, every 2 cm.
+    const steps = Math.ceil(Math.hypot(x - from[0], z - from[2]) / 0.02)
+    for (let i = 0; ok && i <= steps; i++) {
+      const px = from[0] + ((x - from[0]) * i) / steps, pz = from[2] + ((z - from[2]) * i) / steps
+      ok = Math.hypot(px - cx, pz - cz) >= CHAIR_BASE && others.every(f => gapTo(f, px, pz) > PIP_CLEARANCE)
+    }
+    if (ok) return [x, surfaceBelow(x, z, sy - 0.05), z]
+  }
+  return null
+}
+
+/** The floor stops by the chair (in any of its poses): on a stroll there, now and then, PIP takes a nap on it. */
+export const NAP_STOPS: readonly number[] = ['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].map(at)
+/** Where 'pip nap' sends it. */
+export const NAP_STOP = at('aisle-east')
+
+/**
+ * The shock: from the CV desk's front stop PIP goes to the desk's corner under the wall rack, leaps,
+ * catches the shelf's front edge (its hands just over it, its front 5 mm off it) and touches the
+ * blue probe's live jack on the scope; flung off, it comes down on its back on the desk a little
+ * further out. All on the desk's top, clear of the dock.
+ */
+const shelfEdge = wallRack.face + wallRack.shelf.depth
+const jackX = wallRack.x + wallRack.scope.x + wallRack.scope.jacks[1]
+export const BUDDY_ZAP = {
+  stop: at('desk-front'),
+  spot: [-3.1, deskHeight, -2.38] as V3,
+  grab: [jackX, wallRack.shelf.top - 0.15, shelfEdge + 0.07] as V3,
+  contact: [jackX, wallRack.shelf.top + wallRack.scope.jackY, wallRack.face + wallRack.scope.jackZ] as V3,
+  land: [-3.04, deskHeight, -2.3] as V3,
+} as const

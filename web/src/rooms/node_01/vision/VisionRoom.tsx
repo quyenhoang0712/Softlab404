@@ -17,7 +17,7 @@ import { WorkspaceHost } from './WorkspaceHost'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestRight, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -199,10 +199,25 @@ function VisionRoomShell({
     }
   }, [])
 
-  // PIP knocked something over: its "oops", and a button that stands it back up.
+  // PIP knocked something over: its "oops", and a button that stands it back up. Asleep on the
+  // chair: a button that wakes it. Shocked off the scope: just the "bzzt".
   useEffect(() => watchMischief(event => {
-    if (event.kind !== 'knocked') return
     const vi = lang === 'vi'
+    if (event.kind === 'antic') {
+      if (event.antic === 'zap') {
+        showRoomToast(vi ? 'Bzzt! PIP chộp phải que đo của máy hiện sóng và bị giật điện ⚡😵' : 'Bzzt! PIP grabbed the scope’s probe and got a shock ⚡😵')
+        return
+      }
+      showRoomToast(vi ? 'PIP leo lên ghế, nằm ngủ khò khò 💤' : 'PIP climbed onto the chair and dozed off 💤', {
+        label: vi ? 'Đánh thức' : 'Wake it',
+        onClick: () => {
+          setRoomToast(null)
+          requestWake()
+        },
+      })
+      return
+    }
+    if (event.kind !== 'knocked') return
     showRoomToast(mischiefLine(event, vi), {
       label: vi ? 'Dựng lại' : 'Stand it up',
       onClick: () => {
@@ -681,12 +696,12 @@ const CHAIR_POSE_NAMES = {
 function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: boolean) {
   const mug = event.item === 'mug'
   if (vi) {
-    const what = mug ? 'đổ cốc cà phê rồi, cà phê tràn hết ra bàn' : 'hất văng cuộn băng Kapton rồi'
+    const what = mug ? 'đổ cốc cà phê rồi, cà phê tràn hết ra bàn' : 'cuộn băng Kapton lăn mất rồi, băng tuột ra dài cả bàn'
     return event.source === 'stroll'
       ? `PIP: Á á á! ${what[0].toUpperCase()}${what.slice(1)}… Không phải mình đâu 🙈 (chạy đi trốn)`
       : `PIP: Ối ối! Mình làm ${what} 😱 …trốn đã!`
   }
-  const what = mug ? 'knocked the coffee over, it is all over the desk' : 'sent the Kapton tape flying'
+  const what = mug ? 'knocked the coffee over, it is all over the desk' : 'sent the Kapton tape rolling, it unspooled all over the bench'
   return event.source === 'stroll'
     ? `PIP: Eek! ${what[0].toUpperCase()}${what.slice(1)}… wasn't me 🙈 (runs off to hide)`
     : `PIP: Uh-oh! I ${what} 😱 …hiding now!`

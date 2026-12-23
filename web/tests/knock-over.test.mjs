@@ -6,7 +6,8 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * as knock from './src/scene/knockOver';
-      export { knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH } from './src/scene/knockables';
+      export { knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, TAPE_ROLL } from './src/scene/knockables';
+      export { kaptonStrip } from './src/scene/labGear';
       export { planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN } from './src/scene/useLabMischief';
       export * as channel from './src/pip/labMischief';
       export { executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand } from './src/pip/commands/pipCommands';
@@ -24,7 +25,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN,
+  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, TAPE_ROLL, kaptonStrip, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN,
   channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, buildCoffeeMug, MUG_FALL_TURN, createDeskBuddy, layout, map, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -109,16 +110,26 @@ test('a click or the toast stands it up at once; reduced motion knocks nothing a
 })
 
 test('the poses: continuous, bounded, upright at both ends', () => {
-  for (const style of ['topple', 'shove']) {
+  for (const style of ['topple', 'roll']) {
     let last = fallPose(style, 0)
     assert.deepEqual(last, { tip: 0, slide: 0, spill: 0, splash: -1 })
+    let onEdge = 0
     for (let s = 0.005; s < KNOCK_FALL; s += 0.005) {
       const p = fallPose(style, s)
       assert.ok(Math.abs(p.tip - last.tip) < 0.12 && Math.abs(p.slide - last.slide) < 0.06, `${style} jumps at ${s.toFixed(3)} s`)
-      assert.ok(p.tip >= -0.05 && p.tip <= 1 && p.slide >= 0 && p.slide <= 1 && p.spill >= 0 && p.spill <= 1 && p.splash <= 1)
+      // A roll pops up a touch past its edge and wobbles on it.
+      assert.ok(p.tip >= -0.05 && p.tip <= (style === 'roll' ? 1.15 : 1) && p.slide >= 0 && p.slide <= 1 && p.spill >= 0 && p.spill <= 1 && p.splash <= 1)
       assert.ok(Math.abs(p.spill - last.spill) < 0.06, `${style}: the puddle jumps at ${s.toFixed(3)} s`)
-      if (style === 'shove') assert.ok(p.spill === 0 && p.splash === -1, 'tape does not spill')
+      if (style === 'roll') {
+        assert.ok(p.spill === 0 && p.splash === -1, 'tape does not spill')
+        if (p.tip > 0.9) onEdge += 0.005
+      }
       last = p
+    }
+    // The roll rolls on its edge most of the way, then lies flat where it stopped.
+    if (style === 'roll') {
+      assert.ok(onEdge > 0.8, `on its edge for ${onEdge.toFixed(2)} s`)
+      assert.ok(last.tip < 0.02 && last.slide === 1, 'not flat at the end of the fall')
     }
   }
   const from = { tip: 1, slide: 0.4, spill: 1, splash: -1 }
@@ -171,26 +182,51 @@ test('the mug tips over its foot onto its side, lip down on the desk, steam hidd
   assert.ok(mugGroup.position.distanceTo(home.p) < 1e-9 && mugGroup.quaternion.angleTo(home.q) < 1e-6)
 })
 
-test('the tape skids 5 cm away from PIP and spins, lifting on its edge, then lies flat where it stopped', () => {
+test('the tape flips onto its edge and rolls off along the walnut, unspooling a strip from where it lay; flat where it stops; the strip winds back up', () => {
   const parent = new T.Group()
-  const tape = new T.Mesh(new T.CylinderGeometry(0.033, 0.033, 0.025, 12))
-  tape.position.set(-0.79, 0.75 + 0.0125, 0)
-  parent.add(tape)
+  const tape = new T.Mesh(new T.CylinderGeometry(TAPE_ROLL.radius, TAPE_ROLL.radius, 2 * TAPE_ROLL.half, 12))
+  tape.position.set(-0.79, 0.75 + TAPE_ROLL.half, 0)
+  const strip = new T.Mesh(kaptonStrip(2 * TAPE_ROLL.half))
+  strip.name = 'bench-kapton-strip'
+  strip.visible = false
+  strip.position.set(-0.79, 0.7504, 0)
+  parent.add(tape, strip)
   const apply = knockRigs({ mug: { cup: new T.Group(), mug: new T.Group(), steam: new T.Group() }, tape })
-  apply('tape', { tip: 0.22, slide: 0.5, spill: 0, splash: -1 })
-  tape.updateMatrixWorld(true)
-  const box = new T.Box3().setFromObject(tape, true)
-  assert.ok(box.min.y > 0.75 - 1e-3, `it dips into the bench: ${box.min.y.toFixed(4)}`)
-  assert.ok(box.max.y > 0.75 + 0.03, 'its edge did not lift')
+  const bounds = () => {
+    parent.updateMatrixWorld(true)
+    return new T.Box3().setFromObject(tape, true)
+  }
+  // Up on its edge, partway: standing on the bench, a roll's height tall, its axis across the way it rolls.
+  apply('tape', { tip: 1, slide: 0.5, spill: 0, splash: -1 })
+  let box = bounds()
+  assert.ok(Math.abs(box.min.y - 0.75) < 2e-3, `on its edge at ${box.min.y.toFixed(4)}`)
+  assert.ok(box.max.y - box.min.y > 2 * TAPE_ROLL.radius - 2e-3, 'not up on its edge')
+  assert.ok(box.max.x - box.min.x > 2 * TAPE_ROLL.radius - 4e-3 && box.max.z - box.min.z < 2 * TAPE_ROLL.half + 2e-3, 'it rolls the wrong way round')
+  assert.ok(Math.abs(tape.position.x - (-0.79 - 0.5 * TAPE_ROLL.distance)) < 1e-9 && Math.abs(tape.position.z) < 1e-9, 'not along the walnut')
+  // The strip, from where the tape lay to where the roll touches the bench.
+  strip.updateMatrixWorld(true)
+  const lay = new T.Box3().setFromObject(strip, true)
+  assert.ok(strip.visible && Math.abs(lay.max.x + 0.79) < 2e-3 && Math.abs(lay.min.x - tape.position.x) < 2e-3, `strip ${lay.min.x.toFixed(3)}..${lay.max.x.toFixed(3)}`)
+  assert.ok(lay.max.y < 0.752 && lay.min.y >= 0.75, 'the strip is not flat on the bench')
+  // Rolled, not slid: its turn about its own axis is what the distance takes.
+  const turned = new T.Vector3(1, 0, 0).applyQuaternion(tape.quaternion)
+  assert.ok(Math.abs(Math.atan2(turned.y, turned.x)) > 0.5, 'it slid rather than rolled')
+  // Flat at the end, all the way along, the strip behind it.
   apply('tape', { tip: 0, slide: 1, spill: 0, splash: -1 })
-  assert.ok(Math.abs(tape.position.z + 0.05) < 1e-9 && Math.abs(tape.position.x + 0.79) < 1e-9 && Math.abs(tape.position.y - 0.7625) < 1e-9)
-  assert.ok(Math.abs(new T.Euler().setFromQuaternion(tape.quaternion).y) > 1, 'it did not spin')
+  box = bounds()
+  assert.ok(Math.abs(box.min.y - 0.75) < 1e-3 && box.max.y - box.min.y < 2 * TAPE_ROLL.half + 1e-3, 'not flat where it stopped')
+  assert.ok(Math.abs(tape.position.x - (-0.79 - TAPE_ROLL.distance)) < 1e-9)
+  assert.ok(Math.abs(strip.scale.x - TAPE_ROLL.distance) < 1e-9)
+  // Put back: home as built, the strip wound up out of sight.
+  apply('tape', { tip: 0, slide: 0, spill: 0, splash: -1 })
+  assert.ok(Math.abs(tape.position.x + 0.79) < 1e-9 && Math.abs(tape.position.y - 0.75 - TAPE_ROLL.half) < 1e-9 && tape.quaternion.angleTo(new T.Quaternion()) < 1e-9)
+  assert.equal(strip.visible, false)
 })
 
 test('a rig is a pure function of its pose', () => {
   const o = new T.Object3D()
   o.position.set(1, 2, 3)
-  const apply = knockRig({ object: o, pivot: new T.Vector3(1, 0, 3.1), axis: new T.Vector3(1, 0, 0), angle: 1.5, slide: new T.Vector3(0.1, 0, 0), spin: 2 })
+  const apply = knockRig({ object: o, pivot: new T.Vector3(1, 0, 3.1), axis: new T.Vector3(1, 0, 0), angle: 1.5 })
   apply({ tip: 0.7, slide: 0.3, spill: 0, splash: -1 })
   const a = [o.position.clone(), o.quaternion.clone()]
   apply({ tip: 0.1, slide: 0.9, spill: 0, splash: -1 })

@@ -19,7 +19,7 @@ import { wallRack } from './wallRack'
 import { taskChair } from './seating'
 import { createDeskBuddy } from './deskBuddy'
 import { createPipDock } from './pipDock'
-import { buddyPaths, buddyStops, buddyViewYaw, surfaceBelow } from './buddyMap'
+import { buddyPaths, buddyStops, buddyViewYaw, chairSeatAt, surfaceBelow } from './buddyMap'
 import { Interior, halfPi, placement } from './interior'
 import { workstation } from './workstation'
 import { swingDoor } from './door'
@@ -196,7 +196,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     stops: buddyStops, paths: buddyPaths, surfaceBelow, viewYaw: buddyViewYaw, height: buddyHeight,
     dock: { reach: buddyDockReach },
   })
-  scene.root.add(buddy.object)
+  scene.root.add(buddy.object, buddy.fx)
   const contactShadows = shadows(scene)
   const finished = scene.finish()
 
@@ -541,6 +541,8 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     benchLamp,
     labMat,
     buddy,
+    /** The chair's seat where the chair is now, for PIP's naps. */
+    chairSeat: () => chairSeatAt(chairState.pose.x, chairState.pose.z, chairState.pose.yaw),
     dock,
     blind,
     rig,

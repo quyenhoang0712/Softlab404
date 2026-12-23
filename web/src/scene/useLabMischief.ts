@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, type MischiefItem } from '../pip/labMischief'
-import type { BuddyMode, DeskBuddy } from './deskBuddy'
+import { attachRoom, reportMischief, type MischiefItem, type PipAntic } from '../pip/labMischief'
+import { BUDDY_ZAP, NAP_STOP, NAP_STOPS, napSpot } from './buddyMap'
+import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import { createKnockOver, KNOCK_ITEMS, type KnockItem } from './knockOver'
 
@@ -13,8 +14,19 @@ export const STROLL_KNOCK_CHANCE = 0.5
 export const STROLL_KNOCK_COOLDOWN = 45
 /** How long PIP has to get there on 'pip knock' before it gives up, PIP-seconds (the bench is ~40 s from the dock). */
 export const COMMAND_KNOCK_WITHIN = 90
+/**
+ * On a stroll, the odds PIP naps on the chair when it comes to a stop beside it, or goes for the
+ * scope from the CV desk's front stop; the least time between two of each, and between any two bits
+ * of mischief on a stroll (a knock, a nap, a shock), seconds. How long it sleeps.
+ */
+export const NAP_CHANCE = 0.35
+export const ZAP_CHANCE = 0.3
+export const ANTIC_COOLDOWN = 150
+export const MISCHIEF_GAP = 45
+export const NAP_LENGTH = 22
 
 interface Pending { item: KnockItem; until: number | null }
+interface PendingAntic { kind: PipAntic; until: number | null }
 
 export interface MischiefPlan {
   /** The stop PIP stands on, or null between two. */
@@ -37,6 +49,30 @@ export type MischiefStep =
   | { kind: 'knock'; item: KnockItem; source: 'command' | 'stroll' }
   | { kind: 'go'; item: KnockItem; stop: number }
   | { kind: 'give-up' }
+
+export interface AnticPlan {
+  standing: number | null
+  previous: number | null
+  now: number
+  /** When PIP last napped, last took a shock, and last got up to anything on a stroll. */
+  last: Record<PipAntic, number> & { any: number }
+  roll: number
+}
+
+/**
+ * On a stroll, a fresh arrival: by the chair, now and then a nap; at the CV desk's front stop, now
+ * and then a go at the scope. Never two bits of mischief close together.
+ */
+export function planAntic({ standing, previous, now, last, roll }: AnticPlan): PipAntic | null {
+  if (standing === null || standing === previous || now - last.any < MISCHIEF_GAP) return null
+  if (standing === BUDDY_ZAP.stop && now - last.zap >= ANTIC_COOLDOWN && roll < ZAP_CHANCE) return 'zap'
+  if (NAP_STOPS.includes(standing) && now - last.nap >= ANTIC_COOLDOWN && roll < NAP_CHANCE) return 'nap'
+  return null
+}
+
+/** Where a command sends PIP for an antic, and whether a stop will do for it. */
+const anticStop = (kind: PipAntic) => (kind === 'nap' ? NAP_STOP : BUDDY_ZAP.stop)
+const anticFrom = (kind: PipAntic, stop: number | null) => stop !== null && (kind === 'nap' ? NAP_STOPS.includes(stop) : stop === BUDDY_ZAP.stop)
 
 /**
  * What to do this frame, from where PIP stands: the rules, apart from the room. A command sends
@@ -62,6 +98,8 @@ interface Options {
     mug: { cup: T.Object3D; mug: T.Object3D; steam: T.Object3D; spill?: T.Object3D }
     room: T.Object3D
     buddy: DeskBuddy
+    /** The chair's seat where the chair is now, for a nap. */
+    chairSeat?: () => BuddySeat | null
   }
   /** PIP's clock (stands still while PIP is frozen). */
   pipNow: () => number
@@ -70,25 +108,48 @@ interface Options {
 
 /**
  * PIP's mischief in the room: 'pip knock' and the odd bump on a stroll knock the mug or the tape
- * over; each stands back up by itself, on a click or from the toast. It runs on PIP's clock, so a
- * workspace or the monitor freezes it with PIP; the reconstruction and reduced motion stand
- * everything back up at once.
+ * over; each stands back up by itself, on a click or from the toast. 'pip nap' and 'pip zap', and
+ * now and then a stroll, send PIP for a nap on the chair or a go at the scope (and a shock). It runs
+ * on PIP's clock, so a workspace or the monitor freezes it with PIP; the reconstruction and reduced
+ * motion stand everything back up at once, and send PIP home.
  */
 export function useLabMischief({ parts, pipNow, invalidate }: Options) {
   const { buddy } = parts
-  const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[] }>({ knock: [], right: [] })
+  const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[]; antic: PipAntic[]; wake: number }>({
+    knock: [], right: [], antic: [], wake: 0,
+  })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
     styles: KNOCK_STYLES,
     apply: knockRigs({ mug: parts.mug, tape }),
     onPhase: (item, phase) => { if (phase === 'upright') reportMischief({ kind: 'righted', item }) },
   }), [parts, tape])
-  const state = useRef({ pending: null as Pending | null, previous: buddy.standingAt(), lastStroll: -Infinity })
+  const state = useRef({
+    pending: null as Pending | null,
+    antic: null as PendingAntic | null,
+    previous: buddy.standingAt(),
+    lastStroll: -Infinity,
+    last: { nap: -Infinity, zap: -Infinity, any: -Infinity },
+  })
 
   useEffect(() => attachRoom({
     knock: (item?: MischiefItem) => { outbox.current.knock.push(item); invalidate() },
     right: (item?: MischiefItem) => { outbox.current.right.push(item); invalidate() },
+    antic: kind => { outbox.current.antic.push(kind); invalidate() },
+    wake: () => { outbox.current.wake++; invalidate() },
   }), [invalidate])
+
+  /** Sends PIP on an antic from where it stands; false if it cannot go now. */
+  function runAntic(kind: PipAntic, source: 'command' | 'stroll', now: number) {
+    const s = state.current
+    const said = () => reportMischief({ kind: 'antic', antic: kind, source })
+    const seat = parts.chairSeat
+    const off = kind === 'nap'
+      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: NAP_LENGTH, onSleep: said }, now)
+      : buddy.zap({ ...BUDDY_ZAP, onZap: said }, now)
+    if (off) s.last[kind] = s.last.any = now
+    return off
+  }
 
   /** One frame, with PIP's mode; true while something moves. */
   function step(mode: BuddyMode): boolean {
@@ -96,8 +157,11 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     if (mode === 'rest') {
       // The reconstruction or reduced motion: everything stands, no plan survives.
       s.pending = null
+      s.antic = null
       outbox.current.knock.length = 0
       outbox.current.right.length = 0
+      outbox.current.antic.length = 0
+      outbox.current.wake = 0
       s.previous = buddy.standingAt()
       return knocks.down().length > 0 ? knocks.update(pipNow(), true) : false
     }
@@ -112,11 +176,17 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       const item = asked ?? standing[Math.floor(Math.random() * standing.length)]
       if (item && knocks.phase(item) === 'upright') s.pending = { item, until: null }
     }
+    for (const kind of outbox.current.antic.splice(0)) s.antic = { kind, until: null }
+    if (outbox.current.wake) {
+      outbox.current.wake = 0
+      buddy.wake(now)
+    }
     const standing = buddy.standingAt()
     const next = planMischief({
-      standing, previous: s.previous, pending: s.pending, now, lastStroll: s.lastStroll, roll: Math.random(),
+      standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: Math.random(),
       upright: item => knocks.phase(item) === 'upright',
     })
+    const previous = s.previous
     s.previous = standing
     if (next.kind === 'go') {
       // Off it goes; no way there (visit says no): it gives up on the next frame.
@@ -126,12 +196,26 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     else if (next.kind === 'knock') {
       const { item, source } = next
       if (source === 'command') s.pending = null
-      else s.lastStroll = now
+      else s.lastStroll = s.last.any = now
       const knock = (at: number) => {
         if (knocks.knock(item, at)) reportMischief({ kind: 'knocked', item, source })
       }
       // PIP steps up and swipes at it: it goes over at the touch. PIP on its way somewhere: at once.
       if (!buddy.mischief({ target: targetOf(item), radius: KNOCK_REACH[item], hide: KNOCK_HIDE, onBump: knock }, now)) knock(now)
+    }
+    if (next.kind === 'idle' && !s.pending) {
+      const asked = s.antic
+      if (asked) {
+        // Asked for: off to its stop, and on with it there; given up if it cannot get there in time.
+        if (anticFrom(asked.kind, standing)) {
+          if (runAntic(asked.kind, 'command', now)) s.antic = null
+        } else if (asked.until === null) {
+          asked.until = buddy.visit(anticStop(asked.kind), now) ? now + COMMAND_KNOCK_WITHIN : now
+        } else if (now > asked.until) s.antic = null
+      } else {
+        const kind = planAntic({ standing, previous, now, last: s.last, roll: Math.random() })
+        if (kind) runAntic(kind, 'stroll', now)
+      }
     }
     const busy = knocks.update(now)
     // All stood back up: PIP can come out of hiding.

@@ -248,10 +248,13 @@ test('the bench’s small accessories: two on the mat, two on the walnut at the 
   const top = B.height + M.thickness
   const group = lab.room.getObjectByName('bench-accessories')
   assert.ok(group, 'no accessories')
-  // Light: clay and metal merged, the power supply's readout and the tape: four draw calls, no clicks.
+  // Light: clay and metal merged, the power supply's readout, the tape and its paper core: five draw
+  // calls, no clicks. (The strip a knocked roll unspools is hidden until then.)
   const meshes = []
-  group.traverse(o => { if (o.isMesh) meshes.push(o) })
-  assert.ok(meshes.length <= 4, `${meshes.length} draw calls`)
+  group.traverse(o => { if (o.isMesh && o.visible) meshes.push(o) })
+  assert.ok(meshes.length <= 5, `${meshes.length} draw calls`)
+  assert.equal(group.getObjectByName('bench-kapton-core')?.parent, group.getObjectByName('bench-kapton-tape'), 'the core does not ride in the roll')
+  assert.equal(group.getObjectByName('bench-kapton-strip')?.visible, false)
   let triangles = 0
   for (const mesh of meshes) {
     assert.ok(!Array.isArray(mesh.material))
@@ -444,4 +447,21 @@ test('knocked over, the mug spills its coffee on the desk pad: the puddle and ev
   } finally {
     rigs('mug', { tip: 0, slide: 0, spill: 0, splash: -1 })
   }
+})
+
+test('PIP’s antics in the room: the seat goes where the chair is moved; PIP’s effects sit beside PIP, hidden', () => {
+  const home = lab.chairSeat()
+  assert.ok(Math.abs(home.at[1] - map.CHAIR_SEAT.height - layout.chairWorldPosition[1]) < 1e-9)
+  try {
+    lab.rig.chair({ x: -2.58, z: -0.8, yaw: Math.PI / 2 })
+    const moved = lab.chairSeat()
+    assert.deepEqual(moved, map.chairSeatAt(-2.58, -0.8, Math.PI / 2))
+  } finally {
+    lab.rig.chair({ x: layout.chairWorldPosition[0], z: layout.chairWorldPosition[2], yaw: home.yaw })
+  }
+  assert.deepEqual(lab.chairSeat(), home)
+  const fx = lab.room.getObjectByName('pip-fx')
+  assert.ok(fx && fx.parent === lab.buddy.object.parent, 'PIP’s effects are not beside PIP')
+  fx.traverse(o => { if (o !== fx) assert.equal(o.visible, false, `${o.name} showing`) })
+  assert.equal(fx.userData.recon, 'skip')
 })

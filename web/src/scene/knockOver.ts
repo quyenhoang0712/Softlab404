@@ -4,7 +4,7 @@
  * click on it, or the toast's button, stands it up at once.
  *
  * This is the timing and nothing else, as RoomMotion is: it hands each item's pose to `apply`
- * (`tip` 0 upright … 1 fallen, past it for a bounce; `slide` 0 home … 1 shoved all the way), and
+ * (`tip` 0 upright … 1 fallen, past it for a bounce; `slide` 0 home … 1 as far as it goes), and
  * the room turns that into a transform (see knockables.ts). It runs, and is tested, without a
  * renderer. Under reduced motion nothing gets knocked, and anything down stands back up at once.
  */
@@ -13,15 +13,21 @@
 export const KNOCK_ITEMS = ['mug', 'tape'] as const
 export type KnockItem = (typeof KNOCK_ITEMS)[number]
 
-/** How an item goes over: a mug topples onto its side; a flat roll of tape skids and spins. */
-export type KnockStyle = 'topple' | 'shove'
+/**
+ * How an item goes over: a mug topples onto its side; a flat roll of tape flips up onto its edge,
+ * rolls off unspooling a strip behind it, and falls flat where it stops.
+ */
+export type KnockStyle = 'topple' | 'roll'
 
 export type KnockPhase = 'upright' | 'falling' | 'down' | 'righting'
 
 export interface KnockPose {
-  /** 0 upright … 1 fallen (a little past or short of it in a bounce or a rattle). */
+  /**
+   * 0 upright … 1 fallen (a little past or short of it in a bounce or a rattle); for a roll, 0 lying
+   * flat … 1 up on its edge.
+   */
   tip: number
-  /** 0 where it stood … 1 shoved as far as it goes. */
+  /** 0 where it stood … 1 as far as it goes (a roll unspools its strip along the way). */
   slide: number
   /** How far the spilt coffee has spread: 0 none … 1 the whole puddle (the mug only). */
   spill: number
@@ -44,6 +50,10 @@ const DOWN: KnockPose = { tip: 1, slide: 0, spill: 1, splash: -1 }
 const LANDS = KNOCK_RATTLE + 0.4
 const SPLASH = 0.45
 const SPREAD = 1.2
+/** A roll: up onto its edge, rolling, and down flat again (seconds, after the rattle). */
+const ROLL_POP = 0.2
+const ROLL_GO = 0.9
+const ROLL_SETTLE = 0.45
 
 const clamp01 = (k: number) => Math.min(1, Math.max(0, k))
 const smooth = (k: number) => k * k * (3 - 2 * k)
@@ -70,17 +80,30 @@ export function fallPose(style: KnockStyle, s: number): KnockPose {
       splash: landed < SPLASH ? landed / SPLASH : -1,
     }
   }
-  // Shoved: it skids off, its trailing edge lifting, and wobbles flat again.
-  const SKID = 0.6
-  if (t < SKID) {
-    const k = t / SKID
-    return { tip: 0.22 * Math.sin(Math.PI * k), slide: easeOut(k), spill: 0, splash: -1 }
+  // A roll: flipped up onto its edge, it rolls off, slowing and wobbling, then topples flat and
+  // rattles still. Its loose end stays stuck where it lay: the strip unspools all the way.
+  if (t < ROLL_POP) {
+    const k = t / ROLL_POP
+    return { tip: easeOut(k) * (1 + 0.12 * Math.sin(Math.PI * k)), slide: 0.04 * k, spill: 0, splash: -1 }
   }
-  const u = t - SKID
-  return { tip: 0.04 * Math.exp(-u * 8) * Math.sin(u * 25), slide: 1, spill: 0, splash: -1 }
+  const r = t - ROLL_POP
+  if (r < ROLL_GO) {
+    const k = r / ROLL_GO
+    return { tip: 1 + 0.05 * k * Math.sin(r * 22), slide: 0.04 + 0.96 * easeOut(k), spill: 0, splash: -1 }
+  }
+  const u = r - ROLL_GO
+  if (u < ROLL_SETTLE) {
+    const k = u / ROLL_SETTLE
+    return { tip: 1 - k * k, slide: 1, spill: 0, splash: -1 }
+  }
+  const w = u - ROLL_SETTLE
+  return { tip: 0.08 * Math.exp(-w * 9) * Math.abs(Math.sin(w * 28)), slide: 1, spill: 0, splash: -1 }
 }
 
-/** The pose `s` seconds into standing back up from `from`: the puddle dries off as it goes. */
+/**
+ * The pose `s` seconds into standing back up from `from`: the puddle dries off as it goes; a roll
+ * slides home flat, winding its strip back up.
+ */
 export function rightPose(from: KnockPose, s: number): KnockPose {
   const BACK = 0.55
   const spill = from.spill * (1 - smooth(clamp01(s / KNOCK_RIGHT)))
