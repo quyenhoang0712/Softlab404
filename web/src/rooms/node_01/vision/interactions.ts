@@ -232,7 +232,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     id: 'coffee',
     workspace: 'coffee_break',
     icon: 'coffee',
-    anchor: [-3.04, 0.88, -0.285],
+    anchor: [-3.04, 0.88, -0.365],
     priority: 45,
     minZoomRatio: 0.82,
     name: { en: 'Coffee', vi: 'Cà phê' },

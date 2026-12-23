@@ -23,19 +23,27 @@ export interface KnockPose {
   tip: number
   /** 0 where it stood … 1 shoved as far as it goes. */
   slide: number
+  /** How far the spilt coffee has spread: 0 none … 1 the whole puddle (the mug only). */
+  spill: number
+  /** The splash as it lands, 0 … 1 through its flight; -1 for none. */
+  splash: number
 }
 
 /** The rattle before it goes, seconds. */
 export const KNOCK_RATTLE = 0.22
-/** Rattle, fall and bounce: then it lies still. */
-export const KNOCK_FALL = 1.2
-/** How long it lies there before it stands itself back up, seconds. */
-export const KNOCK_HOLD = 6
+/** Rattle, fall and bounce, and the coffee spreading: then it lies still. */
+export const KNOCK_FALL = 1.9
+/** How long it lies there before it stands itself back up, seconds (PIP hides meanwhile). */
+export const KNOCK_HOLD = 14
 /** Back up, and a last little wobble on its foot. */
 export const KNOCK_RIGHT = 0.8
 
-const UPRIGHT: KnockPose = { tip: 0, slide: 0 }
-const DOWN: KnockPose = { tip: 1, slide: 0 }
+const UPRIGHT: KnockPose = { tip: 0, slide: 0, spill: 0, splash: -1 }
+const DOWN: KnockPose = { tip: 1, slide: 0, spill: 1, splash: -1 }
+/** The mug lands this long after the bump; the splash flies for SPLASH, the puddle spreads for SPREAD. */
+const LANDS = KNOCK_RATTLE + 0.4
+const SPLASH = 0.45
+const SPREAD = 1.2
 
 const clamp01 = (k: number) => Math.min(1, Math.max(0, k))
 const smooth = (k: number) => k * k * (3 - 2 * k)
@@ -46,39 +54,47 @@ export function fallPose(style: KnockStyle, s: number): KnockPose {
   if (s <= 0) return UPRIGHT
   // A nudge: it rattles on its foot first.
   const rattle = 0.045 * Math.sin(s * 2 * Math.PI * 9) * (1 - s / KNOCK_RATTLE)
-  if (s < KNOCK_RATTLE) return { tip: rattle, slide: 0 }
+  if (s < KNOCK_RATTLE) return { tip: rattle, slide: 0, spill: 0, splash: -1 }
   const t = s - KNOCK_RATTLE
   if (style === 'topple') {
-    // Over it goes, faster and faster, then two small bounces where it lands.
+    // Over it goes, faster and faster, then two small bounces where it lands; the coffee splashes
+    // out of it as it hits and spreads into a puddle from its lip.
     const FALL = 0.4
-    if (t < FALL) return { tip: (t / FALL) ** 2, slide: 0 }
+    if (t < FALL) return { tip: (t / FALL) ** 2, slide: 0, spill: 0, splash: -1 }
     const u = t - FALL
-    return { tip: 1 - 0.06 * Math.exp(-u * 7) * Math.abs(Math.sin(u * 16)), slide: 0 }
+    const landed = s - LANDS
+    return {
+      tip: 1 - 0.06 * Math.exp(-u * 7) * Math.abs(Math.sin(u * 16)),
+      slide: 0,
+      spill: easeOut(clamp01(landed / SPREAD)),
+      splash: landed < SPLASH ? landed / SPLASH : -1,
+    }
   }
   // Shoved: it skids off, its trailing edge lifting, and wobbles flat again.
   const SKID = 0.6
   if (t < SKID) {
     const k = t / SKID
-    return { tip: 0.22 * Math.sin(Math.PI * k), slide: easeOut(k) }
+    return { tip: 0.22 * Math.sin(Math.PI * k), slide: easeOut(k), spill: 0, splash: -1 }
   }
   const u = t - SKID
-  return { tip: 0.04 * Math.exp(-u * 8) * Math.sin(u * 25), slide: 1 }
+  return { tip: 0.04 * Math.exp(-u * 8) * Math.sin(u * 25), slide: 1, spill: 0, splash: -1 }
 }
 
-/** The pose `s` seconds into standing back up from `from`. */
+/** The pose `s` seconds into standing back up from `from`: the puddle dries off as it goes. */
 export function rightPose(from: KnockPose, s: number): KnockPose {
   const BACK = 0.55
+  const spill = from.spill * (1 - smooth(clamp01(s / KNOCK_RIGHT)))
   if (s < BACK) {
     const k = 1 - smooth(clamp01(s / BACK))
-    return { tip: from.tip * k, slide: from.slide * k }
+    return { tip: from.tip * k, slide: from.slide * k, spill, splash: -1 }
   }
   const u = s - BACK
   // Down on its foot with a tiny wobble.
-  return { tip: u < KNOCK_RIGHT - BACK ? 0.025 * Math.exp(-u * 10) * Math.sin(u * 30) : 0, slide: 0 }
+  return { tip: u < KNOCK_RIGHT - BACK ? 0.025 * Math.exp(-u * 10) * Math.sin(u * 30) : 0, slide: 0, spill, splash: -1 }
 }
 
 /** Where a style comes to rest, fallen. */
-export const restPose = (style: KnockStyle): KnockPose => (style === 'topple' ? DOWN : { tip: 0, slide: 1 })
+export const restPose = (style: KnockStyle): KnockPose => (style === 'topple' ? DOWN : { tip: 0, slide: 1, spill: 0, splash: -1 })
 
 interface ItemState { phase: KnockPhase; t0: number; from: KnockPose; pose: KnockPose }
 

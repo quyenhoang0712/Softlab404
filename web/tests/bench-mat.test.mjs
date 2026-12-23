@@ -14,6 +14,8 @@ const { outputFiles } = await build({
       export { glbSource } from './src/scene/loadGlbProp';
       export { findInteractiveTarget } from './src/scene/hitbox';
       export { BENCH_ACCESSORIES } from './src/scene/labGear';
+      export { knockRigs } from './src/scene/knockables';
+      export * as layout from './src/scene/workstationLayout';
       export * as T from 'three';
     `,
     resolveDir: process.cwd(),
@@ -23,7 +25,7 @@ const { outputFiles } = await build({
   write: false,
   format: 'esm',
 })
-const { makeRoom, mat, arch, map, mountGlbProps, PROP_SPECS, glbSource, findInteractiveTarget, BENCH_ACCESSORIES, T } = await import(
+const { makeRoom, mat, arch, map, mountGlbProps, PROP_SPECS, glbSource, findInteractiveTarget, BENCH_ACCESSORIES, knockRigs, layout, T } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
 )
 const { labBenchMat: M, labBenchSize: B } = arch
@@ -389,5 +391,57 @@ test('the bench lamp leans out over the green board: its head and its light both
   } finally {
     console.warn = warn
     if (!hadSelf) delete globalThis.self
+  }
+})
+
+test('the coffee mug stands on the desk pad with its coaster showing, not sunk into the pad', () => {
+  const cup = lab.mug.cup
+  cup.updateWorldMatrix(true, true)
+  // The pad: 18 mm drawn, scaled with the desk pieces, on the desk top.
+  const padTop = arch.CV_DESK.height + 0.018 * cup.scale.x
+  let lowest = Infinity
+  const v = new T.Vector3()
+  cup.traverse(o => {
+    if (!o.isMesh || o.parent?.name === 'coffee-spill' || o.parent?.parent?.name === 'coffee-spill' || !o.visible) return
+    const pos = o.geometry.attributes.position
+    for (let i = 0; i < pos.count; i++) lowest = Math.min(lowest, v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).y)
+  })
+  assert.ok(Math.abs(lowest - padTop) < 5e-4, `the coaster's foot at ${lowest.toFixed(4)}, the pad's top at ${padTop.toFixed(4)}`)
+})
+
+test('knocked over, the mug spills its coffee on the desk pad: the puddle and every drop inside the pad, on its top', () => {
+  const { cup, mug } = lab.mug
+  const rigs = knockRigs({ mug: lab.mug, tape: null })
+  try {
+    rigs('mug', { tip: 1, slide: 0, spill: 1, splash: -1 })
+    // Its splatter lies where the drops land, the puddle at its widest.
+    for (let i = 0; i < 8; i++) rigs('mug', { tip: 1, slide: 0, spill: 1, splash: 0.999 })
+    rigs('mug', { tip: 1, slide: 0, spill: 1, splash: -1 })
+    const desk = cup.parent
+    desk.updateWorldMatrix(true, true)
+    // The pad, in the frame the desk pieces are laid out in (as workstation.ts draws it).
+    const K = layout.deskPieceScale
+    const [kx, , kz] = layout.keyboardPosition
+    const pad = { x0: kx + (0.16 - 0.91) * K, x1: kx + (0.16 + 0.91) * K, z0: kz - 0.28 * K, z1: kz + 0.28 * K }
+    assert.ok(Math.abs(cup.position.x - layout.coffeePosition[0]) < 1e-9, 'the mug is not laid out in the pad’s frame')
+    const toDesk = desk.matrixWorld.clone().invert(), v = new T.Vector3()
+    const spill = cup.getObjectByName('coffee-spill')
+    let seen = 0
+    spill.traverse(o => {
+      if (!o.isMesh || !o.visible || !o.parent.visible) return
+      const pos = o.geometry.attributes.position
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(toDesk)
+        assert.ok(v.x > pad.x0 + 0.005 && v.x < pad.x1 && v.z > pad.z0 + 0.005 && v.z < pad.z1, `${o.name} off the pad at x ${v.x.toFixed(3)} z ${v.z.toFixed(3)}`)
+        assert.ok(v.y > layout.deskHeight + 0.018 * K - 1e-4, `${o.name} under the pad's top`)
+      }
+      seen++
+    })
+    assert.ok(seen >= 3, 'no puddle or splatter to check')
+    // The fallen mug lies on the pad too.
+    mug.updateWorldMatrix(true, true)
+    assert.ok(new T.Box3().setFromObject(mug).applyMatrix4(toDesk).min.x > pad.x0, 'the mug lies off the end of the pad')
+  } finally {
+    rigs('mug', { tip: 0, slide: 0, spill: 0, splash: -1 })
   }
 })

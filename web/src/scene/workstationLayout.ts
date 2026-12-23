@@ -75,7 +75,8 @@ export const laptopRise = 0.05
 // The notebook and pen lie to the laptop's left, between it and the lamp, upright to the user.
 export const notebookPosition: V3 = [laptopFoot[0] - laptopHalf - 0.15, deskHeight, deskFront - 0.19]
 export const notebookYaw = 0.1
-export const coffeePosition: V3 = [pairCenterX - 0.5, deskHeight, deskFront - 0.15]
+// On the desk pad, 8 cm in from its end: a knocked-over mug spills onto the pad, where it shows.
+export const coffeePosition: V3 = [pairCenterX - 0.42, deskHeight, deskFront - 0.15]
 // Under the riser, below the display.
 export const clockPosition: V3 = [pairCenterX, deskHeight, -2.5]
 export const clockYaw = 0

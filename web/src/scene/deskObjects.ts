@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { createClockTexture, createPipLaptopTexture } from './artwork'
+import { createClockTexture, createPipLaptopTexture, seeded } from './artwork'
 import { Model, picture, type V3 } from './geometry'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 
@@ -117,6 +117,78 @@ export function buildRetroClock(at: V3, yaw: number) {
   return { clockGroup: tagInteractive(clockGroup, 'clock'), clockFace }
 }
 
+/** How many drops splash out of the mug as it lands. */
+export const COFFEE_DROPS = 7
+/**
+ * Which way a knocked mug falls, in the coaster's frame: its -z turned this far about y. Mostly
+ * across the room view rather than away from it (the mug would hide its own puddle), its handle
+ * turned up off the desk, clear of PIP beside it; and toward the back of the desk pad just enough
+ * that the coffee stays on the pad and does not run past its end.
+ */
+export const MUG_FALL_TURN = (2 * Math.PI) / 9
+
+/**
+ * The coffee a knocked-over mug spills, in the coaster's frame, hidden until it does: a glossy
+ * puddle that spreads from where the lip lands (toward -z, the way the mug falls) and the drops
+ * that splash out as it hits. Its material is the Kapton tape's kind (standard, see-through,
+ * double-sided), so it needs no shader of its own when it first shows.
+ */
+function coffeeSpill() {
+  const spill = new T.Group()
+  spill.name = 'coffee-spill'
+  spill.userData.recon = 'skip'
+  const coffee = new T.MeshStandardMaterial({
+    color: '#4a2716', roughness: 0.1, metalness: 0, transparent: true, opacity: 0.9, side: T.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  })
+  // An uneven puddle: a round blob with a few lobes, longer away from the mug.
+  const rand = seeded(53)
+  const shape = new T.Shape()
+  const lobes = [0, 1, 2, 3].map(() => [rand() * Math.PI * 2, 0.04 + rand() * 0.05] as const)
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2
+    let r = 1
+    for (const [phase, depth] of lobes) r += depth * Math.sin(a * 3 + phase) * 0.6 + depth * 0.4 * Math.sin(a * 5 + phase * 2)
+    // Wide enough to show either side of the fallen mug, and well out past its lip.
+    const x = Math.cos(a) * r * 0.1, z = Math.sin(a) * r * 0.11
+    if (i === 0) shape.moveTo(x, z)
+    else shape.lineTo(x, z)
+  }
+  const puddleGeometry = new T.ShapeGeometry(shape, 6)
+  puddleGeometry.rotateX(Math.PI / 2)
+  // Spreads out from the lip: most of it beyond, some back under the mug.
+  puddleGeometry.translate(0, 0, -0.075)
+  const puddle = new T.Mesh(puddleGeometry, coffee)
+  puddle.name = 'coffee-puddle'
+  puddle.receiveShadow = true
+  const anchor = new T.Group()
+  anchor.name = 'coffee-puddle-anchor'
+  anchor.position.set(0, 0.0012, -0.16)
+  anchor.add(puddle)
+  // A wet sheen across it, toward the light: what makes it read as liquid, not a stain or a shadow.
+  const sheen = new T.Mesh(puddleGeometry, new T.MeshStandardMaterial({
+    color: '#c49a72', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.28, side: T.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false,
+  }))
+  sheen.name = 'coffee-sheen'
+  sheen.scale.set(0.45, 1, 0.3)
+  sheen.position.set(0.012, 0.0004, -0.07)
+  sheen.raycast = () => {}
+  anchor.add(sheen)
+  spill.add(anchor)
+  const dropGeometry = new T.SphereGeometry(0.008, 8, 6)
+  for (let i = 0; i < COFFEE_DROPS; i++) {
+    const drop = new T.Mesh(dropGeometry, coffee)
+    drop.name = 'coffee-drop'
+    drop.raycast = () => {}
+    spill.add(drop)
+  }
+  spill.visible = false
+  // Laid out along -z: turned the way the mug falls.
+  spill.rotation.y = MUG_FALL_TURN
+  return spill
+}
+
 export function buildCoffeeMug(at: V3, yaw: number) {
   // Warm sand-cork coaster
   const base = new Model()
@@ -158,9 +230,11 @@ export function buildCoffeeMug(at: V3, yaw: number) {
   }
   steamHolder.add(steamGroup)
   cupGroup.add(steamHolder)
+  const spill = coffeeSpill()
+  cupGroup.add(spill)
   cupGroup.position.set(...at)
   cupGroup.rotation.y = yaw
-  return { cupGroup: tagInteractive(cupGroup, 'coffee'), mugGroup, steamGroup, steamHolder }
+  return { cupGroup: tagInteractive(cupGroup, 'coffee'), mugGroup, steamGroup, steamHolder, spill }
 }
 
 export function buildNotebookAndPen(at: V3, yaw: number) {

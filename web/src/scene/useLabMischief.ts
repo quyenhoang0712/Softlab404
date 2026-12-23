@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type * as T from 'three'
+import * as T from 'three'
 import { attachRoom, reportMischief, type MischiefItem } from '../pip/labMischief'
 import type { BuddyMode, DeskBuddy } from './deskBuddy'
-import { KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
+import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import { createKnockOver, KNOCK_ITEMS, type KnockItem } from './knockOver'
 
 /**
@@ -59,7 +59,7 @@ export function planMischief({ standing, previous, pending, now, lastStroll, rol
 
 interface Options {
   parts: {
-    mug: { cup: T.Object3D; mug: T.Object3D; steam: T.Object3D }
+    mug: { cup: T.Object3D; mug: T.Object3D; steam: T.Object3D; spill?: T.Object3D }
     room: T.Object3D
     buddy: DeskBuddy
   }
@@ -77,11 +77,12 @@ interface Options {
 export function useLabMischief({ parts, pipNow, invalidate }: Options) {
   const { buddy } = parts
   const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[] }>({ knock: [], right: [] })
+  const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
     styles: KNOCK_STYLES,
-    apply: knockRigs({ mug: parts.mug, tape: parts.room.getObjectByName('bench-kapton-tape') ?? null }),
+    apply: knockRigs({ mug: parts.mug, tape }),
     onPhase: (item, phase) => { if (phase === 'upright') reportMischief({ kind: 'righted', item }) },
-  }), [parts])
+  }), [parts, tape])
   const state = useRef({ pending: null as Pending | null, previous: buddy.standingAt(), lastStroll: -Infinity })
 
   useEffect(() => attachRoom({
@@ -123,11 +124,29 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       else s.pending = { item: next.item, until: now }
     } else if (next.kind === 'give-up') s.pending = null
     else if (next.kind === 'knock') {
-      if (next.source === 'command') s.pending = null
+      const { item, source } = next
+      if (source === 'command') s.pending = null
       else s.lastStroll = now
-      if (knocks.knock(next.item, now)) reportMischief({ kind: 'knocked', item: next.item, source: next.source })
+      const knock = (at: number) => {
+        if (knocks.knock(item, at)) reportMischief({ kind: 'knocked', item, source })
+      }
+      // PIP steps up and swipes at it: it goes over at the touch. PIP on its way somewhere: at once.
+      if (!buddy.mischief({ target: targetOf(item), radius: KNOCK_REACH[item], hide: KNOCK_HIDE, onBump: knock }, now)) knock(now)
     }
-    return knocks.update(now)
+    const busy = knocks.update(now)
+    // All stood back up: PIP can come out of hiding.
+    const mood = buddy.mood()
+    if ((mood === 'fleeing' || mood === 'hiding') && knocks.down().length === 0) buddy.unhide(now)
+    return busy
+  }
+
+  /** Where an item stands, in PIP's parent's frame. */
+  function targetOf(item: KnockItem): [number, number, number] {
+    const object = item === 'mug' ? parts.mug.mug : tape
+    const at = new T.Vector3()
+    object?.getWorldPosition(at)
+    buddy.object.parent?.worldToLocal(at)
+    return [at.x, at.y, at.z]
   }
 
   return { step }

@@ -6,11 +6,11 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * as knock from './src/scene/knockOver';
-      export { knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP } from './src/scene/knockables';
+      export { knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH } from './src/scene/knockables';
       export { planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN } from './src/scene/useLabMischief';
       export * as channel from './src/pip/labMischief';
       export { executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand } from './src/pip/commands/pipCommands';
-      export { buildCoffeeMug } from './src/scene/deskObjects';
+      export { buildCoffeeMug, MUG_FALL_TURN } from './src/scene/deskObjects';
       export { createDeskBuddy } from './src/scene/deskBuddy';
       export * as layout from './src/scene/workstationLayout';
       export * as map from './src/scene/buddyMap';
@@ -24,8 +24,8 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN,
-  channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, buildCoffeeMug, createDeskBuddy, layout, map, T,
+  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN,
+  channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, buildCoffeeMug, MUG_FALL_TURN, createDeskBuddy, layout, map, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 const { createKnockOver, KNOCK_FALL, KNOCK_HOLD, KNOCK_RIGHT, KNOCK_RATTLE, fallPose, rightPose } = knock
@@ -63,7 +63,7 @@ test('knocked over, it rattles, falls, lies there, then stands itself back up', 
   run(10 + KNOCK_RATTLE, 10 + KNOCK_FALL + 0.05)
   assert.equal(k.phase('mug'), 'down')
   assert.ok(poses.mug.every(p => p.tip <= 1 + 1e-9), 'it falls through the desk')
-  assert.deepEqual(poses.mug.at(-1), { tip: 1, slide: 0 })
+  assert.deepEqual(poses.mug.at(-1), { tip: 1, slide: 0, spill: 1, splash: -1 }, 'down, the coffee all spilt')
 
   // It lies still: no frames asked for, no poses.
   const lying = poses.mug.length
@@ -73,7 +73,7 @@ test('knocked over, it rattles, falls, lies there, then stands itself back up', 
   // After the hold it stands itself back up, and ends exactly where it stood.
   run(10 + KNOCK_FALL + KNOCK_HOLD, 10 + KNOCK_FALL + KNOCK_HOLD + KNOCK_RIGHT + 0.1)
   assert.equal(k.phase('mug'), 'upright')
-  assert.deepEqual(poses.mug.at(-1), { tip: 0, slide: 0 })
+  assert.deepEqual(poses.mug.at(-1), { tip: 0, slide: 0, spill: 0, splash: -1 })
   assert.deepEqual(phases, ['mug:falling', 'mug:down', 'mug:righting', 'mug:upright'])
   assert.deepEqual(k.down(), [])
   // The tape never moved.
@@ -86,12 +86,12 @@ test('a click or the toast stands it up at once; reduced motion knocks nothing a
   run(0, KNOCK_FALL + 0.05)
   assert.equal(k.phase('tape'), 'down')
   // Shoved: it lies flat where it skidded to.
-  assert.deepEqual(poses.tape.at(-1), { tip: 0, slide: 1 })
+  assert.deepEqual(poses.tape.at(-1), { tip: 0, slide: 1, spill: 0, splash: -1 })
   assert.ok(k.right('tape', 2))
   assert.equal(k.right('tape', 2.01), false, 'already on its way up')
   run(2, 2 + KNOCK_RIGHT + 0.05)
   assert.equal(k.phase('tape'), 'upright')
-  assert.deepEqual(poses.tape.at(-1), { tip: 0, slide: 0 })
+  assert.deepEqual(poses.tape.at(-1), { tip: 0, slide: 0, spill: 0, splash: -1 })
   assert.equal(k.right('tape', 5), false, 'nothing to stand up')
 
   // Reduced motion: no knock at all.
@@ -104,24 +104,27 @@ test('a click or the toast stands it up at once; reduced motion knocks nothing a
   assert.ok(k.update(7.9, true))
   assert.equal(k.phase('mug'), 'upright')
   assert.equal(poses.mug.length, before + 1)
-  assert.deepEqual(poses.mug.at(-1), { tip: 0, slide: 0 })
+  assert.deepEqual(poses.mug.at(-1), { tip: 0, slide: 0, spill: 0, splash: -1 })
   assert.ok(phases.includes('mug:upright'))
 })
 
 test('the poses: continuous, bounded, upright at both ends', () => {
   for (const style of ['topple', 'shove']) {
     let last = fallPose(style, 0)
-    assert.deepEqual(last, { tip: 0, slide: 0 })
+    assert.deepEqual(last, { tip: 0, slide: 0, spill: 0, splash: -1 })
     for (let s = 0.005; s < KNOCK_FALL; s += 0.005) {
       const p = fallPose(style, s)
       assert.ok(Math.abs(p.tip - last.tip) < 0.12 && Math.abs(p.slide - last.slide) < 0.06, `${style} jumps at ${s.toFixed(3)} s`)
-      assert.ok(p.tip >= -0.05 && p.tip <= 1 && p.slide >= 0 && p.slide <= 1)
+      assert.ok(p.tip >= -0.05 && p.tip <= 1 && p.slide >= 0 && p.slide <= 1 && p.spill >= 0 && p.spill <= 1 && p.splash <= 1)
+      assert.ok(Math.abs(p.spill - last.spill) < 0.06, `${style}: the puddle jumps at ${s.toFixed(3)} s`)
+      if (style === 'shove') assert.ok(p.spill === 0 && p.splash === -1, 'tape does not spill')
       last = p
     }
   }
-  const from = { tip: 1, slide: 0.4 }
+  const from = { tip: 1, slide: 0.4, spill: 1, splash: -1 }
   assert.deepEqual(rightPose(from, 0), from)
-  assert.deepEqual(rightPose(from, KNOCK_RIGHT), { tip: 0, slide: 0 })
+  assert.ok(rightPose(from, KNOCK_RIGHT / 2).spill > 0 && rightPose(from, KNOCK_RIGHT / 2).spill < 1, 'the puddle dries as it stands up')
+  assert.deepEqual(rightPose(from, KNOCK_RIGHT), { tip: 0, slide: 0, spill: 0, splash: -1 })
 })
 
 test('the mug tips over its foot onto its side, lip down on the desk, steam hidden; then back exactly as built', () => {
@@ -133,7 +136,7 @@ test('the mug tips over its foot onto its side, lip down on the desk, steam hidd
   assert.equal(mugGroup.parent, cupGroup)
   assert.equal(mugGroup.getObjectByName('coffee-surface')?.isMesh, true)
 
-  apply('mug', { tip: 1, slide: 0 })
+  apply('mug', { tip: 1, slide: 0, spill: 0, splash: -1 })
   cupGroup.updateMatrixWorld(true)
   // Bounds in the coaster's frame (the cup group's: yaw and all).
   const toCup = cupGroup.matrixWorld.clone().invert()
@@ -143,17 +146,28 @@ test('the mug tips over its foot onto its side, lip down on the desk, steam hidd
     const pos = o.geometry.attributes.position
     for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(toCup))
   })
-  // Down on its side: the lip just touches the desk (y 0), nothing under it, lying along -z.
+  // Down on its side: the lip just touches the desk (y 0), nothing under it, lying the way it falls.
   assert.ok(box.min.y > -0.003 && box.min.y < 0.003, `lowest ${box.min.y.toFixed(4)}`)
   assert.ok(box.max.y < 0.15, 'it is not lying down')
-  assert.ok(box.min.z < -0.15 && box.max.z < 0.07, `z ${box.min.z.toFixed(3)}..${box.max.z.toFixed(3)}`)
+  const falls = new T.Vector3(-Math.sin(MUG_FALL_TURN), 0, -Math.cos(MUG_FALL_TURN))
+  let reach = -Infinity, back = Infinity
+  mugGroup.traverse(o => {
+    if (!o.isMesh) return
+    const pos = o.geometry.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const along = v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(toCup).setY(0).dot(falls)
+      reach = Math.max(reach, along)
+      back = Math.min(back, along)
+    }
+  })
+  assert.ok(reach > 0.15 && back > -0.07, `along its fall ${back.toFixed(3)}..${reach.toFixed(3)}`)
   // The handle lies level to the side: nothing of it digs below the desk.
   assert.ok(MUG_TIP > Math.PI / 2 && MUG_TIP < Math.PI / 2 + 0.1)
   assert.equal(steamHolder.visible, false)
 
-  apply('mug', { tip: 0.03, slide: 0 })
+  apply('mug', { tip: 0.03, slide: 0, spill: 0, splash: -1 })
   assert.equal(steamHolder.visible, true, 'a rattle hides the steam')
-  apply('mug', { tip: 0, slide: 0 })
+  apply('mug', { tip: 0, slide: 0, spill: 0, splash: -1 })
   assert.ok(mugGroup.position.distanceTo(home.p) < 1e-9 && mugGroup.quaternion.angleTo(home.q) < 1e-6)
 })
 
@@ -163,12 +177,12 @@ test('the tape skids 5 cm away from PIP and spins, lifting on its edge, then lie
   tape.position.set(-0.79, 0.75 + 0.0125, 0)
   parent.add(tape)
   const apply = knockRigs({ mug: { cup: new T.Group(), mug: new T.Group(), steam: new T.Group() }, tape })
-  apply('tape', { tip: 0.22, slide: 0.5 })
+  apply('tape', { tip: 0.22, slide: 0.5, spill: 0, splash: -1 })
   tape.updateMatrixWorld(true)
   const box = new T.Box3().setFromObject(tape, true)
   assert.ok(box.min.y > 0.75 - 1e-3, `it dips into the bench: ${box.min.y.toFixed(4)}`)
   assert.ok(box.max.y > 0.75 + 0.03, 'its edge did not lift')
-  apply('tape', { tip: 0, slide: 1 })
+  apply('tape', { tip: 0, slide: 1, spill: 0, splash: -1 })
   assert.ok(Math.abs(tape.position.z + 0.05) < 1e-9 && Math.abs(tape.position.x + 0.79) < 1e-9 && Math.abs(tape.position.y - 0.7625) < 1e-9)
   assert.ok(Math.abs(new T.Euler().setFromQuaternion(tape.quaternion).y) > 1, 'it did not spin')
 })
@@ -177,10 +191,10 @@ test('a rig is a pure function of its pose', () => {
   const o = new T.Object3D()
   o.position.set(1, 2, 3)
   const apply = knockRig({ object: o, pivot: new T.Vector3(1, 0, 3.1), axis: new T.Vector3(1, 0, 0), angle: 1.5, slide: new T.Vector3(0.1, 0, 0), spin: 2 })
-  apply({ tip: 0.7, slide: 0.3 })
+  apply({ tip: 0.7, slide: 0.3, spill: 0, splash: -1 })
   const a = [o.position.clone(), o.quaternion.clone()]
-  apply({ tip: 0.1, slide: 0.9 })
-  apply({ tip: 0.7, slide: 0.3 })
+  apply({ tip: 0.1, slide: 0.9, spill: 0, splash: -1 })
+  apply({ tip: 0.7, slide: 0.3, spill: 0, splash: -1 })
   assert.ok(o.position.distanceTo(a[0]) < 1e-9 && o.quaternion.angleTo(a[1]) < 1e-6)
 })
 
@@ -276,3 +290,166 @@ test("'pip knock' is hidden: it asks the room, which may be away; reduced motion
   }
   assert.equal(channel.requestKnock(), 'away', 'the room let go')
 })
+
+test('the coffee splashes out as the mug lands and spreads into a puddle away from it, then dries as it stands up', () => {
+  const { cupGroup, mugGroup, steamHolder, spill } = buildCoffeeMug([0, 0, 0], -0.35)
+  const apply = knockRigs({ mug: { cup: cupGroup, mug: mugGroup, steam: steamHolder, spill }, tape: null })
+  const surface = mugGroup.getObjectByName('coffee-surface')
+  const puddle = spill.getObjectByName('coffee-puddle')
+  const drops = spill.children.filter(o => o.name === 'coffee-drop')
+  assert.equal(spill.visible, false, 'spilt before anything happened')
+  assert.ok(drops.length >= 5)
+  // The same kind of material as the tape's: no new shader when it first shows.
+  assert.ok(puddle.material.transparent && puddle.material.side === T.DoubleSide && !puddle.material.map)
+
+  // Walk the whole fall at 60 frames a second.
+  let sawDrops = 0, peak = 0
+  for (let s = 0; s <= knock.KNOCK_FALL; s += 1 / 60) {
+    const pose = fallPose('topple', s)
+    apply('mug', pose)
+    if (pose.tip < 0.5) assert.equal(surface.visible, true, 'the coffee went before the mug tipped')
+    if (pose.splash >= 0) {
+      sawDrops++
+      for (const d of drops) {
+        assert.ok(d.visible && d.position.y >= 0.001, 'a drop under the desk')
+        // Out ahead of the mug, the way it fell (-z), not back over the coaster.
+        assert.ok(d.position.z <= -0.14, `a drop at z ${d.position.z.toFixed(3)}`)
+        peak = Math.max(peak, d.position.y)
+      }
+    }
+  }
+  assert.ok(sawDrops > 10, 'no splash')
+  assert.ok(peak > 0.04, 'the drops do not fly')
+  assert.equal(surface.visible, false, 'the coffee is still in the mug')
+  // The drops lie where they landed, flat splatter round the puddle.
+  assert.ok(drops.every(d => d.visible && d.position.y < 0.002 && d.scale.y < 0.2 && d.position.z < -0.16), 'drops left in the air')
+  // The puddle: spread, glossy, on the desk just above the pad, out past the coaster from the lip.
+  spill.updateMatrixWorld(true)
+  // In the spill's own frame: laid out along its -z, turned with the mug's fall.
+  assert.ok(Math.abs(spill.rotation.y - MUG_FALL_TURN) < 1e-9, 'the spill does not lie the way the mug falls')
+  const box = new T.Box3(), at = new T.Vector3(), toSpill = spill.matrixWorld.clone().invert()
+  const pos = puddle.geometry.attributes.position
+  for (let i = 0; i < pos.count; i++) box.expandByPoint(at.fromBufferAttribute(pos, i).applyMatrix4(puddle.matrixWorld).applyMatrix4(toSpill))
+  assert.ok(box.min.y > 0 && box.max.y < 0.003, `the puddle at ${box.min.y.toFixed(4)}`)
+  // Out past the lip (the mug lies from z -0.06 to about -0.18), and wider than the mug either side.
+  assert.ok(box.max.z < -0.08 && box.min.z < -0.3 && box.min.z > -0.42, `the puddle z ${box.min.z.toFixed(3)}..${box.max.z.toFixed(3)}`)
+  assert.ok(box.max.x - box.min.x > 0.16, `the puddle is ${(box.max.x - box.min.x).toFixed(3)} wide`)
+  assert.ok(puddle.material.roughness < 0.2 && puddle.material.opacity > 0.8)
+
+  // Standing back up, it dries; once up, the coffee is back in the mug.
+  const down = knock.restPose('topple')
+  apply('mug', rightPose(down, knock.KNOCK_RIGHT / 2))
+  assert.ok(spill.visible && puddle.parent.scale.x < 1)
+  apply('mug', rightPose(down, knock.KNOCK_RIGHT))
+  assert.equal(spill.visible, false)
+  assert.ok(drops.every(d => !d.visible) || !spill.visible)
+  assert.equal(surface.visible, true)
+})
+
+/** PIP, on its own, at a stop: run `seconds` of frames at 30 a second, calling `each` with the time. */
+function pipAt(stopName, seed = 3) {
+  const buddy = createDeskBuddy({
+    stops: map.buddyStops, paths: map.buddyPaths, surfaceBelow: map.surfaceBelow,
+    viewYaw: map.buddyViewYaw, height: layout.buddyHeight, dock: { reach: layout.buddyDockReach }, seed,
+  })
+  const stop = map.buddyStops.findIndex(s => s.name === stopName)
+  let t = 0
+  const run = (seconds, each = () => {}) => {
+    for (const end = t + seconds; t < end; t += 1 / 30) {
+      buddy.update(t)
+      if (each(t) === false) break
+    }
+    return t
+  }
+  buddy.visit(stop, 0)
+  run(90, () => buddy.standingAt() !== stop)
+  assert.equal(buddy.standingAt(), stop)
+  return { buddy, run, stop, now: () => t }
+}
+
+test('PIP steps up and swipes the mug over, jumps back, hides its face, glances at you, then runs off and hides until it is safe', () => {
+  const { buddy, run, stop } = pipAt('macbook')
+  const mugAt = [-3.04, 0.75 + 0.0137, -0.365]
+  const start = buddy.object.position.clone()
+  const bumps = []
+  const moods = new Set()
+  assert.ok(buddy.mischief({ target: mugAt, radius: KNOCK_REACH.mug, hide: KNOCK_HIDE, onBump: t => bumps.push(t) }, run(0)))
+  assert.equal(buddy.mood(), 'oops')
+  const arm = buddy.object.getObjectByName('pip-arm-r'), eye = buddy.object.getObjectByName('pip-eye-l')
+  let swung = 0, wide = 1, closest = Infinity, back = 0
+  run(8, () => {
+    moods.add(buddy.mood())
+    const p = buddy.object.position
+    const d = Math.hypot(p.x - mugAt[0], p.z - mugAt[2])
+    closest = Math.min(closest, d)
+    if (bumps.length) back = Math.max(back, d - closest)
+    swung = Math.min(swung, arm.rotation.x)
+    wide = Math.max(wide, eye.scale.x)
+    return buddy.mood() !== 'fleeing'
+  })
+  // It knocked it once, close enough to touch it, swinging its arm, and jumped back wide-eyed.
+  assert.equal(bumps.length, 1)
+  assert.ok(closest < KNOCK_REACH.mug + 0.1 && closest > KNOCK_REACH.mug + 0.05, `it touched from ${closest.toFixed(3)} m`)
+  assert.ok(Math.hypot(start.x - mugAt[0], start.z - mugAt[2]) - closest > 0.05, 'it did not step up to it')
+  assert.ok(swung < -1, 'no swipe')
+  assert.ok(back > 0.04, 'it did not jump back')
+  assert.ok(wide > 1.3, 'not startled')
+  assert.equal(buddy.mood(), 'fleeing')
+
+  // Running (faster than it walks) to its hiding place behind the cart.
+  const hide = map.buddyStops[KNOCK_HIDE]
+  assert.equal(hide.name, 'behind-cart')
+  const ran = run(60, () => buddy.mood() !== 'hiding')
+  assert.equal(buddy.mood(), 'hiding')
+  assert.equal(buddy.standingAt(), KNOCK_HIDE)
+  // Crouched there, peeking, for as long as nobody makes it safe; no stroll meanwhile.
+  run(10)
+  assert.equal(buddy.mood(), 'hiding')
+  assert.equal(buddy.standingAt(), KNOCK_HIDE)
+  // Safe again: out it comes and carries on with its day.
+  buddy.unhide(run(0))
+  assert.equal(buddy.mood(), null)
+  let moved = false
+  run(15, () => { moved = buddy.standingAt() !== KNOCK_HIDE; return !moved })
+  assert.ok(moved, 'PIP stays put after hiding')
+  assert.ok(stop >= 0 && ran > 0)
+})
+
+test('PIP hurries: running off to hide beats its walking pace', () => {
+  const { buddy, run } = pipAt('bench-solder')
+  const tapeAt = [-1.29, 0.7625, 0.17]
+  let bumpedAt = null, fled = null
+  buddy.mischief({ target: tapeAt, radius: KNOCK_REACH.tape, hide: KNOCK_HIDE, onBump: t => { bumpedAt = t } }, run(0))
+  run(10, t => { if (buddy.mood() === 'fleeing') { fled = t; return false } })
+  assert.ok(bumpedAt !== null && fled !== null)
+  const hidden = run(60, () => buddy.mood() !== 'hiding')
+  const running = hidden - fled
+  // The same trip walked.
+  const { buddy: walker, run: walk } = pipAt('bench-solder', 4)
+  walker.visit(KNOCK_HIDE, walk(0))
+  const w0 = walk(0)
+  const walked = walk(90, () => walker.standingAt() !== KNOCK_HIDE) - w0
+  assert.ok(running < walked * 0.7, `ran ${running.toFixed(1)} s, walks ${walked.toFixed(1)} s`)
+})
+
+test('a hover before the swipe calls the mischief off; the dock, a visit or reduced motion drop it; PIP never gets stuck', () => {
+  for (const interrupt of ['hover', 'dock', 'visit', 'rest']) {
+    const { buddy, run } = pipAt('macbook')
+    const bumps = []
+    buddy.mischief({ target: [-3.04, 0.7637, -0.365], radius: KNOCK_REACH.mug, hide: KNOCK_HIDE, onBump: t => bumps.push(t) }, run(0))
+    const t = run(0.1)
+    if (interrupt === 'hover') buddy.react('hover', t)
+    if (interrupt === 'dock') buddy.toggleDock(t)
+    if (interrupt === 'visit') buddy.visit(KNOCK_STOPS.tape, t)
+    if (interrupt === 'rest') buddy.rest()
+    assert.equal(buddy.mood(), null, interrupt)
+    run(5)
+    assert.equal(bumps.length, 0, `${interrupt}: it knocked it anyway`)
+    // And it gets on with its day.
+    const was = buddy.standingAt()
+    let moved = false
+    run(40, () => { moved = buddy.standingAt() !== was; return !moved })
+    assert.ok(moved, `${interrupt}: PIP stands there for good`)
+  }
+})
+

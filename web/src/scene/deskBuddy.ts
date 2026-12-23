@@ -59,6 +59,27 @@ export interface DeskBuddy {
   visit(stop: number, nowSec: number): boolean
   /** The stop PIP stands on (home included), or null while it is on its way between two. */
   standingAt(): number | null
+  /**
+   * Mischief, from where PIP stands: it steps up to the thing, swipes at it (`onBump`, at the
+   * touch), jumps back startled, hides its face, glances guiltily at the user, then runs off to hide
+   * at stop `hide` and peeks out from there until `unhide` (or a while). False while it is on its
+   * way somewhere, or for no such stop.
+   */
+  mischief(plan: BuddyMischief, nowSec: number): boolean
+  /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
+  unhide(nowSec: number): void
+  /** Up to mischief, running off to hide, or hiding; null otherwise. */
+  mood(): 'oops' | 'fleeing' | 'hiding' | null
+}
+
+export interface BuddyMischief {
+  /** The thing, in PIP's parent's frame, and how far it reaches round its middle (metres). */
+  target: V3
+  radius: number
+  /** The stop PIP runs off to hide at. */
+  hide: number
+  /** The swipe touches it: knock it over now (PIP's time). */
+  onBump: (nowSec: number) => void
 }
 
 export interface DeskBuddyOptions {
@@ -123,8 +144,28 @@ interface PlayPose {
   eyes: number
   /** 0 to 1: slower, deeper breaths. */
   calm: number
+  /** Both arms up in front (radians): hands to its face. */
+  reach: number
+  /** The right arm alone swung forward (radians): a swipe. */
+  swipe: number
+  /** Eyes this much bigger: 1 as ever, more when startled. */
+  wide: number
 }
-const STILL: PlayPose = { pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, arms: 0, eyes: 1, calm: 0 }
+const STILL: PlayPose = { pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, arms: 0, eyes: 1, calm: 0, reach: 0, swipe: 0, wide: 1 }
+
+/** Mischief, seconds: the swipe (it touches at SWIPE_TOUCH of it), the startled jump back, face hidden, the guilty glance. */
+const SWIPE = 0.5
+const SWIPE_TOUCH = 0.45
+const STARTLE = 0.65
+const COVER = 1.2
+const GLANCE = 1.1
+/** How far it steps up to the thing at most, how far it jumps back, and its gap to it (metres, front to edge). */
+const APPROACH_MAX = 0.25
+const JUMP_BACK = 0.06
+const FRONT_GAP = 0.085
+/** Running off to hide: this many times its walking pace. Hiding: out again on its own after this long. */
+const RUN = 2.4
+const HIDE_MAX = 30
 
 function piece(build: (m: Model) => void, at: V3 = [0, 0, 0]) {
   const m = new Model()
@@ -311,6 +352,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   /** Called home during a jump: once it lands, PIP heads for the dock. */
   let homeAfterLanding = false
   let play: Play | null = null
+  /** Mischief under way, from stepping up to the thing to the guilty glance. */
+  let oops: {
+    plan: BuddyMischief; phase: 'approach' | 'swipe' | 'startle' | 'cover' | 'glance'; t0: number
+    bumped: boolean; travelled: number; from: T.Vector3; away: T.Vector3
+  } | null = null
+  /** Off to hide, or hiding (since `arrived`), from the thing at `target`. */
+  let hiding: { stop: number; target: V3; arrived: number | null; until: number } | null = null
+  /** Running, not walking. */
+  let hurry = false
   /** The last few points of interest visited, latest last. */
   let recent: number[] = []
   let strolls = 0
@@ -382,6 +432,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       }
     }
     if (trip.length) return
+    if (hiding && hiding.arrived === null && at === hiding.stop) {
+      // In its hiding place: it stays, peeking out, until it is safe.
+      hiding.arrived = nowSec
+      hurry = false
+      play = null
+      nextAction = Infinity
+      return
+    }
     const poi = stops[at].poi
     if (nowSec < attentionUntil) {
       // Landed from a jump while the user had PIP's attention: no play, just wait.
@@ -514,12 +572,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     const raise = Math.max(fling, wave * (2.2 + Math.sin(nowSec * 11) * 0.35))
     // Out in the room the arms fling out to the sides; in the dock they swing forward instead.
     const side = 1 - tuck
-    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms, 0, -fling * side)
-    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave), 0, raise * side)
+    // A negative x turn swings an arm forward.
+    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach, 0, -fling * side)
+    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe, 0, raise * side)
     const gaze = headYaw * 5
     for (const [e, x] of [[eyeL, -11], [eyeR, 11]] as const) {
       e.position.x = x + gaze
-      e.scale.y = eyeOpen
+      e.scale.set(p.wide, eyeOpen * p.wide, 1)
     }
     // The shadow lies on the surface straight below, smaller and fainter the higher PIP is above it.
     const ground = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)
@@ -551,7 +610,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       // walk round the arm's base now, and PIP still rests a good share of the time.
       nextAction = nowSec + 1.5 + rand() * 1.4
     }
-    if (!leg && !trip.length && !play && nowSec >= nextAction && nowSec >= attentionUntil) {
+    // Hidden long enough with nobody making it safe: out it comes.
+    if (hiding && nowSec >= hiding.until) unhide(nowSec)
+    // Stopped on its way to hide (the user had its attention): off again, running.
+    if (hiding && hiding.arrived === null && !oops && !leg && !trip.length && nowSec >= attentionUntil) {
+      hurry = true
+      planTrip(hiding.stop)
+      if (!trip.length) hiding.arrived = nowSec
+    }
+    if (!leg && !trip.length && !play && !oops && !hiding && nowSec >= nextAction && nowSec >= attentionUntil) {
       if (rand() < 0.85) planTrip()
       else {
         headTarget = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.3)
@@ -586,7 +653,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
           leg.heading = facing
         }
         if (leg.phase === 'go') {
-          const step = off < 0.5 ? Math.min(dist, WALK_SPEED * dt) : 0
+          const step = off < 0.5 ? Math.min(dist, WALK_SPEED * (hurry ? RUN : 1) * dt) : 0
           if (dist > 0.002) {
             pos.x += (dx / dist) * step
             pos.z += (dz / dist) * step
@@ -635,6 +702,26 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       }
     }
 
+    // Mischief, or hiding after it: its own heading and pose, over any play.
+    let mischiefPose: PlayPose | null = null
+    if (oops && !leg) {
+      const step = mischiefStep(nowSec, dt)
+      facing = step.facing
+      stepping = step.stepping
+      mischiefPose = step.pose
+      active = true
+    } else if (hiding && hiding.arrived !== null && !leg) {
+      // Crouched in its hiding place, hands up by its face, peeking out at what it did, trembling.
+      const t = nowSec - hiding.arrived
+      const k = Math.min(1, t / 0.4)
+      const [tx, , tz] = hiding.target
+      facing = Math.atan2(tx - pos.x, tz - pos.z)
+      crouch = Math.max(crouch, 0.55 * k)
+      headTarget = Math.sin(t * 1.3) * 0.45
+      mischiefPose = { ...STILL, reach: 1.1 * k, eyes: 0.5 + 0.15 * Math.max(0, Math.sin(t * 1.3)), roll: Math.sin(t * 31) * 0.025 * k, pitch: -0.05 * k }
+      active = true
+    }
+
     const turn = shortestAngle(facing - heading)
     heading += turn * (1 - Math.exp(-dt * 7))
     if (Math.abs(turn) > 0.003) active = true
@@ -643,12 +730,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       const toward = play.stop === 0 ? homeYaw : stops[play.stop].yaw ?? viewYaw
       if (Math.abs(shortestAngle(toward - heading)) < 0.12) play.t0 = nowSec
     }
-    const played = playPose(nowSec)
+    const played = mischiefPose ?? playPose(nowSec)
     if (play && play.t0 !== null && play.kind !== 'dock') active = true
     if (played.eyes < 0.999) active = true
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
-      stepPhase += dt * STEP_RATE
+      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : 1)
       active = true
     } else {
       walkAmount = 0
@@ -704,6 +791,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
   function toggleDock(nowSec: number): 'leaving' | 'returning' {
     // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
+    dropMischief()
     play = null
     attentionUntil = 0
     attentionYaw = null
@@ -733,7 +821,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   function react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number) {
-    // The user comes first: whatever PIP was playing at stops.
+    // The user comes first: whatever PIP was playing at stops; mischief it had not yet done, too
+    // (once done, it carries on: off to hide).
+    if (oops && !oops.bumped) {
+      oops = null
+      nextAction = 0
+    }
     if (play) {
       play = null
       hopStart = -Infinity
@@ -757,6 +850,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   function rest() {
+    dropMischief()
     pos.set(...home.at)
     at = 0
     stranded = null
@@ -777,9 +871,136 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL })
   }
 
+  /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
+  function mischiefStep(nowSec: number, dt: number): { facing: number; stepping: boolean; pose: PlayPose } {
+    const o = oops!
+    const [tx, , tz] = o.plan.target
+    const toward = Math.atan2(tx - pos.x, tz - pos.z)
+    const s = nowSec - o.t0
+    const p = { ...STILL }
+    const next = (phase: typeof o.phase) => { o.phase = phase; o.t0 = nowSec }
+    const ground = () => { pos.y = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y + 0.02) }
+    switch (o.phase) {
+      case 'approach': {
+        // Up to it: square to it first, then a few steps until its front is just short of it.
+        const dx = tx - pos.x, dz = tz - pos.z
+        const dist = Math.hypot(dx, dz)
+        const left = Math.min(dist - (o.plan.radius + FRONT_GAP), APPROACH_MAX - o.travelled)
+        const off = Math.abs(shortestAngle(toward - heading))
+        if (left > 0.002 && s < 4) {
+          const step = off < 0.5 ? Math.min(left, WALK_SPEED * dt) : 0
+          pos.x += (dx / dist) * step
+          pos.z += (dz / dist) * step
+          o.travelled += step
+          ground()
+          return { facing: toward, stepping: step > 0, pose: p }
+        }
+        if (off < 0.15 || s >= 4) next('swipe')
+        return { facing: toward, stepping: false, pose: p }
+      }
+      case 'swipe': {
+        // A lean in and a swing of the right arm: it touches the thing on the way through.
+        const k = Math.min(1, s / SWIPE)
+        p.swipe = 1.5 * Math.sin(Math.PI * Math.min(1, k * 1.15))
+        p.pitch = 0.16 * Math.sin(Math.PI * k)
+        p.arms = 0.25 * Math.sin(Math.PI * k)
+        if (!o.bumped && k >= SWIPE_TOUCH) {
+          o.bumped = true
+          o.plan.onBump(nowSec)
+        }
+        if (k >= 1) {
+          next('startle')
+          o.from.copy(pos)
+          o.away.set(pos.x - tx, 0, pos.z - tz).normalize()
+          hopStart = nowSec
+        }
+        return { facing: toward, stepping: false, pose: p }
+      }
+      case 'startle': {
+        // It jumps back as the thing goes over: eyes wide, arms flung up, antenna whipping.
+        const k = Math.min(1, s / STARTLE)
+        pos.copy(o.from).addScaledVector(o.away, JUMP_BACK * (1 - (1 - k) ** 3))
+        ground()
+        p.wide = 1.45
+        p.pitch = -0.22 * Math.sin(Math.PI * Math.min(1, k * 1.4))
+        p.roll = Math.sin(s * 38) * 0.07
+        p.antenna = Math.sin(s * 45) * 0.5 * (1 - 0.5 * k)
+        if (k >= 1) next('cover')
+        return { facing: toward, stepping: false, pose: p }
+      }
+      case 'cover': {
+        // Hands to its face, staring at what it did, shaking.
+        const k = Math.min(1, s / 0.2)
+        p.reach = 2.1 * k
+        p.pitch = 0.2 * k
+        p.wide = 1.3
+        p.roll = Math.sin(s * 40) * 0.045
+        p.bob = -1 * Math.abs(Math.sin(s * 22))
+        p.antenna = Math.sin(s * 20) * 0.2
+        if (s >= COVER) next('glance')
+        return { facing: toward, stepping: false, pose: p }
+      }
+      case 'glance': {
+        // A guilty look at the user: head tilted, eyes half shut, hands fidgeting. Then it runs.
+        const k = Math.min(1, s / 0.3)
+        p.roll = 0.25 * k
+        p.eyes = 0.55
+        p.reach = 0.9 + 0.25 * Math.sin(s * 9)
+        if (s >= GLANCE) {
+          const plan = o.plan
+          oops = null
+          hiding = { stop: plan.hide, target: plan.target, arrived: null, until: nowSec + HIDE_MAX }
+          hurry = true
+          planTrip(plan.hide)
+          if (!trip.length) {
+            hiding.arrived = nowSec
+            hurry = false
+          }
+        }
+        return { facing: attentionYaw ?? viewYaw, stepping: false, pose: p }
+      }
+    }
+  }
+
+  function mischief(plan: BuddyMischief, nowSec: number) {
+    if (leg || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
+    play = null
+    trip = []
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    hiding = null
+    hurry = false
+    nextAction = Infinity
+    oops = { plan, phase: 'approach', t0: nowSec, bumped: false, travelled: 0, from: pos.clone(), away: new T.Vector3() }
+    return true
+  }
+
+  function unhide(nowSec: number) {
+    if (!hiding) return
+    const hid = hiding.arrived !== null
+    hiding = null
+    hurry = false
+    headTarget = 0
+    // Off about its day again (still on its way there, it walks the rest of the way first).
+    nextAction = nowSec + 1.2
+    // Phew: a hop.
+    if (hid) hopStart = nowSec
+  }
+
+  /** Whatever the user, the dock or a visit asks of PIP, mischief stops for it. */
+  function dropMischief() {
+    if (oops || hiding) nextAction = 0
+    oops = null
+    hiding = null
+    hurry = false
+  }
+
   function visit(goal: number, nowSec: number) {
     if (!Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
     if (at === goal && !leg) return false
+    dropMischief()
     play = null
     attentionUntil = 0
     attentionYaw = null
@@ -805,7 +1026,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
 
   rest()
   return {
-    object: root, update, react, attend, toggleDock, status, rest, visit,
+    object: root, update, react, attend, toggleDock, status, rest, visit, mischief, unhide,
+    mood: () => (oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
     docked: () => at === 0 && !leg,
     activity: () => (play && play.t0 !== null ? play.kind : null),
     standingAt: () => (leg ? null : at),

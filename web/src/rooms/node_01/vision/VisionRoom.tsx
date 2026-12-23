@@ -224,7 +224,7 @@ function VisionRoomShell({
     if (id === 'coffee' && isKnocked('mug')) {
       // Knocked over: a click stands it back up (the coffee break waits for the next one).
       requestRight('mug')
-      showRoomToast(lang === 'vi' ? 'Đã dựng cốc lại · PIP hứa sẽ cẩn thận hơn' : 'Mug back up · PIP promises to be careful')
+      showRoomToast(lang === 'vi' ? 'Đã lau bàn, dựng cốc lại · PIP rón rén ló ra' : 'Desk wiped, mug back up · PIP peeks out sheepishly')
       return
     }
     if (id === 'coffee') {
@@ -677,13 +677,19 @@ const CHAIR_POSE_NAMES = {
 } as const
 
 /** The toast for what a click did in the room, and the button it carries (a station's details, the lighting panel). */
-/** PIP's "oops" for what it knocked over: owned up to on a command, sheepish on a stroll. */
+/** PIP's "oops" for what it knocked over: panicked, then off to hide (sheepish when it was not asked to). */
 function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: boolean) {
-  const what = event.item === 'mug'
-    ? (vi ? 'làm đổ cốc cà phê rồi' : 'knocked the coffee mug over')
-    : (vi ? 'hất văng cuộn băng Kapton rồi' : 'sent the Kapton tape skidding')
-  if (event.source === 'stroll') return vi ? `PIP: Ối… lỡ ${what}! Không phải cố ý đâu 🙈` : `PIP: Oops… ${what}! Didn't mean to 🙈`
-  return vi ? `PIP: Ối! Mình ${what} 😳` : `PIP: Oops! I ${what} 😳`
+  const mug = event.item === 'mug'
+  if (vi) {
+    const what = mug ? 'đổ cốc cà phê rồi, cà phê tràn hết ra bàn' : 'hất văng cuộn băng Kapton rồi'
+    return event.source === 'stroll'
+      ? `PIP: Á á á! ${what[0].toUpperCase()}${what.slice(1)}… Không phải mình đâu 🙈 (chạy đi trốn)`
+      : `PIP: Ối ối! Mình làm ${what} 😱 …trốn đã!`
+  }
+  const what = mug ? 'knocked the coffee over, it is all over the desk' : 'sent the Kapton tape flying'
+  return event.source === 'stroll'
+    ? `PIP: Eek! ${what[0].toUpperCase()}${what.slice(1)}… wasn't me 🙈 (runs off to hide)`
+    : `PIP: Uh-oh! I ${what} 😱 …hiding now!`
 }
 
 function reactionToast(reaction: SceneReaction, vi: boolean): [string, 'details' | 'lighting' | null] {
