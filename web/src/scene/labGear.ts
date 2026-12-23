@@ -652,9 +652,28 @@ const layout = {
   // one) and 8 cm clear of the breadboard.
   iron: [-0.51, 0.21],
   arm: [0.82, 0.05],
-  lamp: [-0.1, 0.36],
+  // On the far edge, as far out as the lamp's turned footprint (±0.19 m across the bench) lets it
+  // stand inside the top, 1 cm to spare: nothing has to slide it in.
+  lamp: [-0.1, 0.22],
   notebook: [-0.3, -0.29],
+  board: [-0.02, -0.08],
 } as const satisfies Record<string, readonly [number, number]>
+
+/**
+ * The bench lamp's turn on the bench (bench-local yaw) that points its head from `from` at `to`.
+ * Measured on desk_lamp.glb, the arm reaches out from the base along the model's own +x (the bulb
+ * 0.12 m out and 0.27 m up at its fitted height): turned by φ about y, +x points along
+ * (cos φ, -sin φ) in the bench's x and z.
+ */
+export function lampYawToward(from: readonly [number, number], to: readonly [number, number]) {
+  return Math.atan2(-(to[1] - from[1]), to[0] - from[0])
+}
+/** Bench-local: the lamp's foot, the board it lights, and its turn, the head over the board. */
+export const benchLampAim = {
+  foot: layout.lamp,
+  target: layout.board,
+  yaw: lampYawToward(layout.lamp, layout.board),
+} as const
 /**
  * The arm's yaw: a quarter turn on the bench's, so its body and gripper lie along the bench's
  * length, reaching from the right end toward the board and breadboard in the middle.
@@ -678,7 +697,7 @@ export function labGear(root: T.Group) {
   const iron = item(layout.iron, Math.PI + 0.25, solderingStation())
   const arm = item(layout.arm, armYaw - labBenchYaw, robotArm())
   const breadboard = item([-0.38, -0.07], Math.PI + 0.1, breadboards())
-  const board = item([-0.02, -0.08], Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]]))
+  const board = item(layout.board, Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]]))
   const notebook = item(layout.notebook, Math.PI, openNotebook())
   const accessories = benchAccessories()
   const cart = toolCart()
@@ -725,9 +744,9 @@ export function labGear(root: T.Group) {
     multimeter: { id: 'multimeter', parent: root, at: on(layout.meter), yaw: labBenchYaw + Math.PI + 0.3, fallback: [meter], within: top, interactiveId: 'multimeter' },
     solderingStation: { id: 'solderingStation', parent: root, at: on(layout.iron), yaw: labBenchYaw + Math.PI + 0.25, fallback: [iron], within: top, interactiveId: 'soldering-station' },
     robotArm: { id: 'robotArm', parent: root, at: on(layout.arm), yaw: armYaw, fallback: [arm], within: top, interactiveId: 'robot-arm' },
-    // Its head (measured off the base toward the base's local +z at this yaw) leans over the board.
+    // Its head (off the base along the model's own +x) leans out over the green board.
     // It has no built-in stand-in: it is clickable (and switchable) once the model is in.
-    benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + 0.6, fallback: [], within: top, interactiveId: 'bench-lamp' },
+    benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + benchLampAim.yaw, fallback: [], within: top, interactiveId: 'bench-lamp' },
   } satisfies Record<string, PropSlot>
   return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, accessories }
 }

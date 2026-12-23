@@ -333,3 +333,61 @@ test('the bench’s small accessories: two on the mat, two on the walnut at the 
   assert.equal(each.length, 4)
   for (const n of ['powerSupply', 'kaptonTape']) assert.ok(!arch.onLabBenchMat(...named[n].at))
 })
+
+test('the bench lamp leans out over the green board: its head and its light both point at it, its foot flat on the mat', async () => {
+  const hadSelf = 'self' in globalThis
+  if (!hadSelf) globalThis.self = globalThis
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    const fresh = makeLab()
+    const slot = fresh.propSlots.find(s => s.id === 'benchLamp')
+    const board = fresh.propSlots.find(s => s.id === 'multimeter').fallback[0].parent.children
+      .filter(o => o.userData.interactiveId === 'pcb-bench')
+      .find(o => benchBox(o).getSize(new T.Vector3()).x > 0.15 && benchBox(o).getSize(new T.Vector3()).x < 0.2)
+    assert.ok(board, 'no green board')
+    const boardAt = board.getWorldPosition(new T.Vector3())
+    const light = fresh.benchLamp.light
+    // The light aims at the board before the model is in, and after.
+    assert.ok(light.target.position.distanceTo(boardAt) < 1e-9, 'the light is not aimed at the board')
+    assert.ok(light.angle < 0.75, `the cone is ${light.angle.toFixed(2)} rad wide`)
+    const source = glbSource(async url => new Response(await readFile(new URL(`../public${url}`, import.meta.url))))
+    await withFakeCanvas(() => new Promise(resolve => {
+      mountGlbProps([slot], { skipHeavy: false, delay: 0, source, onChange: () => {}, onProgress: p => { if (p.settled === p.total) resolve() } })
+    }))
+    fresh.room.updateMatrixWorld(true)
+    const model = slot.parent.children.find(o => o.name === PROP_SPECS.benchLamp.url)
+    assert.ok(model, 'the lamp did not load')
+    // It stands where its slot says: nothing had to slide it inside the bench top.
+    assert.ok(Math.hypot(model.position.x - slot.at[0], model.position.z - slot.at[2]) < 1e-6, 'the lamp was slid into the bench top')
+    // Its head (the bulb) leans from its foot toward the board, within 5°.
+    let bulb, lowest = Infinity
+    const v = new T.Vector3()
+    model.traverse(o => {
+      if (!o.isMesh || o.userData.hitbox) return
+      if (/ceramic/i.test(o.material.name)) bulb = new T.Box3().setFromObject(o).getCenter(new T.Vector3())
+      const pos = o.geometry.attributes.position
+      for (let i = 0; i < pos.count; i++) lowest = Math.min(lowest, v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).y)
+    })
+    assert.ok(bulb, 'no bulb')
+    const head = new T.Vector2(bulb.x - slot.at[0], bulb.z - slot.at[2])
+    const toBoard = new T.Vector2(boardAt.x - slot.at[0], boardAt.z - slot.at[2])
+    const off = Math.abs(Math.atan2(head.x * toBoard.y - head.y * toBoard.x, head.dot(toBoard)))
+    assert.ok(off < (5 * Math.PI) / 180, `the head is ${((off * 180) / Math.PI).toFixed(1)}° off the board`)
+    assert.ok(head.length() > 0.08 && head.length() < toBoard.length(), 'the head does not lean out toward the board')
+    // Its foot flat on the mat.
+    assert.ok(Math.abs(lowest - (B.height + M.thickness)) < 0.0015, `the lamp stands at ${lowest.toFixed(4)}`)
+    // The light moved into the shade, under the bulb, and still shines on the board, straight down at it.
+    assert.ok(light.position.distanceTo(bulb) < 0.03, 'the light is not in the shade')
+    assert.ok(light.position.y > boardAt.y + 0.15)
+    // Still clickable, as the bench lamp, through its own hit box.
+    assert.equal(model.userData.interactiveId, 'bench-lamp')
+    let hit
+    model.traverse(o => { if (!hit && o.isMesh && o.userData.hitbox) hit = o })
+    assert.ok(hit, 'no hit box')
+    assert.equal(findInteractiveTarget(hit).id, 'bench-lamp')
+  } finally {
+    console.warn = warn
+    if (!hadSelf) delete globalThis.self
+  }
+})

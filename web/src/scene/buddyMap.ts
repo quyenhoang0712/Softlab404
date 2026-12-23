@@ -147,7 +147,7 @@ export const topObstacles: readonly Footprint[] = [
     ['breadboards', [-0.38, -0.07], 0.14],
     ['pcb', [-0.02, -0.08], 0.11],
     ['bench-notebook', [-0.3, -0.29], 0.15],
-    ['bench-lamp', [-0.1, 0.36], 0.13],
+    ['bench-lamp', [-0.1, 0.22], 0.13],
     // The small accessories (labGear's BENCH_ACCESSORIES): the solder reel and the parts tray on
     // the mat; the power supply and the Kapton tape on the walnut at the left end.
     ['solder-spool', [-0.575, -0.035], 0.08],

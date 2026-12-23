@@ -6,9 +6,9 @@ import {
 } from './architecture'
 import { glassBoard } from './glassboard'
 import { labBench } from './labBench'
-import { labGear } from './labGear'
+import { benchLampAim, labGear } from './labGear'
 import { shelfDisplays, type AccentLight } from './displays'
-import { benchToWorld } from './architecture'
+import { benchToWorld, labBenchSize } from './architecture'
 import { seeded, texture } from './artwork'
 import type { PropSlot } from './hybridProps'
 import {
@@ -128,19 +128,20 @@ function floorRug(scene: Interior) {
  * Until the lamp's model is in, it hangs where the shade will be.
  */
 function benchLampLight(gear: ReturnType<typeof labGear>) {
-  const light = new T.SpotLight('#ffd6a0', 0, 1.5, 0.85, 0.55, 2)
+  // A cone 0.62 rad wide: from the shade, about 0.3 m off, it pools on the green board and the
+  // edges of the breadboard and notebook beside it, soft at its rim.
+  const light = new T.SpotLight('#ffd6a0', 0, 1.5, 0.62, 0.6, 2)
   light.name = 'bench-lamp-light'
   light.castShadow = false
-  const { board, notebook, breadboard } = gear.stations
-  for (const o of [board, notebook, breadboard]) o.updateWorldMatrix(true, false)
-  const target = new T.Vector3()
-  for (const o of [board, notebook, breadboard]) target.add(o.getWorldPosition(new T.Vector3()))
-  target.divideScalar(3)
+  const { board } = gear.stations
+  board.updateWorldMatrix(true, false)
+  const target = board.getWorldPosition(new T.Vector3())
   light.target.position.copy(target)
-  // The shade: about 0.4 m over the bench, leaning out from the lamp's foot toward the board.
-  const [fx, fz] = benchToWorld(-0.1, 0.36)
+  // The shade before the model is in: 0.12 m out from the lamp's foot toward the board (where its
+  // head reaches), 0.27 m over the bench.
+  const [fx, fz] = benchToWorld(...benchLampAim.foot)
   const foot = new T.Vector3(fx, target.y, fz)
-  const home = foot.clone().lerp(target, 0.3).setY(target.y + 0.4)
+  const home = foot.clone().add(target.clone().sub(foot).setY(0).setLength(0.12)).setY(labBenchSize.height + 0.27)
   light.position.copy(home)
   light.userData.home = home.clone()
   return light
