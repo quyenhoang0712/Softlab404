@@ -9,10 +9,16 @@ const PIP_MOOD_TAG: Record<PipMoodId, { vi: string; en: string }> = {
   curious: { vi: 'Tò mò', en: 'Curious' },
 }
 
+export interface Pip3DBubbleAction {
+  label: string
+  onClick: () => void
+}
+
 export interface Pip3DBubbleProps {
   mood: PipMoodId
   lines: readonly string[]
   sequenceId: number
+  action?: Pip3DBubbleAction
   pos: { x: number; y: number }
   stageSize: { width: number; height: number }
   safeTop: number
@@ -36,6 +42,7 @@ export function Pip3DBubble({
   mood,
   lines,
   sequenceId,
+  action,
   pos,
   stageSize,
   safeTop,
@@ -74,7 +81,8 @@ export function Pip3DBubble({
       return () => window.clearTimeout(id)
     }
 
-    const holdMs = computeBubbleDurationMs(activeText)
+    const baseHold = computeBubbleDurationMs(activeText)
+    const holdMs = action ? Math.max(5400, baseHold) : baseHold
     const timer = window.setTimeout(() => {
       if (lineIdx + 1 < lines.length) {
         setLineIdx(i => i + 1)
@@ -84,7 +92,7 @@ export function Pip3DBubble({
       }
     }, holdMs)
     return () => window.clearTimeout(timer)
-  }, [activeText, charCount, lineIdx, lines, reducedMotion])
+  }, [activeText, charCount, lineIdx, lines, reducedMotion, action])
 
   // Measure rendered bubble dimensions so clamping is exact on desktop & mobile
   useLayoutEffect(() => {
@@ -129,6 +137,15 @@ export function Pip3DBubble({
     >
       <span className="pip-3d-bubble-tag">{PIP_MOOD_TAG[mood][lang]}</span>
       <span className="pip-3d-bubble-text">{shownText}</span>
+      {action && (
+        <button
+          type="button"
+          className="pip-3d-bubble-action"
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   )
 }

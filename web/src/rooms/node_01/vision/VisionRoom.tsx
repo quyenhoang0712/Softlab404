@@ -29,7 +29,7 @@ import {
   type SpokenSequence,
 } from '../../../pip'
 import { softlabCore, type CoreEventMap } from '../../../core'
-import { Pip3DBubble } from './Pip3DBubble'
+import { Pip3DBubble, type Pip3DBubbleAction } from './Pip3DBubble'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -119,7 +119,7 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[] } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction } | null>(null)
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 960, height: 640 })
   const pipSpeechIdRef = useRef(0)
   const lastPipSpokeAtRef = useRef(0)
@@ -228,13 +228,13 @@ function VisionRoomShell({
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
-  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number }) => {
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction }) => {
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
-    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines })
+    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines, action: opts?.action })
   }, [])
 
   // Track stage size for responsive 3D bubble clamping (desktop & mobile)
@@ -382,33 +382,62 @@ function VisionRoomShell({
     return () => window.clearInterval(id)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang])
 
-  // PIP knocked something over: its "oops", and a button that stands it back up. Asleep on the
-  // chair: a button that wakes it. Shocked off the scope: just the "bzzt".
+  // PIP's antics (zap, chair nap, knocking mug/tape) all speak through PIP's 3D speech bubble in cheeky voice.
   useEffect(() => watchMischief(event => {
     const vi = lang === 'vi'
     if (event.kind === 'antic') {
       if (event.antic === 'zap') {
-        showRoomToast(vi ? 'Bzzt! PIP chộp phải que đo của máy hiện sóng và bị giật điện ⚡😵' : 'Bzzt! PIP grabbed the scope’s probe and got a shock ⚡😵')
+        emitPipSequence(
+          {
+            lineId: 'antic_zap',
+            mood: 'curious',
+            style: 'tease',
+            lines: [vi ? 'Á á bzzt! Que đo giật tê ăng-ten tui rồi, cười gì mà cười!' : 'Bzzt! Scope probe fried my antenna—hey, stop laughing!'],
+          },
+          { urgent: true },
+        )
         return
       }
-      showRoomToast(vi ? 'PIP leo lên ghế, nằm ngủ khò khò 💤' : 'PIP climbed onto the chair and dozed off 💤', {
-        label: vi ? 'Đánh thức' : 'Wake it',
-        onClick: () => {
-          setRoomToast(null)
-          requestWake()
+      emitPipSequence(
+        {
+          lineId: 'antic_nap',
+          mood: 'tired',
+          style: 'blunt',
+          lines: [vi ? 'Khò… cái ghế này êm hơn dock nhiều, đừng gọi tui dậy nha.' : 'Zzz… way comfier than my dock, don’t wake me up.'],
         },
-      })
+        {
+          urgent: true,
+          action: {
+            label: vi ? 'Đánh thức' : 'Wake',
+            onClick: () => {
+              setPipSpeech(null)
+              requestWake()
+            },
+          },
+        },
+      )
       return
     }
     if (event.kind !== 'knocked') return
-    showRoomToast(mischiefLine(event, vi), {
-      label: vi ? 'Dựng lại' : 'Stand it up',
-      onClick: () => {
-        setRoomToast(null)
-        requestRight(event.item)
+    emitPipSequence(
+      {
+        lineId: `antic_knock_${event.item}_${event.source}`,
+        mood: event.source === 'command' ? 'happy' : 'bored',
+        style: 'tease',
+        lines: [mischiefLine(event, vi)],
       },
-    })
-  }), [lang, showRoomToast])
+      {
+        urgent: true,
+        action: {
+          label: vi ? 'Dựng lại' : 'Stand up',
+          onClick: () => {
+            setPipSpeech(null)
+            requestRight(event.item)
+          },
+        },
+      },
+    )
+  }), [lang, emitPipSequence])
 
   const handlePetPip = useCallback((stage: PokeStage) => {
     const dlg = pipDialogueRef.current
@@ -433,9 +462,21 @@ function VisionRoomShell({
       return
     }
     if (id === 'coffee' && isKnocked('mug')) {
-      // Knocked over: a click stands it back up (the coffee break waits for the next one).
+      // Knocked over: a click stands it back up and PIP peeks out via its 3D speech bubble.
       requestRight('mug')
-      showRoomToast(lang === 'vi' ? 'Đã lau bàn, dựng cốc lại · PIP rón rén ló ra' : 'Desk wiped, mug back up · PIP peeks out sheepishly')
+      emitPipSequence(
+        {
+          lineId: 'antic_mug_righted',
+          mood: 'happy',
+          style: 'tease',
+          lines: [
+            lang === 'vi'
+              ? 'Dọn sạch rồi hả? Tui biết bạn thương tui nhất mà, hehe!'
+              : 'All cleaned up? Knew you couldn’t stay mad at me, hehe!',
+          ],
+        },
+        { urgent: true },
+      )
       return
     }
     if (id === 'coffee') {
@@ -518,6 +559,32 @@ function VisionRoomShell({
     }
     if (reaction) {
       const vi = lang === 'vi'
+      if (reaction.kind === 'pip') {
+        const line = reaction.status === 'leaving'
+          ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
+          : reaction.status === 'returning'
+            ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
+            : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
+        emitPipSequence(
+          {
+            lineId: `pip_dock_${reaction.status}`,
+            mood: reaction.status === 'leaving' ? 'happy' : 'tired',
+            style: reaction.status === 'leaving' ? 'brag' : 'blunt',
+            lines: [line],
+          },
+          {
+            urgent: true,
+            action: {
+              label: vi ? 'Chi tiết' : 'Details',
+              onClick: () => {
+                setPipSpeech(null)
+                vision.openWorkspace(entry.workspace)
+              },
+            },
+          },
+        )
+        return
+      }
       const open = (label: string, workspace: typeof entry.workspace) => ({
         label,
         onClick: () => {
@@ -535,7 +602,7 @@ function VisionRoomShell({
     // Everything else opens its workspace: the turntable, like the speakers, the music player; each
     // lab station its preview.
     vision.openWorkspace(entry.workspace)
-  }, [lang, showRoomToast, vision])
+  }, [lang, showRoomToast, emitPipSequence, vision])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
@@ -789,6 +856,7 @@ function VisionRoomShell({
               mood={pipSpeech.mood}
               lines={pipSpeech.lines}
               sequenceId={pipSpeech.id}
+              action={pipSpeech.action}
               pos={pipBubblePos}
               stageSize={stageSize}
               safeTop={hudInsets.top}
@@ -915,33 +983,31 @@ const CHAIR_POSE_NAMES = {
   en: ['Main Display', 'MacBook & notebook', 'Lab bench'],
 } as const
 
-/** The toast for what a click did in the room, and the button it carries (a station's details, the lighting panel). */
-/** PIP's "oops" for what it knocked over: panicked, then off to hide (sheepish when it was not asked to). */
+/** PIP's cheeky excuse when it knocks over the mug or tape roll. */
 function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: boolean) {
   const mug = event.item === 'mug'
   if (vi) {
-    const what = mug ? 'đổ cốc cà phê rồi, cà phê tràn hết ra bàn' : 'cuộn băng Kapton lăn mất rồi, băng tuột ra dài cả bàn'
+    if (mug) {
+      return event.source === 'stroll'
+        ? 'Ơ kìa cốc cà phê tự ngã đó! Không phải tui đâu, tui chuồn đây!'
+        : 'Bạn xúi tui gạt cốc đó nha! Đổ rồi kìa, tui trốn trước đây!'
+    }
     return event.source === 'stroll'
-      ? `PIP: Á á á! ${what[0].toUpperCase()}${what.slice(1)}… Không phải mình đâu 🙈 (chạy đi trốn)`
-      : `PIP: Ối ối! Mình làm ${what} 😱 …trốn đã!`
+      ? 'Cuộn băng tự lăn ra đó nha! Tui vô tội, tui biến trước đây!'
+      : 'Gạt xong cuộn băng rồi đó! Dài ngoằng luôn, tui chuồn lẹ!'
   }
-  const what = mug ? 'knocked the coffee over, it is all over the desk' : 'sent the Kapton tape rolling, it unspooled all over the bench'
+  if (mug) {
+    return event.source === 'stroll'
+      ? 'Whoa, that mug tripped on its own! Wasn’t me, I’m outta here!'
+      : 'Hey, you dared me to knock it! Spilled everywhere—hiding now!'
+  }
   return event.source === 'stroll'
-    ? `PIP: Eek! ${what[0].toUpperCase()}${what.slice(1)}… wasn't me 🙈 (runs off to hide)`
-    : `PIP: Uh-oh! I ${what} 😱 …hiding now!`
+    ? 'That tape rolled off by itself! I’m innocent—vanishing now!'
+    : 'Sent the tape rolling like you asked! Gotta run and hide!'
 }
 
-function reactionToast(reaction: SceneReaction, vi: boolean): [string, 'details' | 'lighting' | null] {
+function reactionToast(reaction: Exclude<SceneReaction, { kind: 'pip' }>, vi: boolean): [string, 'details' | 'lighting' | null] {
   switch (reaction.kind) {
-    case 'pip':
-      return [
-        reaction.status === 'leaving'
-          ? (vi ? 'PIP rời dock sạc · đi dạo quanh phòng' : 'PIP leaves its dock · off for a stroll')
-          : reaction.status === 'returning'
-            ? (vi ? 'PIP đang về dock để sạc pin' : 'PIP is heading home to charge')
-            : (vi ? 'PIP đang nghỉ trong dock (chuyển động đang tắt)' : 'PIP is resting in its dock (motion is off)'),
-        'details',
-      ]
     case 'blind': {
       const step = reaction.closure <= 0 ? (vi ? 'Mở' : 'Open') : reaction.closure < 0.9 ? (vi ? 'Nửa chừng · 50%' : 'Half · 50%') : (vi ? 'Đóng · 95%' : 'Closed · 95%')
       return [vi ? `Rèm cửa sổ: ${step}` : `Window blind: ${step}`, 'lighting']

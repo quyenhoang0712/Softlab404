@@ -816,6 +816,26 @@
   overflow: hidden;
 }
 
+.pip-3d-bubble-action {
+  pointer-events: auto;
+  flex: none;
+  align-self: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(232, 188, 122, 0.55);
+  background: rgba(232, 188, 122, 0.16);
+  color: #f6e0ba;
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pip-3d-bubble-action:hover {
+  background: rgba(232, 188, 122, 0.28);
+}
+
 .pip-3d-bubble.is-happy .pip-3d-bubble-tag {
   background: rgba(154, 198, 146, 0.22);
   color: #cfe8c8;
