@@ -57,6 +57,8 @@ export interface PipContextValue {
   currentGoal: AutonomousGoalId
   internalState: PipInternalState
   mood: PipMoodState
+  charging: boolean
+  tickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number }) => void
   lastDecision: AutonomousDecisionRecord | null
   decisionHistory: AutonomousDecisionRecord[]
   longTermMemory: PipLongTermMemoryState
@@ -133,7 +135,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const refs = usePipRefs()
 
   const {
-    snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   } = usePipLearning(engines, dialogue)
   const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
@@ -188,6 +190,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
       currentGoal,
       internalState,
       mood,
+      charging,
+      tickEnergy,
       lastDecision,
       decisionHistory,
       longTermMemory,
@@ -259,6 +263,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
       currentGoal,
       internalState,
       mood,
+      charging,
+      tickEnergy,
       lastDecision,
       decisionHistory,
       longTermMemory,

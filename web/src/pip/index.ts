@@ -40,8 +40,16 @@ export type {
   SpeakContext,
   SpokenSequence,
 } from './autonomy/dialogue'
-export { getPipMood, publishPipMood, watchPipMood } from './moodBridge'
-export { PipInternalStateController, DEFAULT_INTERNAL_STATE } from './autonomy/internalState'
+export {
+  getPipMood,
+  publishPipMood,
+  watchPipMood,
+  getPipBattery,
+  publishPipBattery,
+  watchPipBattery,
+  type PipBatterySnapshot,
+} from './moodBridge'
+export { PipInternalStateController, DEFAULT_INTERNAL_STATE, recoverOfflineEnergy } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'
 export * from './types'

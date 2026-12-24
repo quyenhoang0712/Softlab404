@@ -17,13 +17,16 @@ import { WorkspaceHost } from './WorkspaceHost'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { isKnocked, requestAntic, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
+  getPipBattery,
   getWorkspaceDisplayName,
   isLateNightHour,
   PipDialogue,
+  watchPipBattery,
   watchPipMood,
   workspaceToSituation,
+  type PipBatterySnapshot,
   type PipMoodId,
   type PokeStage,
   type SpokenSequence,
@@ -120,6 +123,11 @@ function VisionRoomShell({
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
   const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction } | null>(null)
+  const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
+  const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
+  const pipBatteryPeekTimerRef = useRef<number | null>(null)
+  const lastLowBatNapAtRef = useRef(0)
+  const autoNapChargingRef = useRef(false)
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 960, height: 640 })
   const pipSpeechIdRef = useRef(0)
   const lastPipSpokeAtRef = useRef(0)
@@ -267,9 +275,52 @@ function VisionRoomShell({
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (pipBatteryPeekTimerRef.current) window.clearTimeout(pipBatteryPeekTimerRef.current)
       musicEngine.stopAndCleanup()
     }
   }, [])
+
+  // Subscribe to PIP's shared battery (internalState.energy): auto chair-nap when < 20%, wake when full.
+  useEffect(() => watchPipBattery(snap => {
+    setPipBattery(snap)
+    const now = Date.now()
+    if (snap.low && !snap.charging && canPipSpeakFreely() && now - lastLowBatNapAtRef.current >= 60_000) {
+      lastLowBatNapAtRef.current = now
+      autoNapChargingRef.current = true
+      emitPipSequence(
+        {
+          lineId: 'battery_low_nap',
+          mood: 'tired',
+          style: 'blunt',
+          lines: [
+            lang === 'vi'
+              ? 'Pin còn có xíu xiu… tui lết về ghế ngủ sạc đây, đừng phá nha!'
+              : 'Down to fumes… dragging myself to the chair to charge, hands off!',
+          ],
+        },
+        { urgent: true },
+      )
+      requestAntic('nap')
+    } else if (autoNapChargingRef.current && snap.percent >= 99) {
+      autoNapChargingRef.current = false
+      requestWake()
+      if (canPipSpeakFreely()) {
+        emitPipSequence(
+          {
+            lineId: 'battery_full_wake',
+            mood: 'happy',
+            style: 'brag',
+            lines: [
+              lang === 'vi'
+                ? 'Pin đầy 100% rồi! Tui tỉnh như sáo, lại quậy tiếp thôi!'
+                : '100% charged! Wide awake and ready to cause trouble again!',
+            ],
+          },
+          { urgent: true },
+        )
+      }
+    }
+  }), [lang, canPipSpeakFreely, emitPipSequence])
 
   // Greeting on entering the 3D room (switches to caring late-night greeting after 23:00 / before 05:00)
   useEffect(() => {
@@ -444,6 +495,13 @@ function VisionRoomShell({
     if (!dlg) return
     const now = Date.now()
     lastUserActionAtRef.current = now
+    // Briefly reveal PIP's tiny battery indicator on click
+    setPipBatteryPeek(true)
+    if (pipBatteryPeekTimerRef.current) window.clearTimeout(pipBatteryPeekTimerRef.current)
+    pipBatteryPeekTimerRef.current = window.setTimeout(() => {
+      setPipBatteryPeek(false)
+      pipBatteryPeekTimerRef.current = null
+    }, 4500)
     // Gentle tap right after PIP spoke counts as positive style preference feedback
     if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
       dlg.recordPreferenceFeedback(true)
@@ -829,7 +887,12 @@ function VisionRoomShell({
                   onSelectInteractive={handleSelectInteractive}
                   onPetPip={handlePetPip}
                   speakingMood={pipSpeech?.mood ?? null}
-                  trackPipBubble={Boolean(pipSpeech) && view === 'room' && !vision.expanded && !vision.activeWorkspace}
+                  trackPipBubble={
+                    (Boolean(pipSpeech) || pipBatteryPeek || pipBattery.charging || pipBattery.low) &&
+                    view === 'room' &&
+                    !vision.expanded &&
+                    !vision.activeWorkspace
+                  }
                   onPipScreenPos={setPipBubblePos}
                   onHoverAnchor={setPipAnchor}
                   onFocusMonitor={() => {
@@ -851,13 +914,29 @@ function VisionRoomShell({
               <span className="blink-cursor" aria-hidden="true">_</span>
             </div>
           )}
+          {pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (pipBatteryPeek || pipBattery.charging || pipBattery.low) && (
+            <div
+              className={`pip-battery-pill is-3d${pipBattery.charging ? ' is-charging' : ''}${pipBattery.low ? ' is-low' : ''}${pipSpeech ? ' has-bubble' : ''}`}
+              style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}
+              aria-label={`PIP battery ${pipBattery.percent}%`}
+            >
+              <span className="pip-battery-shell" aria-hidden="true">
+                <span className="pip-battery-fill" style={{ width: `${pipBattery.percent}%` }} />
+              </span>
+              <span className="pip-battery-pct">{pipBattery.charging ? '⚡' : ''}{pipBattery.percent}%</span>
+            </div>
+          )}
           {pipSpeech && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
             <Pip3DBubble
               mood={pipSpeech.mood}
               lines={pipSpeech.lines}
               sequenceId={pipSpeech.id}
               action={pipSpeech.action}
-              pos={pipBubblePos}
+              pos={
+                pipBatteryPeek || pipBattery.charging || pipBattery.low
+                  ? { x: pipBubblePos.x, y: pipBubblePos.y - 22 }
+                  : pipBubblePos
+              }
               stageSize={stageSize}
               safeTop={hudInsets.top}
               safeBottom={hudInsets.bottom}

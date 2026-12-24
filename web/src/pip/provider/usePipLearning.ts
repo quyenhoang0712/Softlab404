@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/decisionEngine'
 import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
-import type { PipInternalState } from '../autonomy/internalState'
+import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
-import { publishPipMood } from '../moodBridge'
+import { publishPipBattery, publishPipMood } from '../moodBridge'
 import { scheduleIntentModelPreload } from '../tutor/intentClassifier'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
@@ -14,6 +14,8 @@ import type { PipEngines } from './engines'
 export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   const [internalState, setInternalState] = useState<PipInternalState>(() => engines.internal.getState())
   const [mood, setMood] = useState<PipMoodState>(() => engines.emotion.getState())
+  const [charging, setCharging] = useState(false)
+  const chargingRef = useRef(false)
   const [lastDecision, setLastDecision] = useState<AutonomousDecisionRecord | null>(null)
   const [decisionHistory, setDecisionHistory] = useState<AutonomousDecisionRecord[]>([])
   const [currentGoal, setCurrentGoal] = useState<AutonomousGoalId>('observe_user')
@@ -38,16 +40,36 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   const syncSnapshot = useCallback(() => {
     const model = engines.model
     const storage = engines.storage
+    const nextInternal = engines.internal.getState()
     const nextMood = engines.emotion.getState()
+    const isCharging = chargingRef.current || engines.machine.getCurrentAnimation() === 'sleep'
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
-    setInternalState(engines.internal.getState())
+    setInternalState(nextInternal)
     setMood(nextMood)
+    setCharging(isCharging)
     publishPipMood(nextMood)
+    publishPipBattery(nextInternal.energy, isCharging)
     setLongTermMemory(engines.memory.getState())
     setLastDecision(engines.decision.getLastDecision())
     setDecisionHistory(engines.decision.getDecisionHistory())
     setCurrentGoal(engines.decision.getCurrentGoal())
   }, [engines, setInternalState])
+
+  const tickEnergy = useCallback(
+    (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number }) => {
+      const nextCharging = Boolean(params.isCharging || params.isSleeping)
+      chargingRef.current = nextCharging
+      const next = engines.internal.tick(dtSec, {
+        isSleeping: params.isSleeping,
+        isMoving: params.isMoving,
+        isCharging: nextCharging,
+        idleSec: params.idleSec ?? 0,
+      })
+      engines.emotion.evaluate(next, { isSleeping: params.isSleeping, idleSec: params.idleSec ?? 0, nowMs: Date.now() })
+      syncSnapshot()
+    },
+    [engines, syncSnapshot],
+  )
 
   const persistModel = useCallback(() => {
     const model = engines.model
@@ -85,9 +107,12 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
         if ('longTermMemory' in saved && saved.longTermMemory) {
           memory.importState(saved.longTermMemory)
           const restored = memory.getState()
-          engines.internal.importState(restored.internalState)
-          engines.emotion.applyHistoryContext(restored, Date.now())
-          dialogue?.hydrateFromMemory(restored, Date.now())
+          const now = Date.now()
+          const recoveredEnergy = recoverOfflineEnergy(restored.internalState.energy, restored.lastInteractionMs, now)
+          const hydratedState = { ...restored.internalState, energy: recoveredEnergy }
+          engines.internal.importState(hydratedState)
+          engines.emotion.applyHistoryContext({ ...restored, internalState: hydratedState }, now)
+          dialogue?.hydrateFromMemory(restored, now)
         }
       }
       syncSnapshot()
@@ -98,7 +123,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   }, [syncSnapshot, engines, dialogue])
 
   return {
-    snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   }
 }

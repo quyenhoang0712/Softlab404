@@ -60,7 +60,53 @@ export function watchPipMood(listener: (state: PipMoodState, prevMood: PipMoodId
   }
 }
 
+export interface PipBatterySnapshot {
+  /** Reuse internalState.energy (0..1) — single source of truth. */
+  energy: number
+  percent: number
+  charging: boolean
+  low: boolean
+}
+
+let currentBattery: PipBatterySnapshot = {
+  energy: 0.82,
+  percent: 82,
+  charging: false,
+  low: false,
+}
+
+const batteryListeners = new Set<(state: PipBatterySnapshot) => void>()
+
+export function getPipBattery(): PipBatterySnapshot {
+  return { ...currentBattery }
+}
+
+export function publishPipBattery(energy: number, charging = false): void {
+  const clamped = Math.max(0, Math.min(1, energy))
+  const percent = Math.round(clamped * 100)
+  const low = percent < 20
+  if (
+    currentBattery.percent === percent &&
+    currentBattery.charging === charging &&
+    currentBattery.low === low
+  ) {
+    currentBattery.energy = clamped
+    return
+  }
+  currentBattery = { energy: clamped, percent, charging, low }
+  const snap = { ...currentBattery }
+  for (const listener of [...batteryListeners]) listener(snap)
+}
+
+export function watchPipBattery(listener: (state: PipBatterySnapshot) => void): () => void {
+  batteryListeners.add(listener)
+  return () => {
+    batteryListeners.delete(listener)
+  }
+}
+
 /** Resets the bridge to its default state (primarily for tests). */
 export function resetPipMoodBridge(): void {
   currentMood = cloneMood(DEFAULT_MOOD_STATE)
+  currentBattery = { energy: 0.82, percent: 82, charging: false, low: false }
 }

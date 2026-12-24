@@ -71,6 +71,17 @@ function clamp01(v: number): number {
   return Number(Math.max(0, Math.min(1, v)).toFixed(4))
 }
 
+/**
+ * Recovers energy based on elapsed offline time since last interaction.
+ * Returning after a long absence (>= 10 min) restores energy to full (1.0).
+ */
+export function recoverOfflineEnergy(energy: number, lastInteractionMs: number, nowMs = Date.now()): number {
+  if (lastInteractionMs <= 0 || nowMs <= lastInteractionMs) return clamp01(energy)
+  const awayMin = (nowMs - lastInteractionMs) / 60_000
+  if (awayMin >= 10) return 1
+  return clamp01(energy + awayMin * 0.1)
+}
+
 export class PipInternalStateController {
   private state: PipInternalState
 
@@ -85,22 +96,23 @@ export class PipInternalStateController {
   /**
    * Advances internal state organically over elapsed time `dtSec`.
    */
-  tick(dtSec: number, params: { isSleeping: boolean; isMoving: boolean; idleSec: number }): PipInternalState {
+  tick(dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec: number }): PipInternalState {
     const dtMin = Math.min(1, Math.max(0, dtSec / 60))
     const s = this.state
 
     s.anger = clamp01(s.anger - dtMin * 3)
-    if (params.isSleeping) {
-      s.energy = clamp01(s.energy + dtMin * 0.28)
-      s.attention = clamp01(s.attention - dtMin * 0.12)
+    if (params.isSleeping || params.isCharging) {
+      s.energy = clamp01(s.energy + dtMin * 0.34)
+      if (params.isSleeping) s.attention = clamp01(s.attention - dtMin * 0.12)
       s.boredom = clamp01(s.boredom - dtMin * 0.14)
     } else if (params.isMoving) {
-      s.energy = clamp01(s.energy - dtMin * 0.14)
+      // Gentle slow drain while walking/playing
+      s.energy = clamp01(s.energy - dtMin * 0.07)
       s.curiosity = clamp01(s.curiosity - dtMin * 0.08)
       s.boredom = clamp01(s.boredom - dtMin * 0.12)
     } else {
-      // Gentle resting recovery
-      s.energy = clamp01(s.energy + dtMin * 0.04)
+      // Gentle resting recovery when standing still
+      s.energy = clamp01(s.energy + dtMin * 0.05)
       s.curiosity = clamp01(s.curiosity + dtMin * 0.06)
     }
 

@@ -91,6 +91,7 @@ function SceneContent({
   trackPipBubble,
   onPipScreenPos,
   pipEmotion,
+  onTickEnergy,
   onHoverAnchor,
   onFocusMonitor: _onFocusMonitor,
   onArrive,
@@ -105,6 +106,7 @@ function SceneContent({
   pipMetaRef: RefObject<PipScreenMeta>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
   pipEmotion: PipMoodId
+  onTickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean }) => void
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl, events } = useThree()
   const camera = rawCamera as T.OrthographicCamera
@@ -166,6 +168,20 @@ function SceneContent({
   useEffect(() => {
     if (trackPipBubble) invalidate()
   }, [trackPipBubble, invalidate])
+
+  // Sync 3D PIP movement/resting/charging into PIP's shared energy (single source of truth)
+  useEffect(() => {
+    if (!visible || paused || revealStage !== 'active') return
+    const id = window.setInterval(() => {
+      if (document.hidden) return
+      const isNapping = parts.buddy.mood() === 'napping'
+      const isDocked = parts.buddy.docked()
+      const isMoving = parts.buddy.standingAt() === null && !isNapping
+      const isCharging = isNapping || isDocked
+      onTickEnergy(3, { isSleeping: isNapping, isMoving, isCharging })
+    }, 3000)
+    return () => window.clearInterval(id)
+  }, [visible, paused, revealStage, parts.buddy, onTickEnergy])
   useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate })
   // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
   const mischief = useLabMischief({ parts, pipNow: picking.pipNow, invalidate })
@@ -351,7 +367,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} onTickEnergy={pip.tickEnergy} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || props.revealStage !== 'active'}>
       <MonitorOS
