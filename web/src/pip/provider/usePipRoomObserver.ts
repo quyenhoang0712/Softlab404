@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { softlabCore, type CoreEvent, type CoreEventMap } from '../../core'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
+import { watchMischief } from '../labMischief'
 import type { PipEngines } from './engines'
+import type { PipRefs } from './refs'
 
 /** Room 01 events from the core bus, recorded into PIP's memory (never as rewards); 'pip ml observe off' pauses it. */
 export function usePipRoomObserver(
   engines: PipEngines,
+  refs: PipRefs,
   persistModel: () => void,
+  syncSnapshot: () => void,
   setLongTermMemory: Dispatch<SetStateAction<PipLongTermMemoryState>>,
 ) {
   // Single deduplicated Core Engine event subscription for PIP Room 01 observational learning.
-  // Observations update room01 memory only (never fabricate LinUCB rewards; excludes demo/frames/landmarks).
+  // Observations update room01 memory & emotional context only (never fabricate LinUCB rewards; excludes demo/frames/landmarks).
   const [roomObserveEnabled, setRoomObserveEnabledState] = useState(true)
   const roomObserveRef = useRef(true)
   const setRoomObserveEnabled = useCallback((enabled: boolean) => {
@@ -40,23 +44,75 @@ export function usePipRoomObserver(
       const mem = engines.memory
       if (!mem) return
       let recorded = false
+      let moodUpdated = false
       switch (event.type) {
+        case 'room.enter': {
+          refs.roomOnline.current = true
+          refs.lastActivityMs.current = event.timestamp
+          const next = engines.internal.onInteraction('room_enter')
+          engines.emotion.recordActivity({ kind: 'room_enter', nowMs: event.timestamp }, next)
+          moodUpdated = true
+          break
+        }
+        case 'room.exit': {
+          refs.roomOnline.current = false
+          engines.emotion.recordActivity({ kind: 'room_exit', nowMs: event.timestamp }, engines.internal.getState())
+          moodUpdated = true
+          break
+        }
         case 'room.workspace.opened': {
           const p = event.payload as CoreEventMap['room.workspace.opened']
+          const prevVisits = mem.getState().room01.workspaceVisits[p.workspace] ?? 0
           mem.recordRoom01WorkspaceOpen(p.workspace, event.timestamp)
+          refs.lastActivityMs.current = event.timestamp
+          const next = engines.internal.onInteraction(prevVisits >= 2 ? 'workspace_repeat' : 'workspace_new')
+          engines.emotion.recordActivity({ kind: 'workspace_open', detail: p.workspace, nowMs: event.timestamp }, next)
           recorded = true
+          moodUpdated = true
           break
         }
         case 'room.workspace.closed': {
           const p = event.payload as CoreEventMap['room.workspace.closed']
           mem.recordRoom01WorkspaceClose(p.workspace, p.durationMs, event.timestamp)
+          refs.lastActivityMs.current = event.timestamp
+          const next = p.durationMs >= 60_000
+            ? engines.internal.onInteraction('workspace_long')
+            : engines.internal.getState()
+          engines.emotion.recordActivity(
+            { kind: 'workspace_close', detail: p.workspace, durationMs: p.durationMs, nowMs: event.timestamp },
+            next,
+          )
           recorded = true
+          moodUpdated = true
           break
         }
         case 'room.preference.changed': {
           const p = event.payload as CoreEventMap['room.preference.changed']
           mem.recordRoom01Preference(p.key, p.value, event.timestamp)
+          refs.lastActivityMs.current = event.timestamp
+          if (p.key === 'lighting_preset' && p.value === 'night') {
+            const next = engines.internal.onInteraction('lighting_night')
+            engines.emotion.recordActivity({ kind: 'lighting_night', nowMs: event.timestamp }, next)
+            moodUpdated = true
+          } else if (p.key === 'lighting_preset' && p.value === 'day') {
+            const next = engines.internal.onInteraction('lighting_day')
+            engines.emotion.recordActivity({ kind: 'lighting_day', nowMs: event.timestamp }, next)
+            moodUpdated = true
+          }
           recorded = true
+          break
+        }
+        case 'camera.started': {
+          refs.lastActivityMs.current = event.timestamp
+          const next = engines.internal.onInteraction('camera_start')
+          engines.emotion.recordActivity({ kind: 'camera_start', nowMs: event.timestamp }, next)
+          moodUpdated = true
+          break
+        }
+        case 'camera.stopped': {
+          const next = engines.internal.onInteraction('camera_stop')
+          engines.emotion.recordActivity({ kind: 'camera_stop', nowMs: event.timestamp }, next)
+          moodUpdated = true
           break
         }
         case 'gesture.pinch.started':
@@ -64,6 +120,7 @@ export function usePipRoomObserver(
         case 'gesture.electricLink.started': {
           const p = event.payload as { gestureId: string }
           mem.recordRoom01GestureOutcome(p.gestureId, 'started', 0, undefined, event.timestamp)
+          refs.lastActivityMs.current = event.timestamp
           recorded = true
           break
         }
@@ -72,6 +129,12 @@ export function usePipRoomObserver(
         case 'gesture.electricLink.ended': {
           const p = event.payload as { gestureId: string; durationMs: number; reason: string }
           mem.recordRoom01GestureOutcome(p.gestureId, 'ended', p.durationMs, p.reason, event.timestamp)
+          refs.lastActivityMs.current = event.timestamp
+          if (p.reason === 'released' || p.durationMs >= 150) {
+            const next = engines.internal.onInteraction('gesture_ok')
+            engines.emotion.recordActivity({ kind: 'gesture_ok', detail: p.gestureId, nowMs: event.timestamp }, next)
+            moodUpdated = true
+          }
           recorded = true
           break
         }
@@ -80,12 +143,27 @@ export function usePipRoomObserver(
         setLongTermMemory(mem.getState())
         schedulePersist()
       }
+      if (moodUpdated) {
+        syncSnapshot()
+      }
+    })
+    const unsubMischief = watchMischief(event => {
+      const now = Date.now()
+      if (event.kind === 'knocked' || (event.kind === 'antic' && event.antic === 'zap')) {
+        const next = engines.internal.onInteraction('mischief_effort')
+        engines.emotion.recordActivity({ kind: 'mischief', nowMs: now }, next)
+        syncSnapshot()
+      } else if (event.kind === 'antic' && event.antic === 'nap') {
+        engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, engines.internal.getState())
+        syncSnapshot()
+      }
     })
     return () => {
       unsub()
+      unsubMischief()
       if (persistTimer) window.clearTimeout(persistTimer)
     }
-  }, [persistModel, engines, setLongTermMemory])
+  }, [persistModel, syncSnapshot, engines, refs, setLongTermMemory])
 
   return { roomObserveEnabled, setRoomObserveEnabled }
 }

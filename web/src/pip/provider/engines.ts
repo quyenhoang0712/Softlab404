@@ -1,5 +1,6 @@
 import { PipAnimationStateMachine } from '../animation/stateMachine'
 import { PipAutonomousDecisionEngine } from '../autonomy/decisionEngine'
+import { PipEmotionEngine } from '../autonomy/emotionEngine'
 import { PipInternalStateController } from '../autonomy/internalState'
 import { PipLongTermMemory } from '../autonomy/memory'
 import { PipBanditModel } from '../ml/banditModel'
@@ -17,6 +18,7 @@ export interface PipEngines {
   readonly movement: PipSpatialMovementEngine
   readonly planner: PipLivingBehaviorPlanner
   readonly internal: PipInternalStateController
+  readonly emotion: PipEmotionEngine
   readonly memory: PipLongTermMemory
   readonly decision: PipAutonomousDecisionEngine
   /** prefers-reduced-motion when PIP started. */
@@ -40,7 +42,8 @@ export function createPipEngines(): PipEngines {
   const movement = new PipSpatialMovementEngine()
   const planner = new PipLivingBehaviorPlanner()
   const internal = new PipInternalStateController()
+  const emotion = new PipEmotionEngine(Date.now())
   const memory = new PipLongTermMemory(Date.now())
   const decision = new PipAutonomousDecisionEngine()
-  return { storage, model, tutor, machine, movement, planner, internal, memory, decision, initialReducedMotion }
+  return { storage, model, tutor, machine, movement, planner, internal, emotion, memory, decision, initialReducedMotion }
 }

@@ -51,13 +51,18 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   const sleepPip = useCallback(() => {
     setVisible(true)
     setActiveSuggestion(null)
+    engines.emotion.recordActivity({ kind: 'rest' }, engines.internal.getState())
     playAnimation('sleep')
-  }, [playAnimation, setActiveSuggestion, setVisible])
+    syncSnapshot()
+  }, [playAnimation, setActiveSuggestion, setVisible, engines, syncSnapshot])
 
   const wakePip = useCallback(() => {
     setVisible(true)
+    const next = engines.internal.onInteraction('return_wake')
+    engines.emotion.recordActivity({ kind: 'wake' }, next)
     playAnimation('wake_up')
-  }, [playAnimation, setVisible])
+    syncSnapshot()
+  }, [playAnimation, setVisible, engines, syncSnapshot])
 
   const setAutoMode = useCallback((enabled: boolean) => {
     setAutoModeState(enabled)
@@ -101,7 +106,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       )
       tutor.teaching.recordOutcome(positive ? 1.0 : -1.0)
       engines.memory.recordVoluntaryFeedback(positive, 'cli_feedback')
-      engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
+      const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
+      engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
       engines.decision.attachActualReward(entry.reward)
       playAnimation(positive ? 'learning' : 'error_recovery')
       flashNote(positive ? `Reward +1.0 -> ${entry.arm}` : `Reward -1.0 -> ${entry.arm}`)
@@ -140,6 +146,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       refs.nextPoke.current = now + 10000
       engines.memory.recordPattern('pokeSpams', now)
       const mood = engines.internal.onInteraction('poke_spam')
+      engines.emotion.recordActivity({ kind: 'poke_spam', nowMs: now }, mood)
       setExpression(mood.anger > 0.9 ? 'rage' : 'angry')
       quip('poke')
       playAnimation('angry')
@@ -148,7 +155,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       return
     }
 
-    engines.internal.onInteraction('click')
+    const next = engines.internal.onInteraction('click')
+    engines.emotion.recordActivity({ kind: 'click', nowMs: now }, next)
     const entry = model.recordFeedback(0.35, 'interaction_click')
     engines.decision.attachActualReward(entry.reward)
     const reactions: PipAnimationId[] = ['happy', 'bounce', 'curious', 'dance']
@@ -159,9 +167,11 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   }, [interfaceLang, paused, playAnimation, setExpression, moveToAndSpeak, navigateToAnchor, persistModel, quip, engines, refs])
 
   const handleHoverPip = useCallback(() => {
+    const now = Date.now()
     refs.pointerNear.current = true
-    engines.memory.recordPattern('hovers', Date.now())
-    engines.internal.onInteraction('hover')
+    engines.memory.recordPattern('hovers', now)
+    const next = engines.internal.onInteraction('hover')
+    engines.emotion.recordActivity({ kind: 'hover', nowMs: now }, next)
     const cur = engines.machine.getCurrentAnimation()
     if (cur === 'idle' || cur === 'sitting' || cur === 'breathing') {
       setExpression('curious')
@@ -173,7 +183,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       const now = Date.now()
       refs.lastActivityMs.current = now
       engines.memory.recordPattern('headPats', now)
-      engines.internal.onInteraction('head_pat')
+      const next = engines.internal.onInteraction('head_pat')
+      engines.emotion.recordActivity({ kind: 'head_pat', nowMs: now }, next)
       const entry = engines.model.recordFeedback(0.55, 'interaction_click')
       engines.decision.attachActualReward(entry.reward)
       setExpression('proud')
@@ -191,6 +202,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
 
   const requestRest = useCallback(() => {
     engines.memory.recordPattern('restRequests', Date.now())
+    engines.emotion.recordActivity({ kind: 'rest' }, engines.internal.getState())
     quip('rest')
     setExpression('sleepy')
     navigateToAnchor('bottom_right', false, () => { setExpression('sleeping'); playAnimation('sleep') })
@@ -230,6 +242,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     const storage = engines.storage
     model.reset(Date.now())
     tutor.reset()
+    engines.internal.reset()
+    engines.emotion.reset(Date.now())
     await storage.clear()
     await storage.save({ ...model.exportState(), tutorState: tutor.exportState() })
     setActiveSuggestion(null)

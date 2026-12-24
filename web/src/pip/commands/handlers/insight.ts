@@ -1,14 +1,33 @@
+import type { PipMoodId } from '../../autonomy/emotionEngine'
 import { createInitialRoom01Memory } from '../../autonomy/memory'
 import { say, type LineOut, type PipCommandHandler } from './types'
+
+const MOOD_LABELS: Record<PipMoodId, { vi: string; en: string }> = {
+  happy: { vi: 'vui', en: 'happy' },
+  bored: { vi: 'chán', en: 'bored' },
+  tired: { vi: 'mệt', en: 'tired' },
+  curious: { vi: 'tò mò', en: 'curious' },
+}
 
 // 'pip ml …' and 'pip dev …': what PIP has learned, its model, and diagnostics.
 
 const status: PipCommandHandler = ({ lang, pip, snap }) => {
   const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
+  const m = pip.mood
+  const moodLines: LineOut[] = m
+    ? [
+        {
+          text: `  mood         ${MOOD_LABELS[m.mood][lang]} (${Math.round(m.intensity * 100)}%) · happy=${m.scores.happy.toFixed(2)} bored=${m.scores.bored.toFixed(2)} tired=${m.scores.tired.toFixed(2)} curious=${m.scores.curious.toFixed(2)}`,
+          tone: m.mood === 'happy' ? 'sage' : m.mood === 'tired' ? 'muted' : 'sand',
+        },
+        { text: `  mood note    ${m.reason[lang]}`, tone: 'muted' },
+      ]
+    : []
   return [
     say(lang, 'trạng thái PIP:', 'PIP status:', 'sand'),
     { text: `  visible      ${pip.visible ? 'yes' : 'no'}`, tone: pip.visible ? 'sage' : 'amber' },
-    { text: `  animation    ${pip.currentAnimation}` },
+    { text: `  animation    ${pip.currentAnimation} · expression: ${pip.currentExpression}` },
+    ...moodLines,
     { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'} · room01 observe: ${pip.roomObserveEnabled === false ? 'off' : 'on'}` },
     { text: `  motion       ${pip.paused ? 'paused' : pip.reducedMotion ? 'reduced-motion' : 'active (spring 60fps)'}` },
     { text: `  theme        ${pip.theme}` },

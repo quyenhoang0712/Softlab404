@@ -42,6 +42,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       isMoving: engines.movement.isMoving(),
       idleSec,
     })
+    const moodState = engines.emotion.recordActivity({ kind: 'tick', idleSec, nowMs: now }, internal)
 
     const snap = model.getSnapshot(now, engines.storage.backend)
     const bkt = engines.tutor.getBktSnapshot()
@@ -54,7 +55,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         idleSec,
         recentErrorCount: refs.recentErrorCount.current,
         recentSuccessCount: refs.recentSuccessCount.current,
-        roomOnline: false,
+        roomOnline: refs.roomOnline.current,
         onboardingComplete: visitorTier !== 'first_visit',
         isCompactViewport: map?.isCompact ?? false,
         currentAnchor: engines.movement.getCurrentAnchor(),
@@ -63,6 +64,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       },
       internal,
       snap.armScores,
+      moodState,
     )
 
     softlabCore.events.emit(
@@ -76,16 +78,34 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       { dedupeKey: `pip.action:${decision.plan.goal}:${decision.plan.targetAnchor}`, dedupeWindowMs: 500 },
     )
 
-    if (decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55 && !engines.tutor.getActiveLesson()) {
+    const canSpeakAutonomously =
+      !isTyping &&
+      !isReading &&
+      !muted &&
+      !engines.tutor.getActiveLesson() &&
+      now - refs.lastMoodSpokeAt.current >= 45_000
+
+    if (canSpeakAutonomously && decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55) {
+      refs.lastMoodSpokeAt.current = now
       const r01Line = buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang)
-      if (r01Line && !muted) {
+      if (r01Line && moodState.mood === 'curious') {
         moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200 })
+      } else if (moodState.mood === 'bored') {
+        quip('mood_bored')
+      } else if (moodState.mood === 'curious') {
+        quip('mood_curious')
       } else {
         quip('idle')
       }
+    } else if (canSpeakAutonomously && (decision.plan.goal === 'rest' || decision.plan.goal === 'sleep') && moodState.mood === 'tired') {
+      refs.lastMoodSpokeAt.current = now
+      quip('mood_tired')
+    } else if (canSpeakAutonomously && decision.plan.goal === 'play' && moodState.mood === 'happy') {
+      refs.lastMoodSpokeAt.current = now
+      quip('mood_happy')
     }
     setExpression(decision.plan.expression)
-    if (map && decision.plan.targetAnchor !== engines.movement.getCurrentAnchor() && !isTyping) {
+    if (map && decision.plan.targetAnchor !== engines.movement.getCurrentAnchor() && !isTyping && !isReading) {
       navigateToAnchor(decision.plan.targetAnchor, false, () => playAnimation(decision.plan.animation))
     } else {
       playAnimation(decision.plan.animation)
@@ -111,7 +131,10 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     let timerId = 0
 
     const scheduleNext = () => {
-      const delayMs = 11_000 + Math.floor(Math.random() * 8_000)
+      const mood = engines.emotion.getState().mood
+      const baseMs = mood === 'tired' ? 18_000 : mood === 'bored' ? 12_000 : 10_500
+      const jitterMs = mood === 'tired' ? 8_000 : 5_500
+      const delayMs = baseMs + Math.floor(Math.random() * jitterMs)
       timerId = window.setTimeout(() => {
         const cur = engines.machine.getCurrentAnimation()
         if (

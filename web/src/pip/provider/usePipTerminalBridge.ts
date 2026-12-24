@@ -95,7 +95,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang)
       refs.recentErrorCount.current = wasError ? refs.recentErrorCount.current + 1 : 0
       refs.recentSuccessCount.current = wasError ? 0 : refs.recentSuccessCount.current + 1
-      engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
+      const nextInternal = engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
+      engines.emotion.recordActivity({ kind: wasError ? 'command_err' : 'command_ok', detail: rawCmd }, nextInternal)
       if (wasError && (muted || !tutor.isTutorEnabled() || Date.now() < refs.errorHintAt.current)) {
         persistModel()
         return []
@@ -104,7 +105,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (!visible || paused) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
-        engines.internal.onInteraction('lesson_pass')
+        const afterLesson = engines.internal.onInteraction('lesson_pass')
+        engines.emotion.recordActivity({ kind: 'lesson_pass' }, afterLesson)
         moveToAndSpeak(
           'top_center',
           dialogue.next('lesson', lang) + ' ' + obs.lessonCompleted.feedbackOnPass[lang],
@@ -154,8 +156,11 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   const acceptSuggestion = useCallback((confirmedCommand?: string) => {
     const command = confirmedCommand ?? activeSuggestion?.command
     if (!command) return
+    const now = Date.now()
     const model = engines.model
-    model.recordSuggestionOutcome(true, Date.now())
+    model.recordSuggestionOutcome(true, now)
+    const next = engines.internal.onInteraction('command_ok')
+    engines.emotion.recordActivity({ kind: 'suggestion_accept', detail: command, nowMs: now }, next)
     setActiveSuggestion(null)
     playAnimation('celebration')
     persistModel()
@@ -166,8 +171,11 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
 
   const dismissSuggestion = useCallback(() => {
     if (!activeSuggestion) return
+    const now = Date.now()
     const model = engines.model
-    model.recordSuggestionOutcome(false, Date.now())
+    model.recordSuggestionOutcome(false, now)
+    const next = engines.internal.onInteraction('suggestion_dismiss')
+    engines.emotion.recordActivity({ kind: 'suggestion_dismiss', detail: activeSuggestion.command, nowMs: now }, next)
     setActiveSuggestion(null)
     playAnimation('head_tilt')
     persistModel()

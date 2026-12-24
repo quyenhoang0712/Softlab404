@@ -13,6 +13,7 @@ export const PIP_EXPRESSION_IDS = [
   'excited',
   'focused',
   'proud',
+  'bored',
 ] as const
 
 export type PipExpressionId = (typeof PIP_EXPRESSION_IDS)[number]
@@ -137,6 +138,18 @@ export const PIP_EXPRESSIONS: Record<PipExpressionId, ExpressionDelta> = {
     leftEyeSquint: 0.5,
     rightEyeSquint: 0.5,
     eyeOffsetY: -1.2,
+  },
+  bored: {
+    bodyRotate: -4,
+    leftEarRotate: 14,
+    rightEarRotate: -10,
+    leftEyeScaleY: -0.34,
+    rightEyeScaleY: -0.34,
+    leftEyeSquint: 0.24,
+    rightEyeSquint: 0.24,
+    eyeOffsetY: 1.4,
+    bodyScaleX: 0.03,
+    bodyScaleY: -0.04,
   },
 }
 

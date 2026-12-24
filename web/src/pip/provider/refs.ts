@@ -19,6 +19,8 @@ export interface PipRefs {
   readonly errorHintAt: MutableRefObject<number>
   readonly nextQuip: MutableRefObject<Map<string, number>>
   readonly nextPoke: MutableRefObject<number>
+  readonly roomOnline: MutableRefObject<boolean>
+  readonly lastMoodSpokeAt: MutableRefObject<number>
 }
 
 export function usePipRefs(): PipRefs {
@@ -38,10 +40,13 @@ export function usePipRefs(): PipRefs {
   const errorHintAt = useRef(0)
   const nextQuip = useRef(new Map<string, number>())
   const nextPoke = useRef(0)
+  const roomOnline = useRef(false)
+  const lastMoodSpokeAt = useRef(0)
   // One object for the provider's lifetime: every field is a ref, so it never needs rebuilding.
   const [refs] = useState<PipRefs>(() => ({
     spatialMap, lastKeystrokeMs, lastActivityMs, lastScrollMs, speechId, introTimer, introActive, bootNotified,
     recentClickTimestamps, recentErrorCount, recentSuccessCount, pointerNear, commandRunner, errorHintAt, nextQuip, nextPoke,
+    roomOnline, lastMoodSpokeAt,
   }))
   return refs
 }

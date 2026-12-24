@@ -1,6 +1,7 @@
 import type { PipActionArmId, PipAnimationId, PipArmScore } from '../types'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipExpressionId } from '../animation/expressions'
+import { moodToDefaultExpression, type PipMoodId, type PipMoodState } from './emotionEngine'
 import type { PipInternalState } from './internalState'
 import { MAX_DECISION_LOG } from './memory'
 
@@ -82,6 +83,7 @@ export interface ActiveActionPlan {
 export interface AutonomousDecisionRecord {
   timestamp: number
   userState: UserCognitiveState
+  mood?: PipMoodId
   perception: PerceptionState
   internalState: PipInternalState
   candidates: GoalCandidateEvaluation[]
@@ -222,6 +224,7 @@ export class PipAutonomousDecisionEngine {
     perception: PerceptionState,
     internal: PipInternalState,
     banditScores: readonly PipArmScore[],
+    moodState?: PipMoodState,
   ): AutonomousDecisionRecord {
     const userState = classifyUserCognitiveState(perception)
     const scoreByArm = new Map<PipActionArmId, PipArmScore>(banditScores.map(s => [s.arm, s]))
@@ -242,7 +245,7 @@ export class PipAutonomousDecisionEngine {
         userState,
       )
       const baseUtility = this.config.useUtilityAI
-        ? this.computeBaseUtility(goalId, perception, internal, userState)
+        ? this.computeBaseUtility(goalId, perception, internal, userState, moodState)
         : 0.5
       const armScore = scoreByArm.get(def.linkedArm)
       const mlBonus =
@@ -269,8 +272,8 @@ export class PipAutonomousDecisionEngine {
     eligibleList.sort((a, b) => b.finalUtility - a.finalUtility || b.priority - a.priority)
     const winner = eligibleList[0] ?? candidates.find(c => c.goal === 'observe_user')!
 
-    const plan = this.buildPlan(winner.goal, perception, internal)
-    const reason = this.explainDecision(winner, perception, internal, userState)
+    const plan = this.buildPlan(winner.goal, perception, internal, moodState)
+    const reason = this.explainDecision(winner, perception, internal, userState, moodState)
 
     this.currentGoal = winner.goal
     this.lastGoalAt[winner.goal] = perception.nowMs
@@ -279,6 +282,7 @@ export class PipAutonomousDecisionEngine {
     const record: AutonomousDecisionRecord = {
       timestamp: perception.nowMs,
       userState,
+      mood: moodState?.mood,
       perception: { ...perception },
       internalState: { ...internal },
       candidates,
@@ -366,8 +370,10 @@ export class PipAutonomousDecisionEngine {
     p: PerceptionState,
     s: PipInternalState,
     userState: UserCognitiveState,
+    moodState?: PipMoodState,
   ): number {
     const effectiveMastery = this.config.useBKT ? p.bktOverallMastery : 0.25
+    const mood = moodState?.mood
     switch (goal) {
       case 'avoid_interruption':
         return (p.isUserTyping ? 0.96 : 0.84) + (1 - s.socialPreference) * 0.12
@@ -377,27 +383,28 @@ export class PipAutonomousDecisionEngine {
         }
         return Math.min(1, 0.78 + s.helpfulness * 0.18)
       case 'teach_commands':
-        return (1 - effectiveMastery) * 0.50 + s.helpfulness * 0.22 + (p.idleSec > 14 ? 0.14 : 0)
+        return (1 - effectiveMastery) * 0.50 + s.helpfulness * 0.22 + (p.idleSec > 14 ? 0.14 : 0) + (mood === 'curious' ? 0.06 : 0)
       case 'sleep':
-        return (1 - s.energy) * 0.85 + Math.min(0.45, p.idleSec / 120)
+        return (1 - s.energy) * 0.85 + Math.min(0.45, p.idleSec / 120) + (mood === 'tired' ? 0.18 : 0)
       case 'rest':
-        return (1 - s.energy) * 0.65 + (p.idleSec > 18 ? 0.15 : 0)
+        return (1 - s.energy) * 0.65 + (p.idleSec > 18 ? 0.15 : 0) + (mood === 'tired' ? 0.22 : 0)
       case 'social_interaction':
-        return (p.pointerNearPip ? 0.45 : 0.15) + s.socialPreference * 0.35 + s.familiarity * 0.18
+        return (p.pointerNearPip ? 0.45 : 0.15) + s.socialPreference * 0.35 + s.familiarity * 0.18 + (mood === 'happy' ? 0.10 : 0)
       case 'play':
-        return s.playfulness * 0.52 + s.energy * 0.28 - (p.isUserReading ? 0.35 : 0)
+        return s.playfulness * 0.52 + s.energy * 0.28 - (p.isUserReading ? 0.35 : 0) + (mood === 'happy' ? 0.10 : mood === 'bored' ? 0.14 : mood === 'tired' ? -0.22 : 0)
       case 'explore_terminal':
-        return s.curiosity * 0.58 + s.energy * 0.24 - (p.isCompactViewport ? 0.18 : 0)
+        return s.curiosity * 0.58 + s.energy * 0.24 - (p.isCompactViewport ? 0.18 : 0) + (mood === 'bored' ? 0.18 : mood === 'curious' ? 0.12 : mood === 'tired' ? -0.18 : 0)
       case 'return_home':
         return p.currentAnchor !== 'top_right' ? 0.32 + (1 - s.curiosity) * 0.22 : 0
       case 'observe_user':
-        return 0.36 + s.attention * 0.26
+        return 0.36 + s.attention * 0.26 + (mood === 'curious' ? 0.08 : mood === 'bored' ? -0.08 : 0)
     }
   }
 
-  private buildPlan(goal: AutonomousGoalId, p: PerceptionState, s: PipInternalState): ActiveActionPlan {
+  private buildPlan(goal: AutonomousGoalId, p: PerceptionState, s: PipInternalState, moodState?: PipMoodState): ActiveActionPlan {
     const def = GOAL_DEFINITIONS[goal]
     const compact = p.isCompactViewport
+    const mood = moodState?.mood
 
     switch (goal) {
       case 'avoid_interruption':
@@ -485,7 +492,7 @@ export class PipAutonomousDecisionEngine {
           goal,
           targetAnchor: target,
           animation: target === 'left_mid' || target === 'right_mid' ? 'hanging' : 'curious',
-          expression: 'curious',
+          expression: mood === 'bored' ? 'bored' : 'curious',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
@@ -496,7 +503,7 @@ export class PipAutonomousDecisionEngine {
           goal,
           targetAnchor: 'top_right',
           animation: 'sitting',
-          expression: 'neutral',
+          expression: mood === 'tired' ? 'sleepy' : mood === 'bored' ? 'bored' : 'neutral',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
@@ -506,8 +513,8 @@ export class PipAutonomousDecisionEngine {
         return {
           goal: 'observe_user',
           targetAnchor: p.currentAnchor,
-          animation: 'idle',
-          expression: 'neutral',
+          animation: mood === 'tired' ? 'yawn' : 'idle',
+          expression: moodState ? moodToDefaultExpression(moodState.mood, moodState.intensity) : 'neutral',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
@@ -520,28 +527,30 @@ export class PipAutonomousDecisionEngine {
     p: PerceptionState,
     s: PipInternalState,
     userState: UserCognitiveState,
+    moodState?: PipMoodState,
   ): string {
+    const moodTag = moodState ? `, mood=${moodState.mood}` : ''
     switch (winner.goal) {
       case 'avoid_interruption':
-        return `User state=${userState} (${p.isUserTyping ? 'typing' : 'reading'}); staying quiet (U=${winner.finalUtility.toFixed(2)}).`
+        return `User state=${userState} (${p.isUserTyping ? 'typing' : 'reading'}); staying quiet (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'assist_user':
-        return `User state=${userState} (${p.recentErrorCount} error(s), idle=${Math.round(p.idleSec)}s); assisting promptly (U=${winner.finalUtility.toFixed(2)}).`
+        return `User state=${userState} (${p.recentErrorCount} error(s), idle=${Math.round(p.idleSec)}s); assisting promptly (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'teach_commands':
-        return `Estimated BKT mastery is ${Math.round(p.bktOverallMastery * 100)}%; offering gentle guidance (U=${winner.finalUtility.toFixed(2)}).`
+        return `Estimated BKT mastery is ${Math.round(p.bktOverallMastery * 100)}%; offering gentle guidance (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'sleep':
-        return `Low energy (${s.energy.toFixed(2)}) or extended idle (${Math.round(p.idleSec)}s); napping in corner (U=${winner.finalUtility.toFixed(2)}).`
+        return `Low energy (${s.energy.toFixed(2)}) or extended idle (${Math.round(p.idleSec)}s); napping in corner (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'rest':
-        return `Energy dipped to ${s.energy.toFixed(2)}; resting at roof perch (U=${winner.finalUtility.toFixed(2)}).`
+        return `Energy dipped to ${s.energy.toFixed(2)}; resting at roof perch (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'play':
-        return `High playfulness (${s.playfulness.toFixed(2)}) & energy (${s.energy.toFixed(2)}) while user is free (U=${winner.finalUtility.toFixed(2)}).`
+        return `High playfulness (${s.playfulness.toFixed(2)}) & energy (${s.energy.toFixed(2)}) while user is free (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'explore_terminal':
-        return `Curiosity (${s.curiosity.toFixed(2)}) drove exploration to a new Terminal anchor (U=${winner.finalUtility.toFixed(2)}).`
+        return `Curiosity (${s.curiosity.toFixed(2)}) / boredom (${s.boredom.toFixed(2)}) drove exploration to a new Terminal anchor (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'social_interaction':
-        return `User attention/proximity detected (social=${s.socialPreference.toFixed(2)}, U=${winner.finalUtility.toFixed(2)}).`
+        return `User attention/proximity detected (social=${s.socialPreference.toFixed(2)}, U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       case 'return_home':
-        return `Settling back to home roof perch (U=${winner.finalUtility.toFixed(2)}).`
+        return `Settling back to home roof perch (U=${winner.finalUtility.toFixed(2)}${moodTag}).`
       default:
-        return `Quietly observing Terminal context (attention=${s.attention.toFixed(2)}, U=${winner.finalUtility.toFixed(2)}).`
+        return `Quietly observing Terminal context (attention=${s.attention.toFixed(2)}, U=${winner.finalUtility.toFixed(2)}${moodTag}).`
     }
   }
 }

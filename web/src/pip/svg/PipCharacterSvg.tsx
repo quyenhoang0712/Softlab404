@@ -109,8 +109,14 @@ export function PipCharacterSvg({
             <g className="pip-part-left-eye" transform={leftEyeTransform}><rect x="35" y="42" width="8" height={14 - pose.leftEyeSquint * 10} fill={bodyFill}/></g>
             <g className="pip-part-right-eye" transform={rightEyeTransform}><rect x="57" y="42" width="8" height={14 - pose.rightEyeSquint * 10} fill={bodyFill}/></g>
             <g className="pip-part-mouth" fill={bodyFill}>
-              <rect x="46" y="57" width="8" height={mouthHeight}/>
-              {['smug','happy','proud','playful'].includes(expression) && <rect x="54" y="55" width="3" height="4"/>}
+              {expression === 'bored' ? (
+                <rect x="44" y="58" width="12" height="2" />
+              ) : (
+                <>
+                  <rect x="46" y="57" width="8" height={mouthHeight}/>
+                  {['smug','happy','proud','playful'].includes(expression) && <rect x="54" y="55" width="3" height="4"/>}
+                </>
+              )}
             </g>
           </g>
           <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? PIP_COLORS.heat : bodyStroke}/></g>
@@ -120,6 +126,7 @@ export function PipCharacterSvg({
             {heated && <path fill={PIP_COLORS.heat} d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
             {expression === 'surprised' && <path fill={bodyFill} d="M25 42h12v2H25zM65 54h11v2H65z"/>}
             {expression === 'embarrassed' && <path fill={PIP_COLORS.heat} d="M29 54h6v3h-6zM66 54h6v3h-6z"/>}
+            {expression === 'bored' && <path fill={bodyStroke} d="M74 20h3v3h-3zM79 20h3v3h-3zM84 20h3v3h-3z"/>}
           </g>
         </g>
 

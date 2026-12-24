@@ -1,4 +1,5 @@
 import type { Lang } from '../../i18n'
+import type { PipMoodId } from './emotionEngine'
 import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
 
@@ -64,7 +65,34 @@ const lines = {
   back: [['Cuối cùng cũng quay lại. Chào nhé!', 'Back at last. Well, hello!'], ['Tôi có đợi đâu… chào bạn.', 'I wasn’t waiting… hey there.']],
   rest: [['Tôi chợp mắt chút nhé.', 'I’m resting my pixels.'], ['Khẽ thôi nhé…', 'A little quiet, please…']],
   idle: [['Tôi đi dạo đây.', 'I’m taking a stroll.'], ['Để tôi ngó quanh một chút.', 'Time for a look around.']],
+  mood_happy: [
+    ['Hôm nay nhịp làm việc mượt quá!', 'Things are flowing smoothly today!'],
+    ['Ở cạnh bạn vui phết đấy.', 'Hanging out with you is fun.'],
+    ['Năng lượng đang lên, mình làm tiếp nhé!', 'Good vibes—ready for the next step!'],
+  ],
+  mood_bored: [
+    ['Hơi yên ắng nhỉ… có gì mới để thử không?', 'A bit quiet in here… anything new to try?'],
+    ['Chán quá, tôi lượn một vòng quanh đây nhé.', 'Getting a little bored—going to wander around.'],
+    ['Lặp đi lặp lại mãi… hay mình đổi gió chút?', 'Same loop again… fancy trying something new?'],
+  ],
+  mood_tired: [
+    ['Ngáp… pin hơi yếu rồi, cho tôi nghỉ chút nhé.', 'Yawn… battery is dipping, taking a breather.'],
+    ['Chạy nãy giờ hơi thấm mệt rồi đấy.', 'Been moving a while—starting to feel tired.'],
+    ['Tôi ngồi im nạp lại năng lượng một lát nhé.', 'Going to sit still and recharge for a bit.'],
+  ],
+  mood_curious: [
+    ['Ồ, có gì mới kìa? Để tôi ngó xem!', 'Ooh, something new? Let me take a peek!'],
+    ['Thú vị đấy, bạn định thử gì tiếp theo?', 'Interesting—what are you going to try next?'],
+    ['Tôi đang để mắt xem chuyện gì sắp xảy ra đây.', 'Keeping an eye on what happens next.'],
+  ],
 } as const
+
+const MOOD_TOPIC: Record<PipMoodId, keyof typeof lines> = {
+  happy: 'mood_happy',
+  bored: 'mood_bored',
+  tired: 'mood_tired',
+  curious: 'mood_curious',
+}
 
 export class PipDialogue {
   private counts = new Map<keyof typeof lines, number>()
@@ -73,5 +101,8 @@ export class PipDialogue {
     this.counts.set(topic, count + 1)
     const pool = lines[topic]
     return pool[count % pool.length][lang === 'vi' ? 0 : 1]
+  }
+  nextForMood(mood: PipMoodId, lang: Lang) {
+    return this.next(MOOD_TOPIC[mood], lang)
   }
 }

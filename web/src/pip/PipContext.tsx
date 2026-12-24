@@ -11,6 +11,7 @@ import type { PipAnimationStateMachine } from './animation/stateMachine'
 import type { PipExpressionId } from './animation/expressions'
 import { PipDialogue } from './autonomy/dialogue'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from './autonomy/decisionEngine'
+import type { PipMoodState } from './autonomy/emotionEngine'
 import type { PipInternalState } from './autonomy/internalState'
 import type { PipLongTermMemoryState } from './autonomy/memory'
 import type { PipSpeechBubble } from './FloatingDialogue'
@@ -55,6 +56,7 @@ export interface PipContextValue {
   currentExpression: PipExpressionId
   currentGoal: AutonomousGoalId
   internalState: PipInternalState
+  mood: PipMoodState
   lastDecision: AutonomousDecisionRecord | null
   decisionHistory: AutonomousDecisionRecord[]
   longTermMemory: PipLongTermMemoryState
@@ -130,10 +132,10 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const refs = usePipRefs()
 
   const {
-    snapshot, internalState, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   } = usePipLearning(engines)
-  const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, persistModel, setLongTermMemory)
+  const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
   const {
     muted, setMuted, visible, setVisible, autoMode, setAutoModeState, paused, setPausedState,
     dashboardOpen, setDashboardOpen, spatialDebugOverlay, setSpatialDebugOverlay, theme, setTheme,
@@ -184,6 +186,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       currentExpression,
       currentGoal,
       internalState,
+      mood,
       lastDecision,
       decisionHistory,
       longTermMemory,
@@ -253,6 +256,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       currentExpression,
       currentGoal,
       internalState,
+      mood,
       lastDecision,
       decisionHistory,
       longTermMemory,

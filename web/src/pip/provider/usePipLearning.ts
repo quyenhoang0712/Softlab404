@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/decisionEngine'
+import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import { scheduleIntentModelPreload } from '../tutor/intentClassifier'
@@ -10,6 +11,7 @@ import type { PipEngines } from './engines'
 /** What PIP has learned, mirrored into React state: the bandit's snapshot, its mood, memory and decisions, saved on change. */
 export function usePipLearning(engines: PipEngines) {
   const [internalState, setInternalState] = useState<PipInternalState>(() => engines.internal.getState())
+  const [mood, setMood] = useState<PipMoodState>(() => engines.emotion.getState())
   const [lastDecision, setLastDecision] = useState<AutonomousDecisionRecord | null>(null)
   const [decisionHistory, setDecisionHistory] = useState<AutonomousDecisionRecord[]>([])
   const [currentGoal, setCurrentGoal] = useState<AutonomousGoalId>('observe_user')
@@ -36,6 +38,7 @@ export function usePipLearning(engines: PipEngines) {
     const storage = engines.storage
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
     setInternalState(engines.internal.getState())
+    setMood(engines.emotion.getState())
     setLongTermMemory(engines.memory.getState())
     setLastDecision(engines.decision.getLastDecision())
     setDecisionHistory(engines.decision.getDecisionHistory())
@@ -78,6 +81,7 @@ export function usePipLearning(engines: PipEngines) {
         if ('longTermMemory' in saved && saved.longTermMemory) {
           memory.importState(saved.longTermMemory)
           engines.internal.importState(memory.getState().internalState)
+          engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now(), force: true })
         }
       }
       syncSnapshot()
@@ -88,7 +92,7 @@ export function usePipLearning(engines: PipEngines) {
   }, [syncSnapshot, engines])
 
   return {
-    snapshot, internalState, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   }
 }
