@@ -1,10 +1,12 @@
 import type { PipExpressionId } from '../animation/expressions'
+import type { PipMoodId } from '../autonomy/emotionEngine'
 import type { PipPose, PipThemeMode } from '../types'
 import { PipMlOverlay } from './PipMlOverlay'
 import { PIP_COLORS } from '../palette'
 
 export interface PipCharacterSvgProps {
   expression?: PipExpressionId
+  mood?: PipMoodId
   pose: PipPose
   timeSec: number
   theme: PipThemeMode
@@ -41,6 +43,7 @@ const PIXEL_CELLS: readonly PixelCell[] = [
 export function PipCharacterSvg({
   pose,
   expression = 'neutral',
+  mood,
   timeSec,
   theme,
   reducedMotion,
@@ -52,7 +55,20 @@ export function PipCharacterSvg({
   const bodyStroke = PIP_COLORS.trim
   const eyeFill = PIP_COLORS.screen
   const heated = expression === 'angry' || expression === 'rage'
+  const transient = heated || expression === 'surprised' || expression === 'embarrassed' || expression === 'confused' || expression === 'annoyed' || expression === 'focused' || expression === 'smug'
+  const visualMood: PipMoodId | null = transient
+    ? null
+    : expression === 'bored'
+      ? 'bored'
+      : expression === 'sleepy' || expression === 'sleeping'
+        ? 'tired'
+        : expression === 'happy' || expression === 'excited' || expression === 'proud' || expression === 'playful'
+          ? 'happy'
+          : expression === 'curious' || expression === 'thinking'
+            ? 'curious'
+            : (mood ?? null)
   const pulse = reducedMotion ? 0 : Math.sin(timeSec * 10)
+  const moodFloat = reducedMotion ? 0 : Math.sin(timeSec * (visualMood === 'happy' ? 5.5 : visualMood === 'tired' ? 1.8 : 3.2))
   const stomp = heated || expression === 'annoyed' ? Math.max(0, pulse) * 4 : 0
   const folded = expression === 'smug' || expression === 'annoyed'
   const mouthHeight = expression === 'surprised' || expression === 'excited' ? 7 : 3
@@ -62,9 +78,12 @@ export function PipCharacterSvg({
   const solidOpacity = pose.bodyOpacity * Math.max(0, 1 - scatter * 1.45)
   const shadowScale = Math.max(0.45, 1 - Math.max(0, -pose.bodyY) * 0.024) * (1 - scatter * 0.5)
 
-  const bounce = expression === 'smug' && !reducedMotion ? -2 * Math.abs(Math.sin(timeSec * 4)) : 0
+  const happyHop = visualMood === 'happy' && !reducedMotion ? -2.2 * Math.abs(Math.sin(timeSec * 5.2)) : 0
+  const tiredSlump = visualMood === 'tired' ? 1.6 : 0
+  const bounce = expression === 'smug' && !reducedMotion ? -2 * Math.abs(Math.sin(timeSec * 4)) : happyHop + tiredSlump
   const recoil = expression === 'embarrassed' ? -2 : 0
-  const bodyTransform = `translate(${(pose.bodyX + pose.glitchOffset + recoil).toFixed(2)} ${(pose.bodyY + bounce).toFixed(2)}) translate(50 52) rotate(${pose.bodyRotate.toFixed(2)}) scale(${pose.bodyScaleX.toFixed(3)} ${pose.bodyScaleY.toFixed(3)}) translate(-50 -52)`
+  const moodTilt = visualMood === 'curious' ? 4 : visualMood === 'bored' ? -3 : visualMood === 'tired' ? 3 : 0
+  const bodyTransform = `translate(${(pose.bodyX + pose.glitchOffset + recoil).toFixed(2)} ${(pose.bodyY + bounce).toFixed(2)}) translate(50 52) rotate(${(pose.bodyRotate + moodTilt).toFixed(2)}) scale(${pose.bodyScaleX.toFixed(3)} ${pose.bodyScaleY.toFixed(3)}) translate(-50 -52)`
 
   const leftArmTransform = `translate(18 ${(44 + pose.leftEarY).toFixed(2)}) rotate(${(pose.leftEarRotate * (folded ? 0.08 : 1)).toFixed(2)}) translate(-18 -44)`
   const rightArmTransform = `translate(82 ${(44 + pose.rightEarY).toFixed(2)}) rotate(${(pose.rightEarRotate * (folded ? 0.08 : 1)).toFixed(2)}) translate(-82 -44)`
@@ -106,15 +125,29 @@ export function PipCharacterSvg({
           <g className="pip-part-body"><path fill={bodyFill} stroke={bodyStroke} strokeWidth="2" d="M28 25h44v4h6v6h3v31h-4v7h-6v3H29v-3h-6v-7h-4V35h3v-6h6z" /></g>
           <g className="pip-part-face-screen" transform={`translate(${heated ? pulse : 0} 0)`}>
             <path fill={eyeFill} d="M29 33h42v3h4v25h-4v4H29v-4h-4V36h4z" />
-            <g className="pip-part-left-eye" transform={leftEyeTransform}><rect x="35" y="42" width="8" height={14 - pose.leftEyeSquint * 10} fill={bodyFill}/></g>
-            <g className="pip-part-right-eye" transform={rightEyeTransform}><rect x="57" y="42" width="8" height={14 - pose.rightEyeSquint * 10} fill={bodyFill}/></g>
+            <g className="pip-part-left-eye" transform={leftEyeTransform}>
+              <rect x="35" y="42" width="8" height={14 - pose.leftEyeSquint * 10} fill={bodyFill}/>
+              {visualMood === 'bored' && <rect x="34" y="41" width="10" height="5" fill={eyeFill}/>}
+            </g>
+            <g className="pip-part-right-eye" transform={rightEyeTransform}>
+              <rect x="57" y="42" width="8" height={14 - pose.rightEyeSquint * 10} fill={bodyFill}/>
+              {visualMood === 'bored' && <rect x="56" y="41" width="10" height="5" fill={eyeFill}/>}
+            </g>
             <g className="pip-part-mouth" fill={bodyFill}>
-              {expression === 'bored' ? (
-                <rect x="44" y="58" width="12" height="2" />
+              {visualMood === 'bored' ? (
+                <rect x="43" y="58" width="14" height="2" />
+              ) : visualMood === 'tired' ? (
+                <rect x="47" y="56" width="6" height="5" />
+              ) : visualMood === 'happy' ? (
+                <>
+                  <rect x="45" y="57" width="10" height="3" />
+                  <rect x="43" y="55" width="3" height="3" />
+                  <rect x="54" y="55" width="3" height="3" />
+                </>
               ) : (
                 <>
                   <rect x="46" y="57" width="8" height={mouthHeight}/>
-                  {['smug','happy','proud','playful'].includes(expression) && <rect x="54" y="55" width="3" height="4"/>}
+                  {expression === 'smug' && <rect x="54" y="55" width="3" height="4"/>}
                 </>
               )}
             </g>
@@ -122,11 +155,22 @@ export function PipCharacterSvg({
           <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? PIP_COLORS.heat : bodyStroke}/></g>
           <g className="pip-part-left-arm" transform={leftArmTransform}>{folded ? <path transform="rotate(7 35 66)" d="M17 61h13v3h21v7H24v-3h-7z"/> : <path d="M13 43h9v10h-3v7H9V48h4z"/>}</g>
           <g className="pip-part-right-arm" transform={rightArmTransform}>{folded ? <path transform="rotate(-7 65 66)" d="M83 61H70v3H48v7h28v-3h7z"/> : <path d="M78 43h9v5h4v12H81v-7h-3z"/>}</g>
-          <g className="pip-part-emotion-effects" transform={`translate(0 ${-pulse})`}>
+          <g className="pip-part-emotion-effects" transform={`translate(0 ${(-pulse * 0.6 + moodFloat * 1.4).toFixed(2)})`}>
             {heated && <path fill={PIP_COLORS.heat} d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
             {expression === 'surprised' && <path fill={bodyFill} d="M25 42h12v2H25zM65 54h11v2H65z"/>}
             {expression === 'embarrassed' && <path fill={PIP_COLORS.heat} d="M29 54h6v3h-6zM66 54h6v3h-6z"/>}
-            {expression === 'bored' && <path fill={bodyStroke} d="M74 20h3v3h-3zM79 20h3v3h-3zM84 20h3v3h-3z"/>}
+            {visualMood === 'happy' && (
+              <path fill={PIP_COLORS.heat} d="M78 14h2v6h-2zM76 16h6v2h-6zM86 22h2v4h-2zM85 23h4v2h-4z"/>
+            )}
+            {visualMood === 'bored' && (
+              <path fill={bodyStroke} d="M73 19h3v3h-3zM78 19h3v3h-3zM83 19h3v3h-3z"/>
+            )}
+            {visualMood === 'tired' && (
+              <path fill={bodyStroke} d="M74 22h6v2h-3v2h3v2h-6v-2h3v-2h-3zM82 13h7v2h-4v2h4v2h-7v-2h4v-2h-4z"/>
+            )}
+            {visualMood === 'curious' && (
+              <path fill={bodyStroke} d="M76 12h7v2h2v4h-2v2h-3v2h-2v-4h3v-2h2v-2h-5v2h-2zm2 12h3v3h-3z"/>
+            )}
           </g>
         </g>
 

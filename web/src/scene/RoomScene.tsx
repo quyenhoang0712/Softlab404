@@ -1,10 +1,11 @@
-import { useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Environment } from '@react-three/drei/core/Environment.js'
 import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
+import { useI18n } from '../i18n'
 import { lampLightWorldPosition, barWorldPosition } from './room'
 import { takeRoom } from './roomPrebuild'
 import type { GlbProgress } from './hybridProps'
@@ -14,7 +15,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
-import { usePip } from '../pip'
+import { usePip, type PipMoodId } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
@@ -45,6 +46,9 @@ interface SceneProps {
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
+  onPetPip?: () => void
+  trackPipBubble?: boolean
+  onPipScreenPos?: (point: { x: number; y: number } | null) => void
   /**
    * While the pointer is on PIP: where PIP's head is on the canvas (CSS pixels), every frame it
    * moves, so the hover label rides with PIP; null once the pointer leaves it.
@@ -82,6 +86,10 @@ function SceneContent({
   onMonitorHover,
   onHoverInteractive,
   onSelectInteractive,
+  onPetPip,
+  trackPipBubble,
+  onPipScreenPos,
+  pipEmotion,
   onHoverAnchor,
   onFocusMonitor: _onFocusMonitor,
   onArrive,
@@ -95,6 +103,7 @@ function SceneContent({
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
   pipMetaRef: RefObject<PipScreenMeta>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
+  pipEmotion: PipMoodId
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl, events } = useThree()
   const camera = rawCamera as T.OrthographicCamera
@@ -147,8 +156,15 @@ function SceneContent({
   const picking = useRoomPicking({
     visible, paused, revealStage, view, activeHotspotId, parts, motion, motionQuery, hoverHighlightRef, buddyLiveRef,
     controls, camera, size, gl, events, invalidate, domHoverSetterRef, pointerMissedRef, reactRef,
-    onMonitorHover, onHoverInteractive, onSelectInteractive, onHoverAnchor,
+    onMonitorHover, onHoverInteractive, onSelectInteractive, onPetPip, onHoverAnchor, trackPipBubble, onPipScreenPos,
   })
+  useEffect(() => {
+    parts.buddy.setEmotion(pipEmotion)
+    invalidate()
+  }, [parts.buddy, pipEmotion, invalidate])
+  useEffect(() => {
+    if (trackPipBubble) invalidate()
+  }, [trackPipBubble, invalidate])
   useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate })
   // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
   const mischief = useLabMischief({ parts, pipNow: picking.pipNow, invalidate })
@@ -297,7 +313,13 @@ export default function RoomScene(props: SceneProps) {
   const screenRef = useRef<HTMLDivElement>(null)
   const domHoverSetterRef = useRef<((hovered: boolean) => void) | null>(null)
   const pointerMissedRef = useRef<((event: MouseEvent) => void) | null>(null)
+  const { lang } = useI18n()
   const pip = usePip()
+  const { onPetPip } = props
+  const handlePetPip = useCallback(() => {
+    pip.handleHeadPat(lang)
+    onPetPip?.()
+  }, [pip, lang, onPetPip])
   const pipMetaRef = useRef<PipScreenMeta>({
     obs: pip.longTermMemory.room01.totalObservations,
     rewards: pip.snapshot.sampleCount,
@@ -327,7 +349,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={pip.mood.mood} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || props.revealStage !== 'active'}>
       <MonitorOS

@@ -10,7 +10,7 @@ import type { HoverHighlightController } from './HoverHighlight'
 import type { makeRoom } from './room'
 import type { RoomMotion } from './roomMotion'
 import {
-  coarsePointer, NO_TARGET, PIP_OPEN_DELAY, PIP_PRESS_MS, reducedMotion,
+  coarsePointer, NO_TARGET, PIP_PRESS_MS,
   type MonitorPointerEvent, type RoomPointerEvent, type SceneReact, type SceneReaction, type View,
 } from './roomView'
 
@@ -43,7 +43,10 @@ export function useRoomPicking({
   onMonitorHover,
   onHoverInteractive,
   onSelectInteractive,
+  onPetPip,
   onHoverAnchor,
+  trackPipBubble = false,
+  onPipScreenPos,
 }: {
   visible: boolean
   paused: boolean
@@ -67,21 +70,24 @@ export function useRoomPicking({
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
+  onPetPip?: () => void
   onHoverAnchor?: (point: { x: number; y: number } | null) => void
+  trackPipBubble?: boolean
+  onPipScreenPos?: (point: { x: number; y: number } | null) => void
 }) {
   const { room, buddy, dock } = parts
   const hover = useRef(false)
   const hoveredIdRef = useRef<InteractiveId | null>(null)
-  // The pointer is on PIP itself (it stands for the MacBook's PIP Terminal, but outlines on its own).
+  // The pointer is on PIP itself (outlined on its own; clicking pets PIP instead of opening Terminal).
   const hoveredPipRef = useRef(false)
-  // When the pointer last went down on PIP, and a pending open of its terminal after the hop.
+  // When the pointer last went down on PIP (so a step out from under the pointer still counts as a click).
   const pipPressRef = useRef(0)
-  const pipOpenTimerRef = useRef<number | null>(null)
   // The pointer is over the canvas and not dragging the view: PIP may walk in or out from under it.
   const pointerInsideRef = useRef(false)
   const draggingRef = useRef(false)
   const lastRehoverRef = useRef(0)
   const lastAnchorRef = useRef<{ x: number; y: number } | null>(null)
+  const lastBubblePosRef = useRef<{ x: number; y: number } | null>(null)
   const anchorPoint = useMemo(() => new T.Vector3(), [])
   const toCamera = useMemo(() => new T.Vector3(), [])
   // PIP walks on its own clock: frozen with the room (a workspace open, say), it carries on from
@@ -93,8 +99,8 @@ export function useRoomPicking({
   // Sync subtle 3D highlight when activeHotspotId changes (hover or keyboard focus)
   useEffect(() => {
     const canHighlight = visible && view === 'room' && !paused && revealStage === 'active'
-    // On PIP the outline is PIP's own and walks with it; the MacBook it stands for stays plain.
-    const onPip = canHighlight && hoveredPipRef.current && activeHotspotId !== null && activeHotspotId === hoveredIdRef.current
+    // On PIP the outline is PIP's own and walks with it; the MacBook stays plain.
+    const onPip = canHighlight && hoveredPipRef.current
     hoverHighlightRef.current?.setTracked(onPip ? buddy.object : null)
     hoverHighlightRef.current?.setHovered(canHighlight && !onPip ? activeHotspotId : null)
     invalidate()
@@ -114,11 +120,6 @@ export function useRoomPicking({
       el.removeEventListener('pointerleave', leave)
     }
   }, [gl])
-
-  useEffect(() => () => {
-    if (pipOpenTimerRef.current !== null) window.clearTimeout(pipOpenTimerRef.current)
-    pipOpenTimerRef.current = null
-  }, [])
 
   useEffect(() => () => {
     if (reactRef) reactRef.current = null
@@ -168,10 +169,10 @@ export function useRoomPicking({
     // The door stands ajar under the pointer, and shuts again when it leaves.
     if ((was === 'lab-door') !== (id === 'lab-door')) motion.hoverDoor(id === 'lab-door', nowSec, motionQuery.matches)
     // PIP stops (a jump lands first), turns to the camera and waves, whatever it was doing; the
-    // MacBook it stands for still makes it wave from wherever it is.
+    // MacBook still makes it wave from wherever it is.
     if (buddyLiveRef.current && pip && !wasPip) buddy.react('hover', pipNow(), cameraYaw())
     else if (buddyLiveRef.current && id === 'macbook' && !pip && was !== 'macbook') buddy.react('hover', pipNow())
-    onHoverInteractive?.(id)
+    onHoverInteractive?.(pip ? null : id)
     const canHighlight = view === 'room' && !paused && revealStage === 'active'
     hoverHighlightRef.current?.setTracked(canHighlight && pip ? buddy.object : null)
     hoverHighlightRef.current?.setHovered(canHighlight && !pip ? id : null)
@@ -179,18 +180,14 @@ export function useRoomPicking({
     invalidate()
   }
 
-  /** A click on PIP: it stops and hops, then its terminal opens (once, however many clicks). */
+  /** A click on PIP: it stops, faces the camera and hops happily (like a head pat), without opening Terminal. */
   function selectPip() {
     pipPressRef.current = 0
     updateHoveredObject(NO_TARGET)
     const live = buddyLiveRef.current
     if (live) buddy.react('click', pipNow(), cameraYaw())
     invalidate()
-    if (pipOpenTimerRef.current !== null) return
-    pipOpenTimerRef.current = window.setTimeout(() => {
-      pipOpenTimerRef.current = null
-      onSelectInteractive?.('macbook')
-    }, live && !reducedMotion() ? PIP_OPEN_DELAY : 0)
+    onPetPip?.()
   }
 
   const canInteract = () => view === 'room' && !paused && revealStage === 'active'
@@ -253,18 +250,34 @@ export function useRoomPicking({
     return mode
   }
 
-  /** The hover label rides on PIP's head while the pointer is on it. */
+  /** The hover label and 3D mood speech bubble ride on PIP's head while active. */
   function trackPipLabel() {
-    if (hoveredPipRef.current && onHoverAnchor) {
-      camera.updateMatrixWorld()
-      buddy.object.updateMatrixWorld()
-      anchorPoint.set(0, 84, 0)
-      buddy.object.localToWorld(anchorPoint).project(camera)
-      const x = Math.round((anchorPoint.x + 1) * size.width / 2), y = Math.round((1 - anchorPoint.y) * size.height / 2)
+    const needHover = hoveredPipRef.current && Boolean(onHoverAnchor)
+    const needBubble = trackPipBubble && Boolean(onPipScreenPos)
+    if (!needHover && !needBubble) {
+      if (lastBubblePosRef.current && onPipScreenPos) {
+        lastBubblePosRef.current = null
+        onPipScreenPos(null)
+      }
+      return
+    }
+    camera.updateMatrixWorld()
+    buddy.object.updateMatrixWorld()
+    anchorPoint.set(0, 86, 0)
+    buddy.object.localToWorld(anchorPoint).project(camera)
+    const x = Math.round((anchorPoint.x + 1) * size.width / 2), y = Math.round((1 - anchorPoint.y) * size.height / 2)
+    if (needHover && onHoverAnchor) {
       const last = lastAnchorRef.current
       if (!last || last.x !== x || last.y !== y) {
         lastAnchorRef.current = { x, y }
         onHoverAnchor({ x, y })
+      }
+    }
+    if (needBubble && onPipScreenPos) {
+      const last = lastBubblePosRef.current
+      if (!last || last.x !== x || last.y !== y) {
+        lastBubblePosRef.current = { x, y }
+        onPipScreenPos({ x, y })
       }
     }
   }

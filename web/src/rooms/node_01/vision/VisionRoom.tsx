@@ -18,6 +18,14 @@ import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { PipDialogue, watchPipMood, type PipMoodId } from '../../../pip'
+
+const PIP_MOOD_TAG: Record<PipMoodId, { vi: string; en: string }> = {
+  happy: { vi: 'Vui', en: 'Happy' },
+  bored: { vi: 'Chán', en: 'Bored' },
+  tired: { vi: 'Mệt', en: 'Tired' },
+  curious: { vi: 'Tò mò', en: 'Curious' },
+}
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -106,6 +114,11 @@ function VisionRoomShell({
   const [cursorPos, setCursorPos] = useState<CursorPoint | null>(null)
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
+  const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ mood: PipMoodId; text: string } | null>(null)
+  const pipSpeechTimerRef = useRef<number | null>(null)
+  const pipDialogueRef = useRef<PipDialogue | null>(null)
+  if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue()
   // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
   const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
   const handleModelsProgress = useCallback((progress: GlbProgress) => {
@@ -192,12 +205,30 @@ function VisionRoomShell({
     }, 3200)
   }, [])
 
+  const showPipSpeech = useCallback((mood: PipMoodId, text: string, durationMs = 4200) => {
+    if (pipSpeechTimerRef.current) window.clearTimeout(pipSpeechTimerRef.current)
+    setPipSpeech({ mood, text })
+    pipSpeechTimerRef.current = window.setTimeout(() => {
+      setPipSpeech(null)
+      pipSpeechTimerRef.current = null
+    }, durationMs)
+  }, [])
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (pipSpeechTimerRef.current) window.clearTimeout(pipSpeechTimerRef.current)
       musicEngine.stopAndCleanup()
     }
   }, [])
+
+  // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
+  useEffect(() => watchPipMood((state, prevMood) => {
+    if (state.mood === prevMood) return
+    if (vision.expanded || Boolean(vision.activeWorkspace) || view !== 'room') return
+    const line = pipDialogueRef.current?.nextForMood(state.mood, lang)
+    if (line) showPipSpeech(state.mood, line, 4400)
+  }), [lang, showPipSpeech, view, vision.activeWorkspace, vision.expanded])
 
   // PIP knocked something over: its "oops", and a button that stands it back up. Asleep on the
   // chair: a button that wakes it. Shocked off the scope: just the "bzzt".
@@ -226,6 +257,11 @@ function VisionRoomShell({
       },
     })
   }), [lang, showRoomToast])
+
+  const handlePetPip = useCallback(() => {
+    const line = pipDialogueRef.current?.nextForMood('happy', lang) ?? (lang === 'vi' ? 'Dễ chịu quá!' : 'That feels nice!')
+    showPipSpeech('happy', line, 3200)
+  }, [lang, showPipSpeech])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)
@@ -554,6 +590,9 @@ function VisionRoomShell({
                   onModelsProgress={handleModelsProgress}
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
+                  onPetPip={handlePetPip}
+                  trackPipBubble={Boolean(pipSpeech) && view === 'room' && !vision.expanded && !vision.activeWorkspace}
+                  onPipScreenPos={setPipBubblePos}
                   onHoverAnchor={setPipAnchor}
                   onFocusMonitor={() => {
                     setHoveredObject(null)
@@ -572,6 +611,17 @@ function VisionRoomShell({
               <span className="prompt-sigil" aria-hidden="true">&gt;_</span>
               <span>{t.room.loadingRoom} {room.path}</span>
               <span className="blink-cursor" aria-hidden="true">_</span>
+            </div>
+          )}
+          {pipSpeech && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
+            <div
+              className={`pip-3d-bubble is-${pipSpeech.mood}`}
+              style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}
+              role="status"
+              aria-live="polite"
+            >
+              <span className="pip-3d-bubble-tag">{PIP_MOOD_TAG[pipSpeech.mood][lang]}</span>
+              <span className="pip-3d-bubble-text">{pipSpeech.text}</span>
             </div>
           )}
           <RoomHotspots

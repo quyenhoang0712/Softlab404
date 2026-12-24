@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Model, type V3 } from './geometry'
+import type { PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
 import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop } from './buddyMap'
 import { addHitbox } from './hitbox'
@@ -86,6 +87,9 @@ export interface DeskBuddy {
   wake(nowSec: number): void
   /** Up to mischief, running off to hide, hiding, napping on the chair, or shocked; null otherwise. */
   mood(): 'oops' | 'fleeing' | 'hiding' | 'napping' | 'zapped' | null
+  /** Shared emotional state from PIP's brain: shapes posture, face, antenna motion, and walk speed. */
+  setEmotion(next: PipMoodId): void
+  emotion(): PipMoodId
   /** What the antics give off (the Zzz, arcs, sparks and smoke): add it beside `object`, in its frame. */
   fx: T.Object3D
 }
@@ -158,6 +162,105 @@ const LAND = 0.26
 const RECENT = 4
 /** How long PIP keeps still after the pointer was last on it, in seconds. */
 const ATTEND = 1.2
+
+interface BuddyEmotionProfile {
+  speedScale: number
+  stepScale: number
+  pitch: number
+  roll: number
+  bob: number
+  bobFreq: number
+  bobAmp: number
+  arms: number
+  calm: number
+  antennaBase: number
+  antennaFreq: number
+  antennaAmp: number
+  eyeL: [number, number]
+  eyeR: [number, number]
+  eyeY: number
+  mouth: [number, number]
+  mouthY: number
+}
+
+const EMOTION_PROFILES: Record<PipMoodId, BuddyEmotionProfile> = {
+  happy: {
+    speedScale: 1.25,
+    stepScale: 1.22,
+    pitch: -0.05,
+    roll: 0,
+    bob: 0.4,
+    bobFreq: 5.2,
+    bobAmp: 1.4,
+    arms: -0.18,
+    calm: 0,
+    antennaBase: -0.06,
+    antennaFreq: 7.0,
+    antennaAmp: 0.2,
+    eyeL: [1.1, 0.72],
+    eyeR: [1.1, 0.72],
+    eyeY: 27.6,
+    mouth: [1.38, 1.15],
+    mouthY: 18.2,
+  },
+  bored: {
+    speedScale: 0.78,
+    stepScale: 0.8,
+    pitch: 0.08,
+    roll: -0.1,
+    bob: -0.5,
+    bobFreq: 1.1,
+    bobAmp: 0.25,
+    arms: 0.22,
+    calm: 0.25,
+    antennaBase: 0.18,
+    antennaFreq: 1.1,
+    antennaAmp: 0.05,
+    eyeL: [1.05, 0.46],
+    eyeR: [1.05, 0.46],
+    eyeY: 25.8,
+    mouth: [1.45, 0.65],
+    mouthY: 17.0,
+  },
+  tired: {
+    speedScale: 0.62,
+    stepScale: 0.65,
+    pitch: 0.16,
+    roll: 0.03,
+    bob: -1.4,
+    bobFreq: 1.2,
+    bobAmp: 0.3,
+    arms: 0.3,
+    calm: 0.55,
+    antennaBase: 0.32,
+    antennaFreq: 1.0,
+    antennaAmp: 0.03,
+    eyeL: [1.0, 0.34],
+    eyeR: [1.0, 0.34],
+    eyeY: 25.0,
+    mouth: [0.75, 1.45],
+    mouthY: 16.8,
+  },
+  curious: {
+    speedScale: 1.0,
+    stepScale: 1.0,
+    pitch: -0.04,
+    roll: 0.1,
+    bob: 0.2,
+    bobFreq: 2.6,
+    bobAmp: 0.35,
+    arms: -0.06,
+    calm: 0,
+    antennaBase: -0.04,
+    antennaFreq: 4.2,
+    antennaAmp: 0.16,
+    eyeL: [1.08, 1.12],
+    eyeR: [0.95, 0.86],
+    eyeY: 27.2,
+    mouth: [0.85, 1.0],
+    mouthY: 17.6,
+  },
+}
 /** Out of its dock PIP's hitbox is this much bigger than PIP, so a walking or hopping PIP is easy to hit. */
 const HIT_SLACK = 0.35
 
@@ -383,8 +486,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     m.box([0, 25.5, 0], [62, 51, 44], body, 6)
     m.box([0, 27, 21.6], [50, 32, 1.6], screen, 0.6, [0, 0, 0], 'metal')
     m.box([15, 6.5, 22.4], [8, 3, 1], trim, 0.3)
-    m.box([0, 17.5, 22.6], [8, 3, 0.8], body, 0, [0, 0, 0], 'light')
   }, [0, 8, 0])
+  const mouth = piece(m => m.box([0, 0, 0], [8, 3, 0.8], body, 0, [0, 0, 0], 'light'), [0, 17.5, 22.6])
   const eye = (x: number) => piece(m => m.box([0, 0, 0], [8, 14, 0.8], body, 0, [0, 0, 0], 'light'), [x, 27, 22.6])
   const eyeL = eye(-11)
   const eyeR = eye(11)
@@ -406,13 +509,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   glow.position.set(0, 27.25, 0)
   glow.visible = false
   glow.raycast = () => {}
-  torso.add(eyeL, eyeR, antenna, armL, armR, glow)
+  torso.add(eyeL, eyeR, mouth, antenna, armL, armR, glow)
   // The feet and everything above them: it lies down (on its side, or its back) as one.
   const frame = new T.Group()
   frame.add(footL, footR, torso)
   root.add(frame)
   const named: [T.Object3D, string][] = [
-    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'],
+    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'], [mouth, 'mouth'],
     [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
@@ -700,24 +803,39 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     return Math.max(0, Math.min(1, (dock.reach + 0.03 - d) / 0.03))
   }
 
-  function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on }: Pose) {
+  let currentEmotion: PipMoodId = 'curious'
+
+  function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true }: Pose & { applyEmotion?: boolean }) {
     hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
+    const em = applyEmotion && !antic && !oops ? EMOTION_PROFILES[currentEmotion] : null
+    const emCarry = em && tuck === 0 ? 1 : 0
+    const emBob = em
+      ? (em.bob + (currentEmotion === 'happy' ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
+      : 0
+    const emRoll = em
+      ? (em.roll + (currentEmotion === 'happy' ? Math.sin(nowSec * em.bobFreq) * 0.04 : 0)) * emCarry
+      : 0
+    const emPitch = em ? em.pitch * emCarry : 0
+    const emArms = em ? em.arms * emCarry : 0
+    const emCalm = em ? Math.min(1, p.calm + em.calm) : p.calm
+    const emAntenna = em ? em.antennaBase + Math.sin(nowSec * em.antennaFreq) * em.antennaAmp : 0
+
     const rootY = pos.y + hopY + p.lift
     root.position.set(pos.x, rootY, pos.z)
     root.rotation.y = heading
     const lift = (phase: number) => Math.max(0, Math.sin(phase)) * 3 * walkAmount
     footL.position.y = lift(stepPhase) + air * 2
     footR.position.y = lift(stepPhase + Math.PI) + air * 2
-    const breathe = Math.sin(nowSec * (2.2 - 1.1 * p.calm)) * (1 + 0.8 * p.calm)
+    const breathe = Math.sin(nowSec * (2.2 - 1.1 * emCalm)) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
-    torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob
-    torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch, headYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll)
+    torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
+    torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, headYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
     torso.scale.set(1 + give * 0.4, (1 + breathe * 0.012) * (1 - give), 1 + give * 0.4)
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
-      Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3,
+      Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3 + (em ? em.antennaBase * 0.5 : 0),
       0,
-      Math.sin(nowSec * 1.7) * 0.06 - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna,
+      Math.sin(nowSec * 1.7) * 0.06 - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna + emAntenna,
     )
     const swing = Math.sin(stepPhase) * 0.45 * walkAmount
     const fling = air * 0.9 + hopArms * 1.2
@@ -725,13 +843,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     // Out in the room the arms fling out to the sides; in the dock they swing forward instead.
     const side = 1 - tuck
     // A negative x turn swings an arm forward.
-    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach, 0, -fling * side)
-    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe, 0, raise * side)
+    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
+    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
     const gaze = headYaw * 5
-    for (const [e, x] of [[eyeL, -11], [eyeR, 11]] as const) {
-      e.position.x = x + gaze
-      e.scale.set(p.wide, eyeOpen * p.wide, 1)
-    }
+    eyeL.position.set(-11 + gaze, em ? em.eyeY : 27, 22.6)
+    eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
+    eyeL.scale.set(p.wide * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1), 1)
+    eyeR.scale.set(p.wide * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1), 1)
+    mouth.position.set(gaze * 0.5, em ? em.mouthY : 17.5, 22.6)
+    mouth.scale.set(em ? em.mouth[0] : 1, em ? em.mouth[1] : 1, 1)
     lie(p.side, p.back)
     // The shadow lies on the surface straight below, smaller and fainter the higher PIP is above it.
     const ground = on ?? groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)
@@ -806,7 +926,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
           leg.heading = facing
         }
         if (leg.phase === 'go') {
-          const step = off < 0.5 ? Math.min(dist, WALK_SPEED * (hurry ? RUN : 1) * dt) : 0
+          const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale
+          const step = off < 0.5 ? Math.min(dist, WALK_SPEED * speedScale * dt) : 0
           if (dist > 0.002) {
             pos.x += (dx / dist) * step
             pos.z += (dz / dist) * step
@@ -900,7 +1021,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     if (played.eyes < 0.999) active = true
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
-      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : 1)
+      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : EMOTION_PROFILES[currentEmotion].stepScale)
       active = true
     } else {
       walkAmount = 0
@@ -1050,7 +1171,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     recent = []
     strolls = 0
     last = -1
-    pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL })
+    pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL, applyEmotion: false })
   }
 
   /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
@@ -1649,6 +1770,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   return {
     object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
+    setEmotion: (next: PipMoodId) => { currentEmotion = next },
+    emotion: () => currentEmotion,
     docked: () => at === 0 && !leg && !antic,
     activity: () => (play && play.t0 !== null ? play.kind : null),
     standingAt: () => (leg || antic ? null : at),

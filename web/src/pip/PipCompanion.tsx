@@ -42,6 +42,7 @@ export function PipCompanion() {
     theme,
     currentAnimation,
     currentExpression,
+    mood,
     snapshot,
     speechBubble,
     machine,
@@ -300,6 +301,7 @@ export function PipCompanion() {
           <button
             type="button"
             className={`pip-creature ${frame.motion.behindFrame ? 'is-behind' : ''}`}
+            data-mood={mood.mood}
             style={{
               transform: `translate3d(${frame.motion.x}px, ${frame.motion.y}px, 0) translate(-50%, -50%) rotate(${frame.motion.wallTiltDeg}deg) scaleX(${frame.motion.facing})`,
             }}
@@ -339,6 +341,7 @@ export function PipCompanion() {
           >
             <PipCharacterSvg
               expression={currentAnimation === 'sleep' ? 'sleeping' : currentExpression}
+              mood={mood.mood}
               pose={frame.pose}
               timeSec={frame.timeSec}
               theme={theme}

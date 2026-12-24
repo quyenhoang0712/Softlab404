@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
 import { attachRoom, reportMischief, type MischiefItem, type PipAntic } from '../pip/labMischief'
+import { getPipMood } from '../pip/moodBridge'
 import { BUDDY_ZAP, NAP_STOP, NAP_STOPS, napSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
@@ -182,8 +183,10 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       buddy.wake(now)
     }
     const standing = buddy.standingAt()
+    const currentMood = getPipMood().mood
+    const knockRoll = Math.min(1, Math.max(0, Math.random() / (currentMood === 'bored' ? 1.45 : currentMood === 'tired' ? 0.65 : 1)))
     const next = planMischief({
-      standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: Math.random(),
+      standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: knockRoll,
       upright: item => knocks.phase(item) === 'upright',
     })
     const previous = s.previous
@@ -213,7 +216,9 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
           asked.until = buddy.visit(anticStop(asked.kind), now) ? now + COMMAND_KNOCK_WITHIN : now
         } else if (now > asked.until) s.antic = null
       } else {
-        const kind = planAntic({ standing, previous, now, last: s.last, roll: Math.random() })
+        const anticBoost = currentMood === 'tired' ? 1.65 : currentMood === 'curious' ? 1.5 : 1
+        const anticRoll = Math.min(1, Math.max(0, Math.random() / anticBoost))
+        const kind = planAntic({ standing, previous, now, last: s.last, roll: anticRoll })
         if (kind) runAntic(kind, 'stroll', now)
       }
     }

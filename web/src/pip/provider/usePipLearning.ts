@@ -3,6 +3,7 @@ import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/dec
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
+import { publishPipMood } from '../moodBridge'
 import { scheduleIntentModelPreload } from '../tutor/intentClassifier'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
@@ -36,9 +37,11 @@ export function usePipLearning(engines: PipEngines) {
   const syncSnapshot = useCallback(() => {
     const model = engines.model
     const storage = engines.storage
+    const nextMood = engines.emotion.getState()
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
     setInternalState(engines.internal.getState())
-    setMood(engines.emotion.getState())
+    setMood(nextMood)
+    publishPipMood(nextMood)
     setLongTermMemory(engines.memory.getState())
     setLastDecision(engines.decision.getLastDecision())
     setDecisionHistory(engines.decision.getDecisionHistory())

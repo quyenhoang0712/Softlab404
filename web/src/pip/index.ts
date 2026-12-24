@@ -22,6 +22,8 @@ export { findSpatialPath, measureTerminalEnvironment, SPATIAL_GRAPH } from './sp
 export { PipAutonomousDecisionEngine, AUTONOMOUS_GOALS, GOAL_DEFINITIONS } from './autonomy/decisionEngine'
 export { PipEmotionEngine, PIP_MOOD_IDS, moodToDefaultExpression } from './autonomy/emotionEngine'
 export type { PipMoodId, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
+export { PipDialogue } from './autonomy/dialogue'
+export { getPipMood, publishPipMood, watchPipMood } from './moodBridge'
 export { PipInternalStateController, DEFAULT_INTERNAL_STATE } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'

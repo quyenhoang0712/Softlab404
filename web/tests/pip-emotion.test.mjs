@@ -6,6 +6,7 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * from './src/pip/autonomy/emotionEngine';
+      export * from './src/pip/moodBridge';
       export * from './src/pip/autonomy/internalState';
       export * from './src/pip/autonomy/memory';
       export * from './src/pip/autonomy/dialogue';
@@ -13,6 +14,9 @@ const { outputFiles } = await build({
       export * from './src/pip/animation/expressions';
       export * from './src/pip/animation/pose';
       export * from './src/pip/ml/banditModel';
+      export { createDeskBuddy } from './src/scene/deskBuddy';
+      export * as buddyMap from './src/scene/buddyMap';
+      export * as layout from './src/scene/workstationLayout';
     `,
     resolveDir: process.cwd(),
   },
@@ -25,6 +29,10 @@ const {
   PipEmotionEngine,
   PIP_MOOD_IDS,
   moodToDefaultExpression,
+  getPipMood,
+  publishPipMood,
+  watchPipMood,
+  resetPipMoodBridge,
   PipInternalStateController,
   DEFAULT_INTERNAL_STATE,
   PipLongTermMemory,
@@ -34,6 +42,9 @@ const {
   applyExpressionOverlay,
   createNeutralPose,
   PipBanditModel,
+  createDeskBuddy,
+  buddyMap,
+  layout,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
 test('PipEmotionEngine reaches all 4 moods (happy, bored, tired, curious) from user actions', () => {
@@ -197,4 +208,91 @@ test('Autonomous Decision Engine never interrupts user while typing or reading r
       }
     }
   }
+})
+
+test('moodBridge publishes shared mood updates, deduplicates unchanged states, and unsubscribes cleanly', () => {
+  resetPipMoodBridge()
+  assert.equal(getPipMood().mood, 'curious')
+
+  const seen = []
+  const unsub = watchPipMood((state, prev) => seen.push([prev, state.mood]))
+  const happy = {
+    mood: 'happy',
+    intensity: 0.85,
+    scores: { happy: 0.85, bored: 0.1, tired: 0.1, curious: 0.4 },
+    reason: { vi: 'Vui', en: 'Happy' },
+    sinceMs: 12345,
+  }
+  publishPipMood(happy)
+  publishPipMood(happy) // duplicate -> ignored
+  assert.equal(getPipMood().mood, 'happy')
+  assert.deepEqual(seen, [['curious', 'happy']])
+
+  unsub()
+  publishPipMood({ ...happy, mood: 'tired', sinceMs: 22345 })
+  assert.equal(seen.length, 1)
+  resetPipMoodBridge()
+})
+
+test('3D DeskBuddy expresses all 4 emotions with distinct face, posture, and walk speed', () => {
+  const makeBuddy = () => createDeskBuddy({
+    stops: buddyMap.buddyStops,
+    paths: buddyMap.buddyPaths,
+    surfaceBelow: buddyMap.surfaceBelow,
+    viewYaw: buddyMap.buddyViewYaw,
+    height: layout.buddyHeight,
+    dock: { reach: layout.buddyDockReach },
+    seed: 42,
+  })
+
+  // Measure pose differences out of the dock for each mood
+  const snapshotPose = mood => {
+    const b = makeBuddy()
+    b.setEmotion(mood)
+    assert.equal(b.emotion(), mood)
+    b.visit(2, 0)
+    for (let t = 0; t <= 12; t += 0.05) b.update(t)
+    const torso = b.object.getObjectByName('pip-torso')
+    const eyeL = b.object.getObjectByName('pip-eye-l')
+    const mouth = b.object.getObjectByName('pip-mouth')
+    return {
+      pitch: torso.rotation.x,
+      roll: torso.rotation.z,
+      eyeScaleY: eyeL.scale.y,
+      mouthScaleX: mouth.scale.x,
+    }
+  }
+
+  const poses = Object.fromEntries(PIP_MOOD_IDS.map(m => [m, snapshotPose(m)]))
+  assert.ok(poses.tired.pitch > poses.curious.pitch, 'tired should slouch forward more than curious')
+  assert.ok(poses.tired.eyeScaleY < poses.curious.eyeScaleY, 'tired eyes should be sleepier than curious')
+  assert.ok(poses.bored.mouthScaleX > poses.curious.mouthScaleX, 'bored mouth should be wider/flatter')
+  assert.ok(poses.happy.mouthScaleX > poses.curious.mouthScaleX, 'happy mouth should be wider')
+
+  // Measure walking speed on the same straight walk segment (happy > curious > bored > tired)
+  const measureDistance = mood => {
+    const b = makeBuddy()
+    b.setEmotion(mood)
+    b.visit(1, 0)
+    // Wait until PIP is out of dock and walking toward stop 2
+    for (let t = 0; t <= 3; t += 0.05) b.update(t)
+    b.visit(3, 3.05)
+    const start = b.object.position.clone()
+    let travelled = 0
+    let prev = start.clone()
+    for (let t = 3.1; t <= 4.1; t += 0.05) {
+      b.update(t)
+      travelled += b.object.position.distanceTo(prev)
+      prev = b.object.position.clone()
+    }
+    return travelled
+  }
+
+  const dHappy = measureDistance('happy')
+  const dCurious = measureDistance('curious')
+  const dBored = measureDistance('bored')
+  const dTired = measureDistance('tired')
+  assert.ok(dHappy > dCurious, `happy (${dHappy.toFixed(3)}) should walk faster than curious (${dCurious.toFixed(3)})`)
+  assert.ok(dCurious > dBored, `curious (${dCurious.toFixed(3)}) should walk faster than bored (${dBored.toFixed(3)})`)
+  assert.ok(dBored > dTired, `bored (${dBored.toFixed(3)}) should walk faster than tired (${dTired.toFixed(3)})`)
 })
