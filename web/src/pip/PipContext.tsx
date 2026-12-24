@@ -165,7 +165,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
     handleHoverPip, handleHeadPat, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   } = usePipCare(engines, refs, {
-    interfaceLang, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
+    interfaceLang, dialogue, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
   })
   const { runAutonomousCycle } = usePipAutonomy(engines, refs, {

@@ -754,74 +754,92 @@
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 14px));
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  padding: 5px 9px;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(24, 21, 18, 0.9);
-  border: 1px solid rgba(235, 224, 207, 0.28);
-  color: #f3ead9;
+  background: rgba(20, 17, 14, 0.93);
+  border: 1px solid rgba(232, 188, 122, 0.72);
+  color: #f6eedf;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.72rem;
-  line-height: 1.3;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  line-height: 1.35;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(6px);
   white-space: normal;
+  word-break: break-word;
 }
 
 .pip-3d-bubble::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--pip-arrow-offset, 0px));
   bottom: -5px;
   width: 8px;
   height: 8px;
-  background: rgba(24, 21, 18, 0.9);
-  border-right: 1px solid rgba(235, 224, 207, 0.28);
-  border-bottom: 1px solid rgba(235, 224, 207, 0.28);
+  background: rgba(20, 17, 14, 0.93);
+  border-right: 1px solid rgba(232, 188, 122, 0.72);
+  border-bottom: 1px solid rgba(232, 188, 122, 0.72);
   transform: translateX(-50%) rotate(45deg);
+}
+
+.pip-3d-bubble.is-below {
+  transform: translate(-50%, 10px);
+}
+
+.pip-3d-bubble.is-below::after {
+  bottom: auto;
+  top: -5px;
+  border-right: none;
+  border-bottom: none;
+  border-left: 1px solid rgba(232, 188, 122, 0.72);
+  border-top: 1px solid rgba(232, 188, 122, 0.72);
 }
 
 .pip-3d-bubble-tag {
   flex: none;
-  padding: 1px 5px;
+  margin-top: 1px;
+  padding: 1px 6px;
   border-radius: 5px;
   font-size: 0.64rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  background: rgba(235, 224, 207, 0.14);
-  color: #f3ead9;
+  background: rgba(232, 188, 122, 0.18);
+  color: #f3d5a5;
 }
 
-.pip-3d-bubble.is-happy {
-  border-color: rgba(154, 198, 146, 0.55);
+.pip-3d-bubble-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+
 .pip-3d-bubble.is-happy .pip-3d-bubble-tag {
   background: rgba(154, 198, 146, 0.22);
   color: #cfe8c8;
 }
 
-.pip-3d-bubble.is-bored {
-  border-color: rgba(188, 178, 164, 0.45);
-}
 .pip-3d-bubble.is-bored .pip-3d-bubble-tag {
-  background: rgba(188, 178, 164, 0.2);
-  color: #d6cec2;
+  background: rgba(188, 178, 164, 0.22);
+  color: #dcd3c6;
 }
 
-.pip-3d-bubble.is-tired {
-  border-color: rgba(152, 168, 204, 0.5);
-}
 .pip-3d-bubble.is-tired .pip-3d-bubble-tag {
   background: rgba(152, 168, 204, 0.22);
   color: #c8d6f0;
 }
 
-.pip-3d-bubble.is-curious {
-  border-color: rgba(232, 188, 122, 0.55);
-}
 .pip-3d-bubble.is-curious .pip-3d-bubble-tag {
   background: rgba(232, 188, 122, 0.22);
   color: #f3d5a5;
+}
+
+@media (max-width: 600px) {
+  .pip-3d-bubble {
+    max-width: calc(100vw - 24px);
+    font-size: 0.68rem;
+    padding: 5px 8px;
+  }
 }

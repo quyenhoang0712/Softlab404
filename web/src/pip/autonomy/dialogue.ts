@@ -2,11 +2,69 @@ import type { Lang } from '../../i18n'
 import type { PipMoodId } from './emotionEngine'
 import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
+import {
+  MOOD_DIALOGUE_BANK,
+  POKE_STAGE_DIALOGUE,
+  SITUATION_DIALOGUE_BANK,
+  type DialogueLine,
+  type DialogueStyle,
+  type PipSituationId,
+  type PokeStage,
+} from './dialogueBank'
+
+export type { DialogueLine, DialogueStyle, PipSituationId, PokeStage } from './dialogueBank'
+export { MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK } from './dialogueBank'
 
 // Tool names come straight from the shared registry so PIP says exactly what the room's labels say.
 const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = Object.fromEntries(
   TOOL_REGISTRY.map(tool => [tool.id, tool.title]),
 )
+
+export function isLateNightHour(nowMs = Date.now()): boolean {
+  const hour = new Date(nowMs).getHours()
+  return hour >= 23 || hour < 5
+}
+
+/** Computes a comfortable reading duration (ms) proportional to the line length. */
+export function computeBubbleDurationMs(text: string): number {
+  const len = Math.max(1, text.trim().length)
+  return Math.max(2600, Math.min(6800, 1500 + len * 54))
+}
+
+export interface SpeakContext {
+  nowMs?: number
+  recentErrors?: number
+  isLateNight?: boolean
+  allowChain?: boolean
+  chainRoll?: number
+}
+
+export interface SpokenSequence {
+  lineId: string
+  mood: PipMoodId
+  style: DialogueStyle
+  lines: string[]
+}
+
+export function getWorkspaceDisplayName(workspaceId: string, lang: Lang): string {
+  return WORKSPACE_NAMES[workspaceId]?.[lang] ?? workspaceId
+}
+
+/** Maps a workspace id to its tailored situational dialogue bank. */
+export function workspaceToSituation(workspaceId: string): PipSituationId {
+  switch (workspaceId) {
+    case 'vision_workspace': return 'workspace_vision_workspace'
+    case 'cv_library': return 'workspace_cv_library'
+    case 'vehicle_vision': return 'workspace_vehicle_vision'
+    case 'lighting_panel': return 'workspace_lighting_panel'
+    case 'music_player': return 'workspace_music_player'
+    case 'clock_panel': return 'workspace_clock_panel'
+    case 'porsche_gallery': return 'workspace_porsche_gallery'
+    case 'dev_terminal': return 'workspace_dev_terminal'
+    case 'hidden_archive': return 'workspace_hidden_archive'
+    default: return 'workspace_other'
+  }
+}
 
 /**
  * Generates a grounded contextual observation line strictly from actual Room 01 memory.
@@ -22,16 +80,16 @@ export function buildRoom01ContextualLine(room01: Room01MemoryState, lang: Lang)
   if (topWs && topWs[1] >= 2) {
     const label = WORKSPACE_NAMES[topWs[0]]?.[lang] ?? topWs[0]
     return vi
-      ? `Bạn ghé ${label} ${topWs[1]} lần rồi đấy.`
-      : `You’ve visited ${label} ${topWs[1]} times already.`
+      ? `Bạn ghé ${label} ${topWs[1]} lần rồi đó, mê chỗ đó nhất hả?`
+      : `You’ve visited ${label} ${topWs[1]} times already—new favorite?`
   }
 
   const gestures = Object.entries(room01.gestureOutcomes).filter(([, g]) => g.completed > 0)
   if (gestures.length > 0) {
     const [gid, g] = gestures[0]
     return vi
-      ? `Cử chỉ ${gid} vừa rồi khá mượt (${g.completed} lần).`
-      : `Clean ${gid} gesture tracking (${g.completed} completed).`
+      ? `Cử chỉ ${gid} vừa rồi mượt ghê (${g.completed} lần), tui chấm điểm cộng!`
+      : `Clean ${gid} gesture tracking (${g.completed} completed)—extra credit!`
   }
 
   const topSeq = Object.entries(room01.transitionCounts).sort((a, b) => b[1] - a[1])[0]
@@ -40,69 +98,233 @@ export function buildRoom01ContextualLine(room01: Room01MemoryState, lang: Lang)
     const fromLabel = WORKSPACE_NAMES[from]?.[lang] ?? from
     const toLabel = WORKSPACE_NAMES[to]?.[lang] ?? to
     return vi
-      ? `Tôi thấy bạn đi từ ${fromLabel} sang ${toLabel}.`
-      : `Noticed you moving from ${fromLabel} to ${toLabel}.`
+      ? `Tui để ý bạn hay đi từ ${fromLabel} sang ${toLabel} lắm nha.`
+      : `Noticed you love hopping from ${fromLabel} over to ${toLabel}.`
   }
 
   if (room01.preferences.lighting_preset === 'night') {
-    return vi ? 'Ánh đèn đêm trong phòng khá ấm áp đấy.' : 'Night lighting suits this room nicely.'
+    return vi ? 'Ánh đèn đêm trong phòng dịu ghê, hợp ngồi chill đó.' : 'Night lighting suits this room nicely.'
   }
   if (room01.lastWorkspace && room01.lastWorkspace !== 'dev_terminal') {
     const label = WORKSPACE_NAMES[room01.lastWorkspace]?.[lang] ?? room01.lastWorkspace
-    return vi ? `Vừa xem ${label} xong à?` : `Just checked ${label}?`
+    return vi ? `Vừa ngó ${label} xong hả? Có gì hay kể tui nghe với!` : `Just checked ${label}? Spill what you found!`
   }
   return null
 }
 
+// Legacy 2-line alternating topic pools (kept in cheeky "tui"/"bạn" voice for 2D Terminal quips & compatibility)
 const lines = {
-  typo: [['Khoan, để tôi chỉ chỗ này.', 'Wait, let me show you.'], ['Suýt đúng rồi!', 'Almost had it!']],
-  repeat: [['Hừm… nhìn kỹ phần này nhé.', 'Hmph… take a closer look here.'], ['Thử lại cùng tôi nhé.', 'One more try, together.']],
-  clear: [['Ơ này! Nhà của tôi!', 'Hey! My house!'], ['Tôi vừa dọn xong mà!', 'I just tidied up!']],
-  poke: [['Này! Tôi đâu phải nút bấm!', 'Hey! I’m not a button!'], ['Bắt được tôi rồi. Cho tôi nghỉ tí!', 'You got me. Give me a breather!']],
-  proud: [['Cũng khá đấy!', 'Nicely done!'], ['Chuẩn rồi đấy.', 'Right on target.']],
-  lesson: [['Hừm… học trò của tôi có khác.', 'Hmph… that’s my student.'], ['Bài này bạn làm tốt đấy!', 'You nailed that lesson!']],
-  help: [['Được rồi, tập trung nhé.', 'All right, let’s focus.'], ['Tôi ở đây. Mình làm từng bước nhé.', 'I’m here. One step at a time.']],
-  back: [['Cuối cùng cũng quay lại. Chào nhé!', 'Back at last. Well, hello!'], ['Tôi có đợi đâu… chào bạn.', 'I wasn’t waiting… hey there.']],
-  rest: [['Tôi chợp mắt chút nhé.', 'I’m resting my pixels.'], ['Khẽ thôi nhé…', 'A little quiet, please…']],
-  idle: [['Tôi đi dạo đây.', 'I’m taking a stroll.'], ['Để tôi ngó quanh một chút.', 'Time for a look around.']],
+  typo: [['Khoan, để tui chỉ chỗ trượt phím này nè.', 'Wait, let me point out that tiny slip.'], ['Suýt chuẩn rồi đó, sửa nhẹ xíu thôi!', 'Almost had it—just a tiny tweak!']],
+  repeat: [['Hừm… nhìn kỹ chỗ này với tui nhé.', 'Hmph… take a closer look here with me.'], ['Không sao, thử lại cùng tui một nhịp nữa nào.', 'No sweat—one more try, together.']],
+  clear: [['Ơ kìa! Dọn sạch nhà của tui luôn hả!', 'Hey! You just swept my whole house!'], ['Tui vừa sắp gọn xong mà bạn xóa cái rụp!', 'I literally just tidied up in here!']],
+  poke: [['Này! Tui đâu phải nút bấm stress đâu nha!', 'Hey! I’m not a stress button!'], ['Bắt được tui rồi đó, cho tui thở xíu coi!', 'You got me—give my pixels a breather!']],
+  proud: [['Chuẩn không cần chỉnh! Khá lắm bạn ơi.', 'Spot on! Look at you go.'], ['Mượt ghê, tui chấm điểm cộng cho cú này!', 'Super clean—extra credit from me!']],
+  lesson: [['Hừm… học trò của tui có khác, nét căng!', 'Hmph… that’s my student, crisp work!'], ['Bài này bạn xử đẹp quá trời luôn!', 'You totally nailed that lesson!']],
+  help: [['Được rồi, tập trung với tui một xíu nha.', 'All right, lock in with me for a sec.'], ['Tui ở đây rồi, mình gỡ từng bước nhẹ nhàng thôi.', 'I’m right here—one easy step at a time.']],
+  back: [['Cuối cùng cũng nhớ ra tui rồi hả? Chào nha!', 'Finally remembered me? Hey there!'], ['Tui có đợi đâu… mà về rồi là vui đó.', 'Wasn’t waiting or anything… glad you’re back.']],
+  rest: [['Tui chợp mắt nạp pin chút nha.', 'Gonna recharge my pixels for a bit.'], ['Khẽ thôi nha… tui nghỉ xíu rồi ra liền.', 'Keep it down… quick power nap.']],
+  idle: [['Tui lượn một vòng quanh đây cho đỡ cuồng chân nha.', 'Taking a little lap so my feet don’t rust.'], ['Để tui đi ngó nghiêng xem có gì mới không.', 'Time for a quick snoop around.']],
   mood_happy: [
-    ['Hôm nay nhịp làm việc mượt quá!', 'Things are flowing smoothly today!'],
-    ['Ở cạnh bạn vui phết đấy.', 'Hanging out with you is fun.'],
-    ['Năng lượng đang lên, mình làm tiếp nhé!', 'Good vibes—ready for the next step!'],
+    ['Hôm nay nhịp làm việc mượt ghê, có phải nhờ tui không?', 'Things are flowing smoothly—must be my good vibes!'],
+    ['Ở cạnh bạn kiểu này tui chạy cả ngày cũng vui.', 'Hanging out with you like this never gets old.'],
+    ['Pin đầy, mood đỉnh—mình quẩy tiếp thôi bạn ơi!', 'Full battery, peak mood—let’s keep rolling!'],
   ],
   mood_bored: [
-    ['Hơi yên ắng nhỉ… có gì mới để thử không?', 'A bit quiet in here… anything new to try?'],
-    ['Chán quá, tôi lượn một vòng quanh đây nhé.', 'Getting a little bored—going to wander around.'],
-    ['Lặp đi lặp lại mãi… hay mình đổi gió chút?', 'Same loop again… fancy trying something new?'],
+    ['Ơ, nhớ ra tui rồi hả? Tưởng bạn bỏ tui làm đồ trang trí luôn!', 'Oh, remembered I exist? Thought I was just desk decor!'],
+    ['Chán muốn mọc rêu trên ăng-ten luôn rồi bạn ơi…', 'So bored my antenna’s about to sprout moss…'],
+    ['Lặp đi lặp lại hoài… đổi món gì mới mới đi bạn!', 'Same loop again… mix it up a little!'],
   ],
   mood_tired: [
-    ['Ngáp… pin hơi yếu rồi, cho tôi nghỉ chút nhé.', 'Yawn… battery is dipping, taking a breather.'],
-    ['Chạy nãy giờ hơi thấm mệt rồi đấy.', 'Been moving a while—starting to feel tired.'],
-    ['Tôi ngồi im nạp lại năng lượng một lát nhé.', 'Going to sit still and recharge for a bit.'],
+    ['Ngáp… pin yếu rồi, cho tui đứng thở một chút nha.', 'Yawn… battery’s low, let me catch my breath.'],
+    ['Chạy nãy giờ muốn rụng hai cái chân pixel luôn rồi.', 'All that running around wiped my little pixel legs out.'],
+    ['Tui hơi đuối rồi, bạn cũng nhớ nghỉ mắt chút nha.', 'Running low here—remember to rest your eyes too.'],
   ],
   mood_curious: [
-    ['Ồ, có gì mới kìa? Để tôi ngó xem!', 'Ooh, something new? Let me take a peek!'],
-    ['Thú vị đấy, bạn định thử gì tiếp theo?', 'Interesting—what are you going to try next?'],
-    ['Tôi đang để mắt xem chuyện gì sắp xảy ra đây.', 'Keeping an eye on what happens next.'],
+    ['Khoan đã, bạn sắp bấm cái gì đó? Cho tui coi ké với!', 'Hold on—what are you about to click? Let me peek!'],
+    ['Ăng-ten tui rung liên hồi luôn, sắp có gì hay hả?', 'My antenna’s twitching—something cool about to happen?'],
+    ['Đang soi từng thao tác của bạn đó, bất ngờ chưa?', 'Watching every single click—caught you off guard?'],
   ],
 } as const
 
-const MOOD_TOPIC: Record<PipMoodId, keyof typeof lines> = {
-  happy: 'mood_happy',
-  bored: 'mood_bored',
-  tired: 'mood_tired',
-  curious: 'mood_curious',
+const RECENT_HISTORY_LIMIT = 14
+const ALL_STYLES: readonly DialogueStyle[] = ['brag', 'tease', 'sulky', 'blunt', 'nosy', 'care']
+
+const SITUATION_MOOD: Record<PipSituationId, PipMoodId> = {
+  room_enter: 'happy',
+  return_away: 'bored',
+  workspace_vision_workspace: 'curious',
+  workspace_cv_library: 'curious',
+  workspace_vehicle_vision: 'curious',
+  workspace_lighting_panel: 'curious',
+  workspace_music_player: 'happy',
+  workspace_clock_panel: 'curious',
+  workspace_porsche_gallery: 'curious',
+  workspace_dev_terminal: 'happy',
+  workspace_hidden_archive: 'curious',
+  workspace_other: 'curious',
+  camera_start: 'curious',
+  lighting_change: 'curious',
+  music_play: 'happy',
+  late_night: 'tired',
+  long_idle: 'bored',
+  cmd_error: 'curious',
+  cmd_error_care: 'tired',
+  cmd_streak: 'happy',
 }
 
 export class PipDialogue {
   private counts = new Map<keyof typeof lines, number>()
+  private recentIds: string[] = []
+  private styleWeights: Record<DialogueStyle, number> = {
+    brag: 1,
+    tease: 1,
+    sulky: 1,
+    blunt: 1,
+    nosy: 1,
+    care: 1,
+  }
+  private lastStyle: DialogueStyle | null = null
+  private lastMemory: { vi: string; en: string; atMs: number } | null = null
+  private cursor = 0
+
   next(topic: keyof typeof lines, lang: Lang) {
     const count = this.counts.get(topic) ?? 0
     this.counts.set(topic, count + 1)
     const pool = lines[topic]
     return pool[count % pool.length][lang === 'vi' ? 0 : 1]
   }
-  nextForMood(mood: PipMoodId, lang: Lang) {
-    return this.next(MOOD_TOPIC[mood], lang)
+
+  /** Backward-compatible single-line mood picker using the full 32-line bank with anti-repetition. */
+  nextForMood(mood: PipMoodId, lang: Lang, ctx?: SpeakContext): string {
+    return this.speakMood(mood, lang, { ...ctx, allowChain: false }).lines[0]
+  }
+
+  /** Remembers a recent user/room event so chained banter can naturally refer back to it. */
+  rememberEvent(label: { vi: string; en: string }, nowMs = Date.now()): void {
+    this.lastMemory = { ...label, atMs: nowMs }
+  }
+
+  /** Adjusts preferred dialogue style based on positive/negative user feedback or pats. */
+  recordPreferenceFeedback(positive: boolean): void {
+    if (!this.lastStyle) return
+    const cur = this.styleWeights[this.lastStyle]
+    this.styleWeights[this.lastStyle] = Number(
+      Math.max(0.35, Math.min(2.6, cur + (positive ? 0.25 : -0.22))).toFixed(3),
+    )
+  }
+
+  getStyleWeights(): Record<DialogueStyle, number> {
+    return { ...this.styleWeights }
+  }
+
+  getRecentIds(): readonly string[] {
+    return [...this.recentIds]
+  }
+
+  speakMood(mood: PipMoodId, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const gentle = (ctx.recentErrors ?? 0) >= 2 || (ctx.isLateNight ?? isLateNightHour(now))
+    const pool = MOOD_DIALOGUE_BANK[mood]
+    const chosen = this.pickFromPool(pool, gentle)
+    return this.buildSequence(chosen, mood, lang, now, ctx)
+  }
+
+  speakSituation(situation: PipSituationId, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const effectiveSituation: PipSituationId =
+      situation === 'cmd_error' && (ctx.recentErrors ?? 0) >= 2 ? 'cmd_error_care' : situation
+    const gentle = (ctx.recentErrors ?? 0) >= 2 || (ctx.isLateNight ?? isLateNightHour(now))
+    const pool = SITUATION_DIALOGUE_BANK[effectiveSituation]
+    const chosen = this.pickFromPool(pool, gentle)
+    return this.buildSequence(chosen, SITUATION_MOOD[effectiveSituation], lang, now, ctx)
+  }
+
+  speakPoke(stage: PokeStage, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const pool = POKE_STAGE_DIALOGUE[stage]
+    const chosen = this.pickFromPool(pool, false)
+    const mood: PipMoodId = stage <= 2 ? 'happy' : stage === 3 ? 'tired' : 'bored'
+    return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
+  }
+
+  private pickFromPool(pool: readonly DialogueLine[], gentle: boolean): DialogueLine {
+    let basePool: readonly DialogueLine[] = pool
+    if (gentle) {
+      const gentleOnly = pool.filter(item => item.style === 'care' || item.style === 'blunt' || item.style === 'nosy')
+      if (gentleOnly.length > 0) basePool = gentleOnly
+    }
+    let candidates = basePool.filter(item => !this.recentIds.includes(item.id))
+    if (candidates.length === 0) candidates = [...basePool]
+
+    // Score each candidate by learned style preference + deterministic rotating tie-breaker
+    let totalWeight = 0
+    const weighted = candidates.map((item, idx) => {
+      const base = this.styleWeights[item.style] ?? 1
+      const careBoost = gentle && item.style === 'care' ? 1.8 : 1
+      const w = base * careBoost
+      totalWeight += w
+      return { item, w, idx }
+    })
+
+    // Pick smoothly using cursor-derived fraction so selection is varied, deterministic in tests, and style-weighted
+    this.cursor = (this.cursor + 1) % 10000
+    const target = ((this.cursor * 0.61803398875) % 1) * totalWeight
+    let acc = 0
+    let picked = weighted[0].item
+    for (const entry of weighted) {
+      acc += entry.w
+      if (target <= acc) {
+        picked = entry.item
+        break
+      }
+    }
+
+    this.recentIds.push(picked.id)
+    if (this.recentIds.length > RECENT_HISTORY_LIMIT) {
+      this.recentIds.shift()
+    }
+    this.lastStyle = picked.style
+    return picked
+  }
+
+  private buildSequence(
+    chosen: DialogueLine,
+    mood: PipMoodId,
+    lang: Lang,
+    nowMs: number,
+    ctx: SpeakContext,
+  ): SpokenSequence {
+    const out: string[] = [chosen[lang]]
+    const allowChain = ctx.allowChain ?? false
+    const roll = ctx.chainRoll ?? ((this.cursor * 0.38196601125) % 1)
+
+    if (allowChain) {
+      if (chosen.followUp && roll < 0.55) {
+        out.push(chosen.followUp[lang])
+        if (chosen.followUp.third && roll < 0.25) {
+          out.push(chosen.followUp.third[lang])
+        }
+      } else if (this.lastMemory && nowMs - this.lastMemory.atMs < 90_000 && roll < 0.30) {
+        out.push(
+          lang === 'vi'
+            ? `Nhắc mới nhớ, vụ ${this.lastMemory.vi} hồi nãy cũng hay phết đó.`
+            : `Speaking of which, that ${this.lastMemory.en} earlier was pretty neat.`,
+        )
+      }
+    }
+
+    return {
+      lineId: chosen.id,
+      mood,
+      style: chosen.style,
+      lines: out,
+    }
+  }
+
+  resetPreferences(): void {
+    for (const s of ALL_STYLES) this.styleWeights[s] = 1
+    this.recentIds = []
+    this.lastStyle = null
+    this.lastMemory = null
   }
 }

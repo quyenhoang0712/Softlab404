@@ -3,6 +3,7 @@ import type { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
+import type { PokeStage } from '../pip'
 import type { ReconstructionStage } from '../transition/types'
 import { createBuddyDriver, type BuddyMode } from './deskBuddy'
 import { findInteractiveTarget, targetAlong, type InteractiveTarget } from './hitbox'
@@ -70,7 +71,7 @@ export function useRoomPicking({
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
-  onPetPip?: () => void
+  onPetPip?: (stage: PokeStage) => void
   onHoverAnchor?: (point: { x: number; y: number } | null) => void
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void
@@ -82,6 +83,7 @@ export function useRoomPicking({
   const hoveredPipRef = useRef(false)
   // When the pointer last went down on PIP (so a step out from under the pointer still counts as a click).
   const pipPressRef = useRef(0)
+  const pipPokeRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 })
   // The pointer is over the canvas and not dragging the view: PIP may walk in or out from under it.
   const pointerInsideRef = useRef(false)
   const draggingRef = useRef(false)
@@ -180,14 +182,22 @@ export function useRoomPicking({
     invalidate()
   }
 
-  /** A click on PIP: it stops, faces the camera and hops happily (like a head pat), without opening Terminal. */
+  /** A click on PIP: escalating reaction (1: happy, 2: ticklish, 3: annoyed, 4: pouting away), never opening Terminal. */
   function selectPip() {
     pipPressRef.current = 0
     updateHoveredObject(NO_TARGET)
+    const now = performance.now()
+    const poke = pipPokeRef.current
+    const count = now - poke.lastAt > 12_000 ? 1 : poke.count + 1
+    pipPokeRef.current = { count, lastAt: now }
+    const stage: PokeStage = count <= 2 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : 4
     const live = buddyLiveRef.current
-    if (live) buddy.react('click', pipNow(), cameraYaw())
+    if (live) {
+      const reaction = stage === 1 ? 'click' : stage === 2 ? 'tickle' : stage === 3 ? 'annoyed' : 'pout'
+      buddy.react(reaction, pipNow(), cameraYaw())
+    }
     invalidate()
-    onPetPip?.()
+    onPetPip?.(stage)
   }
 
   const canInteract = () => view === 'room' && !paused && revealStage === 'active'

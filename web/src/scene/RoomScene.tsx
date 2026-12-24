@@ -15,7 +15,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
-import { usePip, type PipMoodId } from '../pip'
+import { usePip, type PipMoodId, type PokeStage } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
@@ -46,7 +46,8 @@ interface SceneProps {
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
-  onPetPip?: () => void
+  onPetPip?: (stage: PokeStage) => void
+  speakingMood?: PipMoodId | null
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void
   /**
@@ -316,9 +317,9 @@ export default function RoomScene(props: SceneProps) {
   const { lang } = useI18n()
   const pip = usePip()
   const { onPetPip } = props
-  const handlePetPip = useCallback(() => {
-    pip.handleHeadPat(lang)
-    onPetPip?.()
+  const handlePetPip = useCallback((stage: PokeStage) => {
+    if (stage <= 2) pip.handleHeadPat(lang)
+    onPetPip?.(stage)
   }, [pip, lang, onPetPip])
   const pipMetaRef = useRef<PipScreenMeta>({
     obs: pip.longTermMemory.room01.totalObservations,
@@ -349,7 +350,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={pip.mood.mood} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || props.revealStage !== 'active'}>
       <MonitorOS

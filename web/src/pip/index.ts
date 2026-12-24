@@ -22,7 +22,24 @@ export { findSpatialPath, measureTerminalEnvironment, SPATIAL_GRAPH } from './sp
 export { PipAutonomousDecisionEngine, AUTONOMOUS_GOALS, GOAL_DEFINITIONS } from './autonomy/decisionEngine'
 export { PipEmotionEngine, PIP_MOOD_IDS, moodToDefaultExpression } from './autonomy/emotionEngine'
 export type { PipMoodId, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
-export { PipDialogue } from './autonomy/dialogue'
+export {
+  PipDialogue,
+  computeBubbleDurationMs,
+  getWorkspaceDisplayName,
+  isLateNightHour,
+  workspaceToSituation,
+  MOOD_DIALOGUE_BANK,
+  SITUATION_DIALOGUE_BANK,
+  POKE_STAGE_DIALOGUE,
+} from './autonomy/dialogue'
+export type {
+  DialogueLine,
+  DialogueStyle,
+  PipSituationId,
+  PokeStage,
+  SpeakContext,
+  SpokenSequence,
+} from './autonomy/dialogue'
 export { getPipMood, publishPipMood, watchPipMood } from './moodBridge'
 export { PipInternalStateController, DEFAULT_INTERNAL_STATE } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'

@@ -18,14 +18,18 @@ import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
-import { PipDialogue, watchPipMood, type PipMoodId } from '../../../pip'
-
-const PIP_MOOD_TAG: Record<PipMoodId, { vi: string; en: string }> = {
-  happy: { vi: 'Vui', en: 'Happy' },
-  bored: { vi: 'Chán', en: 'Bored' },
-  tired: { vi: 'Mệt', en: 'Tired' },
-  curious: { vi: 'Tò mò', en: 'Curious' },
-}
+import {
+  getWorkspaceDisplayName,
+  isLateNightHour,
+  PipDialogue,
+  watchPipMood,
+  workspaceToSituation,
+  type PipMoodId,
+  type PokeStage,
+  type SpokenSequence,
+} from '../../../pip'
+import { softlabCore, type CoreEventMap } from '../../../core'
+import { Pip3DBubble } from './Pip3DBubble'
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -115,10 +119,20 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ mood: PipMoodId; text: string } | null>(null)
-  const pipSpeechTimerRef = useRef<number | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[] } | null>(null)
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 960, height: 640 })
+  const pipSpeechIdRef = useRef(0)
+  const lastPipSpokeAtRef = useRef(0)
+  const lastUserActionAtRef = useRef(Date.now())
+  const lastScrollAtRef = useRef(0)
+  const lastKeyAtRef = useRef(0)
+  const recentErrorsRef = useRef(0)
+  const cmdStreakRef = useRef(0)
+  const greetedRoomRef = useRef(false)
+  const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
   if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue()
+  const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
   const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
   const handleModelsProgress = useCallback((progress: GlbProgress) => {
@@ -205,30 +219,168 @@ function VisionRoomShell({
     }, 3200)
   }, [])
 
-  const showPipSpeech = useCallback((mood: PipMoodId, text: string, durationMs = 4200) => {
-    if (pipSpeechTimerRef.current) window.clearTimeout(pipSpeechTimerRef.current)
-    setPipSpeech({ mood, text })
-    pipSpeechTimerRef.current = window.setTimeout(() => {
-      setPipSpeech(null)
-      pipSpeechTimerRef.current = null
-    }, durationMs)
+  const canPipSpeakFreely = useCallback(() => {
+    const now = Date.now()
+    if (!visible || !ready || failed || view !== 'room' || vision.expanded || Boolean(vision.activeWorkspace)) return false
+    if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
+    return true
+  }, [visible, ready, failed, view, vision.expanded, vision.activeWorkspace])
+
+  const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
+
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number }) => {
+    const now = Date.now()
+    const minGap = opts?.minGapMs ?? 14_000
+    if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return
+    lastPipSpokeAtRef.current = now
+    pipSpeechIdRef.current += 1
+    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines })
+  }, [])
+
+  // Track stage size for responsive 3D bubble clamping (desktop & mobile)
+  useLayoutEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+    const sync = () => setStageSize({ width: el.clientWidth, height: el.clientHeight })
+    sync()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Track typing/scrolling/pointer activity so PIP never interrupts focused reading/typing
+  useEffect(() => {
+    const onKey = () => { lastKeyAtRef.current = Date.now(); lastUserActionAtRef.current = Date.now() }
+    const onScroll = () => { lastScrollAtRef.current = Date.now(); lastUserActionAtRef.current = Date.now() }
+    const onPointer = () => { lastUserActionAtRef.current = Date.now() }
+    window.addEventListener('keydown', onKey, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    window.addEventListener('pointerdown', onPointer, { passive: true })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('pointerdown', onPointer)
+    }
   }, [])
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-      if (pipSpeechTimerRef.current) window.clearTimeout(pipSpeechTimerRef.current)
       musicEngine.stopAndCleanup()
     }
   }, [])
 
+  // Greeting on entering the 3D room (switches to caring late-night greeting after 23:00 / before 05:00)
+  useEffect(() => {
+    if (!ready || !visible || failed || greetedRoomRef.current) return
+    greetedRoomRef.current = true
+    const timer = window.setTimeout(() => {
+      if (!canPipSpeakFreely() || !pipDialogueRef.current) return
+      const now = Date.now()
+      const sit = isLateNightHour(now) ? 'late_night' : 'room_enter'
+      const seq = pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true })
+      emitPipSequence(seq, { urgent: true })
+    }, 1400)
+    return () => window.clearTimeout(timer)
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang])
+
   // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
     if (state.mood === prevMood) return
-    if (vision.expanded || Boolean(vision.activeWorkspace) || view !== 'room') return
-    const line = pipDialogueRef.current?.nextForMood(state.mood, lang)
-    if (line) showPipSpeech(state.mood, line, 4400)
-  }), [lang, showPipSpeech, view, vision.activeWorkspace, vision.expanded])
+    if (!canPipSpeakFreely() || !pipDialogueRef.current) return
+    const now = Date.now()
+    const seq = pipDialogueRef.current.speakMood(state.mood, lang, {
+      nowMs: now,
+      recentErrors: recentErrorsRef.current,
+      allowChain: true,
+    })
+    emitPipSequence(seq, { minGapMs: 18_000 })
+  }), [lang, canPipSpeakFreely, emitPipSequence])
+
+  // Situational 3D comments from Core Event Bus (workspace visits, camera, lighting, terminal streaks/errors)
+  useEffect(() => softlabCore.readOnlyEvents.onAny(event => {
+    const dlg = pipDialogueRef.current
+    if (!dlg) return
+    const now = event.timestamp
+    if (event.type === 'terminal.command.executed') {
+      const p = event.payload as CoreEventMap['terminal.command.executed']
+      if (p.ok) {
+        recentErrorsRef.current = 0
+        cmdStreakRef.current += 1
+        if (cmdStreakRef.current >= 3 && canPipSpeakFreely()) {
+          emitPipSequence(dlg.speakSituation('cmd_streak', lang, { nowMs: now, allowChain: true }), { minGapMs: 16_000 })
+        }
+      } else {
+        cmdStreakRef.current = 0
+        recentErrorsRef.current += 1
+        if (canPipSpeakFreely()) {
+          emitPipSequence(dlg.speakSituation('cmd_error', lang, { nowMs: now, recentErrors: recentErrorsRef.current }), { minGapMs: 12_000 })
+        }
+      }
+      return
+    }
+    if (event.type === 'room.workspace.closed') {
+      const p = event.payload as CoreEventMap['room.workspace.closed']
+      dlg.rememberEvent({
+        vi: `xem ${getWorkspaceDisplayName(p.workspace, 'vi')}`,
+        en: `checking ${getWorkspaceDisplayName(p.workspace, 'en')}`,
+      }, now)
+      if (canPipSpeakFreely()) {
+        emitPipSequence(dlg.speakSituation(workspaceToSituation(p.workspace), lang, { nowMs: now, allowChain: true }), { minGapMs: 15_000 })
+      }
+      return
+    }
+    if (event.type === 'camera.started') {
+      dlg.rememberEvent({ vi: 'bật camera', en: 'camera session' }, now)
+      if (canPipSpeakFreely()) {
+        emitPipSequence(dlg.speakSituation('camera_start', lang, { nowMs: now }), { minGapMs: 15_000 })
+      }
+      return
+    }
+    if (event.type === 'room.preference.changed') {
+      const p = event.payload as CoreEventMap['room.preference.changed']
+      if (p.key === 'lighting_preset' || p.key === 'desk_lamp' || p.key === 'light_bar') {
+        dlg.rememberEvent({ vi: 'đổi đèn phòng', en: 'changing the lights' }, now)
+        if (canPipSpeakFreely()) {
+          emitPipSequence(dlg.speakSituation('lighting_change', lang, { nowMs: now }), { minGapMs: 14_000 })
+        }
+      }
+    }
+  }), [lang, canPipSpeakFreely, emitPipSequence])
+
+  // Detect returning to the tab after a long absence (>= 3 min) -> trigger return_away banter
+  useEffect(() => {
+    let hiddenAt = 0
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current) {
+        const now = Date.now()
+        const sit = isLateNightHour(now) ? 'late_night' : 'return_away'
+        emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true }), { urgent: true })
+      }
+      hiddenAt = 0
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [canPipSpeakFreely, emitPipSequence, lang])
+
+  // Gentle idle / late-night check when user sits still in the 3D room
+  useEffect(() => {
+    if (!ready || !visible || failed) return
+    const id = window.setInterval(() => {
+      if (!canPipSpeakFreely() || !pipDialogueRef.current) return
+      const now = Date.now()
+      const idleMs = now - lastUserActionAtRef.current
+      if (idleMs < 55_000) return
+      const sit = isLateNightHour(now) ? 'late_night' : 'long_idle'
+      emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true }), { minGapMs: 42_000 })
+    }, 20_000)
+    return () => window.clearInterval(id)
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang])
 
   // PIP knocked something over: its "oops", and a button that stands it back up. Asleep on the
   // chair: a button that wakes it. Shocked off the scope: just the "bzzt".
@@ -258,10 +410,18 @@ function VisionRoomShell({
     })
   }), [lang, showRoomToast])
 
-  const handlePetPip = useCallback(() => {
-    const line = pipDialogueRef.current?.nextForMood('happy', lang) ?? (lang === 'vi' ? 'Dễ chịu quá!' : 'That feels nice!')
-    showPipSpeech('happy', line, 3200)
-  }, [lang, showPipSpeech])
+  const handlePetPip = useCallback((stage: PokeStage) => {
+    const dlg = pipDialogueRef.current
+    if (!dlg) return
+    const now = Date.now()
+    lastUserActionAtRef.current = now
+    // Gentle tap right after PIP spoke counts as positive style preference feedback
+    if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
+      dlg.recordPreferenceFeedback(true)
+    }
+    const seq = dlg.speakPoke(stage, lang, { nowMs: now })
+    emitPipSequence(seq, { urgent: true })
+  }, [lang, emitPipSequence])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)
@@ -454,6 +614,16 @@ function VisionRoomShell({
           : 'is-preloading'
 
   const music = useSyncExternalStore(musicEngine.subscribe, musicEngine.getSnapshot)
+  useEffect(() => {
+    const started = music.playing && !prevMusicPlayingRef.current
+    prevMusicPlayingRef.current = music.playing
+    if (!started || !pipDialogueRef.current) return
+    const now = Date.now()
+    pipDialogueRef.current.rememberEvent({ vi: 'bật nhạc', en: 'putting on music' }, now)
+    if (canPipSpeakFreely()) {
+      emitPipSequence(pipDialogueRef.current.speakSituation('music_play', lang, { nowMs: now }), { minGapMs: 14_000 })
+    }
+  }, [music.playing, lang, canPipSpeakFreely, emitPipSequence])
 
   return (
     <main
@@ -591,6 +761,7 @@ function VisionRoomShell({
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
                   onPetPip={handlePetPip}
+                  speakingMood={pipSpeech?.mood ?? null}
                   trackPipBubble={Boolean(pipSpeech) && view === 'room' && !vision.expanded && !vision.activeWorkspace}
                   onPipScreenPos={setPipBubblePos}
                   onHoverAnchor={setPipAnchor}
@@ -614,15 +785,18 @@ function VisionRoomShell({
             </div>
           )}
           {pipSpeech && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
-            <div
-              className={`pip-3d-bubble is-${pipSpeech.mood}`}
-              style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}
-              role="status"
-              aria-live="polite"
-            >
-              <span className="pip-3d-bubble-tag">{PIP_MOOD_TAG[pipSpeech.mood][lang]}</span>
-              <span className="pip-3d-bubble-text">{pipSpeech.text}</span>
-            </div>
+            <Pip3DBubble
+              mood={pipSpeech.mood}
+              lines={pipSpeech.lines}
+              sequenceId={pipSpeech.id}
+              pos={pipBubblePos}
+              stageSize={stageSize}
+              safeTop={hudInsets.top}
+              safeBottom={hudInsets.bottom}
+              lang={lang}
+              reducedMotion={reducedMotion}
+              onDone={clearPipSpeech}
+            />
           )}
           <RoomHotspots
             lang={lang}

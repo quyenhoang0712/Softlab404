@@ -21,7 +21,7 @@ import { createBuddyFx, type SparkBurst } from './buddyFx'
  */
 const DRAWN_HEIGHT = 74
 
-export type DeskBuddyReaction = 'hover' | 'click'
+export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout'
 
 export interface DeskBuddy {
   object: T.Group
@@ -804,21 +804,36 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   }
 
   let currentEmotion: PipMoodId = 'curious'
+  let tickleUntil = -Infinity
+  let annoyedUntil = -Infinity
+  let poutUntil = -Infinity
 
   function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true }: Pose & { applyEmotion?: boolean }) {
     hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
     const em = applyEmotion && !antic && !oops ? EMOTION_PROFILES[currentEmotion] : null
     const emCarry = em && tuck === 0 ? 1 : 0
+    const isTickled = applyEmotion && !antic && !oops && nowSec < tickleUntil
+    const isAnnoyed = applyEmotion && !antic && !oops && nowSec < annoyedUntil
+    const isPouting = applyEmotion && !antic && !oops && nowSec < poutUntil
+    const reactRoll = isTickled
+      ? Math.sin(nowSec * 28) * 0.16 * (1 - tuck)
+      : isAnnoyed
+        ? Math.sin(nowSec * 22) * 0.08 * (1 - tuck)
+        : isPouting
+          ? -0.12 * (1 - tuck)
+          : 0
+    const reactPitch = isAnnoyed ? 0.12 * (1 - tuck) : isPouting ? 0.1 * (1 - tuck) : 0
+    const reactAntenna = isTickled ? Math.sin(nowSec * 30) * 0.35 : isAnnoyed ? -0.22 : isPouting ? 0.28 : 0
     const emBob = em
       ? (em.bob + (currentEmotion === 'happy' ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
       : 0
-    const emRoll = em
+    const emRoll = (em
       ? (em.roll + (currentEmotion === 'happy' ? Math.sin(nowSec * em.bobFreq) * 0.04 : 0)) * emCarry
-      : 0
-    const emPitch = em ? em.pitch * emCarry : 0
+      : 0) + reactRoll
+    const emPitch = (em ? em.pitch * emCarry : 0) + reactPitch
     const emArms = em ? em.arms * emCarry : 0
     const emCalm = em ? Math.min(1, p.calm + em.calm) : p.calm
-    const emAntenna = em ? em.antennaBase + Math.sin(nowSec * em.antennaFreq) * em.antennaAmp : 0
+    const emAntenna = (em ? em.antennaBase + Math.sin(nowSec * em.antennaFreq) * em.antennaAmp : 0) + reactAntenna
 
     const rootY = pos.y + hopY + p.lift
     root.position.set(pos.x, rootY, pos.z)
@@ -846,12 +861,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
     armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
     const gaze = headYaw * 5
+    const eyeScaleYMult = isTickled ? 0.55 : isAnnoyed ? 0.48 : isPouting ? 0.42 : 1
     eyeL.position.set(-11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
-    eyeL.scale.set(p.wide * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1), 1)
-    eyeR.scale.set(p.wide * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1), 1)
-    mouth.position.set(gaze * 0.5, em ? em.mouthY : 17.5, 22.6)
-    mouth.scale.set(em ? em.mouth[0] : 1, em ? em.mouth[1] : 1, 1)
+    eyeL.scale.set(p.wide * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
+    eyeR.scale.set(p.wide * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
+    mouth.position.set(gaze * 0.5, isAnnoyed || isPouting ? 16.8 : em ? em.mouthY : 17.5, 22.6)
+    mouth.scale.set(
+      isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
+      isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
+      1,
+    )
     lie(p.side, p.back)
     // The shadow lies on the surface straight below, smaller and fainter the higher PIP is above it.
     const ground = on ?? groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)
@@ -1058,6 +1078,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       active = true
     }
 
+    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil) active = true
     eyeOpen = Math.min(eyeOpen, played.eyes)
     pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played, ground: perched })
     drawFx(nowSec)
@@ -1146,10 +1167,22 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     }
     if (kind === 'click') {
       if (!jumping) hopStart = nowSec
+    } else if (kind === 'tickle') {
+      tickleUntil = nowSec + 1.25
+      if (!jumping) hopStart = nowSec
+    } else if (kind === 'annoyed') {
+      annoyedUntil = nowSec + 1.65
+      attentionUntil = Math.max(attentionUntil, nowSec + 2.5)
+    } else if (kind === 'pout') {
+      poutUntil = nowSec + 5.2
+      attentionUntil = Math.max(attentionUntil, nowSec + 5.2)
+      nextAction = Math.max(nextAction, attentionUntil)
+      attentionYaw = (faceYaw ?? viewYaw) + Math.PI
     } else if (nowSec - waveStart > WAVE + 1) waveStart = nowSec
   }
 
   function rest() {
+    tickleUntil = annoyedUntil = poutUntil = -Infinity
     dropMischief()
     antic = null
     fx.hide()

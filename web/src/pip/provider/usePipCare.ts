@@ -11,6 +11,7 @@ import type { PipRefs } from './refs'
 
 interface CareDeps {
   interfaceLang: Lang
+  dialogue: PipDialogue
   paused: boolean
   setVisible: Dispatch<SetStateAction<boolean>>
   setAutoModeState: Dispatch<SetStateAction<boolean>>
@@ -30,7 +31,7 @@ interface CareDeps {
 /** Direct care of PIP: show, hide, sleep, pet and play with it, and the ML commands that train, predict or reset it. */
 export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   const {
-    interfaceLang, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
+    interfaceLang, dialogue, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
   } = deps
 
@@ -105,6 +106,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
         positive ? 'explicit_positive' : 'explicit_negative',
       )
       tutor.teaching.recordOutcome(positive ? 1.0 : -1.0)
+      dialogue.recordPreferenceFeedback(positive)
       engines.memory.recordVoluntaryFeedback(positive, 'cli_feedback')
       const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
       engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
@@ -114,7 +116,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       persistModel()
       return entry
     },
-    [playAnimation, flashNote, persistModel, engines],
+    [playAnimation, flashNote, persistModel, engines, dialogue],
   )
 
   const handlePetClick = useCallback(() => {
