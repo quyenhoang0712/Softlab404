@@ -184,6 +184,15 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   const recordTerminalCommand = useCallback(
     (rawCmd: string) => {
       const now = Date.now()
+      // A command run by a button (not typed) also means the visitor moved on from the walkthrough:
+      // end it here, or it stays half-open and keeps PIP's quips and idle life switched off.
+      if (refs.introActive.current) {
+        clearIntroTimer()
+        refs.introActive.current = false
+        const profile = loadVisitorProfile()
+        saveVisitorProfile({ ...profile, introSeen: true, lastVisitMs: now })
+        setSpeechBubble(null)
+      }
       const model = engines.model
       const verb = model.recordCommand(rawCmd, now)
       if (verb === 'pip') {
@@ -200,7 +209,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       }
       persistModel()
     },
-    [visible, autoMode, paused, playAnimation, persistModel, engines],
+    [visible, autoMode, paused, playAnimation, persistModel, engines, refs, clearIntroTimer, setSpeechBubble],
   )
 
   const registerCommandRunner = useCallback((runner: ((cmd: string) => void) | null) => {

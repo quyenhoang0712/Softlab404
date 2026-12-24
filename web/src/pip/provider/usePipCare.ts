@@ -128,7 +128,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     engines.memory.recordPattern('clicks', now)
 
     // Hide-and-seek discovery!
-    if (engines.movement.getCurrentAnchor() === 'behind_edge') {
+    if (engines.movement.getCurrentAnchor() === 'behind_edge' && !refs.introActive.current) {
       engines.memory.recordPattern('hideAndSeekFinds', now)
       const afterFind = engines.internal.onInteraction('lesson_pass')
       engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterFind)
@@ -153,7 +153,10 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       setExpression(mood.anger > 0.9 ? 'rage' : 'angry')
       quip('poke')
       playAnimation('angry')
-      navigateToAnchor(engines.movement.getCurrentAnchor() === 'top_left' ? 'top_right' : 'top_left', true)
+      // Storming off mid-walkthrough would cancel the intro's next step, so PIP stays put until it ends.
+      if (!refs.introActive.current) {
+        navigateToAnchor(engines.movement.getCurrentAnchor() === 'top_left' ? 'top_right' : 'top_left', true)
+      }
       persistModel()
       return
     }
@@ -192,12 +195,12 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       engines.decision.attachActualReward(entry.reward)
       setExpression('proud')
       playAnimation('happy')
-      refs.speechId.current += 1
-      setSpeechBubble({
-        id: refs.speechId.current,
-        text: lang === 'vi' ? 'Dễ chịu quá!' : 'That feels nice!',
-        autoDismissMs: 2600,
-      })
+      // A pat never covers the walkthrough, its choices or a command waiting to be run.
+      if (!refs.introActive.current) {
+        refs.speechId.current += 1
+        const line = { id: refs.speechId.current, text: lang === 'vi' ? 'Dễ chịu quá!' : 'That feels nice!', autoDismissMs: 2600 }
+        setSpeechBubble(prev => (prev?.command || prev?.choices ? prev : line))
+      }
       persistModel()
     },
     [setExpression, playAnimation, persistModel, engines, refs, setSpeechBubble],

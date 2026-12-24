@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { softlabCore } from '../../core'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
@@ -21,13 +21,16 @@ interface AutonomyDeps {
   playAnimation: (id: PipAnimationId) => void
   quip: (topic: Parameters<PipDialogue['next']>[0]) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
-  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number }) => void
+  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean }) => void
   syncSnapshot: () => void
 }
 
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
   const { interfaceLang, visitorTier, muted, visible, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+
+  // The last thing PIP said it noticed about the room, so it isn't said again and again.
+  const lastObservationRef = useRef<string | null>(null)
 
   const runAutonomousCycle = useCallback((): AutonomousDecisionRecord | null => {
     const now = Date.now()
@@ -88,8 +91,9 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     if (canSpeakAutonomously && decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55) {
       refs.lastMoodSpokeAt.current = now
       const r01Line = buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang)
-      if (r01Line && moodState.mood === 'curious') {
-        moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200 })
+      if (r01Line && r01Line !== lastObservationRef.current && moodState.mood === 'curious') {
+        lastObservationRef.current = r01Line
+        moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200, soft: true })
       } else if (moodState.mood === 'bored') {
         quip('mood_bored')
       } else if (moodState.mood === 'curious') {

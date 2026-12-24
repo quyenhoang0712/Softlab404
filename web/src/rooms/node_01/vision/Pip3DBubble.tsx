@@ -19,6 +19,11 @@ export interface Pip3DBubbleProps {
   lines: readonly string[]
   sequenceId: number
   action?: Pip3DBubbleAction
+  secondary?: Pip3DBubbleAction
+  /** Replaces the mood label, e.g. a tour's "2/10". */
+  tag?: string
+  /** Stays until a button is pressed instead of fading after a reading pause. */
+  sticky?: boolean
   pos: { x: number; y: number }
   stageSize: { width: number; height: number }
   safeTop: number
@@ -43,6 +48,9 @@ export function Pip3DBubble({
   lines,
   sequenceId,
   action,
+  secondary,
+  tag,
+  sticky = false,
   pos,
   stageSize,
   safeTop,
@@ -81,6 +89,8 @@ export function Pip3DBubble({
       return () => window.clearTimeout(id)
     }
 
+    if (sticky) return
+
     const baseHold = computeBubbleDurationMs(activeText)
     const holdMs = action ? Math.max(5400, baseHold) : baseHold
     const timer = window.setTimeout(() => {
@@ -92,7 +102,7 @@ export function Pip3DBubble({
       }
     }, holdMs)
     return () => window.clearTimeout(timer)
-  }, [activeText, charCount, lineIdx, lines, reducedMotion, action])
+  }, [activeText, charCount, lineIdx, lines, reducedMotion, action, sticky])
 
   // Measure rendered bubble dimensions so clamping is exact on desktop & mobile
   useLayoutEffect(() => {
@@ -126,7 +136,7 @@ export function Pip3DBubble({
   return (
     <div
       ref={bubbleRef}
-      className={`pip-3d-bubble is-${mood}${flipBelow ? ' is-below' : ''}`}
+      className={`pip-3d-bubble is-${mood}${flipBelow ? ' is-below' : ''}${action || secondary ? ' has-actions' : ''}`}
       style={{
         left: `${Math.round(clampedX)}px`,
         top: `${Math.round(clampedY)}px`,
@@ -135,16 +145,21 @@ export function Pip3DBubble({
       role="status"
       aria-live="polite"
     >
-      <span className="pip-3d-bubble-tag">{PIP_MOOD_TAG[mood][lang]}</span>
+      <span className="pip-3d-bubble-tag">{tag ?? PIP_MOOD_TAG[mood][lang]}</span>
       <span className="pip-3d-bubble-text">{shownText}</span>
-      {action && (
-        <button
-          type="button"
-          className="pip-3d-bubble-action"
-          onClick={action.onClick}
-        >
-          {action.label}
-        </button>
+      {(action || secondary) && (
+        <span className="pip-3d-bubble-actions">
+          {secondary && (
+            <button type="button" className="pip-3d-bubble-action is-quiet" onClick={secondary.onClick}>
+              {secondary.label}
+            </button>
+          )}
+          {action && (
+            <button type="button" className="pip-3d-bubble-action" onClick={action.onClick}>
+              {action.label}
+            </button>
+          )}
+        </span>
       )}
     </div>
   )

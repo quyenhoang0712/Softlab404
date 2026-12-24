@@ -2,6 +2,7 @@ import type { Lang } from '../../i18n'
 import type { PipMoodId } from './emotionEngine'
 import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
+import { INTERACTIVE_LIST } from '../../rooms/node_01/vision/interactions'
 import {
   MOOD_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
@@ -15,10 +16,12 @@ import {
 export type { DialogueLine, DialogueStyle, PipSituationId, PokeStage } from './dialogueBank'
 export { MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK } from './dialogueBank'
 
-// Tool names come straight from the shared registry so PIP says exactly what the room's labels say.
-const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = Object.fromEntries(
-  TOOL_REGISTRY.map(tool => [tool.id, tool.title]),
-)
+// Tool names come straight from the shared registry so PIP says exactly what the room's labels say;
+// the lab stations aren't tools there, so they go by their object's name.
+const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = Object.fromEntries([
+  ...INTERACTIVE_LIST.map(meta => [meta.workspace, meta.name] as const),
+  ...TOOL_REGISTRY.map(tool => [tool.id, tool.title] as const),
+])
 
 export function isLateNightHour(nowMs = Date.now()): boolean {
   const hour = new Date(nowMs).getHours()
@@ -172,6 +175,34 @@ const SITUATION_MOOD: Record<PipSituationId, PipMoodId> = {
   cmd_streak: 'happy',
 }
 
+/** What one PipDialogue has said lately, kept across page loads so a new visit doesn't open on the same line. */
+export interface DialogueHistory {
+  recent: string[]
+  cursor: number
+}
+
+export function dialogueHistoryStore(key: string) {
+  return {
+    load(): DialogueHistory | null {
+      try {
+        const raw = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+        const parsed = raw ? (JSON.parse(raw) as Partial<DialogueHistory>) : null
+        if (!parsed || !Array.isArray(parsed.recent) || typeof parsed.cursor !== 'number') return null
+        return { recent: parsed.recent.filter(id => typeof id === 'string'), cursor: parsed.cursor }
+      } catch {
+        return null
+      }
+    },
+    save(history: DialogueHistory): void {
+      try {
+        if (typeof window !== 'undefined') window.localStorage.setItem(key, JSON.stringify(history))
+      } catch {
+        // Private mode: PIP just forgets what it said.
+      }
+    },
+  }
+}
+
 export class PipDialogue {
   private counts = new Map<keyof typeof lines, number>()
   private recentIds: string[] = []
@@ -186,6 +217,16 @@ export class PipDialogue {
   private lastStyle: DialogueStyle | null = null
   private lastMemory: { vi: string; en: string; atMs: number } | null = null
   private cursor = 0
+  private readonly history: ReturnType<typeof dialogueHistoryStore> | null
+
+  constructor(history: ReturnType<typeof dialogueHistoryStore> | null = null) {
+    this.history = history
+    const saved = history?.load()
+    if (saved) {
+      this.recentIds = saved.recent.slice(-RECENT_HISTORY_LIMIT)
+      this.cursor = Math.abs(Math.trunc(saved.cursor)) % 10000
+    }
+  }
 
   next(topic: keyof typeof lines, lang: Lang) {
     const count = this.counts.get(topic) ?? 0
@@ -317,6 +358,7 @@ export class PipDialogue {
       this.recentIds.shift()
     }
     this.lastStyle = picked.style
+    this.history?.save({ recent: this.recentIds, cursor: this.cursor })
     return picked
   }
 

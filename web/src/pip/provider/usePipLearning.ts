@@ -4,7 +4,7 @@ import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
-import { publishPipBattery, publishPipMood } from '../moodBridge'
+import { publishPipBattery, publishPipMood, publishPipRoomVisits } from '../moodBridge'
 import { scheduleIntentModelPreload } from '../tutor/intentClassifier'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
@@ -49,7 +49,9 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     setCharging(isCharging)
     publishPipMood(nextMood)
     publishPipBattery(nextInternal.energy, isCharging)
-    setLongTermMemory(engines.memory.getState())
+    const nextMemory = engines.memory.getState()
+    publishPipRoomVisits(nextMemory.room01.workspaceVisits)
+    setLongTermMemory(nextMemory)
     setLastDecision(engines.decision.getLastDecision())
     setDecisionHistory(engines.decision.getDecisionHistory())
     setCurrentGoal(engines.decision.getCurrentGoal())
@@ -83,7 +85,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       longTermMemory: memory.getState(),
     })
     syncSnapshot()
-  }, [syncSnapshot, engines, dialogue])
+  }, [syncSnapshot, engines])
 
   // Fetch the lazily split intent model once the browser is idle after page load
   useEffect(() => {

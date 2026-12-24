@@ -24,6 +24,7 @@ export { PipEmotionEngine, PIP_MOOD_IDS, moodToDefaultExpression } from './auton
 export type { PipMoodId, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
 export {
   PipDialogue,
+  dialogueHistoryStore,
   computeBubbleDurationMs,
   getWorkspaceDisplayName,
   isLateNightHour,
@@ -45,6 +46,8 @@ export {
   publishPipMood,
   watchPipMood,
   getPipBattery,
+  getPipRoomVisits,
+  publishPipRoomVisits,
   publishPipBattery,
   watchPipBattery,
   type PipBatterySnapshot,
@@ -52,4 +55,14 @@ export {
 export { PipInternalStateController, DEFAULT_INTERNAL_STATE, recoverOfflineEnergy } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'
+export {
+  ROOM_TOUR,
+  ROOM_TOUR_OFFER,
+  availableTourStops,
+  favoriteWorkspace,
+  markRoomTourOffered,
+  pickUnvisitedObject,
+  wasRoomTourOffered,
+  type RoomTourStop,
+} from './roomGuide'
 export * from './types'

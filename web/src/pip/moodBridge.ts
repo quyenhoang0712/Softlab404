@@ -110,3 +110,14 @@ export function resetPipMoodBridge(): void {
   currentMood = cloneMood(DEFAULT_MOOD_STATE)
   currentBattery = { energy: 0.82, percent: 82, charging: false, low: false }
 }
+
+// Which workspaces the visitor has opened, so the room can speak to their habits.
+let roomVisits: Readonly<Record<string, number>> = {}
+
+export function publishPipRoomVisits(visits: Readonly<Record<string, number>>): void {
+  roomVisits = { ...visits }
+}
+
+export function getPipRoomVisits(): Readonly<Record<string, number>> {
+  return roomVisits
+}

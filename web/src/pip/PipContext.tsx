@@ -9,7 +9,7 @@ import { useI18n } from '../i18n'
 import type { Lang } from '../i18n'
 import type { PipAnimationStateMachine } from './animation/stateMachine'
 import type { PipExpressionId } from './animation/expressions'
-import { PipDialogue } from './autonomy/dialogue'
+import { dialogueHistoryStore, PipDialogue } from './autonomy/dialogue'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from './autonomy/decisionEngine'
 import type { PipMoodState } from './autonomy/emotionEngine'
 import type { PipInternalState } from './autonomy/internalState'
@@ -130,7 +130,7 @@ const PipContext = createContext<PipContextValue | null>(null)
  */
 export function PipProvider({ children }: { children: ReactNode }) {
   const { lang: interfaceLang } = useI18n()
-  const [dialogue] = useState(() => new PipDialogue())
+  const [dialogue] = useState(() => new PipDialogue(dialogueHistoryStore('softlab.pip.said.v1')))
   const [engines] = useState(createPipEngines)
   const refs = usePipRefs()
 

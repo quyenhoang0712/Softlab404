@@ -1,8 +1,9 @@
 import { copyTextSafely } from '../../../utils/clipboard'
-import { usePublicControls } from '../../../config/publicControls'
+import { toolAvailable, usePublicControls } from '../../../config/publicControls'
+import type { PublicControls } from '../../../config/controlTypes'
 import { track } from '../../../analytics/events'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
@@ -10,7 +11,8 @@ import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact,
 import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
-import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from './interactions'
+import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
 import { WorkspaceHost } from './WorkspaceHost'
@@ -19,10 +21,15 @@ import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestAntic, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
+  dialogueHistoryStore,
+  favoriteWorkspace,
   getPipBattery,
+  getPipRoomVisits,
   getWorkspaceDisplayName,
   isLateNightHour,
+  pickUnvisitedObject,
   PipDialogue,
+  wasRoomTourOffered,
   watchPipBattery,
   watchPipMood,
   workspaceToSituation,
@@ -139,7 +146,7 @@ function VisionRoomShell({
   const greetedRoomRef = useRef(false)
   const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
-  if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue()
+  if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue(dialogueHistoryStore('softlab.pip.said.room.v1'))
   const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
   const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
@@ -205,6 +212,8 @@ function VisionRoomShell({
   }, [vision.expanded, vision.activeWorkspace, view, unfocusMonitor])
 
   const { controls } = usePublicControls()
+  const controlsRef = useRef<PublicControls>(controls)
+  controlsRef.current = controls
   const openStudio = () => {
     vision.setExpanded(true)
   }
@@ -213,6 +222,7 @@ function VisionRoomShell({
     musicEngine.stopAndCleanup()
     vision.setExpanded(false)
     vision.closeWorkspace()
+    endTour()
     onExitToTerminal()
   }
   const exitRef = useRef(handleExit)
@@ -227,22 +237,54 @@ function VisionRoomShell({
     }, 3200)
   }, [])
 
+  // Read through refs, so listeners subscribed earlier still see the room as it is now: a
+  // workspace's "closed" event fires before they are re-subscribed, and was always swallowed.
+  const inRoom = visible && view === 'room' && !vision.expanded && !vision.activeWorkspace
+  const speakGateRef = useRef(false)
+  speakGateRef.current = inRoom && ready && !failed
+  const tourActiveRef = useRef(false)
   const canPipSpeakFreely = useCallback(() => {
     const now = Date.now()
-    if (!visible || !ready || failed || view !== 'room' || vision.expanded || Boolean(vision.activeWorkspace)) return false
+    if (!speakGateRef.current || tourActiveRef.current) return false
     if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
     return true
-  }, [visible, ready, failed, view, vision.expanded, vision.activeWorkspace])
+  }, [])
+
+  // A line left behind when the room goes out of view would hold PIP's mood and reappear stale.
+  useEffect(() => {
+    if (!inRoom) setPipSpeech(null)
+  }, [inRoom])
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
   const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction }) => {
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
-    if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return
+    if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
     setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines, action: opts?.action })
+    return true
+  }, [])
+
+  const suggestedRef = useRef(new Set<InteractiveId>())
+  const idleTurnRef = useRef(0)
+  const isShown = useCallback(
+    (id: InteractiveId) => toolAvailable(controlsRef.current, INTERACTIVE_REGISTRY[id].workspace) && !missingObjects.includes(id),
+    [missingObjects],
+  )
+  const isShownRef = useRef(isShown)
+  isShownRef.current = isShown
+  const tour = usePipRoomTour(lang, isShown)
+  const { offer: offerTour, end: endTour } = tour
+  tourActiveRef.current = tour.active
+  // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
+  useEffect(() => setPipSpeech(null), [tour.active])
+  const openWorkspaceRef = useRef(vision.openWorkspace)
+  openWorkspaceRef.current = vision.openWorkspace
+  const openFromPip = useCallback((workspace: WorkspaceId) => {
+    setPipSpeech(null)
+    openWorkspaceRef.current(workspace)
   }, [])
 
   // Track stage size for responsive 3D bubble clamping (desktop & mobile)
@@ -322,19 +364,38 @@ function VisionRoomShell({
     }
   }), [lang, canPipSpeakFreely, emitPipSequence])
 
-  // Greeting on entering the 3D room (switches to caring late-night greeting after 23:00 / before 05:00)
+  // Greeting on entering the 3D room: the first time, PIP offers to point out what can be clicked;
+  // after that it speaks to the visitor's habit, or cares for a late-night one.
   useEffect(() => {
     if (!ready || !visible || failed || greetedRoomRef.current) return
-    greetedRoomRef.current = true
     const timer = window.setTimeout(() => {
       if (!canPipSpeakFreely() || !pipDialogueRef.current) return
+      greetedRoomRef.current = true
+      if (!wasRoomTourOffered()) {
+        offerTour()
+        return
+      }
       const now = Date.now()
-      const sit = isLateNightHour(now) ? 'late_night' : 'room_enter'
-      const seq = pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true })
+      const late = isLateNightHour(now)
+      const favorite = late ? null : favoriteWorkspace(getPipRoomVisits())
+      if (favorite && toolAvailable(controlsRef.current, favorite)) {
+        const name = getWorkspaceDisplayName(favorite, lang)
+        emitPipSequence(
+          {
+            lineId: 'habit_favorite',
+            mood: 'happy',
+            style: 'nosy',
+            lines: [lang === 'vi' ? `Lại ghé nè! Nay vẫn ${name} như mọi khi hả?` : `Back again! ${name} as usual?`],
+          },
+          { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(favorite) } },
+        )
+        return
+      }
+      const seq = pipDialogueRef.current.speakSituation(late ? 'late_night' : 'room_enter', lang, { nowMs: now, allowChain: true })
       emitPipSequence(seq, { urgent: true })
     }, 1400)
     return () => window.clearTimeout(timer)
-  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang])
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, offerTour, openFromPip])
 
   // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
@@ -428,10 +489,28 @@ function VisionRoomShell({
       const idleMs = now - lastUserActionAtRef.current
       if (idleMs < 55_000) return
       const sit = isLateNightHour(now) ? 'late_night' : 'long_idle'
+      // Now and then, instead of small talk: something clickable they have never opened.
+      if (sit === 'long_idle' && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
+        const id = pickUnvisitedObject(getPipRoomVisits(), suggestedRef.current, isShownRef.current)
+        if (id) {
+          const meta = INTERACTIVE_REGISTRY[id]
+          suggestedRef.current.add(id)
+          emitPipSequence(
+            {
+              lineId: `habit_unvisited_${id}`,
+              mood: 'curious',
+              style: 'nosy',
+              lines: [lang === 'vi' ? `${meta.name.vi} bạn chưa mở lần nào đó. Ngó thử không?` : `You’ve never opened the ${meta.name.en}. Peek?`],
+            },
+            { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(meta.workspace) } },
+          )
+          return
+        }
+      }
       emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true }), { minGapMs: 42_000 })
     }, 20_000)
     return () => window.clearInterval(id)
-  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang])
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
   // PIP's antics (zap, chair nap, knocking mug/tape) all speak through PIP's 3D speech bubble in cheeky voice.
   useEffect(() => watchMischief(event => {
@@ -679,7 +758,8 @@ function VisionRoomShell({
   const isFocused = view === 'focused' || view === 'focusing'
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
   const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace
-  const activeHotspotId = showHotspots ? (hotspotHoveredId ?? hoveredObject) : null
+  const pointedId = hotspotHoveredId ?? hoveredObject
+  const activeHotspotId = showHotspots ? (pointedId ?? tour.focus) : null
 
   useEffect(() => {
     if (!showHotspots) {
@@ -769,6 +849,19 @@ function VisionRoomShell({
 
         <div className="top-actions" role="toolbar" aria-label={lang === 'vi' ? 'Công cụ không gian' : 'Workspace utilities'}>
           <LightingSelect />
+          {ready && !failed && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary ui-btn--icon"
+              disabled={view !== 'room'}
+              aria-pressed={tour.active}
+              onClick={tour.active ? tour.end : tour.start}
+              title={lang === 'vi' ? 'PIP chỉ mấy món bấm được' : 'PIP shows what you can click'}
+              aria-label={lang === 'vi' ? 'PIP chỉ mấy món bấm được' : 'PIP shows what you can click'}
+            >
+              <MousePointerClick size={14} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             className="ui-btn ui-btn--secondary ui-btn--icon hud-music-btn"
@@ -888,7 +981,7 @@ function VisionRoomShell({
                   onPetPip={handlePetPip}
                   speakingMood={pipSpeech?.mood ?? null}
                   trackPipBubble={
-                    (Boolean(pipSpeech) || pipBatteryPeek || pipBattery.charging || pipBattery.low) &&
+                    (Boolean(pipSpeech) || tour.active || pipBatteryPeek || pipBattery.charging || pipBattery.low) &&
                     view === 'room' &&
                     !vision.expanded &&
                     !vision.activeWorkspace
@@ -926,12 +1019,12 @@ function VisionRoomShell({
               <span className="pip-battery-pct">{pipBattery.charging ? '⚡' : ''}{pipBattery.percent}%</span>
             </div>
           )}
-          {pipSpeech && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
+          {(tour.bubble || pipSpeech) && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
             <Pip3DBubble
-              mood={pipSpeech.mood}
-              lines={pipSpeech.lines}
-              sequenceId={pipSpeech.id}
-              action={pipSpeech.action}
+              {...(tour.bubble
+                ? { ...tour.bubble, sticky: true }
+                : { mood: pipSpeech!.mood, lines: pipSpeech!.lines, sequenceId: pipSpeech!.id, action: pipSpeech!.action })}
+              key={tour.bubble ? 'tour' : 'speech'}
               pos={
                 pipBatteryPeek || pipBattery.charging || pipBattery.low
                   ? { x: pipBubblePos.x, y: pipBubblePos.y - 22 }
@@ -949,7 +1042,7 @@ function VisionRoomShell({
             lang={lang}
             visible={showHotspots}
             activeId={activeHotspotId}
-            cursorPos={hotspotHoveredId ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
+            cursorPos={hotspotHoveredId || (tour.focus && !pointedId) ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
             onHoverChange={setHotspotHoveredId}
             onActivate={handleSelectInteractive}
             unavailable={missingObjects}

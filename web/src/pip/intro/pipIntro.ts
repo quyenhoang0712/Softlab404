@@ -66,8 +66,8 @@ export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
     animation: 'curious',
     holdMs: 4200,
     text: {
-      vi: "Gõ 'join lab' là bước vào phòng — tôi cũng ở trong đó, cùng bạn nghịch mấy món đồ thí nghiệm!",
-      en: "Type 'join lab' to step inside — I'll be right there with you to explore the experiments!",
+      vi: "Gõ 'join lab' là bước vào phòng. Đồ trong đó bấm được hết, tôi ở sẵn để chỉ cho!",
+      en: "Type 'join lab' to step inside. Things in there are clickable, and I'll show you around!",
     },
   },
   {

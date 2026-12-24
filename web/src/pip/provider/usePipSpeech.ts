@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
+import type { PipMoodId } from '../autonomy/emotionEngine'
 import type { PipSpeechBubble } from '../FloatingDialogue'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipCommandPrediction } from '../types'
@@ -42,7 +43,11 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || paused || refs.introActive.current) return
     const gap = engines.internal.getState().socialPreference < 0.5 ? 22000 : 9000
     refs.nextQuip.current.set(topic, now + gap)
-    const line = { id: ++refs.speechId.current, text: dialogue.next(topic, interfaceLang), autoDismissMs: 3400 }
+    // Moods draw on the full 30+ line banks; the other topics keep their short alternating pairs.
+    const text = topic.startsWith('mood_')
+      ? dialogue.nextForMood(topic.slice('mood_'.length) as PipMoodId, interfaceLang, { recentErrors: refs.recentErrorCount.current })
+      : dialogue.next(topic, interfaceLang)
+    const line = { id: ++refs.speechId.current, text, autoDismissMs: 3400 }
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
   }, [dialogue, interfaceLang, visible, paused, engines, refs])
 
@@ -55,12 +60,12 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     (
       anchor: SpatialAnchorId,
       text: string,
-      opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number },
+      opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean },
     ) => {
       setVisible(true)
       const show = () => {
         refs.speechId.current += 1
-        setSpeechBubble({
+        const bubble: PipSpeechBubble = {
           id: refs.speechId.current,
           text,
           command: opts?.command ?? null,
@@ -82,7 +87,9 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
                 persistModel()
               }
             : undefined,
-        })
+        }
+        // Idle chatter (soft) waits its turn instead of covering a suggestion or choices.
+        setSpeechBubble(prev => (opts?.soft && (prev?.command || prev?.choices) ? prev : bubble))
       }
       navigateToAnchor(anchor, opts?.urgent ?? true, show)
     },

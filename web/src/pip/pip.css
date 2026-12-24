@@ -836,6 +836,29 @@
   background: rgba(232, 188, 122, 0.28);
 }
 
+/* With buttons, the whole sentence shows and the buttons take their own row. */
+.pip-3d-bubble.has-actions {
+  flex-wrap: wrap;
+  width: max-content;
+}
+
+.pip-3d-bubble.has-actions .pip-3d-bubble-text {
+  flex: 1 1 0;
+  -webkit-line-clamp: unset;
+}
+
+.pip-3d-bubble-actions {
+  display: flex;
+  flex: 1 0 100%;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pip-3d-bubble-action.is-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
 .pip-3d-bubble.is-happy .pip-3d-bubble-tag {
   background: rgba(154, 198, 146, 0.22);
   color: #cfe8c8;
