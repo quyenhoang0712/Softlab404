@@ -73,7 +73,9 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
                 )
                 engines.tutor.teaching.recordOutcome(helpful ? 1.0 : -1.0)
                 engines.memory.recordVoluntaryFeedback(helpful, opts.command ?? anchor)
-                engines.internal.onInteraction(helpful ? 'feedback_pos' : 'feedback_neg')
+                dialogue.recordPreferenceFeedback(helpful)
+                const next = engines.internal.onInteraction(helpful ? 'feedback_pos' : 'feedback_neg')
+                engines.emotion.recordActivity({ kind: helpful ? 'feedback_pos' : 'feedback_neg' }, next)
                 engines.decision.attachActualReward(entry.reward)
                 setExpression(helpful ? 'proud' : 'confused')
                 setSpeechBubble(null)
@@ -84,7 +86,7 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
       }
       navigateToAnchor(anchor, opts?.urgent ?? true, show)
     },
-    [navigateToAnchor, setExpression, persistModel, engines, refs, setVisible, setSpeechBubble],
+    [navigateToAnchor, setExpression, persistModel, engines, refs, setVisible, setSpeechBubble, dialogue],
   )
 
   useEffect(() => {

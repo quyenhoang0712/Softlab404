@@ -204,6 +204,39 @@ export class PipDialogue {
     this.lastMemory = { ...label, atMs: nowMs }
   }
 
+  /**
+   * Seeds dialogue preferences & short-term memory from persisted long-term memory
+   * without erasing or mutating any saved data.
+   */
+  hydrateFromMemory(memory: {
+    interactionPatterns?: { headPats?: number; pokeSpams?: number }
+    voluntaryFeedback?: readonly { helpful: boolean }[]
+    room01?: { lastWorkspace?: string | null }
+  }, nowMs = Date.now()): void {
+    const pats = memory.interactionPatterns?.headPats ?? 0
+    const spams = memory.interactionPatterns?.pokeSpams ?? 0
+    const fb = memory.voluntaryFeedback ?? []
+    const pos = fb.filter(f => f.helpful).length
+    const neg = fb.length - pos
+
+    if (pats >= 3 || pos >= 2) {
+      this.styleWeights.brag = Math.min(2.2, Number((this.styleWeights.brag + 0.18).toFixed(3)))
+      this.styleWeights.tease = Math.min(2.2, Number((this.styleWeights.tease + 0.15).toFixed(3)))
+    }
+    if (neg >= 2 || spams >= 3) {
+      this.styleWeights.care = Math.min(2.2, Number((this.styleWeights.care + 0.25).toFixed(3)))
+      this.styleWeights.tease = Math.max(0.5, Number((this.styleWeights.tease - 0.15).toFixed(3)))
+    }
+    const lastWs = memory.room01?.lastWorkspace
+    if (lastWs && lastWs !== 'dev_terminal') {
+      this.lastMemory = {
+        vi: `xem ${getWorkspaceDisplayName(lastWs, 'vi')}`,
+        en: `checking ${getWorkspaceDisplayName(lastWs, 'en')}`,
+        atMs: nowMs,
+      }
+    }
+  }
+
   /** Adjusts preferred dialogue style based on positive/negative user feedback or pats. */
   recordPreferenceFeedback(positive: boolean): void {
     if (!this.lastStyle) return

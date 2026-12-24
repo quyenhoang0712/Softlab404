@@ -36,6 +36,7 @@ const {
   PipInternalStateController,
   DEFAULT_INTERNAL_STATE,
   PipLongTermMemory,
+  createInitialLongTermMemory,
   PipDialogue,
   PipAutonomousDecisionEngine,
   PIP_EXPRESSION_IDS,
@@ -295,4 +296,48 @@ test('3D DeskBuddy expresses all 4 emotions with distinct face, posture, and wal
   assert.ok(dHappy > dCurious, `happy (${dHappy.toFixed(3)}) should walk faster than curious (${dCurious.toFixed(3)})`)
   assert.ok(dCurious > dBored, `curious (${dCurious.toFixed(3)}) should walk faster than bored (${dBored.toFixed(3)})`)
   assert.ok(dBored > dTired, `bored (${dBored.toFixed(3)}) should walk faster than tired (${dTired.toFixed(3)})`)
+})
+
+test('Every legacy PIP interaction maps logically to the 4-mood emotion system and uses saved history non-destructively', () => {
+  const check = (interaction, activityKind, expectedMood) => {
+    const ctrl = new PipInternalStateController()
+    const em = new PipEmotionEngine(10_000)
+    const state = interaction ? ctrl.onInteraction(interaction) : ctrl.getState()
+    const mood = em.recordActivity({ kind: activityKind, nowMs: 20_000 }, state)
+    assert.equal(mood.mood, expectedMood, `${activityKind} should lead to ${expectedMood}, got ${mood.mood}`)
+  }
+
+  check('head_pat', 'head_pat', 'happy')
+  check('poke_spam', 'poke_spam', 'bored')
+  check(null, 'rest', 'tired')
+  check('mischief_knock', 'mischief_knock', 'curious')
+  check('mischief_righted', 'mischief_righted', 'happy')
+  check('nap_rest', 'rest', 'tired')
+  check('mischief_zap', 'mischief_zap', 'tired')
+  check('pip_command', 'pip_command', 'curious')
+  check('lesson_pass', 'lesson_pass', 'happy')
+  check('feedback_pos', 'feedback_pos', 'happy')
+  check('feedback_neg', 'feedback_neg', 'bored')
+
+  // Wake cleanly exits tired sleep into curious
+  const wakeCtrl = new PipInternalStateController()
+  const wakeEm = new PipEmotionEngine(10_000)
+  assert.equal(wakeEm.recordActivity({ kind: 'rest', nowMs: 15_000 }, wakeCtrl.getState()).mood, 'tired')
+  assert.equal(wakeEm.recordActivity({ kind: 'wake', nowMs: 25_000 }, wakeCtrl.onInteraction('return_wake')).mood, 'curious')
+
+  // Saved history influences baseline mood and dialogue weights without mutating memory
+  const saved = createInitialLongTermMemory(10_000)
+  saved.interactionPatterns.headPats = 8
+  saved.voluntaryFeedback.push({ timestamp: 12_000, helpful: true, contextTag: 'help' })
+  saved.room01.lastWorkspace = 'cv_library'
+  saved.internalState.curiosity = 0.45
+
+  const emHist = new PipEmotionEngine(20_000)
+  const moodFromHist = emHist.applyHistoryContext(saved, 20_000)
+  assert.equal(moodFromHist.mood, 'happy')
+  assert.equal(saved.interactionPatterns.headPats, 8)
+
+  const dlg = new PipDialogue()
+  dlg.hydrateFromMemory(saved, 20_000)
+  assert.ok(dlg.getStyleWeights().brag > 1)
 })

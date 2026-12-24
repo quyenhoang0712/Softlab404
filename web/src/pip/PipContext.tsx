@@ -71,6 +71,7 @@ export interface PipContextValue {
   setExpression: (expr: PipExpressionId) => void
   handleHoverPip: () => void
   handleHeadPat: (lang?: Lang) => void
+  handlePokeAnnoy: (stage: 3 | 4) => void
   requestRest: () => void
   playHideAndSeek: () => void
   callPipToPoint: (localX: number, localY: number) => void
@@ -134,7 +135,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const {
     snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
-  } = usePipLearning(engines)
+  } = usePipLearning(engines, dialogue)
   const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
   const {
     muted, setMuted, visible, setVisible, autoMode, setAutoModeState, paused, setPausedState,
@@ -163,7 +164,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   })
   const {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
-    handleHoverPip, handleHeadPat, requestRest, playHideAndSeek, callPipToPoint, resetModel,
+    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   } = usePipCare(engines, refs, {
     interfaceLang, dialogue, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
@@ -202,6 +203,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       setExpression,
       handleHoverPip,
       handleHeadPat,
+      handlePokeAnnoy,
       requestRest,
       playHideAndSeek,
       callPipToPoint,
@@ -268,6 +270,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       setExpression,
       handleHoverPip,
       handleHeadPat,
+      handlePokeAnnoy,
       requestRest,
       playHideAndSeek,
       callPipToPoint,

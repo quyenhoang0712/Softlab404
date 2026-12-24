@@ -130,7 +130,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     // Hide-and-seek discovery!
     if (engines.movement.getCurrentAnchor() === 'behind_edge') {
       engines.memory.recordPattern('hideAndSeekFinds', now)
-      engines.internal.onInteraction('lesson_pass')
+      const afterFind = engines.internal.onInteraction('lesson_pass')
+      engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterFind)
       const entry = model.recordFeedback(0.75, 'interaction_click')
       engines.decision.attachActualReward(entry.reward)
       setExpression('excited')
@@ -213,9 +214,25 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
 
   const playHideAndSeek = useCallback(() => {
     setVisible(true)
+    const next = engines.internal.onInteraction('click')
+    engines.emotion.recordActivity({ kind: 'hide_seek' }, next)
     setExpression('playful')
     navigateToAnchor('behind_edge', true, () => playAnimation('hiding'))
-  }, [setExpression, navigateToAnchor, playAnimation, setVisible])
+    syncSnapshot()
+  }, [setExpression, navigateToAnchor, playAnimation, setVisible, engines, syncSnapshot])
+
+  const handlePokeAnnoy = useCallback(
+    (stage: 3 | 4) => {
+      const now = Date.now()
+      refs.lastActivityMs.current = now
+      engines.memory.recordPattern('pokeSpams', now)
+      const next = engines.internal.onInteraction('poke_spam')
+      engines.emotion.recordActivity({ kind: 'poke_spam', detail: `stage_${stage}`, nowMs: now }, next)
+      setExpression(stage === 4 ? 'bored' : 'annoyed')
+      persistModel()
+    },
+    [engines, refs, setExpression, persistModel],
+  )
 
   const callPipToPoint = useCallback(
     (localX: number, localY: number) => {
@@ -256,6 +273,6 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
 
   return {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
-    handleHoverPip, handleHeadPat, requestRest, playHideAndSeek, callPipToPoint, resetModel,
+    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   }
 }

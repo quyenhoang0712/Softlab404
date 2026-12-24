@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/decisionEngine'
+import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
@@ -10,7 +11,7 @@ import type { PipModelSnapshot } from '../types'
 import type { PipEngines } from './engines'
 
 /** What PIP has learned, mirrored into React state: the bandit's snapshot, its mood, memory and decisions, saved on change. */
-export function usePipLearning(engines: PipEngines) {
+export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   const [internalState, setInternalState] = useState<PipInternalState>(() => engines.internal.getState())
   const [mood, setMood] = useState<PipMoodState>(() => engines.emotion.getState())
   const [lastDecision, setLastDecision] = useState<AutonomousDecisionRecord | null>(null)
@@ -60,7 +61,7 @@ export function usePipLearning(engines: PipEngines) {
       longTermMemory: memory.getState(),
     })
     syncSnapshot()
-  }, [syncSnapshot, engines])
+  }, [syncSnapshot, engines, dialogue])
 
   // Fetch the lazily split intent model once the browser is idle after page load
   useEffect(() => {
@@ -83,8 +84,10 @@ export function usePipLearning(engines: PipEngines) {
         }
         if ('longTermMemory' in saved && saved.longTermMemory) {
           memory.importState(saved.longTermMemory)
-          engines.internal.importState(memory.getState().internalState)
-          engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now(), force: true })
+          const restored = memory.getState()
+          engines.internal.importState(restored.internalState)
+          engines.emotion.applyHistoryContext(restored, Date.now())
+          dialogue?.hydrateFromMemory(restored, Date.now())
         }
       }
       syncSnapshot()
@@ -92,7 +95,7 @@ export function usePipLearning(engines: PipEngines) {
     return () => {
       cancelled = true
     }
-  }, [syncSnapshot, engines])
+  }, [syncSnapshot, engines, dialogue])
 
   return {
     snapshot, internalState, mood, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,

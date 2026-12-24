@@ -318,7 +318,8 @@ export default function RoomScene(props: SceneProps) {
   const pip = usePip()
   const { onPetPip } = props
   const handlePetPip = useCallback((stage: PokeStage) => {
-    if (stage <= 2) pip.handleHeadPat(lang)
+    if (stage === 1 || stage === 2) pip.handleHeadPat(lang)
+    else pip.handlePokeAnnoy(stage)
     onPetPip?.(stage)
   }, [pip, lang, onPetPip])
   const pipMetaRef = useRef<PipScreenMeta>({

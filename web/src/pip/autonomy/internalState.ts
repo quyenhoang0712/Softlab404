@@ -61,6 +61,11 @@ export type PipInteractionKind =
   | 'lighting_day'
   | 'suggestion_dismiss'
   | 'mischief_effort'
+  | 'mischief_knock'
+  | 'mischief_zap'
+  | 'mischief_righted'
+  | 'nap_rest'
+  | 'pip_command'
 
 function clamp01(v: number): number {
   return Number(Math.max(0, Math.min(1, v)).toFixed(4))
@@ -136,7 +141,8 @@ export class PipInternalStateController {
         s.playfulness = clamp01(s.playfulness - 0.14)
         s.energy = clamp01(s.energy - 0.06)
         s.attention = clamp01(s.attention + 0.12)
-        s.boredom = clamp01(s.boredom - 0.10)
+        s.curiosity = clamp01(s.curiosity - 0.16)
+        s.boredom = clamp01(s.boredom + 0.18)
         break
       case 'hide':
         s.socialPreference = clamp01(s.socialPreference - 0.10)
@@ -175,9 +181,10 @@ export class PipInternalStateController {
         s.boredom = clamp01(s.boredom - 0.20)
         break
       case 'feedback_neg':
-        s.confidence = clamp01(s.confidence - 0.08)
-        s.socialPreference = clamp01(s.socialPreference - 0.06)
-        s.boredom = clamp01(s.boredom + 0.08)
+        s.confidence = clamp01(s.confidence - 0.12)
+        s.playfulness = clamp01(s.playfulness - 0.14)
+        s.socialPreference = clamp01(s.socialPreference - 0.08)
+        s.boredom = clamp01(s.boredom + 0.18)
         break
       case 'room_enter':
         s.curiosity = clamp01(s.curiosity + 0.16)
@@ -231,6 +238,33 @@ export class PipInternalStateController {
         s.energy = clamp01(s.energy - 0.12)
         s.boredom = clamp01(s.boredom - 0.20)
         s.playfulness = clamp01(s.playfulness + 0.05)
+        break
+      case 'mischief_knock':
+        s.energy = clamp01(s.energy - 0.08)
+        s.boredom = clamp01(s.boredom - 0.28)
+        s.playfulness = clamp01(s.playfulness + 0.08)
+        s.curiosity = clamp01(s.curiosity + 0.08)
+        break
+      case 'mischief_zap':
+        s.energy = clamp01(s.energy - 0.24)
+        s.playfulness = clamp01(s.playfulness - 0.16)
+        s.boredom = clamp01(s.boredom - 0.18)
+        s.curiosity = clamp01(s.curiosity - 0.06)
+        break
+      case 'mischief_righted':
+        s.familiarity = clamp01(s.familiarity + 0.04)
+        s.playfulness = clamp01(s.playfulness + 0.10)
+        s.boredom = clamp01(s.boredom - 0.16)
+        break
+      case 'nap_rest':
+        s.energy = clamp01(s.energy + 0.18)
+        s.attention = clamp01(s.attention - 0.14)
+        s.boredom = clamp01(s.boredom - 0.16)
+        break
+      case 'pip_command':
+        s.attention = clamp01(s.attention + 0.10)
+        s.curiosity = clamp01(s.curiosity + 0.10)
+        s.boredom = clamp01(s.boredom - 0.18)
         break
     }
     return this.getState()

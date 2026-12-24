@@ -149,12 +149,21 @@ export function usePipRoomObserver(
     })
     const unsubMischief = watchMischief(event => {
       const now = Date.now()
-      if (event.kind === 'knocked' || (event.kind === 'antic' && event.antic === 'zap')) {
-        const next = engines.internal.onInteraction('mischief_effort')
-        engines.emotion.recordActivity({ kind: 'mischief', nowMs: now }, next)
+      if (event.kind === 'knocked') {
+        const next = engines.internal.onInteraction('mischief_knock')
+        engines.emotion.recordActivity({ kind: 'mischief_knock', detail: event.item, nowMs: now }, next)
+        syncSnapshot()
+      } else if (event.kind === 'righted') {
+        const next = engines.internal.onInteraction('mischief_righted')
+        engines.emotion.recordActivity({ kind: 'mischief_righted', detail: event.item, nowMs: now }, next)
+        syncSnapshot()
+      } else if (event.kind === 'antic' && event.antic === 'zap') {
+        const next = engines.internal.onInteraction('mischief_zap')
+        engines.emotion.recordActivity({ kind: 'mischief_zap', nowMs: now }, next)
         syncSnapshot()
       } else if (event.kind === 'antic' && event.antic === 'nap') {
-        engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, engines.internal.getState())
+        const next = engines.internal.onInteraction('nap_rest')
+        engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, next)
         syncSnapshot()
       }
     })

@@ -183,9 +183,13 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
 
   const recordTerminalCommand = useCallback(
     (rawCmd: string) => {
+      const now = Date.now()
       const model = engines.model
-      const verb = model.recordCommand(rawCmd, Date.now())
-      if (verb !== 'pip' && visible && autoMode && !paused) {
+      const verb = model.recordCommand(rawCmd, now)
+      if (verb === 'pip') {
+        const next = engines.internal.onInteraction('pip_command')
+        engines.emotion.recordActivity({ kind: 'pip_command', detail: rawCmd, nowMs: now }, next)
+      } else if (visible && autoMode && !paused) {
         if (verb === 'joinroom' || verb === 'enterroom' || verb === 'enter') {
           playAnimation('scanning')
         } else if (verb === 'help' || verb === 'rooms' || verb === 'ls') {
