@@ -19,7 +19,7 @@ import { wallRack } from './wallRack'
 import { taskChair } from './seating'
 import { createDeskBuddy } from './deskBuddy'
 import { createPipDock } from './pipDock'
-import { buddyPaths, buddyStops, buddyViewYaw, chairSeatAt, surfaceBelow } from './buddyMap'
+import { buddyPaths, buddyStops, buddyViewYaw, chairSeatAt, isWalkClear, surfaceBelow } from './buddyMap'
 import { Interior, halfPi, placement } from './interior'
 import { workstation } from './workstation'
 import { swingDoor } from './door'
@@ -193,7 +193,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   const dock = createPipDock()
   scene.root.add(dock.object)
   const buddy = createDeskBuddy({
-    stops: buddyStops, paths: buddyPaths, surfaceBelow, viewYaw: buddyViewYaw, height: buddyHeight,
+    stops: buddyStops, paths: buddyPaths, surfaceBelow, isWalkClear, viewYaw: buddyViewYaw, height: buddyHeight,
     dock: { reach: buddyDockReach },
   })
   scene.root.add(buddy.object, buddy.fx)

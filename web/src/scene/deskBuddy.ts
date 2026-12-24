@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Model, type V3 } from './geometry'
 import type { PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
-import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop } from './buddyMap'
+import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop, BuddyZone } from './buddyMap'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
 
@@ -138,6 +138,8 @@ export interface DeskBuddyOptions {
   paths: readonly BuddyPath[]
   /** The height of the highest surface under (x, z) no higher than `below`. */
   surfaceBelow: (x: number, z: number, below?: number) => number
+  /** Optional clearance test for curved free-roam walking; when omitted, PIP walks straight along paths. */
+  isWalkClear?: (x: number, z: number, zone: BuddyZone) => boolean
   /** The heading that faces the user, away from home. */
   viewYaw: number
   /** Metres from the feet to the antenna tip. */
@@ -451,9 +453,20 @@ interface Leg {
   rise: number
   /** Walked backwards: into the dock, facing out. */
   reverse: boolean
+  /** Optional quadratic Bézier control point for gentle curved free-roam walking. */
+  ctrl?: T.Vector3
+  /** Total arc length (m) and normalized progress (0..1) along a curved walk. */
+  arcLen: number
+  progress: number
+  /** Per-leg organic speed multiplier (varies walk pace naturally). */
+  pace: number
+  /** Optional mid-walk pause progress (0..1) where PIP stops to look around briefly. */
+  pauseAt: number | null
+  pauseUntil: number
+  pausedOnce: boolean
 }
 
-export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, dock, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
+export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewYaw, height, dock, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
   const { body, trim, screen } = PIP_COLORS
   const home = stops[0]
   const homeYaw = home.yaw ?? viewYaw
@@ -559,7 +572,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     links[a].push({ to: b, kind, cost })
     links[b].push({ to: a, kind, cost })
   }
-  /** The shortest way, each link's cost stretched by up to `jitter` at random so routes vary. */
+  /** The shortest way, each link's cost stretched by up to `jitter` and penalizing recently walked edges. */
+  const recentEdges: string[] = []
+  const edgeKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`)
   function route(from: number, to: number, jitter = 0): number[] {
     const dist = stops.map(() => Infinity), prev = stops.map(() => -1), done = stops.map(() => false)
     dist[from] = 0
@@ -569,7 +584,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       if (u < 0 || u === to) break
       done[u] = true
       for (const { to: v, cost } of links[u]) {
-        const c = cost * (1 + jitter * rand())
+        const repeatPenalty = jitter > 0 && recentEdges.includes(edgeKey(u, v)) ? 2.4 : 1
+        const c = cost * repeatPenalty * (1 + jitter * rand())
         if (dist[u] + c < dist[v]) { dist[v] = dist[u] + c; prev[v] = u }
       }
     }
@@ -618,7 +634,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
   let recent: number[] = []
   let strolls = 0
   let strollsBeforeHome = 4 + Math.floor(rand() * 3)
+  let curveSign = 1
   const pois = stops.map((s, i) => (s.poi && i !== 0 ? i : -1)).filter(i => i >= 0)
+  const wanderStops = stops
+    .map((s, i) => (i !== 0 && ['rug-middle', 'open-floor', 'north-east', 'behind-cart', 'north-west', 'aisle-south', 'door', 'rug-north'].includes(s.name) ? i : -1))
+    .filter(i => i >= 0)
+  const chairStops = stops
+    .map((s, i) => (['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].includes(s.name) ? i : -1))
+    .filter(i => i >= 0)
 
   /** The next trip; with \`goal\`, straight there (home, say) instead of the usual pick. */
   function planTrip(goal?: number) {
@@ -649,14 +672,63 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     trip = [...lead, ...route(from, dest, 0.5)]
   }
 
-  /** A point of interest to head for from \`from\`: not one of the last few, likelier on another level. */
+  /**
+   * Mood-driven destination picker:
+   * - curious: strongly prefers interactive object POIs (gadgets, screens, bench stations)
+   * - bored: wanders wide open spaces (rug, open floor, far corners)
+   * - tired: heads toward chair-side stops (to rest/nap) or home dock
+   * - happy: lively variety across all 3 levels
+   */
   function pickPoi(from: number) {
-    const fresh = pois.filter(i => i !== from && !recent.includes(i))
-    const choice = fresh.length ? fresh : pois.filter(i => i !== from)
-    // Somewhere on another level is three times as likely: the strolls range over the room.
-    const weight = (i: number) => (stops[i].zone === stops[from].zone ? 1 : 3)
+    let pool: number[]
+    if (currentEmotion === 'tired' && chairStops.length) {
+      pool = [...chairStops, ...(from !== 0 ? [0] : [])]
+    } else if (currentEmotion === 'bored' && wanderStops.length) {
+      pool = [...new Set([...wanderStops, ...pois])]
+    } else {
+      pool = pois
+    }
+    const fresh = pool.filter(i => i !== from && !recent.includes(i))
+    const choice = fresh.length ? fresh : pool.filter(i => i !== from)
+    const weight = (i: number) => {
+      const s = stops[i]
+      const crossLevel = s.zone === stops[from].zone ? 1 : 3
+      if (currentEmotion === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 4 : 1)
+      if (currentEmotion === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : 1)
+      if (currentEmotion === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : 1
+      return crossLevel
+    }
     let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
     return choice.find(i => (pick -= weight(i)) < 0) ?? choice[choice.length - 1] ?? 0
+  }
+
+  /** Computes a safe quadratic Bézier control point for gentle curved walking, or undefined if straight is safer. */
+  function pickCurveCtrl(fromPos: T.Vector3, toStop: BuddyStop, reverse: boolean): T.Vector3 | undefined {
+    if (!isWalkClear || reverse || toStop.name === 'home' || toStop.name === 'dock-door') return undefined
+    const dx = toStop.at[0] - fromPos.x, dz = toStop.at[2] - fromPos.z
+    const dist = Math.hypot(dx, dz)
+    if (dist < 0.35) return undefined
+    const nx = -dz / dist, nz = dx / dist
+    const mx = (fromPos.x + toStop.at[0]) / 2, mz = (fromPos.z + toStop.at[2]) / 2
+    const baseAmp = Math.min(0.14, dist * 0.16) * (0.55 + rand() * 0.45) * curveSign
+    curveSign = -curveSign
+    for (const scaleAmp of [1, 0.55]) {
+      const amp = baseAmp * scaleAmp
+      const cx = mx + nx * amp, cz = mz + nz * amp
+      let ok = true
+      for (let i = 1; i <= 9; i++) {
+        const u = i / 10
+        const inv = 1 - u
+        const px = inv * inv * fromPos.x + 2 * inv * u * cx + u * u * toStop.at[0]
+        const pz = inv * inv * fromPos.z + 2 * inv * u * cz + u * u * toStop.at[2]
+        if (!isWalkClear(px, pz, toStop.zone) || Math.abs(surfaceBelow(px, pz, fromPos.y) - fromPos.y) > 0.025) {
+          ok = false
+          break
+        }
+      }
+      if (ok) return new T.Vector3(cx, fromPos.y, cz)
+    }
+    return undefined
   }
 
   function startLeg(nowSec: number) {
@@ -664,7 +736,27 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     const kind = at === null ? 'walk' : kindOf(at, to)
     const path: [number, number] = at === null ? (stranded ?? [to, to]) : [at, to]
     const reverse = Boolean(dock) && to === 0 && kind === 'walk'
-    leg = { kind, to, path, phase: 'turn', t0: nowSec, from: pos.clone(), heading, flight: 0, rise: 0, reverse }
+    const fromPos = pos.clone()
+    const toStop = stops[to]
+    const dist = Math.hypot(toStop.at[0] - fromPos.x, toStop.at[2] - fromPos.z)
+    const isDockLeg = reverse || at === 0 || to === 0
+    if (isDockLeg) {
+      headTarget = 0
+      lookUntil = 0
+    }
+    const ctrl = kind === 'walk' && !hurry && !isDockLeg ? pickCurveCtrl(fromPos, toStop, reverse) : undefined
+    const arcLen = ctrl ? dist * 1.04 : Math.max(0.001, dist)
+    const pace = hurry || isDockLeg ? 1 : 0.86 + rand() * 0.30
+    const canPause = kind === 'walk' && !hurry && !isDockLeg && dist > 0.6 && rand() < 0.28
+    const pauseAt = canPause ? 0.38 + rand() * 0.28 : null
+    if (at !== null) {
+      recentEdges.push(edgeKey(at, to))
+      if (recentEdges.length > 10) recentEdges.shift()
+    }
+    leg = {
+      kind, to, path, phase: 'turn', t0: nowSec, from: fromPos, heading, flight: 0, rise: 0, reverse,
+      ctrl, arcLen, progress: 0, pace, pauseAt, pauseUntil: 0, pausedOnce: false,
+    }
     at = null
     stranded = path
   }
@@ -843,8 +935,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     footR.position.y = lift(stepPhase + Math.PI) + air * 2
     const breathe = Math.sin(nowSec * (2.2 - 1.1 * emCalm)) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
+    const safeHeadYaw = headYaw * (1 - tuck * 0.55)
     torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
-    torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, headYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
+    torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, safeHeadYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
     torso.scale.set(1 + give * 0.4, (1 + breathe * 0.012) * (1 - give), 1 + give * 0.4)
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
@@ -936,8 +1029,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       const dx = end[0] - pos.x, dz = end[2] - pos.z
       const dist = Math.hypot(dx, dz)
       if (leg.phase === 'turn' || leg.phase === 'go') {
-        // Into the dock PIP reverses, facing out; anywhere else it faces where it goes.
-        if (dist > 0.002) facing = Math.atan2(dx, dz) + (leg.reverse ? Math.PI : 0)
+        // Into the dock PIP reverses, facing out; along a curved walk it faces the curve tangent.
+        let tx = dx, tz = dz
+        if (leg.ctrl) {
+          const u = leg.progress
+          const inv = 1 - u
+          tx = 2 * inv * (leg.ctrl.x - leg.from.x) + 2 * u * (end[0] - leg.ctrl.x)
+          tz = 2 * inv * (leg.ctrl.z - leg.from.z) + 2 * u * (end[2] - leg.ctrl.z)
+        }
+        if (Math.hypot(tx, tz) > 0.002) facing = Math.atan2(tx, tz) + (leg.reverse ? Math.PI : 0)
         const off = Math.abs(shortestAngle(facing - heading))
         // A jump, or reversing into the dock, waits until PIP is square to it.
         if (leg.phase === 'turn' && (dist <= 0.002 || off < (leg.kind === 'jump' || leg.reverse ? 0.08 : 0.5))) {
@@ -946,18 +1046,42 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
           leg.heading = facing
         }
         if (leg.phase === 'go') {
-          const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale
-          const step = off < 0.5 ? Math.min(dist, WALK_SPEED * speedScale * dt) : 0
-          if (dist > 0.002) {
-            pos.x += (dx / dist) * step
-            pos.z += (dz / dist) * step
+          // Occasional mid-walk pause to look around curiously before continuing.
+          if (leg.pauseAt !== null && !leg.pausedOnce && leg.progress >= leg.pauseAt) {
+            leg.pausedOnce = true
+            leg.pauseUntil = nowSec + 0.9 + rand() * 0.8
+            headTarget = (rand() < 0.5 ? -1 : 1) * (0.35 + rand() * 0.2)
+            lookUntil = leg.pauseUntil
           }
-          stepping = step > 0
-          // Along one surface: follow it, on and off the rug's 1 cm and the dock's low steps. A step
-          // up is taken as a foot reaches it; a step down eases once both feet are off the edge.
-          const ground = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, leg.from.y)
-          pos.y = ground > pos.y ? ground : pos.y + (ground - pos.y) * (1 - Math.exp(-dt * 25))
-          if (dist - step <= 0.002) arrive(nowSec)
+          if (nowSec < leg.pauseUntil) {
+            stepping = false
+          } else {
+            const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale * leg.pace
+            const step = off < 0.5 ? Math.min(leg.ctrl ? leg.arcLen * (1 - leg.progress) : dist, WALK_SPEED * speedScale * dt) : 0
+            if (leg.ctrl) {
+              const nextP = Math.min(1, leg.progress + step / Math.max(0.001, leg.arcLen))
+              const inv = 1 - nextP
+              pos.x = inv * inv * leg.from.x + 2 * inv * nextP * leg.ctrl.x + nextP * nextP * end[0]
+              pos.z = inv * inv * leg.from.z + 2 * inv * nextP * leg.ctrl.z + nextP * nextP * end[2]
+              leg.progress = nextP
+              stepping = step > 0
+              const ground = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, leg.from.y)
+              pos.y = ground > pos.y ? ground : pos.y + (ground - pos.y) * (1 - Math.exp(-dt * 25))
+              if (nextP >= 0.998) arrive(nowSec)
+            } else {
+              if (dist > 0.002) {
+                pos.x += (dx / dist) * step
+                pos.z += (dz / dist) * step
+                leg.progress = Math.min(1, 1 - Math.max(0, dist - step) / Math.max(0.001, leg.arcLen))
+              }
+              stepping = step > 0
+              // Along one surface: follow it, on and off the rug's 1 cm and the dock's low steps. A step
+              // up is taken as a foot reaches it; a step down eases once both feet are off the edge.
+              const ground = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, leg.from.y)
+              pos.y = ground > pos.y ? ground : pos.y + (ground - pos.y) * (1 - Math.exp(-dt * 25))
+              if (dist - step <= 0.002) arrive(nowSec)
+            }
+          }
         }
       }
       if (leg?.phase === 'crouch') {
@@ -1048,8 +1172,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
       stepPhase = 0
     }
 
-    headYaw += (headTarget - headYaw) * (1 - Math.exp(-dt * 5))
-    if (Math.abs(headTarget - headYaw) > 0.003) active = true
+    const targetYaw = leg?.reverse ? 0 : headTarget
+    headYaw += (targetYaw - headYaw) * (1 - Math.exp(-dt * (leg?.reverse ? 20 : 5)))
+    if (Math.abs(targetYaw - headYaw) > 0.003) active = true
 
     let eyeOpen = 1
     const sinceBlink = nowSec - blinkAt
@@ -1202,6 +1327,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, viewYaw, height, d
     homeAfterLanding = false
     play = null
     recent = []
+    recentEdges.length = 0
     strolls = 0
     last = -1
     pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL, applyEmotion: false })

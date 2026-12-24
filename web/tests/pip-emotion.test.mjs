@@ -246,7 +246,7 @@ test('3D DeskBuddy expresses all 4 emotions with distinct face, posture, and wal
     seed: 42,
   })
 
-  // Measure pose differences out of the dock for each mood
+  // Measure pose differences out of the dock for each mood (sample max eyeScaleY over 0.5s to avoid blink frames)
   const snapshotPose = mood => {
     const b = makeBuddy()
     b.setEmotion(mood)
@@ -256,10 +256,15 @@ test('3D DeskBuddy expresses all 4 emotions with distinct face, posture, and wal
     const torso = b.object.getObjectByName('pip-torso')
     const eyeL = b.object.getObjectByName('pip-eye-l')
     const mouth = b.object.getObjectByName('pip-mouth')
+    let maxEyeY = 0
+    for (let t = 12.05; t <= 12.6; t += 0.05) {
+      b.update(t)
+      maxEyeY = Math.max(maxEyeY, eyeL.scale.y)
+    }
     return {
       pitch: torso.rotation.x,
       roll: torso.rotation.z,
-      eyeScaleY: eyeL.scale.y,
+      eyeScaleY: maxEyeY,
       mouthScaleX: mouth.scale.x,
     }
   }

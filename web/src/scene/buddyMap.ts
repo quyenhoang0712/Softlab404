@@ -310,10 +310,12 @@ export const buddyPaths: readonly BuddyPath[] = [
   walk('north-west', 'behind-cart'), walk('behind-cart', 'north-east'), walk('north-east', 'rug-north'),
   walk('glass-board', 'bench-south'), walk('glass-board', 'plant-west'), walk('bench-south', 'plant-west'),
   walk('plant-west', 'plant-east'), walk('plant-east', 'door'), walk('plant-east', 'rug-south'),
+  walk('plant-east', 'open-floor'),
   walk('door', 'rug-south'), walk('door', 'open-floor'),
   walk('rug-south', 'rug-west'), walk('rug-south', 'rug-middle'), walk('rug-south', 'open-floor'),
-  walk('rug-west', 'rug-middle'), walk('rug-west', 'rug-bench'), walk('rug-middle', 'open-floor'),
-  walk('rug-middle', 'rug-north'), walk('rug-bench', 'rug-north'),
+  walk('rug-west', 'rug-middle'), walk('rug-west', 'rug-bench'), walk('rug-west', 'open-floor'), walk('rug-west', 'rug-north'),
+  walk('rug-middle', 'open-floor'), walk('rug-middle', 'rug-north'), walk('rug-middle', 'rug-bench'),
+  walk('rug-bench', 'rug-north'), walk('rug-north', 'open-floor'), walk('north-east', 'open-floor'),
   // Up and down between the floor and the lab bench.
   jump('bench-south', 'bench-end'), jump('aisle-bench', 'bench-west'), jump('rug-south', 'robot-arm'),
   jump('rug-west', 'bench-middle'), jump('rug-bench', 'bench-solder'),
@@ -383,6 +385,20 @@ export function napSpot(seat: { at: V3; yaw: number }, from: V3): V3 | null {
     if (ok) return [x, surfaceBelow(x, z, sy - 0.05), z]
   }
   return null
+}
+
+/** Whether (x, z) is a safe walking point on `zone` (inside edges and clear of all obstacles). */
+export function isWalkClear(x: number, z: number, zone: BuddyZone): boolean {
+  if (zone === 'floor') {
+    const need = PIP_RADIUS + PIP_CLEARANCE
+    if (x < roomFloor.x0 + need || x > roomFloor.x1 - need || z < roomFloor.z0 + need || z > roomFloor.z1 - need) {
+      return false
+    }
+    return floorObstacles.every(f => gapTo(f, x, z) >= need)
+  }
+  const surf = buddySurfaces.find(s => s.name === (zone === 'desk' ? 'cv-desk' : 'lab-bench'))
+  if (!surf || !onSurface(surf, x, z, PIP_RADIUS)) return false
+  return topObstacles.every(f => gapTo(f, x, z) >= PIP_RADIUS)
 }
 
 /** The floor stops by the chair (in any of its poses): on a stroll there, now and then, PIP takes a nap on it. */
