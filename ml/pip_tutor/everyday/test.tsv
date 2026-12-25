@@ -1,0 +1,138 @@
+# Everyday sentences PIP is graded on. NEVER train on these, and do not add training sentences to fix one of them.
+# accepted intents (a|b) <TAB> accepted suggested commands (a|b, - for none) <TAB> what the visitor typed
+room_navigation	join lab|joinroom	vô phòng kiểu gì
+room_navigation|natural_language_request	join lab|joinroom	cho t vào lab với
+room_navigation	join lab|joinroom	lam sao de vao phong 3d
+room_navigation|natural_language_request	join lab|joinroom	muốn vô phòng lab quá
+room_navigation	join lab|joinroom	how do i get inside the lab
+room_navigation|natural_language_request	join lab|joinroom	let me in the 3d room
+room_navigation	join lab|joinroom	cửa vào lab ở đâu z
+room_navigation	join lab|joinroom	where's the entrance to the room
+room_navigation|natural_language_request	join lab|joinroom	dắt t vô lab đi
+room_navigation	join lab|joinroom	sao để vô được cái phòng 3d kia
+room_navigation	rooms|ls	có mấy phòng vậy
+room_navigation	rooms|ls	which rooms are open rn
+room_navigation	back|exit	thoát ra ngoài kiểu gì
+room_navigation	back|exit	how do i leave the room
+room_navigation|natural_language_request	join lab|joinroom	wanna see the lab
+room_navigation|natural_language_request	join lab|joinroom	mở phòng lab lên coi
+natural_language_request	lang vi	đổi qua tiếng việt đi
+natural_language_request	lang vi	cho xin tiếng việt với
+natural_language_request	lang en	chuyển sang tiếng anh dùm
+natural_language_request	lang vi	can u switch to vietnamese
+natural_language_request	sound	tắt tiếng sao
+natural_language_request	sound	turn the sound off
+natural_language_request	sound	bật âm thanh lên đi
+natural_language_request	sound	ồn quá tắt âm giùm cái
+natural_language_request	sound	mute this thing
+natural_language_request	clear	xoá màn hình
+natural_language_request	clear	dọn sạch cái terminal này đi
+natural_language_request	clear	wipe the screen pls
+natural_language_request	clear	chữ nhiều quá xóa bớt đi
+natural_language_request	history	cho coi lại mấy lệnh nãy gõ
+natural_language_request	history	show me what i typed before
+natural_language_request	date	mấy giờ rồi pip
+natural_language_request	date	what time is it now
+natural_language_request|command_identification	status	web có đang chạy ổn ko
+command_identification	status	gõ gì để xem trạng thái
+command_identification	history	lệnh nào xem lại lịch sử z
+command_identification	clear	muốn xoá hết chữ thì gõ gì
+command_identification	sound	lệnh tắt tiếng là gì
+command_identification	lang vi|lang en|lang|language	đổi ngôn ngữ thì gõ lệnh j
+command_identification	clear	what do i type to clean the screen
+command_identification	sound	which command turns off the sound
+command_identification	help	có những lệnh nào v
+command_identification	help	list of commands pls
+command_identification	whoami	lệnh nào coi tên của tui
+command_identification	join lab|joinroom	gõ cái gì để vào phòng lab
+command_explanation	history	lệnh history để làm gì
+command_explanation	neofetch	neofetch là cái gì vậy
+command_explanation	whoami	whoami nghĩa là sao
+command_explanation	clear	clear nó làm j v
+command_explanation	status	status để làm chi
+command_explanation	neofetch	whats neofetch for
+command_explanation	cd	cd does what exactly
+command_explanation	about	lệnh about có tác dụng gì ta
+command_explanation	joinroom|join lab	joinroom là sao hả pip
+command_explanation	date	what happens if i type date
+command_syntax	lang|language	lang thì gõ sao cho đúng
+command_syntax	lang|language	viết lệnh lang kiểu gì
+command_syntax	joinroom|join lab	joinroom phải kèm số ko
+command_syntax	sound	sound gõ thế nào cho đúng
+command_syntax	cd	how exactly do i write cd
+command_syntax	lang|language	what goes after lang
+command_syntax	pip ask|pip	pip ask viết ra sao
+typo_correction	help	t gõ hepl nó báo lỗi
+typo_correction	help	hlpe
+typo_correction	clear	clewr
+typo_correction	history	ghi nhầm histroy rồi
+typo_correction	neofetch	lỡ tay gõ neofecth
+typo_correction	about	oops i wrote abuot
+typo_correction	rooms	romos sai chính tả hả
+typo_correction	whoami	whoimi có đúng ko
+error_recognition	*	sao nó báo lỗi hoài vậy
+error_recognition	*	gõ lệnh mà nó kêu not found
+error_recognition	*	why does it keep saying command not found
+error_recognition	*	bị lỗi rồi cứu
+error_recognition	*	gõ xong nó hiện chữ đỏ là sao
+error_recognition	*	phòng 02 sao vào ko được
+error_recognition	*	it says offline what does that mean
+error_recognition	*	something broke after i typed that
+error_recognition	*	lệnh của t ko chạy
+error_recognition	*	why cant i open room 2
+feature_discovery	*	có trò gì vui ko
+feature_discovery	*	web này để làm gì vậy
+feature_discovery	*	what can you do
+feature_discovery	*	pip biết làm gì
+feature_discovery	*	m là ai
+feature_discovery	*	who are you
+feature_discovery	*	ai làm ra cái web này
+feature_discovery	*	trong lab có gì chơi
+feature_discovery	*	what is this place
+feature_discovery	*	ở đây có gì hay
+feature_discovery	*	is there anything cool here
+feature_discovery	*	softlab là cái gì
+feature_discovery	*	có nhận diện bàn tay ko
+feature_discovery	*	who made this site
+beginner_tutorial	*	bắt đầu từ đâu giờ
+beginner_tutorial	*	t mới vô chả biết gì hết
+beginner_tutorial	*	chỉ t xài với
+beginner_tutorial	*	mới lần đầu vào đây, làm gì trước
+beginner_tutorial	*	i have no idea how this works
+beginner_tutorial	*	im new, help me out
+beginner_tutorial	*	có bài học nào cho người mới ko
+beginner_tutorial	*	dạy t mấy lệnh cơ bản đi
+beginner_tutorial	*	where do i even start
+beginner_tutorial	*	show me the basics
+contextual_recommendation	*	giờ làm gì tiếp
+contextual_recommendation	*	rảnh quá gợi ý gì đi
+contextual_recommendation	*	xong rồi, tiếp theo sao
+contextual_recommendation	*	what now
+contextual_recommendation	*	gimme something to try
+contextual_recommendation	*	nên thử lệnh nào giờ
+contextual_recommendation	*	any suggestions
+contextual_recommendation	*	ko biết gõ gì tiếp luôn
+advanced_usage	*	coi thử não của pip đi
+advanced_usage	*	pip học tới đâu rồi
+advanced_usage	*	show me your model stats
+advanced_usage	*	pip dùng mô hình gì
+advanced_usage	*	xem t thành thạo cỡ nào rồi
+advanced_usage	*	how does your learning work
+unknown_unsupported	-	thời tiết hôm nay
+unknown_unsupported	-	giải bài toán 2+2
+unknown_unsupported	-	write me a poem
+unknown_unsupported	-	tối nay ăn gì
+unknown_unsupported	-	hôm qua đội nào thắng
+unknown_unsupported	-	làm bài tập hộ t với
+unknown_unsupported	-	who is the president
+unknown_unsupported	-	đặt dùm ly trà sữa
+unknown_unsupported	-	bật bài sơn tùng đi
+unknown_unsupported	-	how much is an iphone
+unknown_unsupported	-	dịch câu này sang tiếng nhật
+unknown_unsupported	-	send an email to my boss
+unknown_unsupported	-	cài python kiểu gì
+unknown_unsupported	-	sudo apt install vim
+unknown_unsupported	-	nyc có mấy người yêu cũ
+unknown_unsupported	-	chỉ t cách nấu cơm
+unknown_unsupported	-	xem phim gì hay
+unknown_unsupported	-	tell me a joke

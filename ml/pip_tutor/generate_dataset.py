@@ -10,7 +10,8 @@ Enforces:
 - Near-duplicate inspection
 - Command validity against terminal_knowledge.json
 - Group-aware train/validation/test split (zero template_group leakage)
-- Clear provenance marking (`source: "synthetic_template_v1"`)
+- Clear provenance marking (`source: "synthetic_template_v1"`, or `"everyday_v1"` for the hand-written
+  sentences of everyday/train.txt, see everyday_data.py)
 """
 
 from __future__ import annotations
@@ -22,8 +23,10 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from everyday_data import check_no_leak, read_train, variants
+
 SEED = 42
-DATASET_VERSION = "pip-tutor-dataset-v1.0"
+DATASET_VERSION = "pip-tutor-dataset-v1.1"
 DATA_DIR = Path(__file__).resolve().parent / "data"
 KNOWLEDGE_PATH = DATA_DIR / "terminal_knowledge.json"
 
@@ -44,6 +47,10 @@ def inject_typo(word: str, rng: random.Random) -> str:
     if mode == "drop":
         return word[:i] + word[i + 1 :]
     return word[:i] + word[i] + word[i:]
+
+
+# The few hand-written Vietnamese sentences that carry no accent contain one of these.
+VI_WORDS = re.compile(r"\b(cho|ghi)\b")
 
 
 def normalize_for_dedup(text: str) -> str:
@@ -810,6 +817,32 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
     return samples
 
 
+def build_everyday_samples(knowledge: dict) -> list[dict]:
+    """The hand-written sentences and their chat spellings. One sentence is one group: its variants stay in one split."""
+    known = set(knowledge["valid_target_commands"])
+    samples = []
+    for idx, (intent, command, sentence) in enumerate(read_train()):
+        if command is not None and command not in known:
+            raise ValueError(f"Invalid command in everyday/train.txt: {command!r}")
+        for text in variants(sentence):
+            samples.append(
+                {
+                    "language": "en" if sentence.isascii() and not VI_WORDS.search(sentence) else "vi",
+                    "user_input": text,
+                    "intent": intent,
+                    "target_command": command,
+                    "context": "everyday",
+                    "difficulty": "beginner",
+                    "explanation": "",
+                    "expected_action": "",
+                    "source": "everyday_v1",
+                    "validation_status": "validated",
+                    "template_group": f"everyday_{idx}",
+                }
+            )
+    return samples
+
+
 def deduplicate_and_validate(raw: list[dict], knowledge: dict) -> tuple[list[dict], dict]:
     valid_targets = set(knowledge["valid_target_commands"])
     seen: set[str] = set()
@@ -906,9 +939,16 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 def main() -> None:
     rng = random.Random(SEED)
     knowledge = json.loads(KNOWLEDGE_PATH.read_text(encoding="utf-8"))
-    raw = build_raw_samples(knowledge, rng)
+    raw = build_raw_samples(knowledge, rng) + build_everyday_samples(knowledge)
     cleaned, val_stats = deduplicate_and_validate(raw, knowledge)
-    train, val, test = group_stratified_split(cleaned, rng)
+    check_no_leak([s["user_input"] for s in cleaned])
+    templates = [s for s in cleaned if s["source"] != "everyday_v1"]
+    everyday = [s for s in cleaned if s["source"] == "everyday_v1"]
+    train, val, test = group_stratified_split(templates, rng)
+    # Everyday sentences are learned from and tuned on; what grades them is everyday/test.tsv.
+    held_out = {g for g in {s["template_group"] for s in everyday} if int(g.rsplit("_", 1)[1]) % 7 == 0}
+    train += [s for s in everyday if s["template_group"] not in held_out]
+    val += [s for s in everyday if s["template_group"] in held_out]
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     write_jsonl(DATA_DIR / "dataset_all.jsonl", cleaned)
@@ -923,6 +963,7 @@ def main() -> None:
         "random_seed": SEED,
         "validation": val_stats,
         "splits": {"train": len(train), "val": len(val), "test": len(test)},
+        "sources": dict(Counter(s["source"] for s in cleaned)),
         "languages": dict(lang_counts),
         "intents": dict(sorted(intent_counts.items())),
     }

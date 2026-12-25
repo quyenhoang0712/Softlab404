@@ -57,6 +57,38 @@ function findClosestInList(token: string, candidates: readonly string[]): { matc
   return best
 }
 
+/**
+ * Whether a first word is a slip of the finger for a command, and not the start of a sentence. Any short word is
+ * two letters from 'pip' or 'cls', so less than half of the command may differ (half, for a word on its own);
+ * in a sentence, one letter at most.
+ */
+function isSlipFor(closest: { match: string; dist: number; sim: number }, wordsAfter: number): boolean {
+  if (wordsAfter === 0 && closest.match.length >= 4) return closest.dist <= 2
+  if (closest.dist * 2 >= closest.match.length) return false
+  return wordsAfter >= 2 ? closest.dist <= 1 : closest.dist <= 2 || closest.sim >= 0.68
+}
+
+const TAKES_A_ROOM = new Set(['join', 'joinroom', 'enterroom', 'enter', 'cd'])
+
+/** The command misspelled somewhere in a sentence ("i typed hepl by mistake" → help), or null. */
+export function findMisspelledCommand(sentence: string): string | null {
+  const words = sentence.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
+  let best: { match: string; dist: number; sim: number; at: number } | null = null
+  words.forEach((word, at) => {
+    if (word.length < 4) return
+    const closest = findClosestInList(word, PUBLIC_COMMANDS.filter(command => command.length >= 4))
+    if (!closest || closest.dist === 0 || closest.dist > 2 || closest.dist * 2 >= closest.match.length) return
+    if (!best || closest.dist < best.dist || (closest.dist === best.dist && closest.sim > best.sim)) best = { ...closest, at }
+  })
+  if (!best) return null
+  const { match, at } = best as { match: string; at: number }
+  const next = words[at + 1] ?? ''
+  if (match.startsWith('join')) return 'join lab'
+  if (TAKES_A_ROOM.has(match) && resolveRoomTarget(next)) return `${match} ${next}`
+  if (match === 'lang' && (next === 'vi' || next === 'en')) return `lang ${next}`
+  return match
+}
+
 const KNOWN_UNSUPPORTED_PREFIXES = new Set([
   'sudo', 'rm', 'git', 'npm', 'npx', 'yarn', 'pnpm', 'docker', 'kubectl',
   'ssh', 'curl', 'wget', 'python', 'python3', 'node', 'brew', 'apt', 'chmod',
@@ -343,8 +375,9 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
 
   // Typo detection via Damerau-Levenshtein on top-level commands
   const closest = findClosestInList(cmd, PUBLIC_COMMANDS)
-  if (closest && (closest.dist <= 2 || closest.sim >= 0.68)) {
-    const sug = rest ? `${closest.match} ${rest}` : closest.match
+  if (closest && isSlipFor(closest, parts.length - 1)) {
+    // A slip at the start of a sentence: the rest of the sentence is no argument.
+    const sug = rest && parts.length <= 2 ? `${closest.match} ${rest}` : closest.match
     return {
       kind: 'typo',
       originalInput: rawInput,
@@ -362,16 +395,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   // a mistyped command is no reason to download it.
   const intentPred = isIntentModelReady() ? classifyTutorIntent(trimmed) : null
   if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
-    const intentToCmd: Partial<Record<typeof intentPred.intent, string>> = {
-      room_navigation: 'join lab',
-      beginner_tutorial: 'pip intro',
-      contextual_recommendation: 'help',
-      advanced_usage: 'help',
-      feature_discovery: 'about',
-      command_explanation: 'help',
-      command_syntax: 'help',
-    }
-    const sug = intentToCmd[intentPred.intent] ?? 'help'
+    const sug = intentPred.command ?? 'help'
     return {
       kind: 'unsupported',
       originalInput: rawInput,

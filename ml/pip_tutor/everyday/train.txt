@@ -1,0 +1,1147 @@
+# Everyday sentences PIP learns from, written by hand. A "[intent] command" line labels the sentences under it.
+# generate_dataset.py adds unaccented and chat-spelling variants. Never copy a sentence here from test.tsv.
+
+[room_navigation] joinroom 01
+vô lab sao vậy
+vào lab bằng cách nào
+làm thế nào để vào lab
+cho mình vô phòng 3d
+t muốn vào phòng 3d
+đưa mình tới phòng lab
+dẫn tao vào phòng coi
+mở cửa lab cho t
+vào trong phòng đi pip
+phòng lab nằm ở đâu
+cái phòng 3d đâu rồi
+đi vô phòng 01 làm sao
+tới phòng thí nghiệm kiểu gì
+sao để qua bên phòng 3d
+nhảy vô lab luôn
+đi vào không gian 3d đi
+chỉ đường vô lab với
+vào xem phòng làm việc của pip
+cho coi cái phòng 3d
+muốn tham quan lab
+vô bên trong bằng đường nào
+get me into the lab
+how to get into the lab
+bring me to the lab
+i want to go in the room
+go to the 3d room
+take me inside
+open the lab for me
+how can i enter the 3d space
+where is the lab
+how do i visit the lab
+lets go to the lab
+can i see the 3d room
+enter the room please
+i wanna go inside the lab
+show me the way to the lab
+what's the way into the room
+[room_navigation] rooms
+có những phòng nào
+phòng nào đang mở
+xem danh sách phòng
+có bao nhiêu phòng tất cả
+còn phòng nào khác không
+phòng nào vô được
+what rooms are there
+how many rooms do you have
+list the rooms
+is there another room
+any other rooms open
+[room_navigation] back
+ra khỏi phòng sao
+quay ra ngoài đi
+cho t ra
+về lại terminal kiểu gì
+trở lại màn hình lúc đầu
+muốn thoát khỏi lab
+đi ra bằng cách nào
+quay về chỗ cũ
+get me out of here
+how to exit the lab
+take me back to the terminal
+go back to the start
+i want to leave this room
+
+[natural_language_request] lang vi
+nói tiếng việt đi
+đổi sang tiếng việt giùm
+cho tiếng việt đi
+để tiếng việt cho dễ đọc
+chuyển qua tiếng việt cho mình
+xài tiếng việt được không
+switch to vietnamese please
+change the language to vietnamese
+put it in vietnamese
+[natural_language_request] lang en
+đổi qua tiếng anh
+để tiếng anh đi
+cho mình xem bản tiếng anh
+speak english please
+change it to english
+english version please
+can we do this in english
+[natural_language_request] sound
+tắt âm thanh đi
+tắt tiếng giùm mình
+mở tiếng lên
+bật tiếng cho t
+cho nó im lặng đi
+tắt cái tiếng gõ này
+nhỏ tiếng lại được không
+tắt nhạc nền terminal
+đừng kêu nữa ồn quá
+mở âm thanh terminal
+turn on the sound
+turn off the noise
+sound off please
+make it quiet
+can you mute the terminal
+unmute it
+enable sound effects
+stop the beeping
+[natural_language_request] clear
+xóa màn hình đi
+xoá hết chữ đi
+xóa sạch giùm
+lau màn hình cái
+dọn dẹp màn hình giúp
+rối quá dọn lại đi
+làm sạch màn hình
+cho trống màn hình lại
+clean up the screen
+clean this up
+clear everything on screen
+get rid of all this text
+empty the terminal
+too messy, clean it
+[natural_language_request] history
+xem lại lệnh cũ
+nãy giờ mình gõ những gì
+cho t xem mấy lệnh vừa rồi
+coi lại lịch sử gõ
+mở lịch sử lệnh lên
+show my past commands
+what did i type earlier
+let me see my command history
+list the things i ran before
+[natural_language_request] date
+bây giờ là mấy giờ
+hôm nay ngày bao nhiêu
+hôm nay thứ mấy
+xem giờ cái
+cho hỏi giờ
+what's the date today
+tell me the time
+what day is it
+got the time?
+[natural_language_request] status
+kiểm tra hệ thống coi
+xem trạng thái dịch vụ
+server còn sống không
+hệ thống có bình thường không
+is everything running fine
+check if the server is up
+is the api working
+show the service status
+[natural_language_request] whoami
+tên t ở đây là gì
+mình đang đăng nhập tên gì
+what's my name here
+which user am i
+[natural_language_request] help
+hiện danh sách lệnh ra
+cho xem hết các lệnh
+mở trợ giúp lên
+show all the commands
+open the help
+[natural_language_request] neofetch
+xem cấu hình máy
+cho coi thông số hệ thống
+show me the system info
+[natural_language_request] pip sleep
+cho pip đi ngủ đi
+pip ngủ đi
+go to sleep pip
+[natural_language_request] pip hide
+ẩn pip đi
+pip biến đi chỗ khác
+cất pip đi giùm
+hide pip please
+make pip go away
+[natural_language_request] pip play
+pip nhảy đi
+chơi với pip
+play with me pip
+pip do a dance
+
+[command_identification] help
+có lệnh gì
+lệnh nào hiện danh sách lệnh
+gõ gì để coi hết lệnh
+cho danh sách lệnh
+ở đây gõ được lệnh gì
+what commands are there
+which commands can i use
+what can i type here
+all commands
+[command_identification] status
+lệnh nào xem trạng thái
+muốn coi hệ thống ổn không thì gõ gì
+what do i type to check the status
+command to see if things are up
+[command_identification] history
+gõ gì để xem lệnh cũ
+lệnh gì coi lại mấy cái đã gõ
+muốn xem lịch sử thì dùng lệnh nào
+command to see old commands
+[command_identification] clear
+lệnh nào xóa màn hình
+gõ gì để dọn màn hình
+xoá màn hình bằng lệnh gì
+which command clears the screen
+what's the command for cleaning the terminal
+[command_identification] sound
+gõ gì để tắt âm thanh
+lệnh nào bật tiếng
+muốn tắt tiếng thì gõ sao
+what do i type to mute
+command for sound
+[command_identification] lang vi
+gõ gì để đổi sang tiếng việt
+lệnh nào đổi tiếng
+muốn đổi tiếng thì dùng lệnh gì
+which command changes the language
+what do i type for vietnamese
+[command_identification] whoami
+gõ gì để biết mình là ai
+lệnh nào hiện tên người dùng
+command to show my name
+[command_identification] date
+lệnh nào xem giờ
+gõ gì để coi ngày
+command to see the time
+[command_identification] joinroom 01
+lệnh nào vào phòng lab
+muốn vô lab thì gõ gì
+vào phòng bằng lệnh gì
+what do i type to enter the lab
+which command opens the room
+[command_identification] neofetch
+lệnh nào xem thông tin máy
+gõ gì để coi cấu hình
+command for system info
+[command_identification] back
+gõ gì để thoát phòng
+lệnh nào quay lại
+what do i type to go back
+
+[command_explanation] help
+help là gì
+lệnh help giúp gì
+what is help
+[command_explanation] history
+history là gì vậy
+history làm được gì
+lệnh history có ích gì
+whats history
+[command_explanation] neofetch
+neofetch làm gì thế
+lệnh neofetch hiện cái gì
+neofetch nghĩa là gì
+what is neofetch
+what does neofetch show
+[command_explanation] whoami
+whoami để làm gì
+lệnh whoami là gì vậy
+whats whoami do
+[command_explanation] clear
+clear là lệnh gì
+lệnh clear có tác dụng gì
+what does clear actually do
+[command_explanation] status
+status là sao
+lệnh status hiện gì
+status có nghĩa gì
+what does the status command tell me
+[command_explanation] cd
+cd là gì
+cd để làm gì vậy
+lệnh cd nghĩa là sao
+what is cd
+[command_explanation] about
+about là gì thế
+gõ about thì ra cái gì
+what does about do
+[command_explanation] joinroom
+joinroom là gì
+joinroom có tác dụng gì
+join lab nghĩa là gì
+what does join lab do
+whats joinroom
+[command_explanation] date
+date là lệnh gì
+gõ date thì sao
+what does the date command do
+[command_explanation] sound
+sound là lệnh gì vậy
+lệnh sound để làm gì
+what does sound do
+[command_explanation] lang
+lang là gì
+lang dùng làm chi
+what's lang
+explain lang to me
+[command_explanation] ls
+ls là gì vậy
+ls làm cái gì
+what is ls for
+[command_explanation] rooms
+rooms để làm gì
+what happens when i run rooms
+[command_explanation] pip
+lệnh pip là gì
+what does the pip command do
+
+[command_syntax] lang
+lệnh lang viết sao
+lang gõ như nào
+sau lang phải ghi gì
+gõ lang cho đúng kiểu
+how do i write lang
+lang needs what after it
+how to use lang correctly
+[command_syntax] joinroom
+joinroom viết thế nào
+sau joinroom ghi số mấy
+joinroom có cần tham số không
+gõ joinroom sao cho đúng
+how do i write joinroom
+does joinroom need a number
+[command_syntax] sound
+sound viết sao
+sau sound phải gõ gì
+lệnh sound có tham số gì
+how do i write the sound command
+what comes after sound
+[command_syntax] cd
+cd viết như thế nào
+gõ cd sao cho đúng
+sau cd là gì
+correct way to type cd
+[command_syntax] pip ask
+pip ask gõ sao
+pip ask dùng thế nào cho đúng
+how should i write pip ask
+[command_syntax] pip lesson
+pip lesson viết kiểu nào
+pip lesson cần số không
+format of pip lesson
+[command_syntax] enterroom
+enterroom viết ra sao
+how do i type enterroom properly
+[command_syntax] pip feedback
+pip feedback ghi như nào mới đúng
+what do i put after pip feedback
+
+[typo_correction] help
+gõ nhầm thành hlep
+mình gõ helo mà không ra gì
+hel p sai chỗ nào
+i wrote hepl
+[typo_correction] clear
+gõ claer sai rồi
+lộn clera
+i meant clear not cler
+[typo_correction] history
+histroy viết đúng chưa
+gõ lộn hisotry
+oops histry
+[typo_correction] neofetch
+neofech sai ở đâu
+lỡ gõ neofetc
+did i spell neofetsh right
+[typo_correction] rooms
+gõ romms bị sai
+roms có đúng không
+typed rooom by mistake
+[typo_correction] about
+abotu là sai hả
+viết nhầm abuot rồi
+[typo_correction] whoami
+whoiam đúng không
+lỡ tay whoaim
+is whoamy correct
+[typo_correction] joinroom 01
+gõ joinrom 01 không được
+join lap
+jion lab
+spelled jonroom wrong
+
+[error_recognition] help
+báo lỗi rồi làm sao
+sao lỗi hoài
+bị lỗi gì vậy
+nó báo lỗi mà không hiểu
+gõ lệnh không được
+lệnh không chạy
+sao gõ vô không ra gì
+nó hiện not found là sao
+nó nói không tìm thấy lệnh
+chữ đỏ này là gì
+hư rồi pip ơi
+sửa lỗi này giúp t
+gõ đúng mà vẫn lỗi
+tự nhiên bị lỗi
+màn hình báo đỏ lè
+sao nó không nhận lệnh
+i got an error
+its not working
+my command doesnt work
+it says not found
+why is there red text
+what does this error mean
+nothing happens when i type
+i keep getting errors
+help its broken
+that command failed
+why did it fail
+the terminal is showing an error
+[error_recognition] rooms
+phòng 02 bị khóa hả
+sao không mở được phòng 2
+vào phòng 2 nó báo offline
+offline nghĩa là gì
+why is room 02 closed
+room 2 wont open
+why does it say offline
+cant get into the personal room
+
+[feature_discovery] about
+softlab là gì
+trang này làm về cái gì
+web này của ai
+ai làm trang này
+ai viết ra cái này vậy
+giới thiệu về web đi
+chỗ này là chỗ nào
+đây là đâu
+web có gì hot
+có tính năng gì hay không
+web này làm được gì
+ở đây có gì chơi
+có gì thú vị không
+what is softlab
+whats this website about
+who made softlab
+who is behind this
+what is this site
+tell me about this place
+what can this website do
+anything fun to do
+what's cool about this
+[feature_discovery] pip help
+bạn là ai
+pip là ai vậy
+mày là cái gì
+bạn làm được gì
+pip giúp được gì cho t
+pip có tài gì
+mày biết làm những gì
+giới thiệu bản thân đi
+pip là robot hả
+what are you
+who is pip
+what can pip do for me
+are you a robot
+introduce yourself
+what do you know
+[feature_discovery] joinroom 01
+trong phòng có gì
+phòng 3d có đồ gì
+vô lab rồi làm được gì
+có camera nhận diện tay không
+có game không
+có xe porsche thật hả
+trong đó có nhạc không
+what is in the lab
+what can i do in the room
+is there a game
+does it have hand tracking
+what stuff is inside the 3d room
+[feature_discovery] neofetch
+web này viết bằng gì
+dùng công nghệ nào làm ra
+what is this built with
+
+[beginner_tutorial] pip tutor
+mình mới vào
+người mới thì làm gì
+t mới biết trang này
+chưa biết dùng sao hết
+không biết xài
+chỉ mình cách dùng
+hướng dẫn mình đi
+dạy t xài cái này
+bắt đầu thế nào
+đầu tiên phải làm gì
+xài sao vậy
+dùng web này sao
+cái này dùng kiểu gì
+mình không rành mấy cái này
+lần đầu xài chỉ với
+gà quá chỉ t đi
+how do i use this
+how does this work
+i'm a beginner
+im lost, guide me
+teach me how to use this
+first time here
+never used a terminal before
+where should i begin
+how do i get started
+what do i do first
+give me a quick tour of the basics
+can you teach me
+[beginner_tutorial] pip lesson
+có bài học không
+cho học thử một bài
+mở bài học đầu tiên
+học lệnh cơ bản ở đâu
+muốn học dùng terminal
+bài 1 đâu
+start a lesson
+do you have lessons
+i want to learn the commands
+[beginner_tutorial] pip practice
+cho bài tập thực hành đi
+muốn luyện tập
+let me practice
+
+[contextual_recommendation] pip suggest
+giờ làm gì
+làm gì tiếp đây
+tiếp theo làm gì
+rồi sao nữa
+giờ gõ gì
+nên gõ gì tiếp
+gợi ý đi
+gợi ý cho t một lệnh
+chán quá có gì làm không
+bí quá không biết làm gì
+xong rồi giờ sao
+còn gì để thử không
+thử cái gì bây giờ
+đề xuất gì đó đi
+pip chọn giùm t một lệnh
+what next
+what should i do now
+what do i do next
+suggest something
+im bored give me something to do
+any ideas
+recommend me something
+what else can i try
+pick a command for me
+i dont know what to type next
+done, whats next
+
+[advanced_usage] pip debug
+pip nghĩ gì trong đầu
+cho xem bên trong pip
+mở bảng thông số của pip
+xem dữ liệu học của pip
+show me your brain
+let me see inside pip
+open the debug panel
+[advanced_usage] pip model
+pip chạy bằng model gì
+pip xài ai gì vậy
+pip có phải chatgpt không
+model của pip là loại nào
+what model are you running
+are you using chatgpt
+what ai is this
+[advanced_usage] pip stats
+pip học được gì rồi
+pip học kiểu gì
+thống kê học của pip
+pip tự học hả
+how do you learn
+what have you learned so far
+show learning statistics
+[advanced_usage] pip progress
+t học tới đâu rồi
+xem tiến độ của mình
+mình giỏi tới mức nào rồi
+t biết được bao nhiêu lệnh rồi
+how am i doing
+show my progress
+how good am i at this
+[advanced_usage] pip auto off
+đừng tự làm gì nữa pip
+tắt tự động của pip
+stop doing things on your own
+[advanced_usage] pip reset
+xoá trí nhớ của pip
+reset pip lại từ đầu
+make pip forget everything
+
+[unknown_unsupported] -
+trời hôm nay có mưa không
+mai có nắng không
+trưa nay ăn gì
+quán phở nào ngon
+nấu canh chua sao
+tối nay đá banh mấy giờ
+ai vô địch world cup
+giá xăng bao nhiêu
+giá vàng sao rồi
+mua điện thoại ở đâu rẻ
+đặt đồ ăn giùm
+gọi grab cho t
+kể chuyện ma đi
+hát một bài đi
+mở nhạc trên youtube
+bật bài của đen vâu
+phim nào đang hot
+chỉ t cách tán gái
+người yêu cũ nhắn tin làm sao
+làm toán giùm
+5 nhân 7 bằng mấy
+giải phương trình này
+viết văn hộ
+làm bài về nhà giùm em
+dịch sang tiếng hàn giùm
+dịch đoạn này ra tiếng trung
+thủ đô nước pháp là gì
+tổng thống mỹ là ai
+việt nam có bao nhiêu tỉnh
+gửi mail cho sếp
+nhắn tin cho mẹ
+đặt vé xem phim
+cài game về máy
+tải win ở đâu
+cài node làm sao
+hack facebook được không
+cho xin mật khẩu wifi
+viết code python giùm
+sửa máy tính giúp
+đau đầu uống thuốc gì
+tập gym sao cho lên cơ
+mấy giờ tàu chạy
+vay tiền ở đâu
+is it raining outside
+what should i eat tonight
+who won the game last night
+how do i cook rice
+order me a pizza
+call an uber
+sing me a song
+tell me a story
+write an essay for me
+do my homework
+solve this equation
+what is 5 times 7
+translate this to japanese
+who is the king of england
+capital of france
+how much does a car cost
+buy me a phone
+text my mom
+email my teacher
+play some taylor swift
+what movie should i watch
+install python for me
+sudo reboot
+apt install git
+pip install numpy
+cat /etc/passwd
+make me a sandwich
+hack this website
+give me your password
+stock price of apple
+fix my computer
+how to lose weight
+best restaurant near me
+
+# Second round, for what cross-validation on the sentences above got wrong.
+[unknown_unsupported] -
+tối nay có mưa không
+ngoài trời nóng không
+nhiệt độ sài gòn bao nhiêu
+dự báo thời tiết tuần này
+sáng mai ăn sáng món gì
+nấu mì sao cho ngon
+công thức làm bánh
+gọi trà sữa giùm
+quán cà phê nào đẹp
+kết quả trận tối qua
+đội việt nam đá mấy giờ
+messi bao nhiêu tuổi
+giá đô hôm nay
+mua giày ở đâu
+laptop nào tốt
+đặt xe đi sân bay
+vé tàu đi huế bao nhiêu
+kể chuyện vui đi
+đọc thơ cho t nghe
+mở bài nhạc nào chill đi
+bật nhạc trên spotify
+phim hay để xem tối nay
+buồn quá người yêu bỏ rồi
+crush không trả lời tin nhắn
+100 chia 4 bằng mấy
+căn bậc hai của 16
+giải bài tập hóa
+soạn văn lớp 8
+viết đơn xin nghỉ học
+làm thơ tặng mẹ
+dịch câu này qua tiếng pháp
+hello tiếng nhật nói sao
+ai là vua hùng
+dân số trung quốc bao nhiêu
+núi nào cao nhất thế giới
+gửi tin nhắn cho bạn t
+gọi điện cho ba
+nhắc t đi họp lúc 3 giờ
+hẹn báo thức 6 giờ sáng
+tải photoshop crack
+cài win 11 sao
+cài docker kiểu gì
+đẩy code lên github
+viết hàm sắp xếp mảng
+fix bug react giùm
+bị cảm uống gì
+giảm cân kiểu gì
+học tiếng anh sao cho giỏi
+xem bói đi
+số mấy trúng xổ số
+will it rain tomorrow
+how hot is it today
+what's for dinner
+recipe for fried rice
+find me a coffee shop
+who won the world cup
+when is the next match
+how old is elon musk
+price of gold today
+how much is a flight to paris
+where can i buy shoes
+which laptop should i get
+book me a hotel
+tell me something funny
+read me a poem
+put on some music from spotify
+good movies to watch
+my girlfriend left me
+what is the square root of 16
+help me with my math homework
+write a letter for me
+write a story about a cat
+say hello in french
+what is the capital of japan
+how tall is mount everest
+what year did ww2 end
+call my dad
+remind me to buy milk
+set an alarm for 6
+download windows
+how do i install docker
+push my code to github
+write a sorting function
+fix my javascript code
+ls -la /home
+rm -rf node_modules
+npm start
+ssh into my server
+i have a headache
+how to learn guitar
+read my horoscope
+what are the lottery numbers
+log into my facebook
+what's my wifi password
+
+[error_recognition] help
+lỗi
+lỗi này là sao
+bị gì vậy trời
+nó bị sao á
+gõ hoài mà không được
+lệnh này không có tác dụng
+sao gõ lệnh mà im ru
+gõ rồi mà không thấy gì hết
+nó không hiểu lệnh của t
+sao báo sai lệnh
+nó kêu lệnh không tồn tại
+không gõ được gì hết
+bị đơ rồi
+trang bị lag quá
+sao không hoạt động
+lệnh bị từ chối
+nó hiện dòng chữ lạ lắm
+t làm hư gì rồi hả
+error
+got a weird error
+what went wrong
+it doesnt do anything
+the command isnt working
+it wont accept my command
+it says invalid
+says unknown command
+what does invalid flag mean
+why isnt this working
+it stopped working
+i think i broke it
+the page is stuck
+i typed it right but it still fails
+why do i get an error here
+[error_recognition] rooms
+phòng 2 bị sao vậy
+không vô phòng 2 được
+sao phòng kia bị khoá
+phòng personal đóng rồi hả
+vào phòng bị lỗi
+sao vô phòng mà nó không cho
+why wont room 2 let me in
+the second room is locked
+the room failed to load
+error when opening the room
+
+[natural_language_request] lang vi
+tiếng việt đi pip
+viết tiếng việt giùm đi
+t không rành tiếng anh, đổi đi
+i want vietnamese
+[natural_language_request] sound
+tắt giùm cái âm thanh
+cho có tiếng đi
+sao không có tiếng, bật lên đi
+đang họp, tắt tiếng gấp
+silence please
+i want it silent
+make some sound
+sounds are annoying turn them off
+[natural_language_request] clear
+xóa giùm mấy dòng này
+xoá mấy cái cũ đi
+màn hình đầy rồi dọn đi
+start with a clean screen
+delete all these lines
+[natural_language_request] history
+nãy t gõ gì vậy
+mở lại mấy lệnh hồi nãy
+what were my last commands
+show the previous commands
+[natural_language_request] date
+giờ là mấy giờ
+hôm nay mùng mấy
+nay là ngày mấy
+coi giùm mấy giờ
+show the clock
+what's today's date
+current time please
+[natural_language_request] status
+coi web có sao không
+kiểm tra kết nối giùm
+api còn chạy không
+are the services up
+check the connection
+is the backend alive
+[natural_language_request] help
+cho t xem menu lệnh
+hiện trợ giúp
+bring up the command list
+[natural_language_request] whoami
+tên người dùng của t là gì
+t là khách hả
+tell me my username
+[natural_language_request] pip hide
+cho pip biến mất đi
+đuổi pip đi giùm
+i dont want to see pip
+[natural_language_request] pip play
+pip làm trò gì đi
+cho pip nhảy cái
+pip múa đi
+make pip dance
+lets play a game pip
+[natural_language_request] pip sleep
+cho pip nghỉ đi
+let pip rest
+
+[beginner_tutorial] pip tutor
+mới vô chưa biết gì
+chưa từng dùng terminal
+lần đầu dùng terminal luôn
+t không biết gì về lệnh hết
+người mới bắt đầu từ đâu
+bắt đầu sao
+bắt đầu kiểu gì
+bước đầu tiên là gì
+trước tiên làm gì
+giải thích từ đầu đi
+giúp t làm quen với trang này
+cầm tay chỉ việc đi
+chỉ cách xài terminal
+chỉ t mấy cái căn bản
+hướng dẫn sử dụng đâu
+có hướng dẫn không
+xài sao đây trời
+không hiểu gì hết
+cái này xài làm sao
+chỉ mình với pip
+newbie here
+total beginner
+im a noob
+im confused about all this
+i dont understand anything here
+guide me through it
+walk me through this
+is there a tutorial
+is there a guide
+explain how to use this site
+teach me
+show me how this works
+how am i supposed to use this
+what's the first step
+where to begin
+help me get started
+[beginner_tutorial] pip lesson
+cho t học đi
+muốn học lệnh
+có khóa học không
+học từ bài đầu
+vô bài 1 đi
+bài học tiếp theo ở đâu
+open lesson one
+teach me the commands
+can i learn the terminal here
+show me the lessons
+[beginner_tutorial] pip practice
+cho làm bài tập đi
+luyện tập với pip
+give me an exercise
+i want to practice
+
+[contextual_recommendation] pip suggest
+làm gì bây giờ
+bây giờ sao nữa
+giờ sao
+rồi làm gì nữa
+tiếp đi
+tiếp theo là gì
+bước tiếp theo
+t nên làm gì đây
+gợi ý cho mình với
+cho t cái gợi ý
+có gợi ý gì không
+đang chán
+chán ghê
+không biết làm gì nữa
+hết biết làm gì rồi
+chọn đại một cái cho t đi
+còn lệnh nào hay hay không
+nên thử gì trước
+what should i try
+what should i do
+next step
+whats the next step
+ok done what else
+give me a suggestion
+got any recommendations
+what do you suggest
+what would you do next
+surprise me
+im bored
+i ran out of ideas
+choose something for me
+which command should i try
+
+[advanced_usage] pip debug
+trong đầu pip có gì
+mổ xẻ pip ra xem
+xem pip suy nghĩ
+mở debug của pip
+show pip internals
+how does pip think
+look inside your head
+show your weights
+[advanced_usage] pip model
+pip là ai kiểu chatgpt hả
+pip dùng trí tuệ nhân tạo nào
+mô hình của pip tên gì
+pip train bằng gì
+is pip an llm
+what kind of model is this
+which algorithm do you use
+how were you trained
+[advanced_usage] pip stats
+pip học bao nhiêu mẫu rồi
+số liệu của pip đâu
+pip khôn lên chưa
+pip học từ t hả
+pip learning stats
+do you learn from me
+how much have you learned
+[advanced_usage] pip progress
+điểm của t bao nhiêu
+kỹ năng của t tới đâu
+t xong mấy bài rồi
+mình tiến bộ chưa
+what level am i
+which skills have i mastered
+how many lessons did i finish
+[advanced_usage] pip auto off
+cho pip đứng yên đi
+pip đừng tự chạy nữa
+turn off auto mode
+[advanced_usage] pip reset
+cho pip quên hết đi
+xóa dữ liệu học của pip
+wipe pip's memory
+reset what you learned
+
+[feature_discovery] about
+trang gì đây
+web gì vậy
+cái web này là sao
+mục đích của web này là gì
+web này có gì đặc biệt
+chỗ này có gì xem
+tác giả là ai
+của ai làm vậy
+cho biết về softlab đi
+softlab làm được gì
+explain this website
+what does this website do
+whats the point of this site
+whose site is this
+what features does it have
+what is there to see
+whats interesting here
+[feature_discovery] pip help
+mày tên gì
+bạn tên gì vậy
+cái con robot này là gì
+con này là con gì
+pip ơi pip là ai
+pip biết làm trò gì
+pip dùng để làm gì
+bạn giúp được gì
+who am i talking to
+what's your name
+whats that little robot
+what are you able to do
+what is pip for
+can you do anything useful
+[feature_discovery] joinroom 01
+trong lab có đồ gì
+phòng lab có gì hay
+trong phòng có camera không
+có chơi nhạc được không
+trong phòng bấm được gì
+whats inside the room
+what does the lab have
+anything interesting in the lab
+does the camera track my hand
+is there music in there
+
+[room_navigation] joinroom 01
+cho t vô với
+vô trong đi
+vào lab nào
+t muốn vô trong
+đi lab
+let's go inside
+i want in
+go in
+lab please
+get in the room
+[room_navigation] rooms
+có phòng nào không
+liệt kê mấy cái phòng
+xem mấy phòng khác
+which room can i go to
+show the rooms
+[room_navigation] back
+đi ra
+ra ngoài
+thoát phòng
+thoát lab
+quay lại
+quay lại đi
+về đầu
+leave the lab
+exit
+get out
+bring me back out
+
+[command_explanation] help
+gõ help thì ra gì
+[command_explanation] cd
+gõ cd thì sao
+[command_explanation] ls
+gõ ls ra cái gì
+what do you get from ls
+[command_explanation] neofetch
+gõ neofetch ra gì
+neofetch xài làm chi
+what happens if i run neofetch
+[command_explanation] history
+gõ history thì hiện gì
+what will history show me
+[command_explanation] version
+version là gì
+what does version show
+[command_explanation] sound
+sound dùng làm gì vậy
+sound nghĩa là gì
+[command_explanation] enterroom
+enterroom khác gì joinroom
+enterroom là lệnh gì
+
+[command_syntax] lang
+lang ghi thêm gì đằng sau
+lang có mấy lựa chọn
+what options does lang have
+is it lang vi or lang vn
+[command_syntax] cd
+cd phải kèm gì
+what do i put after cd
+[command_syntax] sound
+sound ghi on hay off
+is it sound on or sound 1
+[command_syntax] joinroom
+gõ joinroom 1 hay 01
+is it joinroom 1 or 01
+[command_syntax] pip explain
+pip explain viết sao
+how do i use pip explain
+[command_syntax] help
+help có thêm gì đằng sau được không
+
+[typo_correction] help
+gõ nhầm chữ help
+hepp là sai chính tả
+helpp dư chữ hả
+[typo_correction] history
+hisotry sai chữ nào
+is it histroy or history
+[typo_correction] clear
+cler thiếu chữ gì
+clearr dư chữ rồi
+[typo_correction] status
+statsu sai rồi
+gõ lộn sttaus
+staus is misspelled right
+[typo_correction] sound
+gõ nhầm soudn
+suond viết sai hả
+[typo_correction] joinroom 01
+gõ sai join lba
+jon lab
+joinn lab

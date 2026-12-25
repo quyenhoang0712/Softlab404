@@ -1,11 +1,13 @@
-# Dataset Card — PIP Terminal Tutor Dataset (`pip-tutor-dataset-v1.0`)
+# Dataset Card — PIP Terminal Tutor Dataset (`pip-tutor-dataset-v1.1`)
 
 ## 1. Provenance & Composition
 
-- **Dataset Version**: `pip-tutor-dataset-v1.0`
+- **Dataset Version**: `pip-tutor-dataset-v1.1`
 - **Source**: `synthetic_template_v1` — generated deterministically (`SEED = 42`) from Softlab's live Command Registry (`web/src/config/commandNames.ts`, `web/src/rooms/registry.ts`, `web/src/pip/commands/pipCommands.ts`) via `ml/pip_tutor/extract_knowledge.py` and `ml/pip_tutor/generate_dataset.py`.
 - **Separation from Live Telemetry**: Strictly offline synthetic training data. Never mixed with live user interaction data stored in browser IndexedDB/localStorage.
-- **Total Validated Samples**: **2,554** (`en`: 1,158 · `vi`: 1,396 — including Vietnamese with diacritics, without diacritics, abbreviations, and realistic typos).
+- **Everyday sentences**: `everyday_v1`, 2,977 samples from the 996 hand-written sentences of `everyday/train.txt`, each with unaccented and chat-spelling variants (`everyday_data.py`).
+- **Graded sentences**: `everyday/test.tsv` is never trained on; `generate_dataset.py` stops if one of its sentences turns up in the data.
+- **Total Validated Samples**: **5,531** (`en`: 1,909 · `vi`: 3,622).
 
 ## 2. Schema
 
@@ -14,31 +16,31 @@ Each JSONL record in `data/dataset_all.jsonl`, `train.jsonl`, `val.jsonl`, and `
 
 ## 3. Validation & Quality Checks
 
-- **Raw generated samples**: 2,594
-- **Exact duplicates removed**: 40
+- **Raw generated samples**: 5,572
+- **Exact duplicates removed**: 41
 - **Invalid Softlab commands rejected**: 0 (100% of non-null `target_command` values verified against `terminal_knowledge.json`)
 - **Cross-intent near-duplicate conflicts (Jaccard >= 0.90)**: 0
-- **Leakage-resistant splitting**: Stratified by `template_group` (70% train = 1,785 / 15% val = 382 / 15% test = 387) with strict disjoint-group assertions.
+- **Leakage-resistant splitting**: templates are stratified by `template_group` (70/15/15) with strict disjoint-group assertions; everyday sentences go to train or validation (1 in 7) with all their variants. Train 4,351 / val 793 / test 387.
 
 ## 4. Class Distribution (12 Intents)
 
 | Intent | Samples |
 | --- | ---: |
-| `command_identification` | 525 |
-| `natural_language_request` | 378 |
-| `typo_correction` | 317 |
-| `command_explanation` | 255 |
-| `unknown_unsupported` | 240 |
-| `command_syntax` | 180 |
-| `error_recognition` | 138 |
-| `beginner_tutorial` | 112 |
-| `room_navigation` | 111 |
-| `feature_discovery` | 110 |
-| `advanced_usage` | 106 |
-| `contextual_recommendation` | 82 |
+| `natural_language_request` | 801 |
+| `command_identification` | 714 |
+| `unknown_unsupported` | 654 |
+| `command_explanation` | 518 |
+| `feature_discovery` | 434 |
+| `typo_correction` | 416 |
+| `room_navigation` | 385 |
+| `error_recognition` | 364 |
+| `beginner_tutorial` | 356 |
+| `command_syntax` | 314 |
+| `advanced_usage` | 310 |
+| `contextual_recommendation` | 265 |
 
 ## 5. Known Limitations
 
-- Template-generated synthetic data does not capture the full long-tail linguistic diversity of real users.
-- Class counts are mildly imbalanced (82 to 525), addressed during training with `class_weight="balanced"` and evaluated via **Macro-F1**.
+- Templates and hand-written sentences are both made up: they do not capture the full diversity of real users.
+- Class counts are mildly imbalanced (265 to 801), addressed during training with `class_weight="balanced"` and evaluated via **Macro-F1**.
 - As Softlab adds new commands or rooms, re-run `bash ml/pip_tutor/run_pipeline.sh` to keep the Knowledge Base and exported browser model synchronized.

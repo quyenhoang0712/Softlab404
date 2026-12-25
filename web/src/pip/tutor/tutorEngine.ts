@@ -1,7 +1,7 @@
 import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
-import { analyzeAndCorrectCommand, type CommandCorrectionResult } from './errorCorrector'
+import { analyzeAndCorrectCommand, findMisspelledCommand, type CommandCorrectionResult } from './errorCorrector'
 import {
   classifyTutorIntent,
   getIntentModelLoadState,
@@ -231,12 +231,16 @@ export class PipTutorEngine {
     if (!pred.modelReady) return this.answerWithoutModel(query, lang, loadState === 'failed', pred, mentioned)
     const correction = analyzeAndCorrectCommand(query)
 
-    const targetCmd =
-      pred.intent === 'typo_correction' && correction.suggestedCommand
-        ? correction.suggestedCommand
-        : pred.intent === 'unknown_unsupported'
-          ? null
-          : mentioned ?? correction.suggestedCommand ?? defaultCommandForIntent(pred.intent)
+    // One word that is nearly a command is a slip, whatever the model makes of it.
+    const oneWordSlip = correction.kind === 'typo' && !/\s/.test(query.trim())
+    const misspelled = pred.intent === 'typo_correction' || oneWordSlip
+      ? findMisspelledCommand(query) ?? correction.suggestedCommand
+      : null
+    // A question about a command names it. Any other is answered by the command the model learned for it: its words
+    // are everyday ones, where 'help' or 'pip' is seldom the command.
+    const targetCmd = pred.intent === 'unknown_unsupported' && !misspelled
+      ? null
+      : misspelled ?? pred.command ?? mentioned ?? defaultCommandForIntent(pred.intent)
 
     const skill = targetCmd ? classifySkillFromCommand(targetCmd) : 'basics'
     const decision = this.teaching.selectAction({
@@ -250,7 +254,7 @@ export class PipTutorEngine {
       independentRatio: this.independentRatio(),
     })
 
-    if (pred.intent === 'unknown_unsupported') {
+    if (pred.intent === 'unknown_unsupported' && !misspelled) {
       return {
         lines: [
           {
@@ -287,18 +291,21 @@ export class PipTutorEngine {
       },
     ]
 
-    if (pred.intent === 'typo_correction' && correction.suggestedCommand) {
-      lines.push({ text: `  ${correction.reason[lang]}`, tone: 'amber' })
+    if (misspelled) {
+      lines.push({
+        text: lang === 'vi' ? `  Có vẻ bạn gõ nhầm lệnh '${misspelled}'.` : `  Looks like a slip for '${misspelled}'.`,
+        tone: 'amber',
+      })
       lines.push({
         text:
           lang === 'vi'
-            ? `  đề xuất      ${correction.suggestedCommand}  (không tự chạy — gõ lại hoặc bấm 'Run' ở thẻ PIP để xác nhận)`
-            : `  suggested    ${correction.suggestedCommand}  (never auto-run — type it or click 'Run' on PIP card to confirm)`,
+            ? `  đề xuất      ${misspelled}  (không tự chạy — gõ lại hoặc bấm 'Run' ở thẻ PIP để xác nhận)`
+            : `  suggested    ${misspelled}  (never auto-run — type it or click 'Run' on PIP card to confirm)`,
         tone: 'sage',
       })
       return {
         lines,
-        suggestedCommand: correction.suggestedCommand,
+        suggestedCommand: misspelled,
         tutorState: 'correcting',
         animation: TUTOR_STATE_TO_ANIMATION.correcting,
         intentPrediction: pred,
