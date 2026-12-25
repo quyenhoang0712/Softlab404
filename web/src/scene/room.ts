@@ -24,6 +24,7 @@ import { Interior, halfPi, placement } from './interior'
 import { workstation } from './workstation'
 import { swingDoor } from './door'
 import { addHitbox, boundsIn, makeInteractive } from './hitbox'
+import { createMendFx } from './mendFx'
 import { carLamps, pcbLeds, plantDrops, pumpCones, releaseCones, solderRig, speakerCones, type CarLamps, type SolderRig, type SpeakerCone } from './roomEffects'
 import { DRAWER_TRAVEL, type ChairPose, type RoomRig } from './roomMotion'
 
@@ -228,6 +229,9 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   const plant = { model: null as T.Object3D | null, scaleY: 1 }
   const drops = plantDrops([floorPlantPosition[0], 0.225, floorPlantPosition[2]])
   scene.root.add(drops.group)
+  // The light round a knocked-over thing as it is mended.
+  const mendFx = { mug: createMendFx(), tape: createMendFx() }
+  scene.root.add(mendFx.mug.object, mendFx.tape.object)
   const dropAt = drops.drops.map((_, i) => {
     const a = i * 2.4, r = 0.025 + (i % 3) * 0.02
     return [Math.cos(a) * r, Math.sin(a) * r] as const
@@ -538,6 +542,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     propSlots,
     monitorStand: scene.group('monitorStand'),
     deskLampHead,
+    mendFx,
     benchLamp,
     labMat,
     buddy,

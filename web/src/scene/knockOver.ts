@@ -1,7 +1,7 @@
 /*
  * PIP's mischief: now and then, passing a light thing on the desk or the bench, it bumps it over.
- * The thing rattles, falls (or skids) and lies there a few seconds, then stands itself back up; a
- * click on it, or the toast's button, stands it up at once.
+ * The thing rattles, falls (or skids) and lies there until someone mends it: the button over it, or
+ * a click on the mug.
  *
  * This is the timing and nothing else, as RoomMotion is: it hands each item's pose to `apply`
  * (`tip` 0 upright … 1 fallen, past it for a bounce; `slide` 0 home … 1 as far as it goes), and
@@ -39,10 +39,8 @@ export interface KnockPose {
 export const KNOCK_RATTLE = 0.22
 /** Rattle, fall and bounce, and the coffee spreading: then it lies still. */
 export const KNOCK_FALL = 1.9
-/** How long it lies there before it stands itself back up, seconds (PIP hides meanwhile). */
-export const KNOCK_HOLD = 14
-/** Back up, and a last little wobble on its foot. */
-export const KNOCK_RIGHT = 0.8
+/** Mended: back up, and a last little wobble on its foot. Long enough for the effect to show (mendFx). */
+export const KNOCK_RIGHT = 2
 
 const UPRIGHT: KnockPose = { tip: 0, slide: 0, spill: 0, splash: -1 }
 const DOWN: KnockPose = { tip: 1, slide: 0, spill: 1, splash: -1 }
@@ -105,7 +103,7 @@ export function fallPose(style: KnockStyle, s: number): KnockPose {
  * slides home flat, winding its strip back up.
  */
 export function rightPose(from: KnockPose, s: number): KnockPose {
-  const BACK = 0.55
+  const BACK = 1.5
   const spill = from.spill * (1 - smooth(clamp01(s / KNOCK_RIGHT)))
   if (s < BACK) {
     const k = 1 - smooth(clamp01(s / BACK))
@@ -127,11 +125,9 @@ export interface KnockOverOptions {
   apply: (item: KnockItem, pose: KnockPose) => void
   /** Each change of phase, as it happens. */
   onPhase?: (item: KnockItem, phase: KnockPhase) => void
-  /** Seconds it lies there before it stands itself back up. */
-  hold?: number
 }
 
-export function createKnockOver({ styles, apply, onPhase, hold = KNOCK_HOLD }: KnockOverOptions) {
+export function createKnockOver({ styles, apply, onPhase }: KnockOverOptions) {
   const items = new Map<KnockItem, ItemState>(KNOCK_ITEMS.map(item => [item, { phase: 'upright', t0: 0, from: UPRIGHT, pose: UPRIGHT }]))
   const set = (item: KnockItem, state: ItemState, phase: KnockPhase, nowSec: number) => {
     state.phase = phase
@@ -179,11 +175,6 @@ export function createKnockOver({ styles, apply, onPhase, hold = KNOCK_HOLD }: K
         } else state.pose = fallPose(styles[item], s)
         apply(item, state.pose)
         busy = true
-      } else if (state.phase === 'down') {
-        if (s >= hold) {
-          right(item, nowSec)
-          busy = true
-        }
       } else if (state.phase === 'righting') {
         if (s >= KNOCK_RIGHT) {
           state.pose = UPRIGHT
@@ -201,6 +192,11 @@ export function createKnockOver({ styles, apply, onPhase, hold = KNOCK_HOLD }: K
     right,
     update,
     phase: (item: KnockItem) => items.get(item)!.phase,
+    /** How far through its mending an item is, 0 … 1; null when it is not being mended. */
+    mending: (item: KnockItem, nowSec: number) => {
+      const { phase, t0 } = items.get(item)!
+      return phase === 'righting' ? clamp01((nowSec - t0) / KNOCK_RIGHT) : null
+    },
     /** The items not standing as they were. */
     down: () => KNOCK_ITEMS.filter(item => items.get(item)!.phase !== 'upright'),
   }

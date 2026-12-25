@@ -29,16 +29,15 @@ const {
   channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, buildCoffeeMug, MUG_FALL_TURN, createDeskBuddy, layout, map, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
-const { createKnockOver, KNOCK_FALL, KNOCK_HOLD, KNOCK_RIGHT, KNOCK_RATTLE, fallPose, rightPose } = knock
+const { createKnockOver, KNOCK_FALL, KNOCK_RIGHT, KNOCK_RATTLE, fallPose, rightPose } = knock
 
 /** A knock-over that remembers every pose and phase it was given. */
-function recorder(hold) {
+function recorder() {
   const poses = { mug: [], tape: [] }, phases = []
   const k = createKnockOver({
     styles: KNOCK_STYLES,
     apply: (item, pose) => poses[item].push({ ...pose }),
     onPhase: (item, phase) => phases.push(`${item}:${phase}`),
-    hold,
   })
   /** Frames at 60 a second from `from` to `to` seconds. */
   const run = (from, to, still = false) => {
@@ -49,7 +48,7 @@ function recorder(hold) {
   return { k, poses, phases, run }
 }
 
-test('knocked over, it rattles, falls, lies there, then stands itself back up', () => {
+test('knocked over, it rattles, falls, lies there until it is mended, then stands back up', () => {
   const { k, poses, phases, run } = recorder()
   assert.equal(k.phase('mug'), 'upright')
   assert.equal(k.update(0), false, 'nothing moves while everything stands')
@@ -68,11 +67,16 @@ test('knocked over, it rattles, falls, lies there, then stands itself back up', 
 
   // It lies still: no frames asked for, no poses.
   const lying = poses.mug.length
-  assert.equal(run(10 + KNOCK_FALL + 0.1, 10 + KNOCK_FALL + KNOCK_HOLD - 0.1), false)
+  assert.equal(run(10 + KNOCK_FALL + 0.1, 130), false)
   assert.equal(poses.mug.length, lying)
 
-  // After the hold it stands itself back up, and ends exactly where it stood.
-  run(10 + KNOCK_FALL + KNOCK_HOLD, 10 + KNOCK_FALL + KNOCK_HOLD + KNOCK_RIGHT + 0.1)
+  // Two minutes on it still lies there. Mended, it ends exactly where it stood.
+  assert.equal(k.phase('mug'), 'down')
+  assert.equal(k.mending('mug', 130), null)
+  assert.ok(k.right('mug', 130))
+  assert.ok(Math.abs(k.mending('mug', 130 + KNOCK_RIGHT / 2) - 0.5) < 1e-9)
+  run(130, 130 + KNOCK_RIGHT + 0.1)
+  assert.equal(k.mending('mug', 140), null)
   assert.equal(k.phase('mug'), 'upright')
   assert.deepEqual(poses.mug.at(-1), { tip: 0, slide: 0, spill: 0, splash: -1 })
   assert.deepEqual(phases, ['mug:falling', 'mug:down', 'mug:righting', 'mug:upright'])

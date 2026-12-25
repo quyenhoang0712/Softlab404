@@ -811,7 +811,7 @@
 
 .pip-3d-bubble-text {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -887,7 +887,7 @@
   }
 }
 
-/* Tiny shared battery pill above 2D & 3D PIP (visible only on click, charging, or < 20%) */
+/* Tiny shared battery pill above 3D PIP (visible only on click, charging, or < 20%) */
 .pip-battery-pill {
   position: absolute;
   z-index: 25;

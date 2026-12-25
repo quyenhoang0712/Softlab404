@@ -57,12 +57,13 @@ export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'
 export {
   ROOM_TOUR,
-  ROOM_TOUR_OFFER,
   availableTourStops,
   favoriteWorkspace,
-  markRoomTourOffered,
+  isPipNear,
+  loadIntroduced,
+  pickNearbyIntro,
   pickUnvisitedObject,
-  wasRoomTourOffered,
+  saveIntroduced,
   type RoomTourStop,
 } from './roomGuide'
 export * from './types'

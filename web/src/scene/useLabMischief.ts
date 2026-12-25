@@ -5,6 +5,7 @@ import { getPipMood } from '../pip/moodBridge'
 import { BUDDY_ZAP, NAP_STOP, NAP_STOPS, napSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
+import type { createMendFx } from './mendFx'
 import { createKnockOver, KNOCK_ITEMS, type KnockItem } from './knockOver'
 
 /**
@@ -25,6 +26,8 @@ export const ZAP_CHANCE = 0.3
 export const ANTIC_COOLDOWN = 150
 export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
+/** The desk and the bench stand equally high (metres). */
+const SURFACE_Y = 0.75
 
 interface Pending { item: KnockItem; until: number | null }
 interface PendingAntic { kind: PipAntic; until: number | null }
@@ -94,8 +97,12 @@ export function planMischief({ standing, previous, pending, now, lastStroll, rol
   return { kind: 'knock', item, source: 'stroll' }
 }
 
+/** Something lying knocked over (or being mended), and where on the canvas its box goes, CSS pixels. */
+export interface FallenItem { item: KnockItem; mending: boolean; x: number; y: number }
+
 interface Options {
   parts: {
+    mendFx: Record<KnockItem, ReturnType<typeof createMendFx>>
     mug: { cup: T.Object3D; mug: T.Object3D; steam: T.Object3D; spill?: T.Object3D }
     room: T.Object3D
     buddy: DeskBuddy
@@ -109,7 +116,7 @@ interface Options {
 
 /**
  * PIP's mischief in the room: 'pip knock' and the odd bump on a stroll knock the mug or the tape
- * over; each stands back up by itself, on a click or from the toast. 'pip nap' and 'pip zap', and
+ * over; each lies there until the visitor mends it (its box's button, or a click on the mug). 'pip nap' and 'pip zap', and
  * now and then a stroll, send PIP for a nap on the chair or a go at the scope (and a shock). It runs
  * on PIP's clock, so a workspace or the monitor freezes it with PIP; the reconstruction and reduced
  * motion stand everything back up at once, and send PIP home.
@@ -164,10 +171,19 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       outbox.current.antic.length = 0
       outbox.current.wake = 0
       s.previous = buddy.standingAt()
-      return knocks.down().length > 0 ? knocks.update(pipNow(), true) : false
+      if (knocks.down().length === 0) return false
+      knocks.update(pipNow(), true)
+      showMending(pipNow())
+      return true
     }
-    if (mode !== 'run') return false
     const now = pipNow()
+    if (mode !== 'run') {
+      // PIP's clock stands still (ambient motion paused, say), and a tween on it would never end:
+      // what is asked for now stands up at once.
+      const asked = outbox.current.right.splice(0)
+      for (const one of asked) for (const item of one ? [one] : knocks.down()) knocks.right(item, now, true)
+      return asked.length > 0
+    }
     for (const asked of outbox.current.right.splice(0)) {
       for (const item of asked ? [asked] : knocks.down()) knocks.right(item, now)
     }
@@ -223,20 +239,58 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       }
     }
     const busy = knocks.update(now)
+    showMending(now)
     // All stood back up: PIP can come out of hiding.
     const mood = buddy.mood()
     if ((mood === 'fleeing' || mood === 'hiding') && knocks.down().length === 0) buddy.unhide(now)
     return busy
   }
 
+  const objectOf = (item: KnockItem) => (item === 'mug' ? parts.mug.mug : tape)
+  const spot = useMemo(() => new T.Vector3(), [])
+
+  /** The mending effect, round each thing that is on its way back. */
+  function showMending(now: number) {
+    for (const item of KNOCK_ITEMS) {
+      const fx = parts.mendFx[item]
+      const k = knocks.mending(item, now)
+      const object = objectOf(item)
+      if (k === null || !object) {
+        fx.show(null)
+        continue
+      }
+      // On the surface it stands on, wherever it is by now.
+      object.getWorldPosition(spot)
+      fx.object.parent?.worldToLocal(spot)
+      spot.y = SURFACE_Y
+      fx.show(k, spot)
+    }
+  }
+
+  /** What lies knocked over, and where its box goes on a canvas of this size. */
+  function fallen(camera: T.Camera, width: number, height: number): FallenItem[] {
+    return knocks.down().flatMap(item => {
+      const object = objectOf(item)
+      const phase = knocks.phase(item)
+      if (!object || phase === 'falling') return []
+      object.getWorldPosition(spot)
+      spot.y = SURFACE_Y + 0.27
+      spot.project(camera)
+      return [{
+        item, mending: phase === 'righting',
+        x: Math.round(((spot.x + 1) * width) / 2), y: Math.round(((1 - spot.y) * height) / 2),
+      }]
+    })
+  }
+
   /** Where an item stands, in PIP's parent's frame. */
   function targetOf(item: KnockItem): [number, number, number] {
-    const object = item === 'mug' ? parts.mug.mug : tape
+    const object = objectOf(item)
     const at = new T.Vector3()
     object?.getWorldPosition(at)
     buddy.object.parent?.worldToLocal(at)
     return [at.x, at.y, at.z]
   }
 
-  return { step }
+  return { step, fallen }
 }

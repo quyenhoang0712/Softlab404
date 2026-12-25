@@ -284,6 +284,23 @@ const stopList: BuddyStop[] = [
 ]
 export const buddyStops: readonly BuddyStop[] = stopList
 
+/** How close to a stop PIP counts as being there, passing by included. */
+const STOP_REACH = 0.3
+
+/** The stop PIP is at or walking past, standing at `p`; null between stops. */
+export function buddyStopNear(p: { x: number; y: number; z: number }): string | null {
+  let name: string | null = null
+  let best = STOP_REACH
+  for (const s of stopList) {
+    const d = Math.hypot(p.x - s.at[0], p.y - s.at[1], p.z - s.at[2])
+    if (d < best) {
+      best = d
+      name = s.name
+    }
+  }
+  return name
+}
+
 const at = (name: string) => {
   const i = stopList.findIndex(s => s.name === name)
   if (i < 0) throw new Error(`no stop ${name}`)

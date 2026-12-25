@@ -14,6 +14,7 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * from './src/pip/roomGuide';
+      export { buddyStops, buddyStopNear } from './src/scene/buddyMap';
       export { INTERACTIVE_LIST, INTERACTIVE_REGISTRY } from './src/rooms/node_01/vision/interactions';
       export { PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName } from './src/pip/autonomy/dialogue';
     `,
@@ -25,7 +26,8 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  ROOM_TOUR, availableTourStops, wasRoomTourOffered, markRoomTourOffered, pickUnvisitedObject, favoriteWorkspace,
+  ROOM_TOUR, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
+  pickUnvisitedObject, favoriteWorkspace, buddyStops, buddyStopNear,
   INTERACTIVE_LIST, INTERACTIVE_REGISTRY, PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -51,10 +53,35 @@ test('the tour drops what this visitor cannot click', () => {
   assert.ok(stops.some(stop => stop.focus === 'speakers'))
 })
 
-test('the tour is offered only once', () => {
-  assert.equal(wasRoomTourOffered(), false)
-  markRoomTourOffered()
-  assert.equal(wasRoomTourOffered(), true)
+test('every clickable object but the hidden archive has one intro, at stops PIP can reach', () => {
+  assert.deepEqual(
+    OBJECT_INTROS.map(intro => intro.id).sort(),
+    INTERACTIVE_LIST.map(meta => meta.id).filter(id => id !== 'hidden_archive').sort(),
+  )
+  const names = new Set(buddyStops.map(stop => stop.name))
+  for (const intro of OBJECT_INTROS) {
+    assert.ok(intro.near.length > 0 && intro.near.every(name => names.has(name)), intro.id)
+    assert.ok(intro.vi.length <= 80 && intro.en.length <= 80, `${intro.id} is too long for a bubble`)
+  }
+})
+
+test('PIP introduces only what it is next to, each thing once', () => {
+  assert.equal(pickNearbyIntro(null, new Set(), all), null)
+  const introduced = new Set()
+  for (let intro = pickNearbyIntro('bookcase', introduced, all); intro; intro = pickNearbyIntro('bookcase', introduced, all)) {
+    assert.ok(isPipNear(intro.id, 'bookcase'))
+    introduced.add(intro.id)
+  }
+  assert.ok(introduced.has('bookshelf') && !introduced.has('main_computer'))
+  assert.equal(pickNearbyIntro('mac-studio', new Set(), id => id !== 'compute_node'), null)
+  saveIntroduced(introduced)
+  assert.deepEqual([...loadIntroduced()].sort(), [...introduced].sort())
+})
+
+test('PIP is near a stop only on the same level and within reach', () => {
+  for (const { name, at: [x, y, z] } of buddyStops) assert.equal(buddyStopNear({ x, y, z }), name)
+  const [x, y, z] = buddyStops.find(stop => stop.name === 'macbook').at
+  assert.equal(buddyStopNear({ x, y: y - 0.74, z }), null)
 })
 
 test('PIP points at unopened panels, one after another, and never at a switch or the secret', () => {

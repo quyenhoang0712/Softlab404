@@ -8,10 +8,12 @@ import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
 import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../../../scene/RoomScene'
+import type { FallenItem } from '../../../scene/useLabMischief'
 import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from './interactions'
+import { FixBoxes } from './FixBoxes'
 import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
@@ -27,9 +29,12 @@ import {
   getPipRoomVisits,
   getWorkspaceDisplayName,
   isLateNightHour,
+  isPipNear,
+  loadIntroduced,
+  pickNearbyIntro,
   pickUnvisitedObject,
+  saveIntroduced,
   PipDialogue,
-  wasRoomTourOffered,
   watchPipBattery,
   watchPipMood,
   workspaceToSituation,
@@ -129,7 +134,8 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
+  const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
   const pipBatteryPeekTimerRef = useRef<number | null>(null)
@@ -257,13 +263,13 @@ function VisionRoomShell({
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
-  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction }) => {
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
-    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines, action: opts?.action })
+    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines, action: opts?.action, focus: opts?.focus })
     return true
   }, [])
 
@@ -276,7 +282,7 @@ function VisionRoomShell({
   const isShownRef = useRef(isShown)
   isShownRef.current = isShown
   const tour = usePipRoomTour(lang, isShown)
-  const { offer: offerTour, end: endTour } = tour
+  const { end: endTour } = tour
   tourActiveRef.current = tour.active
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
@@ -364,17 +370,34 @@ function VisionRoomShell({
     }
   }), [lang, canPipSpeakFreely, emitPipSequence])
 
-  // Greeting on entering the 3D room: the first time, PIP offers to point out what can be clicked;
-  // after that it speaks to the visitor's habit, or cares for a late-night one.
+  // PIP introduces a thing once, when its stroll brings it up to it: never from across the room.
+  const pipNearRef = useRef<string | null>(null)
+  const introducedRef = useRef<Set<InteractiveId> | null>(null)
+  const handlePipNear = useCallback((stop: string | null) => {
+    pipNearRef.current = stop
+    if (stop === null || !canPipSpeakFreely()) return
+    const introduced = (introducedRef.current ??= loadIntroduced())
+    const intro = pickNearbyIntro(
+      stop, introduced,
+      // A click on a knocked-over mug mends it: no moment to say what the mug does.
+      id => isShownRef.current(id) && !(id === 'coffee' && isKnocked('mug')),
+    )
+    if (!intro) return
+    const said = emitPipSequence(
+      { lineId: `intro_${intro.id}`, mood: 'curious', style: 'nosy', lines: [intro[lang]] },
+      { minGapMs: 12_000, focus: intro.id },
+    )
+    if (!said) return
+    introduced.add(intro.id)
+    saveIntroduced(introduced)
+  }, [lang, canPipSpeakFreely, emitPipSequence])
+
+  // Greeting on entering the 3D room: PIP speaks to the visitor's habit, or cares for a late-night one.
   useEffect(() => {
     if (!ready || !visible || failed || greetedRoomRef.current) return
     const timer = window.setTimeout(() => {
       if (!canPipSpeakFreely() || !pipDialogueRef.current) return
       greetedRoomRef.current = true
-      if (!wasRoomTourOffered()) {
-        offerTour()
-        return
-      }
       const now = Date.now()
       const late = isLateNightHour(now)
       const favorite = late ? null : favoriteWorkspace(getPipRoomVisits())
@@ -395,7 +418,7 @@ function VisionRoomShell({
       emitPipSequence(seq, { urgent: true })
     }, 1400)
     return () => window.clearTimeout(timer)
-  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, offerTour, openFromPip])
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
   // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
@@ -489,9 +512,11 @@ function VisionRoomShell({
       const idleMs = now - lastUserActionAtRef.current
       if (idleMs < 55_000) return
       const sit = isLateNightHour(now) ? 'late_night' : 'long_idle'
-      // Now and then, instead of small talk: something clickable they have never opened.
+      // Now and then, instead of small talk: something clickable PIP is next to and they have never opened.
       if (sit === 'long_idle' && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
-        const id = pickUnvisitedObject(getPipRoomVisits(), suggestedRef.current, isShownRef.current)
+        const id = pickUnvisitedObject(
+          getPipRoomVisits(), suggestedRef.current, id => isShownRef.current(id) && isPipNear(id, pipNearRef.current),
+        )
         if (id) {
           const meta = INTERACTIVE_REGISTRY[id]
           suggestedRef.current.add(id)
@@ -548,7 +573,19 @@ function VisionRoomShell({
       )
       return
     }
-    if (event.kind !== 'knocked') return
+    if (event.kind === 'righted') {
+      if (!canPipSpeakFreely()) return
+      emitPipSequence(
+        {
+          lineId: `antic_${event.item}_righted`,
+          mood: 'happy',
+          style: 'tease',
+          lines: [vi ? 'Sửa xong đẹp như mới! Tui biết bạn thương tui nhất mà, hehe!' : 'Good as new! Knew you couldn’t stay mad at me, hehe!'],
+        },
+        { urgent: true },
+      )
+      return
+    }
     emitPipSequence(
       {
         lineId: `antic_knock_${event.item}_${event.source}`,
@@ -556,18 +593,9 @@ function VisionRoomShell({
         style: 'tease',
         lines: [mischiefLine(event, vi)],
       },
-      {
-        urgent: true,
-        action: {
-          label: vi ? 'Dựng lại' : 'Stand up',
-          onClick: () => {
-            setPipSpeech(null)
-            requestRight(event.item)
-          },
-        },
-      },
+      { urgent: true },
     )
-  }), [lang, emitPipSequence])
+  }), [lang, canPipSpeakFreely, emitPipSequence])
 
   const handlePetPip = useCallback((stage: PokeStage) => {
     const dlg = pipDialogueRef.current
@@ -599,21 +627,8 @@ function VisionRoomShell({
       return
     }
     if (id === 'coffee' && isKnocked('mug')) {
-      // Knocked over: a click stands it back up and PIP peeks out via its 3D speech bubble.
+      // Knocked over: a click mends it, like its box's button.
       requestRight('mug')
-      emitPipSequence(
-        {
-          lineId: 'antic_mug_righted',
-          mood: 'happy',
-          style: 'tease',
-          lines: [
-            lang === 'vi'
-              ? 'Dọn sạch rồi hả? Tui biết bạn thương tui nhất mà, hehe!'
-              : 'All cleaned up? Knew you couldn’t stay mad at me, hehe!',
-          ],
-        },
-        { urgent: true },
-      )
       return
     }
     if (id === 'coffee') {
@@ -759,7 +774,9 @@ function VisionRoomShell({
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
   const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace
   const pointedId = hotspotHoveredId ?? hoveredObject
-  const activeHotspotId = showHotspots ? (pointedId ?? tour.focus) : null
+  // What PIP is talking about is outlined, unless the pointer is on something.
+  const pipFocus = tour.focus ?? pipSpeech?.focus ?? null
+  const activeHotspotId = showHotspots ? (pointedId ?? pipFocus) : null
 
   useEffect(() => {
     if (!showHotspots) {
@@ -987,6 +1004,8 @@ function VisionRoomShell({
                     !vision.activeWorkspace
                   }
                   onPipScreenPos={setPipBubblePos}
+                  onPipNear={handlePipNear}
+                  onFallen={setFallen}
                   onHoverAnchor={setPipAnchor}
                   onFocusMonitor={() => {
                     setHoveredObject(null)
@@ -1006,6 +1025,16 @@ function VisionRoomShell({
               <span>{t.room.loadingRoom} {room.path}</span>
               <span className="blink-cursor" aria-hidden="true">_</span>
             </div>
+          )}
+          {showHotspots && (
+            <FixBoxes
+              items={fallen}
+              lang={lang}
+              stageSize={stageSize}
+              safeTop={hudInsets.top}
+              safeBottom={hudInsets.bottom}
+              onFix={requestRight}
+            />
           )}
           {pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (pipBatteryPeek || pipBattery.charging || pipBattery.low) && (
             <div
@@ -1042,7 +1071,7 @@ function VisionRoomShell({
             lang={lang}
             visible={showHotspots}
             activeId={activeHotspotId}
-            cursorPos={hotspotHoveredId || (tour.focus && !pointedId) ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
+            cursorPos={hotspotHoveredId || (pipFocus && !pointedId) ? null : pipAnchor && cursorPos ? { ...cursorPos, ...pipAnchor } : cursorPos}
             onHoverChange={setHotspotHoveredId}
             onActivate={handleSelectInteractive}
             unavailable={missingObjects}

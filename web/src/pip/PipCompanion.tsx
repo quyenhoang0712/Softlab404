@@ -42,8 +42,6 @@ export function PipCompanion() {
     theme,
     currentAnimation,
     currentExpression,
-    internalState,
-    charging,
     mood,
     snapshot,
     speechBubble,
@@ -80,8 +78,6 @@ export function PipCompanion() {
   const [spatialMap, setSpatialMap] = useState<TerminalSpatialMap | null>(null)
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
-  const [batteryPeek, setBatteryPeek] = useState(false)
-  const batteryPeekTimerRef = useRef<number | null>(null)
   const [fps, setFps] = useState(60)
   const [frame, setFrame] = useState<{ pose: PipPose; timeSec: number; motion: ReturnType<typeof movement.getSnapshot> }>(() => ({
     pose: createNeutralPose(),
@@ -335,12 +331,6 @@ export function PipCompanion() {
             onClick={() => {
               warmIntentModel()
               handlePetClick()
-              setBatteryPeek(true)
-              if (batteryPeekTimerRef.current) window.clearTimeout(batteryPeekTimerRef.current)
-              batteryPeekTimerRef.current = window.setTimeout(() => {
-                setBatteryPeek(false)
-                batteryPeekTimerRef.current = null
-              }, 4200)
             }}
             onContextMenu={e => {
               e.preventDefault()
@@ -362,26 +352,6 @@ export function PipCompanion() {
               size={spriteSize}
             />
           </button>
-
-          {/* Tiny battery indicator above 2D PIP (same energy source; shown on click, charging, or < 20%) */}
-          {(() => {
-            const pct = Math.round(internalState.energy * 100)
-            const isCharging = charging || currentAnimation === 'sleep'
-            const isLow = pct < 20
-            if (!batteryPeek && !isCharging && !isLow) return null
-            return (
-              <div
-                className={`pip-battery-pill is-2d${isCharging ? ' is-charging' : ''}${isLow ? ' is-low' : ''}`}
-                style={{ left: `${frame.motion.x}px`, top: `${frame.motion.y - spriteSize * 0.56}px` }}
-                aria-label={`PIP battery ${pct}%`}
-              >
-                <span className="pip-battery-shell" aria-hidden="true">
-                  <span className="pip-battery-fill" style={{ width: `${pct}%` }} />
-                </span>
-                <span className="pip-battery-pct">{isCharging ? '⚡' : ''}{pct}%</span>
-              </div>
-            )
-          })()}
 
           {/* Minimal Floating Speech Bubble near PIP (only when speaking) */}
           {speechBubble && (

@@ -7,6 +7,7 @@ import type { ComponentRef } from 'react'
 import * as T from 'three'
 import { useI18n } from '../i18n'
 import { lampLightWorldPosition, barWorldPosition } from './room'
+import { buddyStopNear } from './buddyMap'
 import { takeRoom } from './roomPrebuild'
 import type { GlbProgress } from './hybridProps'
 import { MonitorOS } from '../rooms/node_01/vision/MonitorOS'
@@ -29,7 +30,7 @@ import { useRoomPicking } from './useRoomPicking'
 import { useRoomReconstruction } from './useRoomReconstruction'
 import { useRoomResources } from './useRoomResources'
 import { useRoomWarmup } from './useRoomWarmup'
-import { useLabMischief } from './useLabMischief'
+import { useLabMischief, type FallenItem } from './useLabMischief'
 
 export type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from './roomView'
 export { prepareRoom, primeRoom } from './roomPrebuild'
@@ -50,6 +51,10 @@ interface SceneProps {
   speakingMood?: PipMoodId | null
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void
+  /** The stop PIP has strolled up to, about twice a second; null between stops, busy, or before it first leaves home. */
+  onPipNear?: (stop: string | null) => void
+  /** What PIP knocked over and nobody has mended yet, whenever that or its place on the canvas changes. */
+  onFallen?: (items: FallenItem[]) => void
   /**
    * While the pointer is on PIP: where PIP's head is on the canvas (CSS pixels), every frame it
    * moves, so the hover label rides with PIP; null once the pointer leaves it.
@@ -90,6 +95,8 @@ function SceneContent({
   onPetPip,
   trackPipBubble,
   onPipScreenPos,
+  onPipNear,
+  onFallen,
   pipEmotion,
   onTickEnergy,
   onHoverAnchor,
@@ -182,9 +189,27 @@ function SceneContent({
     }, 3000)
     return () => window.clearInterval(id)
   }, [visible, paused, revealStage, parts.buddy, onTickEnergy])
+
+  // Where PIP's stroll has brought it. Its place in the dock on arrival is no stroll.
+  const pipLeftHomeRef = useRef(false)
+  useEffect(() => {
+    if (!onPipNear || !visible || paused || revealStage !== 'active') return
+    const id = window.setInterval(() => {
+      if (document.hidden) return
+      const { buddy } = parts
+      const stop = buddyStopNear(buddy.object.position)
+      if (stop !== 'home') pipLeftHomeRef.current = true
+      onPipNear(pipLeftHomeRef.current && buddy.mood() === null ? stop : null)
+    }, 500)
+    return () => {
+      window.clearInterval(id)
+      onPipNear(null)
+    }
+  }, [visible, paused, revealStage, parts, onPipNear])
   useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate })
   // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
   const mischief = useLabMischief({ parts, pipNow: picking.pipNow, invalidate })
+  const lastFallenRef = useRef('')
   const { stepReconstruction } = useRoomReconstruction({
     revealStage, reconstructionRef, reconControllerRef, scene, parts, monitor: monitorParts, lights, mood, brightness,
     deskLampOn, benchLampOn, lightBarOn, applyLights, screenRef, gl, invalidate,
@@ -236,7 +261,17 @@ function SceneContent({
 
     picking.trackPipLabel()
 
-    if (!stepCamera(now)) return
+    const cameraReady = stepCamera(now)
+    if (onFallen) {
+      camera.updateMatrixWorld()
+      const items = mischief.fallen(camera, size.width, size.height)
+      const key = JSON.stringify(items)
+      if (key !== lastFallenRef.current) {
+        lastFallenRef.current = key
+        onFallen(items)
+      }
+    }
+    if (!cameraReady) return
 
     stepReconstruction()
 

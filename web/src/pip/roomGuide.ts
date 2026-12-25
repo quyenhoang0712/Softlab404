@@ -1,8 +1,8 @@
 /**
- * PIP as the lab's guide: the tour of everything that can be clicked in the 3D room, and the small
+ * PIP as the lab's guide: the line it says about a thing when its stroll brings it up to it, the tour
+ * of everything that can be clicked (from the top bar), and the small
  * habits PIP draws on (which things the visitor never opened, which one they keep coming back to).
  */
-import type { Lang } from '../i18n'
 import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from '../rooms/node_01/vision/interactions'
 
 export interface RoomTourStop {
@@ -78,11 +78,6 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   },
 ]
 
-export const ROOM_TOUR_OFFER: Record<Lang, string> = {
-  vi: 'Trong này nhiều món bấm được lắm. Tui chỉ cho một vòng nha?',
-  en: 'Lots of things in here can be clicked. Want a quick tour?',
-}
-
 /** The stops that still exist for this visitor: a stop goes when every object in it is off or missing. */
 export function availableTourStops(isShown: (id: InteractiveId) => boolean): RoomTourStop[] {
   return ROOM_TOUR.flatMap(stop => {
@@ -92,21 +87,76 @@ export function availableTourStops(isShown: (id: InteractiveId) => boolean): Roo
   })
 }
 
-const TOUR_KEY = 'softlab.pip.roomTour.v1'
+export interface ObjectIntro {
+  id: InteractiveId
+  /** The stops of PIP's stroll (buddyMap) that are right by the object. */
+  near: readonly string[]
+  vi: string
+  en: string
+}
 
-export function wasRoomTourOffered(): boolean {
+/** What PIP says about each thing the first time it walks up to it. The hidden archive stays a secret. */
+export const OBJECT_INTROS: readonly ObjectIntro[] = [
+  { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này: bấm vô là mở Vision Studio đó.', en: 'The big display: click it to open Vision Studio.' },
+  { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để bật tắt nha.', en: 'The light bar up there: click to switch it.' },
+  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô là mở trình phát nhạc.', en: 'These speakers open the music player.' },
+  { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô coi giờ.', en: 'A flip clock. Click it for the time.' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này mở Thị giác xe, coi mô hình 3D.', en: 'This Mac Studio opens Vehicle Vision, a 3D car study.' },
+  { id: 'macbook', near: ['macbook'], vi: 'MacBook là Terminal của tui nè, gõ lệnh trong đó được.', en: 'The MacBook is my Terminal. Type commands in there.' },
+  { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê: bấm để tạm dừng mấy hiệu ứng trong phòng.', en: 'The coffee: click to pause the room’s ambient motion.' },
+  { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
+  { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Bàn này có ngăn kéo mở được đó, bấm thử coi có gì.', en: 'This desk has a drawer that opens. Click to peek inside.' },
+  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Sổ tay trên bàn là nhật ký dự án đó.', en: 'The notebook on the desk is the project changelog.' },
+  { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Đèn bàn kìa: bấm là bật tắt.', en: 'The desk lamp: click to switch it.' },
+  { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ sách này có 11 chuyên đề thị giác, bấm vô đọc nha.', en: 'This bookshelf holds 11 vision modules. Click to read.' },
+  { id: 'turntable', near: ['bookcase'], vi: 'Mâm đĩa than nè: bật nhạc ở đây nha.', en: 'The turntable: music lives here.' },
+  { id: 'porsche-911', near: ['bookcase'], vi: 'Con Porsche trên kệ bấm được đó, nó nháy đèn cho coi.', en: 'Click the Porsche on the shelf, it flashes its lights.' },
+  { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng trên kệ tường: bấm vô coi tín hiệu.', en: 'The oscilloscope on the wall shelf: click to see signals.' },
+  { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng treo dụng cụ của lab nè, bấm vô coi từng món.', en: 'The tool pegboard. Click to see what hangs there.' },
+  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng kính ghi chú nghiên cứu AI đó, bấm vô đọc thử.', en: 'The glass board has AI research notes. Click to read.' },
+  { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè: bấm để tưới nước cho nó.', en: 'The snake plant: click to water it.' },
+  { id: 'lab-door', near: ['door'], vi: 'Cửa này dẫn về Terminal đó.', en: 'This door leads back to the Terminal.' },
+  { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy 4 khớp nè, bấm là nó nhúc nhích.', en: 'A 4-joint robot arm. Click and it moves.' },
+  { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng: đo điện áp, dòng, điện trở.', en: 'The multimeter: volts, amps and ohms.' },
+  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch với breadboard nè, bấm để bật tắt nguồn.', en: 'The PCB and breadboard: click to switch the power.' },
+  { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab: bấm để bật tắt.', en: 'The bench lamp: click to switch it.' },
+  { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn nè: bấm để bật tắt mỏ hàn.', en: 'The soldering station: click to switch the iron.' },
+  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ ghi chép lab trên bàn: có sơ đồ servo với ghi chú mạch.', en: 'The lab notebook up here: servo sketches and PCB notes.' },
+  { id: 'office-chair', near: ['aisle-east', 'aisle-middle', 'aisle-desk'], vi: 'Ghế xoay nè: bấm vô là nó xoay, tui hay ngủ ké ở đây.', en: 'The swivel chair: click to turn it. I nap here sometimes.' },
+  { id: 'pip-dock', near: ['home'], vi: 'Dock sạc của tui nè, bấm để gọi tui ra vô.', en: 'My charging dock. Click it to call me in or out.' },
+]
+
+/** Whether PIP, at `stop` on its stroll, is right by the object. */
+export function isPipNear(id: InteractiveId, stop: string | null): boolean {
+  return stop !== null && OBJECT_INTROS.some(intro => intro.id === id && intro.near.includes(stop))
+}
+
+/** The next thing by `stop` that PIP has not introduced to this visitor yet. */
+export function pickNearbyIntro(
+  stop: string | null,
+  introduced: ReadonlySet<InteractiveId>,
+  isShown: (id: InteractiveId) => boolean,
+): ObjectIntro | null {
+  if (stop === null) return null
+  return OBJECT_INTROS.find(intro => intro.near.includes(stop) && !introduced.has(intro.id) && isShown(intro.id)) ?? null
+}
+
+const INTRODUCED_KEY = 'softlab.pip.introduced.v1'
+
+export function loadIntroduced(): Set<InteractiveId> {
   try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(TOUR_KEY) === '1'
+    const saved: unknown = JSON.parse(window.localStorage.getItem(INTRODUCED_KEY) ?? '[]')
+    return new Set(Array.isArray(saved) ? OBJECT_INTROS.map(intro => intro.id).filter(id => saved.includes(id)) : [])
   } catch {
-    return false
+    return new Set()
   }
 }
 
-export function markRoomTourOffered(): void {
+export function saveIntroduced(introduced: ReadonlySet<InteractiveId>): void {
   try {
-    if (typeof window !== 'undefined') window.localStorage.setItem(TOUR_KEY, '1')
+    window.localStorage.setItem(INTRODUCED_KEY, JSON.stringify([...introduced]))
   } catch {
-    // Private mode: the tour is offered again next visit.
+    // Private mode: PIP introduces things again next visit.
   }
 }
 
