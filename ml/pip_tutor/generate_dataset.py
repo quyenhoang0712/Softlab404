@@ -26,7 +26,7 @@ from pathlib import Path
 from everyday_data import check_no_leak, read_train, variants
 
 SEED = 42
-DATASET_VERSION = "pip-tutor-dataset-v1.1"
+DATASET_VERSION = "pip-tutor-dataset-v1.2"
 DATA_DIR = Path(__file__).resolve().parent / "data"
 KNOWLEDGE_PATH = DATA_DIR / "terminal_knowledge.json"
 
@@ -822,7 +822,8 @@ def build_everyday_samples(knowledge: dict) -> list[dict]:
     known = set(knowledge["valid_target_commands"])
     samples = []
     for idx, (intent, command, sentence) in enumerate(read_train()):
-        if command is not None and command not in known:
+        # Small talk is answered, not with a command but with words: say:topic.
+        if command is not None and command not in known and not command.startswith("say:"):
             raise ValueError(f"Invalid command in everyday/train.txt: {command!r}")
         for text in variants(sentence):
             samples.append(
@@ -855,7 +856,7 @@ def deduplicate_and_validate(raw: list[dict], knowledge: dict) -> tuple[list[dic
         if not norm or norm in seen:
             exact_dups += 1
             continue
-        if item["target_command"] is not None and item["target_command"] not in valid_targets:
+        if item["target_command"] is not None and item["target_command"] not in valid_targets and item["intent"] != "small_talk":
             invalid_cmds += 1
             continue
         seen.add(norm)

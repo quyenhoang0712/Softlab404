@@ -10,6 +10,7 @@ export type TutorIntentId =
   | 'feature_discovery'
   | 'natural_language_request'
   | 'room_navigation'
+  | 'small_talk'
   | 'typo_correction'
   | 'unknown_unsupported'
 
@@ -66,7 +67,7 @@ export interface IntentPrediction {
   confidence: number
   rawTopIntent: TutorIntentId
   rejected: boolean
-  /** The command that answers it; null when out of scope, or when the question itself names the command. */
+  /** The command that answers it, or 'say:topic' for small talk; null when out of scope, or when the question names the command. */
   command: string | null
   topAlternatives: { intent: TutorIntentId; score: number }[]
   latencyMs: number

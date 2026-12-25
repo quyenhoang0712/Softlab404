@@ -177,7 +177,10 @@ export function usePipIntro(engines: PipEngines, refs: PipRefs, deps: IntroDeps)
       if (tier === 'first_visit') {
         // Gentle pause after Terminal boot settles, then PIP climbs up to introduce itself
         refs.introTimer.current = window.setTimeout(() => {
-          startIntro(lang, false)
+          refs.introTimer.current = null
+          // Already typing: yield, as an intro under way does, or it would talk over the answer.
+          if (refs.lastKeystrokeMs.current > 0) saveVisitorProfile({ ...loadVisitorProfile(), introSeen: true })
+          else startIntro(lang, false)
         }, 380)
       } else if (tier === 'returning') {
         moveToAndSpeak('top_right', getReturningGreeting(lang, 'returning'), {

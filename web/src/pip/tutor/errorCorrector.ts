@@ -4,6 +4,7 @@ import { commandCategories, TOP_LEVEL_COMMANDS } from '../../config/commandNames
 import { ROOM_REGISTRY, isRoomAvailable, resolveRoomTarget } from '../../rooms/registry'
 import { PIP_SUBCOMMANDS, resolvePipPath, groups, paths } from '../commands/registry'
 import { classifyTutorIntent, isIntentModelReady } from './intentClassifier'
+import { pickReply, replyToQuestion, replyToSlip } from './replies'
 
 export type CommandErrorKind =
   | 'valid'
@@ -99,6 +100,11 @@ const KNOWN_UNSUPPORTED_PREFIXES = new Set([
  * Distinguishes typo, syntax error, missing argument, offline target, and unsupported command.
  * NEVER auto-executes; always sets `requiresConfirmation: true`.
  */
+/** Whether the first word belongs to a real machine's shell ('sudo', 'git'…). */
+export function isOutsideCommand(input: string): boolean {
+  return KNOWN_UNSUPPORTED_PREFIXES.has(input.trim().toLowerCase().split(/\s+/)[0])
+}
+
 export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionResult {
   const trimmed = rawInput.trim()
   const lower = trimmed.toLowerCase()
@@ -384,10 +390,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       suggestedCommand: sug,
       similarity: closest.sim,
       requiresConfirmation: true,
-      reason: {
-        en: `Likely typo for '${closest.match}' (similarity ${Math.round(closest.sim * 100)}%). Confirm to run '${sug}'.`,
-        vi: `Có vẻ gõ nhầm lệnh '${closest.match}' (độ tương đồng ${Math.round(closest.sim * 100)}%). Xác nhận để chạy '${sug}'.`,
-      },
+      reason: replyToSlip(sug),
     }
   }
 
@@ -395,20 +398,18 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   // a mistyped command is no reason to download it.
   const intentPred = isIntentModelReady() ? classifyTutorIntent(trimmed) : null
   if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
-    const sug = intentPred.command ?? 'help'
+    const talk = intentPred.intent === 'small_talk'
     return {
       kind: 'unsupported',
       originalInput: rawInput,
-      suggestedCommand: sug,
+      suggestedCommand: talk ? null : intentPred.command ?? 'help',
       similarity: intentPred.confidence,
       requiresConfirmation: true,
-      reason: {
-        en: `Not a raw command, detected intent '${intentPred.intent}'. Try '${sug}'.`,
-        vi: `Không phải lệnh gốc, nhận diện ý định '${intentPred.intent}'. Thử '${sug}'.`,
-      },
+      reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
     }
   }
 
+  const shown = trimmed.length > 32 ? trimmed.slice(0, 32) + '…' : trimmed
   return {
     kind: 'unsupported',
     originalInput: rawInput,
@@ -416,8 +417,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     similarity: closest ? closest.sim : 0,
     requiresConfirmation: true,
     reason: {
-      en: `'${trimmed}' is not a supported Softlab Terminal command. Run 'help'.`,
-      vi: `'${trimmed}' không phải lệnh được hỗ trợ trong Softlab Terminal. Hãy chạy 'help'.`,
+      en: `I don't know '${shown}'. Type 'help' to see what works here.`,
+      vi: `Tui chưa rành '${shown}'. Gõ 'help' coi ở đây có gì nha.`,
     },
   }
 }

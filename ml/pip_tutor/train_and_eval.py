@@ -44,7 +44,7 @@ from sklearn.svm import LinearSVC
 from everyday_data import read_test
 
 SEED = 42
-MODEL_VERSION = "pip-intent-v1.1"
+MODEL_VERSION = "pip-intent-v1.2"
 # A hand-written sentence and its spellings together weigh this many template sentences.
 EVERYDAY_WEIGHT = 3.0
 # The n-grams kept are those the classifier leans on most, not the most frequent: those come from the templates.
@@ -455,7 +455,7 @@ def main() -> None:
 
     metadata = {
         "randomSeed": SEED,
-        "datasetVersion": "pip-tutor-dataset-v1.1",
+        "datasetVersion": "pip-tutor-dataset-v1.2",
         "trainSize": len(train_rows),
         "valSize": len(val_rows),
         "testSize": len(test_rows),
@@ -515,6 +515,7 @@ def main() -> None:
         "sudo rm -rf /",
         "thời tiết hôm nay ở hà nội thế nào",
         "book a flight to tokyo",
+        "cảm ơn pip nhiều nha",
     ]
     parity_cases = [
         {"input": txt, "expected": predict_with_exported(exported_payload, txt)}

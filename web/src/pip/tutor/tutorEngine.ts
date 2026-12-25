@@ -1,7 +1,7 @@
 import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
-import { analyzeAndCorrectCommand, findMisspelledCommand, type CommandCorrectionResult } from './errorCorrector'
+import { analyzeAndCorrectCommand, findMisspelledCommand, isOutsideCommand, type CommandCorrectionResult } from './errorCorrector'
 import {
   classifyTutorIntent,
   getIntentModelLoadState,
@@ -12,10 +12,13 @@ import {
 import { getCommandKnowledge, TERMINAL_KNOWLEDGE_BASE, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
 import { findLesson, INTERACTIVE_LESSONS, type InteractiveLesson } from './lessons'
+import { pickReply, replyToQuestion, replyToSlip } from './replies'
 import { TUTOR_STATE_TO_ANIMATION, type PipTutorAnimationState } from './tutorAnimations'
 import type { PipAnimationId } from '../types'
 
 export interface TutorResponse {
+  /** PIP's own words among `lines`, for its speech bubble. */
+  spoken?: string
   lines: { text: string; tone?: 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error' }[]
   suggestedCommand: string | null
   tutorState: PipTutorAnimationState
@@ -86,7 +89,22 @@ function defaultCommandForIntent(intent: TutorIntentId): string | null {
       return 'help'
     case 'unknown_unsupported':
       return null
+    case 'small_talk':
+      return null
   }
+}
+
+/** How PIP takes small talk. */
+const SMALL_TALK_ANIMATION: Record<string, PipAnimationId> = {
+  'say:greeting': 'greeting',
+  'say:how_are_you': 'happy',
+  'say:thanks': 'happy',
+  'say:praise': 'dance',
+  'say:insult': 'surprised',
+  'say:love': 'celebration',
+  'say:goodbye': 'greeting',
+  'say:sorry': 'head_tilt',
+  'say:laugh': 'bounce',
 }
 
 /**
@@ -155,14 +173,14 @@ export class PipTutorEngine {
       loadFailed
         ? {
             text: vi
-              ? '[PIP Tutor] Không tải được mô hình của PIP (kiểm tra kết nối mạng). Tạm trả lời ở chế độ cơ bản; hỏi lại để PIP thử tải lại.'
-              : "[PIP Tutor] Couldn't load PIP's model (check your connection). Answering in basic mode; ask again to retry the download.",
+              ? 'Không tải được mô hình của PIP, chắc mạng chập chờn. Tui trả lời kiểu cơ bản trước, lát hỏi lại tui thử tải tiếp nha.'
+              : "Couldn't load PIP's model, the connection may be shaky. Basic answers for now; ask again and I'll retry.",
             tone: 'amber',
           }
         : {
             text: vi
-              ? '[PIP Tutor] PIP đang tải mô hình… tạm trả lời ở chế độ cơ bản.'
-              : '[PIP Tutor] PIP is loading its model… answering in basic mode for now.',
+              ? 'PIP đang tải mô hình… tui trả lời kiểu cơ bản trước nha.'
+              : 'PIP is loading its model… answering in basic mode for now.',
             tone: 'muted',
           },
     ]
@@ -176,8 +194,8 @@ export class PipTutorEngine {
     if (!target) {
       lines.push({
         text: vi
-          ? "  Ở chế độ cơ bản PIP chưa hiểu câu này. Thử 'help' hoặc 'join lab'."
-          : "  In basic mode PIP couldn't match this question. Try 'help' or 'join lab'.",
+          ? "  Câu này tui chưa hiểu kịp. Hỏi lại chút nữa, hoặc thử 'help', 'join lab' nha."
+          : "  I can't make that one out in basic mode. Ask again in a moment, or try 'help' or 'join lab'.",
         tone: 'muted',
       })
       return {
@@ -255,23 +273,10 @@ export class PipTutorEngine {
     })
 
     if (pred.intent === 'unknown_unsupported' && !misspelled) {
+      const reply = pickReply(isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic')!
       return {
-        lines: [
-          {
-            text:
-              lang === 'vi'
-                ? `[PIP Tutor] Yêu cầu ngoài phạm vi Softlab Terminal (intent: ${pred.intent}, độ tin cậy: ${Math.round(pred.confidence * 100)}%).`
-                : `[PIP Tutor] Request is outside Softlab Terminal scope (intent: ${pred.intent}, confidence: ${Math.round(pred.confidence * 100)}%).`,
-            tone: 'amber',
-          },
-          {
-            text:
-              lang === 'vi'
-                ? "  Softlab chỉ hỗ trợ các lệnh nội bộ trong 'help' và trợ lý 'pip help'. Tôi không tự ý chạy lệnh bên ngoài."
-                : "  Softlab supports only built-in commands in 'help' and 'pip help'. External OS commands are not supported.",
-            tone: 'muted',
-          },
-        ],
+        lines: [{ text: reply[lang], tone: 'sand' }],
+        spoken: reply[lang],
         suggestedCommand: null,
         tutorState: 'correcting',
         animation: TUTOR_STATE_TO_ANIMATION.correcting,
@@ -280,31 +285,25 @@ export class PipTutorEngine {
       }
     }
 
-    const kb = targetCmd ? getCommandKnowledge(targetCmd.split(' ')[0]) : null
-    const lines: TutorResponse['lines'] = [
-      {
-        text:
-          lang === 'vi'
-            ? `[PIP Tutor] Chủ đề: ${pred.intent} · phong cách: ${decision.action}`
-            : `[PIP Tutor] Topic: ${pred.intent} · style: ${decision.action}`,
-        tone: 'sand',
-      },
-    ]
+    if (pred.intent === 'small_talk' && !misspelled) {
+      const topic = pred.command ?? 'say:greeting'
+      const reply = pickReply(topic, 'say:greeting')!
+      return {
+        lines: [{ text: reply[lang], tone: 'sand' }],
+        spoken: reply[lang],
+        suggestedCommand: null,
+        tutorState: 'encouraging',
+        animation: SMALL_TALK_ANIMATION[topic] ?? TUTOR_STATE_TO_ANIMATION.encouraging,
+        intentPrediction: pred,
+        teachingAction: decision.action,
+      }
+    }
 
     if (misspelled) {
-      lines.push({
-        text: lang === 'vi' ? `  Có vẻ bạn gõ nhầm lệnh '${misspelled}'.` : `  Looks like a slip for '${misspelled}'.`,
-        tone: 'amber',
-      })
-      lines.push({
-        text:
-          lang === 'vi'
-            ? `  đề xuất      ${misspelled}  (không tự chạy — gõ lại hoặc bấm 'Run' ở thẻ PIP để xác nhận)`
-            : `  suggested    ${misspelled}  (never auto-run — type it or click 'Run' on PIP card to confirm)`,
-        tone: 'sage',
-      })
+      const reply = replyToSlip(misspelled)
       return {
-        lines,
+        lines: [{ text: reply[lang], tone: 'sand' }],
+        spoken: reply[lang],
         suggestedCommand: misspelled,
         tutorState: 'correcting',
         animation: TUTOR_STATE_TO_ANIMATION.correcting,
@@ -313,27 +312,22 @@ export class PipTutorEngine {
       }
     }
 
-    if (kb) {
-      lines.push({ text: `  ${lang === 'vi' ? 'mục đích' : 'purpose'}      ${kb.purpose[lang]}` })
-      if (decision.action === 'syntax_explain' || decision.action === 'step_by_step' || pred.intent === 'command_syntax') {
-        lines.push({ text: `  ${lang === 'vi' ? 'cú pháp' : 'syntax'}       ${kb.syntax}`, tone: 'sage' })
-      }
-      if (decision.action === 'show_example' || decision.action === 'step_by_step' || kb.examples.length > 0) {
-        lines.push({ text: `  ${lang === 'vi' ? 'ví dụ' : 'example'}      ${kb.examples.join('  |  ')}`, tone: 'muted' })
-      }
-      if (decision.action === 'step_by_step') {
-        lines.push({ text: `  ${lang === 'vi' ? 'điều kiện' : 'precondition'} ${kb.preconditions[lang]}`, tone: 'muted' })
+    // A question about a command gets a word from PIP and then the facts; any other gets PIP's answer, which names
+    // the command, and an example where the teaching style asks for one.
+    const kb = targetCmd ? getCommandKnowledge(targetCmd.split(' ')[0]) : null
+    const aboutCommand = pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
+    const reply = (aboutCommand && mentioned ? pickReply(pred.intent) : replyToQuestion(pred.intent, targetCmd)) ?? pickReply('help')!
+    const lines: TutorResponse['lines'] = [{ text: reply[lang], tone: 'sand' }]
+    const showExample = decision.action === 'show_example' || decision.action === 'step_by_step'
+    if (kb && aboutCommand && mentioned) {
+      lines.push({ text: `  ${kb.command}: ${kb.purpose[lang]}` })
+      if (pred.intent === 'command_syntax' || decision.action === 'syntax_explain' || decision.action === 'step_by_step') {
+        lines.push({ text: `  ${lang === 'vi' ? 'cú pháp' : 'syntax'}   ${kb.syntax}`, tone: 'sage' })
       }
     }
-
-    if (targetCmd) {
-      lines.push({
-        text:
-          lang === 'vi'
-            ? `  gợi ý lệnh   ${targetCmd}  (nhập trực tiếp hoặc xác nhận trên thẻ PIP)`
-            : `  suggested    ${targetCmd}  (type directly or confirm on PIP card)`,
-        tone: 'sage',
-      })
+    // PIP's own commands share one entry, whose examples say nothing about the one suggested.
+    if (kb && kb.command !== 'pip' && (showExample || aboutCommand)) {
+      lines.push({ text: `  ${lang === 'vi' ? 'ví dụ' : 'example'}   ${kb.examples.join('  |  ')}`, tone: 'muted' })
     }
 
     const tutorState: PipTutorAnimationState =
@@ -345,6 +339,7 @@ export class PipTutorEngine {
 
     return {
       lines,
+      spoken: aboutCommand ? undefined : reply[lang],
       suggestedCommand: targetCmd,
       tutorState,
       animation: TUTOR_STATE_TO_ANIMATION[tutorState],
@@ -458,12 +453,8 @@ export class PipTutorEngine {
     return {
       lines: [
         {
-          text: lang === 'vi' ? '[PIP Tutor] Gợi ý bước tiếp theo:' : '[PIP Tutor] Recommended next step:',
+          text: lang === 'vi' ? `Là tui thì tui gõ '${suggested}'. Thử coi!` : `If I were you I'd type '${suggested}'. Give it a go!`,
           tone: 'sand',
-        },
-        {
-          text: `  ${lang === 'vi' ? 'đề xuất' : 'command'}      ${suggested}  (style: ${decision.action})`,
-          tone: 'sage',
         },
         {
           text:
@@ -677,17 +668,8 @@ export class PipTutorEngine {
       const correction = analyzeAndCorrectCommand(trimmed)
       if (correction.kind !== 'valid') {
         const feedbackLines: TutorResponse['lines'] = [
-          { text: `[PIP Tutor · ${correction.kind}] ${correction.reason[lang]}`, tone: 'amber' },
+          { text: `PIP: ${correction.reason[lang]}`, tone: 'amber' },
         ]
-        if (correction.suggestedCommand) {
-          feedbackLines.push({
-            text:
-              lang === 'vi'
-                ? `  đề xuất sửa  ${correction.suggestedCommand}  (chỉ đề xuất, cần bạn xác nhận)`
-                : `  suggested    ${correction.suggestedCommand}  (suggestion only — confirm to run)`,
-            tone: 'muted',
-          })
-        }
         return {
           lessonCompleted: null,
           correction,

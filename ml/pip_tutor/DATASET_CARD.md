@@ -1,13 +1,13 @@
-# Dataset Card — PIP Terminal Tutor Dataset (`pip-tutor-dataset-v1.1`)
+# Dataset Card — PIP Terminal Tutor Dataset (`pip-tutor-dataset-v1.2`)
 
 ## 1. Provenance & Composition
 
-- **Dataset Version**: `pip-tutor-dataset-v1.1`
+- **Dataset Version**: `pip-tutor-dataset-v1.2`
 - **Source**: `synthetic_template_v1` — generated deterministically (`SEED = 42`) from Softlab's live Command Registry (`web/src/config/commandNames.ts`, `web/src/rooms/registry.ts`, `web/src/pip/commands/pipCommands.ts`) via `ml/pip_tutor/extract_knowledge.py` and `ml/pip_tutor/generate_dataset.py`.
 - **Separation from Live Telemetry**: Strictly offline synthetic training data. Never mixed with live user interaction data stored in browser IndexedDB/localStorage.
-- **Everyday sentences**: `everyday_v1`, 2,977 samples from the 996 hand-written sentences of `everyday/train.txt`, each with unaccented and chat-spelling variants (`everyday_data.py`).
+- **Everyday sentences**: `everyday_v1`, 3,377 samples from the 1,181 hand-written sentences of `everyday/train.txt`, each with unaccented and chat-spelling variants (`everyday_data.py`).
 - **Graded sentences**: `everyday/test.tsv` is never trained on; `generate_dataset.py` stops if one of its sentences turns up in the data.
-- **Total Validated Samples**: **5,531** (`en`: 1,909 · `vi`: 3,622).
+- **Total Validated Samples**: **5,931** (`en`: 2,059 · `vi`: 3,872).
 
 ## 2. Schema
 
@@ -16,13 +16,13 @@ Each JSONL record in `data/dataset_all.jsonl`, `train.jsonl`, `val.jsonl`, and `
 
 ## 3. Validation & Quality Checks
 
-- **Raw generated samples**: 5,572
+- **Raw generated samples**: 5,972
 - **Exact duplicates removed**: 41
 - **Invalid Softlab commands rejected**: 0 (100% of non-null `target_command` values verified against `terminal_knowledge.json`)
 - **Cross-intent near-duplicate conflicts (Jaccard >= 0.90)**: 0
-- **Leakage-resistant splitting**: templates are stratified by `template_group` (70/15/15) with strict disjoint-group assertions; everyday sentences go to train or validation (1 in 7) with all their variants. Train 4,351 / val 793 / test 387.
+- **Leakage-resistant splitting**: templates are stratified by `template_group` (70/15/15) with strict disjoint-group assertions; everyday sentences go to train or validation (1 in 7) with all their variants. Train 4,700 / val 844 / test 387.
 
-## 4. Class Distribution (12 Intents)
+## 4. Class Distribution (13 Intents)
 
 | Intent | Samples |
 | --- | ---: |
@@ -32,6 +32,7 @@ Each JSONL record in `data/dataset_all.jsonl`, `train.jsonl`, `val.jsonl`, and `
 | `command_explanation` | 518 |
 | `feature_discovery` | 434 |
 | `typo_correction` | 416 |
+| `small_talk` | 400 |
 | `room_navigation` | 385 |
 | `error_recognition` | 364 |
 | `beginner_tutorial` | 356 |

@@ -97,7 +97,8 @@ export interface PipContextValue {
   skipIntro: () => void
   setOnboardingDisabled: (disabled: boolean) => void
   visitorTier: VisitorTier
-  proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason']) => void
+  /** `words`: what PIP says with it, instead of "Try '…'?". */
+  proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason'], words?: string) => void
   observeTerminalResult: (
     rawCmd: string,
     wasError: boolean,

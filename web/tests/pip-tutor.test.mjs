@@ -50,7 +50,7 @@ assert.equal(isIntentModelReady(), true)
 test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across all parity cases', () => {
   const parityPath = path.resolve(process.cwd(), '../ml/pip_tutor/data/parity_cases.json')
   const cases = JSON.parse(fs.readFileSync(parityPath, 'utf-8'))
-  assert.equal(cases.length, 27)
+  assert.equal(cases.length, 28)
 
   for (const item of cases) {
     const actual = classifyTutorIntent(item.input)
@@ -68,8 +68,8 @@ test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across
   }
 
   const meta = getIntentModelMetadata()
-  assert.equal(meta.modelVersion, 'pip-intent-v1.1')
-  assert.equal(meta.labelCount, 12)
+  assert.equal(meta.modelVersion, 'pip-intent-v1.2')
+  assert.equal(meta.labelCount, 13)
 })
 
 test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_target, and unsupported without auto-executing', () => {

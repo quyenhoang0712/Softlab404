@@ -28,7 +28,7 @@ export async function gradeEveryday(rows, resolveDir = root) {
     return {
       ...row, got: intent.intent, confidence: intent.confidence, command: answer.suggestedCommand,
       intentOk: row.intents.includes(intent.intent),
-      commandOk: row.commands === null ? null : row.commands.includes(answer.suggestedCommand),
+      commandOk: row.commands === null ? null : row.commands.includes(intent.intent === 'small_talk' ? intent.command : answer.suggestedCommand),
     }
   })
 }

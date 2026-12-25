@@ -72,7 +72,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   }, [visible, asleep, playAnimation, navigateToAnchor, setExpression, quip])
 
   const proposeSuggestion = useCallback(
-    (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov') => {
+    (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov', words?: string) => {
       setActiveSuggestion({ command, probability, reason })
       const targetAnchor: SpatialAnchorId =
         command.startsWith('join') || command.startsWith('enter')
@@ -80,7 +80,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           : command === 'help'
             ? 'help_btn'
             : 'input_edge'
-      moveToAndSpeak(targetAnchor, interfaceLang === 'vi' ? `Thử lệnh '${command}' nhé?` : `Try '${command}'?`, {
+      moveToAndSpeak(targetAnchor, words ?? (interfaceLang === 'vi' ? `Thử lệnh '${command}' nhé?` : `Try '${command}'?`), {
         command,
         urgent: true,
         autoDismissMs: 14_000,
@@ -131,7 +131,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         setExpression(repeated ? 'annoyed' : 'confused')
         moveToAndSpeak(
           'error_spot',
-          dialogue.next(repeated ? 'repeat' : 'typo', lang) + ' ' + obs.correction.reason[lang],
+          // Not a slip: the reason is an answer in itself.
+          (obs.correction.kind === 'unsupported' ? '' : dialogue.next(repeated ? 'repeat' : 'typo', lang) + ' ') + obs.correction.reason[lang],
           {
             command: obs.correction.suggestedCommand,
             urgent: true,
@@ -139,7 +140,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           },
         )
         playAnimation('head_tilt')
-      } else if (/^(help|pip (ask|help|explain|practice|lesson))\b/i.test(rawCmd)) {
+      } else if (/^(help|pip (help|explain|practice|lesson))\b/i.test(rawCmd)) {
         setExpression('focused')
         quip('help')
       } else if (!wasError && !/^pip\b/i.test(rawCmd)) {

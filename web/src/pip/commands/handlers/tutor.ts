@@ -25,7 +25,9 @@ const ask: PipCommandHandler = ({ args, lang, pip, snap }) => {
   if (res.suggestedCommand) {
     // Basic mode (model not loaded) has no classifier confidence; use a modest fixed one instead of 0.
     const confidence = res.intentPrediction?.modelReady === false ? 0.6 : res.intentPrediction?.confidence ?? 0.85
-    pip.proposeSuggestion(res.suggestedCommand, confidence, 'markov')
+    pip.proposeSuggestion(res.suggestedCommand, confidence, 'markov', res.spoken)
+  } else if (res.spoken && !pip.muted) {
+    pip.moveToAndSpeak('input_edge', res.spoken, { urgent: true })
   }
   return res.lines
 }

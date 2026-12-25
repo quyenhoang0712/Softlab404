@@ -136,3 +136,26 @@ unknown_unsupported	-	nyc có mấy người yêu cũ
 unknown_unsupported	-	chỉ t cách nấu cơm
 unknown_unsupported	-	xem phim gì hay
 unknown_unsupported	-	tell me a joke
+# Small talk: the second column is what PIP answers to, as say:topic.
+small_talk	say:greeting	chào pip nha
+small_talk	say:greeting	hé lô
+small_talk	say:greeting	hi there little guy
+small_talk	say:how_are_you	nay khoẻ ko
+small_talk	say:how_are_you	hows it going buddy
+small_talk	say:thanks	cảm ơn nha
+small_talk	say:thanks	thx a lot
+small_talk	say:thanks	đội ơn pip
+small_talk	say:praise	giỏi quá ta
+small_talk	say:praise	dễ thương xỉu
+small_talk	say:praise	ur so smart
+small_talk	say:insult	dở ẹc
+small_talk	say:insult	ngu quá pip ơi
+small_talk	say:insult	you are kinda useless
+small_talk	say:love	t thương m lắm
+small_talk	say:love	love u pip
+small_talk	say:goodbye	thôi t đi ngủ đây
+small_talk	say:goodbye	see you later
+small_talk	say:sorry	t xin lỗi nha
+small_talk	say:sorry	my bad
+small_talk	say:laugh	hahaha
+small_talk	say:laugh	lmao

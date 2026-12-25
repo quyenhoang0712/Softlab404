@@ -1145,3 +1145,199 @@ suond viết sai hả
 gõ sai join lba
 jon lab
 joinn lab
+
+# Small talk. The command says what PIP answers to.
+[small_talk] say:greeting
+chào
+chào bạn
+chào pip
+xin chào
+chào buổi sáng
+chào buổi tối nha
+hello
+hello pip
+hi
+hi pip
+hey
+hey pip
+hey there
+alo
+alo alo
+ê pip
+ê
+pip ơi
+yo
+good morning
+good evening pip
+helu
+hế lô pip
+có ai ở đây không
+nice to meet you
+rất vui được gặp bạn
+[small_talk] say:how_are_you
+khỏe không
+bạn khỏe không
+pip khỏe không
+hôm nay thế nào
+dạo này sao rồi
+ổn không đó
+đang làm gì đó
+pip đang làm gì vậy
+có mệt không
+buồn không pip
+vui không
+ăn cơm chưa
+pip có đói không
+how are you
+how are you doing
+how are you today
+how is it going
+what's up
+sup
+are you ok
+you good
+are you tired
+what are you doing
+how do you feel
+[small_talk] say:thanks
+cảm ơn
+cảm ơn pip
+cảm ơn bạn nhiều
+cám ơn nhiều nha
+cảm ơn đã giúp
+ok cảm ơn
+thank you
+thank you pip
+thanks
+thanks a lot
+thanks for the help
+ty
+tks nha
+many thanks
+appreciate it
+biết ơn ghê
+[small_talk] say:praise
+giỏi ghê
+giỏi lắm
+pip giỏi quá
+hay quá
+hay ghê
+đỉnh quá
+xịn ghê
+thông minh dữ
+dễ thương quá
+cưng quá
+cute ghê
+đáng yêu quá đi
+pip ngoan ghê
+làm tốt lắm
+quá xịn luôn
+tuyệt vời
+good job
+good bot
+well done
+nice one
+you're smart
+you are so cute
+so cute
+that was helpful
+awesome
+you are the best
+great work pip
+amazing
+[small_talk] say:insult
+ngu
+ngu quá
+pip ngu ghê
+đồ ngốc
+dở quá
+dở tệ
+chán pip ghê
+pip vô dụng
+xấu quá
+phiền quá
+ồn ào quá im đi pip
+nói nhiều quá
+ghét pip
+trả lời tào lao
+không giúp được gì hết
+you suck
+stupid
+stupid robot
+bad bot
+you're dumb
+you are useless
+shut up
+i hate you
+that was a dumb answer
+you are annoying
+worst assistant ever
+[small_talk] say:love
+yêu pip
+yêu bạn
+t yêu m
+thương pip ghê
+thích pip quá
+nhớ pip ghê
+làm bạn với t nha
+cưới t không
+pip có yêu t không
+i love you
+i love you pip
+i like you
+i miss you
+be my friend
+do you love me
+will you marry me
+[small_talk] say:goodbye
+tạm biệt
+tạm biệt pip
+bye
+bye bye
+bye pip
+bái bai
+t đi đây
+t đi học đây
+thôi t về nha
+mai gặp lại
+hẹn gặp lại
+ngủ ngon nha
+chúc ngủ ngon
+gặp sau nha
+goodbye
+good night
+see you
+see ya tomorrow
+i have to go
+gotta go now
+talk to you later
+[small_talk] say:sorry
+xin lỗi
+xin lỗi pip
+xin lỗi nha
+cho t xin lỗi
+lỗi của t
+t lỡ tay thôi
+sorry
+sorry pip
+i'm sorry
+so sorry about that
+my mistake
+didn't mean to
+đừng giận nha
+[small_talk] say:laugh
+haha
+hihi
+hehe
+hahaha haha
+kkk
+=)))
+mắc cười quá
+cười xỉu
+buồn cười ghê
+lol
+lmfao
+rofl
+that's funny
+you're funny
+so funny

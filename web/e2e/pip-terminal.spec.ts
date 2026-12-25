@@ -76,3 +76,19 @@ test("typing 'join lab' passes lesson 4, and it is still passed after a reload",
   await run(page, 'pip tutor lesson')
   await expect(page.getByText(/\[✓\] 4\. Room Access/)).toBeVisible()
 })
+
+test('PIP answers questions and small talk in its own words, and says them in its bubble', async ({ page }) => {
+  const problems = await watch(page)
+  await page.goto('/')
+  // Typing 'pip' fetches the question model; ask once it is there.
+  const model = page.waitForResponse(/pip-intent-model/)
+  await page.getByLabel('Terminal command input').fill('pip ')
+  await (await model).finished()
+  await run(page, 'pip ask mute this please turn off the sound')
+  await expect(page.getByText(/'sound off'.*'sound on'|'sound on' or 'sound off'/).first()).toBeVisible()
+  await expect(page.locator('.pip-speech-text')).toContainText('sound off')
+  await run(page, 'pip ask thank you pip')
+  await expect(page.locator('.pip-speech-text')).toContainText(/Anytime!|No problem!|Hehe, glad/)
+  await expect(page.getByText(/\[PIP Tutor/)).toHaveCount(0)
+  expect(problems.console).toEqual([])
+})
