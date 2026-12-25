@@ -26,3 +26,24 @@ test('mute, hide, sleep and auto off are still set after a reload', async ({ pag
   await expect(page.getByText(/visible +yes · muted/)).toBeVisible()
   expect(problems.console).toEqual([])
 })
+
+test("PIP's question model is fetched when PIP is touched or a pip command is typed, not before", async ({ page }) => {
+  let fetched = 0
+  page.on('request', r => { if (/intent-?model/i.test(r.url())) fetched += 1 })
+  await watch(page)
+  await page.goto('/')
+  await run(page, 'somebody show me around')
+  await run(page, 'about')
+  // Longer than the browser ever waited for an idle moment before fetching it.
+  await page.waitForTimeout(6000)
+  expect(fetched).toBe(0)
+  await page.getByLabel('Terminal command input').fill('pip a')
+  await expect.poll(() => fetched).toBe(1)
+
+  await page.reload()
+  await expect(page.locator('.pip-creature')).toBeVisible()
+  await page.waitForTimeout(3000)
+  expect(fetched).toBe(1)
+  await page.locator('.pip-creature').dispatchEvent('pointerdown')
+  await expect.poll(() => fetched).toBe(2)
+})

@@ -81,8 +81,9 @@ export function getIntentModelLoadState(): IntentModelLoadState {
 }
 
 /**
- * Load the ~640 kB intent model on demand. Concurrent callers share one in-flight
- * request; a failed load clears the cache so a later call can retry.
+ * Load the ~640 kB intent model on demand: when the visitor touches PIP or types a pip command,
+ * never before. Concurrent callers share one in-flight request; a failed load clears the cache so
+ * a later call can retry.
  */
 export function loadIntentModel(): Promise<void> {
   if (MODEL) return Promise.resolve()
@@ -99,15 +100,6 @@ export function loadIntentModel(): Promise<void> {
       })
   }
   return loading
-}
-
-/** Warm the model once the browser is idle (setTimeout fallback for Safari). */
-export function scheduleIntentModelPreload(timeoutMs = 2000): void {
-  if (MODEL || loading || typeof window === 'undefined') return
-  const start = () => { loadIntentModel().catch(() => {}) }
-  const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
-  if (typeof ric === 'function') ric(start, { timeout: timeoutMs })
-  else setTimeout(start, 200)
 }
 
 function notReadyPrediction(): IntentPrediction {

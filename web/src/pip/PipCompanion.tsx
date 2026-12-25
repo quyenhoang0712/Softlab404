@@ -309,7 +309,9 @@ export function PipCompanion() {
               transform: `translate3d(${frame.motion.x}px, ${frame.motion.y}px, 0) translate(-50%, -50%) rotate(${frame.motion.wallTiltDeg}deg) scaleX(${frame.motion.facing})`,
             }}
             onMouseDown={e => e.preventDefault()}
-            onPointerEnter={() => { warmIntentModel(); handleHoverPip() }}
+            onPointerEnter={handleHoverPip}
+            // Not on hover: PIP walks about and passes under a pointer nobody moved.
+            onPointerDown={warmIntentModel}
             onPointerMove={e => {
               // Gentle head-patting detection via back-and-forth mouse strokes over PIP's top half
               const rect = e.currentTarget.getBoundingClientRect()
@@ -324,6 +326,7 @@ export function PipCompanion() {
                   if (tr.reversals >= 3 && now - tr.lastPatAt > 2500) {
                     tr.reversals = 0
                     tr.lastPatAt = now
+                    warmIntentModel()
                     handleHeadPat(lang)
                   }
                 }

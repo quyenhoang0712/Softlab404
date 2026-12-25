@@ -41,8 +41,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   } = deps
 
   const notifyTyping = useCallback((text?: string) => {
-    // Someone typing a PIP command is about to ask something: fetch the intent model now
-    // instead of waiting for the idle preload, so 'pip ask' rarely hits basic mode.
+    // Someone typing a PIP command may be about to ask something: fetch the intent model now,
+    // so 'pip ask' rarely hits basic mode. Nobody else pays for it.
     if (text && /^\s*pip\b/i.test(text)) loadIntentModel().catch(() => {})
     const now = Date.now()
     const wasLongIdle = now - refs.lastActivityMs.current > 28_000

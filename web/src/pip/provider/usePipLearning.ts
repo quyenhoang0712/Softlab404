@@ -5,7 +5,6 @@ import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import { publishPipBattery, publishPipMood, publishPipRoomVisits } from '../moodBridge'
-import { scheduleIntentModelPreload } from '../tutor/intentClassifier'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
 import type { PipEngines } from './engines'
@@ -129,11 +128,6 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [engines, persistModel])
-
-  // Fetch the lazily split intent model once the browser is idle after page load
-  useEffect(() => {
-    scheduleIntentModelPreload()
-  }, [])
 
   // Hydrate persisted ML + Tutor BKT + Long-Term Memory (non-destructive migration)
   useEffect(() => {

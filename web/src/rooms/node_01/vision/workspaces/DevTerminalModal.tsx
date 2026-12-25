@@ -184,7 +184,8 @@ export default function DevTerminalModal({ onExitRoom: _onExitRoom }: { onExitRo
           value={input}
           onChange={e => {
             setInput(e.target.value)
-            pip.notifyTyping()
+            // Everything typed here is a PIP command, with or without the 'pip'.
+            pip.notifyTyping(`pip ${e.target.value}`)
           }}
           placeholder={vi ? 'nhập lệnh PIP (memory, observe, status, stats...)' : 'enter PIP command (memory, observe, status, stats...)'}
           aria-label={vi ? 'Dòng lệnh PIP Terminal' : 'PIP Terminal command input'}

@@ -4,6 +4,7 @@ import { build } from 'esbuild'
 
 // PIP Tutor before its lazily loaded intent model is available. Every bundle below is a fresh
 // module instance, so the model starts unloaded ('idle') in each one.
+let instances = 0
 async function loadTutor({ failModelLoad = false } = {}) {
   const plugins = failModelLoad
     ? [{
@@ -31,7 +32,8 @@ async function loadTutor({ failModelLoad = false } = {}) {
     splitting: false,
     plugins,
   })
-  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+  // The number keeps Node from handing back the instance it made of the same code before.
+  return import('data:text/javascript;base64,' + Buffer.from(`${outputFiles[0].text}\n// ${++instances}`).toString('base64'))
 }
 
 const text = res => res.lines.map(l => l.text).join('\n')
@@ -86,4 +88,14 @@ test('a failed model download is reported as a load error, not as an out-of-scop
     // Each question retries the download in the background.
     await loadIntentModel().catch(() => {})
   }
+})
+
+test('a mistyped command gets its correction without downloading the intent model', async () => {
+  const { PipTutorEngine, getIntentModelLoadState } = await loadTutor()
+  const tutor = new PipTutorEngine()
+  assert.equal(tutor.observeTerminalExecution('hepl', true, 'en').correction.suggestedCommand, 'help')
+  const sentence = tutor.observeTerminalExecution('somebody show me around', true, 'en')
+  assert.equal(sentence.correction.kind, 'unsupported')
+  assert.match(sentence.feedbackLines[0].text, /not a supported Softlab Terminal command/)
+  assert.equal(getIntentModelLoadState(), 'idle')
 })

@@ -3,7 +3,7 @@ export { damerauLevenshteinDistance } from '../commands/commandDistance'
 import { commandCategories, TOP_LEVEL_COMMANDS } from '../../config/commandNames'
 import { ROOM_REGISTRY, isRoomAvailable, resolveRoomTarget } from '../../rooms/registry'
 import { PIP_SUBCOMMANDS, resolvePipPath, groups, paths } from '../commands/registry'
-import { classifyTutorIntent } from './intentClassifier'
+import { classifyTutorIntent, isIntentModelReady } from './intentClassifier'
 
 export type CommandErrorKind =
   | 'valid'
@@ -358,9 +358,10 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     }
   }
 
-  // Fallback to trained intent classifier for natural-language input entered at prompt
-  const intentPred = classifyTutorIntent(trimmed)
-  if (!intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
+  // Fallback to trained intent classifier for natural-language input entered at prompt, if it is there:
+  // a mistyped command is no reason to download it.
+  const intentPred = isIntentModelReady() ? classifyTutorIntent(trimmed) : null
+  if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
     const intentToCmd: Partial<Record<typeof intentPred.intent, string>> = {
       room_navigation: 'join lab',
       beginner_tutorial: 'pip intro',
