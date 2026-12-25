@@ -4,6 +4,7 @@ import type { ComponentRef } from 'react'
 import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { PokeStage } from '../pip'
+import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../pip/presence'
 import type { ReconstructionStage } from '../transition/types'
 import { createBuddyDriver, type BuddyMode } from './deskBuddy'
 import { findInteractiveTarget, targetAlong, type InteractiveTarget } from './hitbox'
@@ -98,6 +99,16 @@ export function useRoomPicking({
   /** PIP's time now, for a reaction. */
   const pipNow = () => pipDriver.now(performance.now() / 1000)
 
+  // Hidden, asleep or told to stay put (the visitor's settings, from either Terminal): PIP does so here too.
+  useEffect(() => {
+    const sync = () => {
+      buddy.setRoutine(pipRoutine(getPipPresence()))
+      invalidate()
+    }
+    sync()
+    return watchPipPresence(sync)
+  }, [buddy, invalidate])
+
   // Sync subtle 3D highlight when activeHotspotId changes (hover or keyboard focus)
   useEffect(() => {
     const canHighlight = visible && view === 'room' && !paused && revealStage === 'active'
@@ -186,6 +197,8 @@ export function useRoomPicking({
   function selectPip() {
     pipPressRef.current = 0
     updateHoveredObject(NO_TARGET)
+    // Touched, it wakes.
+    rousePip()
     const now = performance.now()
     const poke = pipPokeRef.current
     const count = now - poke.lastAt > 12_000 ? 1 : poke.count + 1
@@ -209,6 +222,8 @@ export function useRoomPicking({
     let reaction: SceneReaction | null = null
     switch (id) {
       case 'pip-dock':
+        // Hidden or asleep, its dock is where to call it from.
+        rousePip()
         // Charging: PIP hops out for a stroll. Out: it walks home and docks (the dock flashes).
         reaction = { kind: 'pip', status: buddyLiveRef.current && revealStage === 'active' ? buddy.toggleDock(pipNow()) : 'resting' }
         break

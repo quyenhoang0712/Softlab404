@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { run, watch } from './helpers'
 
 // One pass through the product: the Terminal and PIP, 'join lab', the 3D room and objects whose model replaced their
 // stand-in, and Vision Studio with a camera. Positions are screen points at 1440×900 found by scanning the room once;
@@ -7,31 +8,6 @@ const SNAKE_PLANT = { x: 880, y: 420 }
 const BENCH_LAMP = { x: 752, y: 480 }
 const ROBOT_ARM = { x: 784, y: 444 }
 const MAIN_DISPLAY = { x: 592, y: 360 }
-
-interface Problems {
-  console: string[]
-  failed: string[]
-}
-
-async function watch(page: Page): Promise<Problems> {
-  const problems: Problems = { console: [], failed: [] }
-  page.on('console', m => {
-    // The mocked API answers /api/site/config with 503 on purpose: the browser logs that response.
-    if (m.type() === 'error' && !m.text().includes('503')) problems.console.push(m.text())
-  })
-  page.on('pageerror', e => problems.console.push(e.message))
-  page.on('response', r => {
-    if (r.status() >= 400 && !r.url().includes('/api/')) problems.failed.push(`${r.status()} ${r.url()}`)
-  })
-  page.on('requestfailed', r => problems.failed.push(`failed ${r.url()}`))
-  // No database here: the API says it is not configured, the way a fresh local checkout does.
-  await page.route('**/api/**', route =>
-    route.request().url().includes('/api/site/config')
-      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'CLOUD_NOT_CONFIGURED' }) })
-      : route.fulfill({ status: 204, body: '' }),
-  )
-  return problems
-}
 
 /** Moves the pointer onto a point (and a few pixels around it) until the room's tooltip names the object. */
 async function hover(page: Page, point: { x: number; y: number }, name: string) {
@@ -146,4 +122,42 @@ test('Vision Studio runs the camera, the hand-tracking worker and the draw loop'
 
   expect(problems.console).toEqual([])
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
+test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmuted it answers, hidden it comes when called', async ({ page }) => {
+  const problems = await watch(page)
+  await page.goto('/')
+  await run(page, 'pip settings mute')
+  await expect(page.getByText('PIP dialogue · off')).toBeVisible()
+  // Kept across the reload joinLab makes.
+  await joinLab(page)
+
+  const presence = () => page.evaluate(() => JSON.parse(localStorage.getItem('softlab.pip.presence.v1') ?? '{}'))
+  const press = (object: string) => page.getByRole('button', { name: new RegExp(`^${object} —`) }).dispatchEvent('click')
+  const bubble = page.locator('.pip-3d-bubble')
+  const inPipTerminal = async (command: string) => {
+    await press('MacBook & PIP')
+    const input = page.getByLabel('PIP Terminal command input')
+    await input.fill(command)
+    await input.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+
+  // The dock's switch always gets a line out of PIP. The greeting would have come by now, too.
+  await press('PIP Charging Dock')
+  await page.waitForTimeout(3000)
+  await expect(bubble).toHaveCount(0)
+  await inPipTerminal('settings unmute')
+  await press('PIP Charging Dock')
+  await expect(bubble).toBeVisible()
+
+  await inPipTerminal('settings hide')
+  expect((await presence()).visible).toBe(false)
+  await page.waitForTimeout(2000)
+  await expect(bubble).toHaveCount(0)
+  await press('PIP Charging Dock')
+  await expect(bubble).toBeVisible()
+  expect(await presence()).toEqual({ muted: false, visible: true, asleep: false, autoMode: true })
+  expect(problems.console).toEqual([])
 })

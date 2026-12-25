@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodId } from '../autonomy/emotionEngine'
 import type { PipSpeechBubble } from '../FloatingDialogue'
+import { getPipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipCommandPrediction } from '../types'
 import type { PipEngines } from './engines'
@@ -13,7 +14,6 @@ interface SpeechDeps {
   interfaceLang: Lang
   dialogue: PipDialogue
   visible: boolean
-  setVisible: Dispatch<SetStateAction<boolean>>
   paused: boolean
   autoMode: boolean
   followMode: boolean
@@ -25,7 +25,7 @@ interface SpeechDeps {
 
 /** What PIP says: its speech bubble, quips, and the command it suggests (which fades after 18 s). */
 export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDeps) {
-  const { interfaceLang, dialogue, visible, setVisible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
+  const { interfaceLang, dialogue, visible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
   const [activeSuggestion, setActiveSuggestion] = useState<PipCommandPrediction | null>(null)
   const [speechBubble, setSpeechBubble] = useState<PipSpeechBubble | null>(null)
 
@@ -40,7 +40,7 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
 
   const quip = useCallback((topic: Parameters<PipDialogue['next']>[0]) => {
     const now = Date.now()
-    if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || paused || refs.introActive.current) return
+    if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || getPipPresence().asleep || paused || refs.introActive.current) return
     const gap = engines.internal.getState().socialPreference < 0.5 ? 22000 : 9000
     refs.nextQuip.current.set(topic, now + gap)
     // Moods draw on the full 30+ line banks; the other topics keep their short alternating pairs.
@@ -62,7 +62,9 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
       text: string,
       opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean },
     ) => {
-      setVisible(true)
+      // Hidden or put to sleep by the visitor: a line is no reason to come out.
+      const { visible: shown, asleep } = getPipPresence()
+      if (!shown || asleep) return
       const show = () => {
         refs.speechId.current += 1
         const bubble: PipSpeechBubble = {
@@ -93,14 +95,14 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
       }
       navigateToAnchor(anchor, opts?.urgent ?? true, show)
     },
-    [navigateToAnchor, setExpression, persistModel, engines, refs, setVisible, setSpeechBubble, dialogue],
+    [navigateToAnchor, setExpression, persistModel, engines, refs, setSpeechBubble, dialogue],
   )
 
   useEffect(() => {
     if (!speechBubble?.autoDismissMs) return
     const timer = window.setTimeout(() => {
       setSpeechBubble(null)
-      if (speechBubble.command && visible && autoMode && !paused && !followMode &&
+      if (speechBubble.command && visible && !getPipPresence().asleep && autoMode && !paused && !followMode &&
           Date.now() - refs.lastKeystrokeMs.current > 5000) {
         exploreTerminal()
       }

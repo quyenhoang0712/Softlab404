@@ -17,6 +17,7 @@ interface BridgeDeps {
   interfaceLang: Lang
   dialogue: PipDialogue
   visible: boolean
+  asleep: boolean
   paused: boolean
   muted: boolean
   autoMode: boolean
@@ -35,7 +36,7 @@ interface BridgeDeps {
 /** The Terminal's side of PIP: typing, results, suggestions it accepts or dismisses, and the runner PIP types into. */
 export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: BridgeDeps) {
   const {
-    interfaceLang, dialogue, visible, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
+    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
     clearIntroTimer, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
   } = deps
 
@@ -55,20 +56,20 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       saveVisitorProfile({ ...profile, introSeen: true, lastVisitMs: now })
       setSpeechBubble(null)
     }
-    if (wasLongIdle && visible) {
+    if (wasLongIdle && visible && !asleep) {
       setExpression(engines.machine.getCurrentAnimation() === 'sleep' ? 'annoyed' : 'embarrassed')
       quip('back')
       playAnimation('surprised')
     }
-  }, [clearIntroTimer, playAnimation, visible, setExpression, quip, engines, refs, setSpeechBubble])
+  }, [clearIntroTimer, playAnimation, visible, asleep, setExpression, quip, engines, refs, setSpeechBubble])
 
   const notifyClearCommand = useCallback(() => {
-    if (!visible) return
+    if (!visible || asleep) return
     playAnimation('surprised')
     setExpression('surprised')
     quip('clear')
     navigateToAnchor('top_center', true, () => playAnimation('bounce'))
-  }, [visible, playAnimation, navigateToAnchor, setExpression, quip])
+  }, [visible, asleep, playAnimation, navigateToAnchor, setExpression, quip])
 
   const proposeSuggestion = useCallback(
     (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov') => {
@@ -102,7 +103,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         return []
       }
       if (wasError) refs.errorHintAt.current = Date.now() + 12000
-      if (!visible || paused) { persistModel(); return obs.feedbackLines }
+      if (!visible || asleep || paused) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
         const afterLesson = engines.internal.onInteraction('lesson_pass')
@@ -150,7 +151,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       persistModel()
       return obs.feedbackLines
     },
-    [visible, paused, muted, playAnimation, moveToAndSpeak, persistModel, setExpression, quip, dialogue, engines, refs],
+    [visible, asleep, paused, muted, playAnimation, moveToAndSpeak, persistModel, setExpression, quip, dialogue, engines, refs],
   )
 
   const acceptSuggestion = useCallback((confirmedCommand?: string) => {

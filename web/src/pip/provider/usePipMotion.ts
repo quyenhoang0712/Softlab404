@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { PipExpressionId } from '../animation/expressions'
+import { getPipPresence, rousePip } from '../presence'
 import type { SpatialAnchorId, TerminalSpatialMap } from '../spatial/terminalEnvironment'
 import type { PipAnimationId } from '../types'
 import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
 
 /** PIP's body: the animation and face it shows, and its walks between the Terminal's anchors. */
-export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dispatch<SetStateAction<boolean>>) {
+export function usePipMotion(engines: PipEngines, refs: PipRefs) {
   const [reducedMotion, setReducedMotion] = useState(engines.initialReducedMotion)
   const [followMode, setFollowMode] = useState(false)
   const [currentAnimation, setCurrentAnimation] = useState<PipAnimationId>('sitting')
@@ -31,10 +32,17 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dis
     }
   }, [engines, refs])
 
+  // Put to sleep, PIP stays asleep through everything but being called (rousePip).
   const playAnimation = useCallback((id: PipAnimationId) => {
+    if (getPipPresence().asleep && id !== 'sleep') return
     engines.machine.play(id, true)
     setCurrentAnimation(id)
   }, [engines])
+
+  // Asleep when the page was left: still asleep.
+  useEffect(() => {
+    if (getPipPresence().asleep) playAnimation('sleep')
+  }, [playAnimation])
 
   const setExpression = useCallback((expr: PipExpressionId) => {
     engines.machine.setExpression(expr)
@@ -49,6 +57,7 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dis
 
   const navigateToAnchor = useCallback(
     (anchor: SpatialAnchorId, urgent = false, onArrive?: () => void) => {
+      if (getPipPresence().asleep) return
       const map = refs.spatialMap.current
       if (!map) {
         onArrive?.()
@@ -70,13 +79,13 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dis
   )
 
   const goHome = useCallback(() => {
-    setVisible(true)
+    rousePip()
     setFollowMode(false)
     navigateToAnchor('top_right', false, () => playAnimation('sitting'))
-  }, [navigateToAnchor, playAnimation, setVisible])
+  }, [navigateToAnchor, playAnimation])
 
   const exploreTerminal = useCallback((): SpatialAnchorId => {
-    setVisible(true)
+    rousePip()
     const map = refs.spatialMap.current
     const decision = engines.planner.planFromBanditArm({
       arm: 'scan_focus',
@@ -87,19 +96,19 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, setVisible: Dis
     })
     navigateToAnchor(decision.anchor, false, () => playAnimation(decision.animation))
     return decision.anchor
-  }, [navigateToAnchor, playAnimation, engines, refs, setVisible])
+  }, [navigateToAnchor, playAnimation, engines, refs])
 
   const toggleFollowMode = useCallback(
     (enable?: boolean): boolean => {
       const next = typeof enable === 'boolean' ? enable : !followMode
       setFollowMode(next)
       if (next) {
-        setVisible(true)
+        rousePip()
         navigateToAnchor('input_edge', false, () => playAnimation('cursor_tracking'))
       }
       return next
     },
-    [followMode, navigateToAnchor, playAnimation, setVisible],
+    [followMode, navigateToAnchor, playAnimation],
   )
 
   // Sync currentAnimation state when state machine transitions internally

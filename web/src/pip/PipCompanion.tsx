@@ -5,6 +5,7 @@ import { createNeutralPose } from './animation/pose'
 const PipDashboard = lazy(() => import('./dashboard/PipDashboard').then(m => ({ default: m.PipDashboard })))
 import { FloatingDialogue } from './FloatingDialogue'
 import { usePip } from './PipContext'
+import { getPipPresence } from './presence'
 import { SpatialDebugOverlay } from './spatial/SpatialDebugOverlay'
 import { measureTerminalEnvironment, type TerminalSpatialMap } from './spatial/terminalEnvironment'
 import { PipCharacterSvg } from './svg/PipCharacterSvg'
@@ -35,6 +36,7 @@ export function PipCompanion() {
   const { lang } = useI18n()
   const {
     visible,
+    asleep,
     paused,
     reducedMotion,
     dashboardOpen,
@@ -171,7 +173,7 @@ export function PipCompanion() {
 
   // Track pointer gaze & playful cursor dodge when pointer rushes too close
   useEffect(() => {
-    if (!visible || reducedMotion) return
+    if (!visible || asleep || reducedMotion) return
     let lastFollow = -Infinity
     const onPointerMove = (e: PointerEvent) => {
       const rect = stageRectRef.current
@@ -217,7 +219,7 @@ export function PipCompanion() {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [visible, reducedMotion, machine, movement, playAnimation, followMode, paused, callPipToPoint])
+  }, [visible, asleep, reducedMotion, machine, movement, playAnimation, followMode, paused, callPipToPoint])
 
   const inTerminal = Boolean(stageRect && spatialMap)
 
@@ -244,7 +246,8 @@ export function PipCompanion() {
       if (map && !paused) {
         const stepped = movement.step(dtSec, map, reducedMotion)
         motionSnap = stepped.snapshot
-        if (stepped.animationEvent) {
+        // Put to sleep on its way somewhere: it gets there, asleep.
+        if (stepped.animationEvent && !getPipPresence().asleep) {
           machine.play(stepped.animationEvent, true)
         }
       }

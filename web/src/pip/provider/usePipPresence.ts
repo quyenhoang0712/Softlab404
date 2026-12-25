@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { localDaypart, type Daypart } from '../../scene/lighting'
+import { getPipPresence, updatePipPresence, watchPipPresence } from '../presence'
 import type { PipThemeMode } from '../types'
 
 export const PIP_LIGHTING_EVENT = 'softlab:lighting-daypart'
@@ -10,9 +11,9 @@ function daypartToTheme(daypart: Daypart): PipThemeMode {
 
 /** Whether PIP is shown, acting on its own, paused or quiet, and its day or night look (following the room's lighting). */
 export function usePipPresence() {
-  const [muted, setMuted] = useState(false)
-  const [visible, setVisible] = useState(true)
-  const [autoMode, setAutoModeState] = useState(true)
+  // Kept in the store 3D PIP reads too, and across reloads.
+  const { muted, visible, asleep, autoMode } = useSyncExternalStore(watchPipPresence, getPipPresence, getPipPresence)
+  const setMuted = useCallback((enabled: boolean) => updatePipPresence({ muted: enabled }), [])
   const [paused, setPausedState] = useState(false)
   const [dashboardOpen, setDashboardOpen] = useState(false)
   const [spatialDebugOverlay, setSpatialDebugOverlay] = useState(false)
@@ -31,7 +32,7 @@ export function usePipPresence() {
   }, [])
 
   return {
-    muted, setMuted, visible, setVisible, autoMode, setAutoModeState, paused, setPausedState,
+    muted, setMuted, visible, asleep, autoMode, paused, setPausedState,
     dashboardOpen, setDashboardOpen, spatialDebugOverlay, setSpatialDebugOverlay, theme, setTheme,
   }
 }

@@ -200,7 +200,9 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     }
     const standing = buddy.standingAt()
     const currentMood = getPipMood().mood
-    const knockRoll = Math.min(1, Math.max(0, Math.random() / (currentMood === 'bored' ? 1.45 : currentMood === 'tired' ? 0.65 : 1)))
+    // Told to stay in, it gets up to nothing on its own; what it is asked for ('pip knock') it still does.
+    const strolling = buddy.routine() === 'free'
+    const knockRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / (currentMood === 'bored' ? 1.45 : currentMood === 'tired' ? 0.65 : 1)))
     const next = planMischief({
       standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: knockRoll,
       upright: item => knocks.phase(item) === 'upright',
@@ -233,7 +235,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
         } else if (now > asked.until) s.antic = null
       } else {
         const anticBoost = currentMood === 'tired' ? 1.65 : currentMood === 'curious' ? 1.5 : 1
-        const anticRoll = Math.min(1, Math.max(0, Math.random() / anticBoost))
+        const anticRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / anticBoost))
         const kind = planAntic({ standing, previous, now, last: s.last, roll: anticRoll })
         if (kind) runAntic(kind, 'stroll', now)
       }

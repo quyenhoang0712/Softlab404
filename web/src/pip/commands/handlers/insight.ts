@@ -25,7 +25,7 @@ const status: PipCommandHandler = ({ lang, pip, snap }) => {
     : []
   return [
     say(lang, 'trạng thái PIP:', 'PIP status:', 'sand'),
-    { text: `  visible      ${pip.visible ? 'yes' : 'no'}`, tone: pip.visible ? 'sage' : 'amber' },
+    { text: `  visible      ${pip.visible ? 'yes' : 'no'}${pip.asleep ? ' · asleep' : ''}${pip.muted ? ' · muted' : ''}`, tone: pip.visible ? 'sage' : 'amber' },
     { text: `  animation    ${pip.currentAnimation}${pip.currentExpression ? ` · expression: ${pip.currentExpression}` : ''}` },
     ...moodLines,
     { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'} · room01 observe: ${pip.roomObserveEnabled === false ? 'off' : 'on'}` },

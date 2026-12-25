@@ -43,6 +43,9 @@ export { PIP_LIGHTING_EVENT } from './provider/usePipPresence'
 export type { TerminalRecovery } from './provider/usePipTerminalBridge'
 
 export interface PipContextValue {
+  /** Put to sleep by the visitor, until woken. */
+  asleep: boolean
+  muted: boolean
   setMuted: (enabled: boolean) => void
   visible: boolean
   autoMode: boolean
@@ -140,44 +143,46 @@ export function PipProvider({ children }: { children: ReactNode }) {
   } = usePipLearning(engines, dialogue)
   const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
   const {
-    muted, setMuted, visible, setVisible, autoMode, setAutoModeState, paused, setPausedState,
+    muted, setMuted, visible, asleep, autoMode, paused, setPausedState,
     dashboardOpen, setDashboardOpen, spatialDebugOverlay, setSpatialDebugOverlay, theme, setTheme,
   } = usePipPresence()
   const {
     reducedMotion, followMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
     navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
-  } = usePipMotion(engines, refs, setVisible)
+  } = usePipMotion(engines, refs)
   const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, dismissSpeech, moveToAndSpeak } = usePipSpeech(
     engines,
     refs,
-    { interfaceLang, dialogue, visible, setVisible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel },
+    { interfaceLang, dialogue, visible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel },
   )
   const { visitorTier, clearIntroTimer, skipIntro, setOnboardingDisabled, startIntro, notifyBootComplete } = usePipIntro(
     engines,
     refs,
-    { reducedMotion, setVisible, setSpeechBubble, playAnimation, navigateToAnchor, moveToAndSpeak },
+    { reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor, moveToAndSpeak },
   )
   const {
     notifyTyping, notifyClearCommand, proposeSuggestion, observeTerminalResult, acceptSuggestion, dismissSuggestion,
     recordTerminalCommand, registerCommandRunner,
   } = usePipTerminalBridge(engines, refs, {
-    interfaceLang, dialogue, visible, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
+    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
     clearIntroTimer, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
   })
   const {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
     handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   } = usePipCare(engines, refs, {
-    interfaceLang, dialogue, paused, setVisible, setAutoModeState, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
+    interfaceLang, dialogue, paused, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
   })
   const { runAutonomousCycle } = usePipAutonomy(engines, refs, {
-    interfaceLang, visitorTier, muted, visible, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot,
+    interfaceLang, visitorTier, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot,
   })
 
   const value = useMemo<PipContextValue>(
     () => ({
       visible,
+      asleep,
+      muted,
       autoMode,
       paused,
       reducedMotion,
@@ -251,6 +256,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     }),
     [
       visible,
+      asleep,
       autoMode,
       paused,
       reducedMotion,

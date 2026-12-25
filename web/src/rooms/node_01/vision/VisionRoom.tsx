@@ -25,6 +25,7 @@ import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestAntic, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
+  getPipPresence,
   favoriteWorkspace,
   getPipBattery,
   getPipRoomVisits,
@@ -35,9 +36,14 @@ import {
   pickNearbyIntro,
   pickUnvisitedObject,
   saveIntroduced,
+  pipActsAlone,
   PipDialogue,
+  PipIdleBudget,
+  pipMayTalk,
+  rousePip,
   watchPipBattery,
   watchPipMood,
+  watchPipPresence,
   workspaceToSituation,
   type PipBatterySnapshot,
   type PipMoodId,
@@ -46,6 +52,9 @@ import {
 } from '../../../pip'
 import { softlabCore, type CoreEventMap } from '../../../core'
 import { Pip3DBubble, type Pip3DBubbleAction } from './Pip3DBubble'
+
+/** No key, click or pointer move for this long: the visitor is sitting still. */
+const IDLE_AFTER_MS = 55_000
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -139,7 +148,9 @@ function VisionRoomShell({
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
-  const showPipBattery = pipBatteryPeek || pipBattery.charging || pipBattery.low
+  const pipPresence = useSyncExternalStore(watchPipPresence, getPipPresence)
+  const pipTalks = pipMayTalk(pipPresence)
+  const showPipBattery = pipPresence.visible && (pipBatteryPeek || pipBattery.charging || pipBattery.low)
   const pipBatteryPeekTimerRef = useRef<number | null>(null)
   const lastLowBatNapAtRef = useRef(0)
   const autoNapChargingRef = useRef(false)
@@ -147,6 +158,7 @@ function VisionRoomShell({
   const pipSpeechIdRef = useRef(0)
   const lastPipSpokeAtRef = useRef(0)
   const lastUserActionAtRef = useRef(Date.now())
+  const idleBudgetRef = useRef(new PipIdleBudget(IDLE_AFTER_MS))
   const lastScrollAtRef = useRef(0)
   const lastKeyAtRef = useRef(0)
   const recentErrorsRef = useRef(0)
@@ -251,27 +263,37 @@ function VisionRoomShell({
   const speakGateRef = useRef(false)
   speakGateRef.current = inRoom && ready && !failed
   const tourActiveRef = useRef(false)
-  const canPipSpeakFreely = useCallback(() => {
+  /** Whether PIP may do something nobody asked for now: the room is in view, the visitor is not typing, and PIP is free to. */
+  const canPipAct = useCallback(() => {
     const now = Date.now()
-    if (!speakGateRef.current || tourActiveRef.current) return false
+    if (!speakGateRef.current || tourActiveRef.current || !pipActsAlone(getPipPresence())) return false
     if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
     return true
   }, [])
+  /** The same, for a line: also not muted, and not already said all it may to someone sitting still. */
+  const canPipSpeakFreely = useCallback(
+    () => canPipAct() && pipMayTalk(getPipPresence()) && idleBudgetRef.current.left(lastUserActionAtRef.current, Date.now()) > 0,
+    [canPipAct],
+  )
 
-  // A line left behind when the room goes out of view would hold PIP's mood and reappear stale.
+  // A line left behind when the room goes out of view would hold PIP's mood and reappear stale; muted, it stops mid-word.
   useEffect(() => {
-    if (!inRoom) setPipSpeech(null)
-  }, [inRoom])
+    if (!inRoom || !pipTalks) setPipSpeech(null)
+  }, [inRoom, pipTalks])
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
   const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
+    if (!pipMayTalk(getPipPresence())) return false
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
+    // Whatever the occasion, two lines at most to someone sitting still.
+    const lines = seq.lines.slice(0, idleBudgetRef.current.take(seq.lines.length, lastUserActionAtRef.current, now))
+    if (lines.length === 0) return false
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
-    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines: seq.lines, action: opts?.action, focus: opts?.focus })
+    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines, action: opts?.action, focus: opts?.focus })
     return true
   }, [])
 
@@ -315,10 +337,14 @@ function VisionRoomShell({
     window.addEventListener('keydown', onKey, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.addEventListener('pointerdown', onPointer, { passive: true })
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('wheel', onPointer, { passive: true })
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('wheel', onPointer)
     }
   }, [])
 
@@ -334,7 +360,7 @@ function VisionRoomShell({
   useEffect(() => watchPipBattery(snap => {
     setPipBattery(snap)
     const now = Date.now()
-    if (snap.low && !snap.charging && canPipSpeakFreely() && now - lastLowBatNapAtRef.current >= 180_000) {
+    if (snap.low && !snap.charging && canPipAct() && now - lastLowBatNapAtRef.current >= 180_000) {
       lastLowBatNapAtRef.current = now
       autoNapChargingRef.current = true
       emitPipSequence(
@@ -370,7 +396,7 @@ function VisionRoomShell({
         )
       }
     }
-  }), [lang, canPipSpeakFreely, emitPipSequence])
+  }), [lang, canPipAct, canPipSpeakFreely, emitPipSequence])
 
   // PIP introduces a thing once, when its stroll brings it up to it: never from across the room.
   const pipNearRef = useRef<string | null>(null)
@@ -397,6 +423,8 @@ function VisionRoomShell({
   // Greeting on entering the 3D room: PIP speaks to the visitor's habit, or cares for a late-night one.
   useEffect(() => {
     if (!ready || !visible || failed || greetedRoomRef.current) return
+    // Waiting for the room to load is not sitting still.
+    lastUserActionAtRef.current = Date.now()
     const timer = window.setTimeout(() => {
       if (!canPipSpeakFreely() || !pipDialogueRef.current) return
       greetedRoomRef.current = true
@@ -494,6 +522,8 @@ function VisionRoomShell({
         hiddenAt = Date.now()
         return
       }
+      // Back at the tab: someone is there again.
+      lastUserActionAtRef.current = Date.now()
       if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current) {
         const now = Date.now()
         const sit = isLateNightHour(now) ? 'late_night' : 'return_away'
@@ -512,7 +542,7 @@ function VisionRoomShell({
       if (!canPipSpeakFreely() || !pipDialogueRef.current) return
       const now = Date.now()
       const idleMs = now - lastUserActionAtRef.current
-      if (idleMs < 55_000) return
+      if (idleMs < IDLE_AFTER_MS) return
       const sit = isLateNightHour(now) ? 'late_night' : 'long_idle'
       // Now and then, instead of small talk: something clickable PIP is next to and they have never opened.
       if (sit === 'long_idle' && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
@@ -534,7 +564,7 @@ function VisionRoomShell({
           return
         }
       }
-      emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true }), { minGapMs: 42_000 })
+      emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now }), { minGapMs: 42_000 })
     }, 20_000)
     return () => window.clearInterval(id)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
@@ -874,7 +904,12 @@ function VisionRoomShell({
               className="ui-btn ui-btn--secondary ui-btn--icon"
               disabled={view !== 'room'}
               aria-pressed={tour.active}
-              onClick={tour.active ? tour.end : tour.start}
+              onClick={() => {
+                if (tour.active) return tour.end()
+                // The visitor asked for the tour: PIP comes out for it.
+                rousePip()
+                tour.start()
+              }}
               title={lang === 'vi' ? 'PIP chỉ mấy món bấm được' : 'PIP shows what you can click'}
               aria-label={lang === 'vi' ? 'PIP chỉ mấy món bấm được' : 'PIP shows what you can click'}
             >

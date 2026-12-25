@@ -8,6 +8,7 @@ import { insightHandlers } from './handlers/insight'
 import { tutorHandlers } from './handlers/tutor'
 import { say, type LineOut, type PipCommandHandler } from './handlers/types'
 import { isMischiefItem, requestAntic, requestKnock, type PipAntic } from '../labMischief'
+import { rousePip } from '../presence'
 export { buildPipHelpLines, autocompletePipCommand, PIP_SUBCOMMANDS } from './registry'
 
 /** Every action a 'pip …' path resolves to (registry.ts), each answered by one handler. */
@@ -64,9 +65,15 @@ export function executePipCommand(
   }
   // Hidden, for fun and for testing: not in the registry, the help or the autocomplete.
   if (head === 'knock' && (words.length === 1 || (words.length === 2 && isMischiefItem(child)))) {
-    return knockLines(requestKnock(isMischiefItem(child) ? child : undefined), lang)
+    const answer = requestKnock(isMischiefItem(child) ? child : undefined)
+    if (answer === 'queued') rousePip()
+    return knockLines(answer, lang)
   }
-  if ((head === 'nap' || head === 'zap') && words.length === 1) return anticLines(head, requestAntic(head), lang)
+  if ((head === 'nap' || head === 'zap') && words.length === 1) {
+    const answer = requestAntic(head)
+    if (answer === 'queued') rousePip()
+    return anticLines(head, answer, lang)
+  }
   if (head && head !== 'ask') {
     const route = resolvePipPath(words)
     if (!route) {
@@ -88,13 +95,13 @@ export function executePipCommand(
     return lang === 'vi'
       ? [
           { text: 'PIP — Machine Learning Companion', tone: 'sand' },
-          { text: `  trạng thái   ${pip.visible ? 'hiện' : 'ẩn'} · animation: ${pip.currentAnimation} · auto: ${pip.autoMode ? 'on' : 'off'}`, tone: 'sage' },
+          { text: `  trạng thái   ${!pip.visible ? 'ẩn' : pip.asleep ? 'ngủ' : 'hiện'}${pip.muted ? ' · tắt lời thoại' : ''} · animation: ${pip.currentAnimation} · auto: ${pip.autoMode ? 'on' : 'off'}`, tone: 'sage' },
           { text: `  mô hình      ${snap.modelVersion} · ${snap.sampleCount} mẫu · mean reward: ${snap.meanReward.toFixed(3)}` },
           { text: "  gợi ý        nhập 'pip help' để chọn nhóm lệnh.", tone: 'muted' },
         ]
       : [
           { text: 'PIP — Machine Learning Companion', tone: 'sand' },
-          { text: `  state        ${pip.visible ? 'visible' : 'hidden'} · animation: ${pip.currentAnimation} · auto: ${pip.autoMode ? 'on' : 'off'}`, tone: 'sage' },
+          { text: `  state        ${!pip.visible ? 'hidden' : pip.asleep ? 'asleep' : 'visible'}${pip.muted ? ' · muted' : ''} · animation: ${pip.currentAnimation} · auto: ${pip.autoMode ? 'on' : 'off'}`, tone: 'sage' },
           { text: `  model        ${snap.modelVersion} · ${snap.sampleCount} samples · mean reward: ${snap.meanReward.toFixed(3)}` },
           { text: "  hint         type 'pip help' to choose a command group.", tone: 'muted' },
         ]

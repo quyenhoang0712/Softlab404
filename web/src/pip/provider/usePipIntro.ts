@@ -9,6 +9,7 @@ import {
   saveVisitorProfile,
   type VisitorTier,
 } from '../intro/pipIntro'
+import { getPipPresence, rousePip } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipAnimationId } from '../types'
 import type { PipEngines } from './engines'
@@ -16,7 +17,6 @@ import type { PipRefs } from './refs'
 
 interface IntroDeps {
   reducedMotion: boolean
-  setVisible: Dispatch<SetStateAction<boolean>>
   setSpeechBubble: Dispatch<SetStateAction<PipSpeechBubble | null>>
   playAnimation: (id: PipAnimationId) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
@@ -25,7 +25,7 @@ interface IntroDeps {
 
 /** The first-visit walkthrough and the greeting for visitors who come back. */
 export function usePipIntro(engines: PipEngines, refs: PipRefs, deps: IntroDeps) {
-  const { reducedMotion, setVisible, setSpeechBubble, playAnimation, navigateToAnchor, moveToAndSpeak } = deps
+  const { reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor, moveToAndSpeak } = deps
   const [visitorTier, setVisitorTier] = useState<VisitorTier>('first_visit')
 
   const clearIntroTimer = useCallback(() => {
@@ -63,7 +63,7 @@ export function usePipIntro(engines: PipEngines, refs: PipRefs, deps: IntroDeps)
       const profile = loadVisitorProfile()
       if (!forceReplay && profile.onboardingDisabled) return
 
-      setVisible(true)
+      rousePip()
       refs.introActive.current = true
 
       // Start behind the Terminal edge so PIP visibly climbs up to greet the user
@@ -157,7 +157,7 @@ export function usePipIntro(engines: PipEngines, refs: PipRefs, deps: IntroDeps)
 
       runStep(0)
     },
-    [clearIntroTimer, reducedMotion, playAnimation, navigateToAnchor, skipIntro, engines, refs, setSpeechBubble, setVisible],
+    [clearIntroTimer, reducedMotion, playAnimation, navigateToAnchor, skipIntro, engines, refs, setSpeechBubble],
   )
 
   const notifyBootComplete = useCallback(
@@ -171,7 +171,8 @@ export function usePipIntro(engines: PipEngines, refs: PipRefs, deps: IntroDeps)
       setVisitorTier(tier)
       saveVisitorProfile(updated)
 
-      if (updated.onboardingDisabled) return
+      const { visible, asleep } = getPipPresence()
+      if (updated.onboardingDisabled || !visible || asleep) return
 
       if (tier === 'first_visit') {
         // Gentle pause after Terminal boot settles, then PIP climbs up to introduce itself

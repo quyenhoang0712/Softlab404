@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Model, type V3 } from './geometry'
 import type { PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
+import type { PipRoutine } from '../pip/presence'
 import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop, BuddyZone } from './buddyMap'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
@@ -87,8 +88,14 @@ export interface DeskBuddy {
   wake(nowSec: number): void
   /** Up to mischief, running off to hide, hiding, napping on the chair, or shocked; null otherwise. */
   mood(): 'oops' | 'fleeing' | 'hiding' | 'napping' | 'zapped' | null
-  /** Fast asleep on the chair: not on its way there, settling down or getting up. */
+  /** Fast asleep, on the chair or (put to sleep) in its dock: not on its way there, settling down or getting up. */
   asleep(): boolean
+  /**
+   * How PIP spends its time (the visitor's settings): strolling as it likes; staying in its dock until
+   * something is asked of it; asleep there until woken; or away, out of sight. It walks home by itself.
+   */
+  setRoutine(next: PipRoutine): void
+  routine(): PipRoutine
   /** Shared emotional state from PIP's brain: shapes posture, face, antenna motion, and walk speed. */
   setEmotion(next: PipMoodId): void
   emotion(): PipMoodId
@@ -898,6 +905,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   let currentEmotion: PipMoodId = 'curious'
+  let routine: PipRoutine = 'free'
+  /** Told to stay or sleep: off home as soon as it is done with what it is doing. */
+  let homeward = false
+  /** Asleep in its dock since (PIP's time), or null. */
+  let dozing: number | null = null
   let tickleUntil = -Infinity
   let annoyedUntil = -Infinity
   let poutUntil = -Infinity
@@ -1006,7 +1018,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       planTrip(hiding.stop)
       if (!trip.length) hiding.arrived = nowSec
     }
-    if (!leg && !trip.length && !play && !oops && !hiding && !antic && nowSec >= nextAction && nowSec >= attentionUntil) {
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && nowSec >= attentionUntil
+    if (routine !== 'free') {
+      if (at === 0 && !leg && !trip.length) homeward = false
+      else if (idle && homeward) planTrip(0)
+    } else if (idle && nowSec >= nextAction) {
       if (rand() < 0.85) planTrip()
       else {
         headTarget = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.3)
@@ -1015,6 +1031,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       nextAction = nowSec + 2 + rand() * 2
     }
     if (!leg && trip.length) startLeg(nowSec)
+    if (routine === 'sleep' && at === 0 && !leg && !antic) {
+      play = null
+      headTarget = 0
+      dozing ??= nowSec
+    } else dozing = null
 
     // At a stop PIP faces the user; on the way it faces where it is going.
     let facing = at === 0 ? homeYaw : at !== null ? (stops[at].yaw ?? viewYaw) : viewYaw
@@ -1162,9 +1183,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const toward = play.stop === 0 ? homeYaw : stops[play.stop].yaw ?? viewYaw
       if (Math.abs(shortestAngle(toward - heading)) < 0.12) play.t0 = nowSec
     }
-    const played = mischiefPose ?? playPose(nowSec)
+    // Asleep in the dock: eyes shut, slow breaths, antenna drooping.
+    const doze = dozing === null ? 0 : smoothstep(nowSec - dozing)
+    const played = mischiefPose ?? (dozing === null ? playPose(nowSec) : { ...STILL, eyes: 1 - 0.97 * doze, calm: doze, antenna: 0.4 * doze })
     if (play && play.t0 !== null && play.kind !== 'dock') active = true
-    if (played.eyes < 0.999) active = true
+    // Fast asleep in the dock, the room's slow ambient tick is enough.
+    if (played.eyes < 0.999 && doze < 1) active = true
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
       stepPhase += dt * STEP_RATE * (hurry ? 1.7 : EMOTION_PROFILES[currentEmotion].stepScale)
@@ -1213,8 +1237,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function attend(nowSec: number, faceYaw?: number) {
-    // Napping or shocked, PIP is in no state to look round.
-    if (antic) return
+    // Napping or shocked, PIP is in no state to look round; put to sleep or away, it does not.
+    if (antic || routine === 'sleep' || routine === 'away') return
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
     if (faceYaw !== undefined) attentionYaw = faceYaw
@@ -1244,6 +1268,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (at === 0 && !leg) {
       // Out of the dock: a hop to wake up, then straight off to somewhere interesting.
       hopStart = nowSec
+      homeward = false
       planTrip(pickPoi(0))
       return 'leaving'
     }
@@ -1269,6 +1294,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (kind === 'click' && antic.nap) wake(nowSec)
       return
     }
+    if (routine === 'sleep' || routine === 'away') return
     // The user comes first: whatever PIP was playing at stops; mischief it had not yet done, too
     // (once done, it carries on: off to hide).
     if (oops && !oops.bumped) {
@@ -1332,7 +1358,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     recentEdges.length = 0
     strolls = 0
     last = -1
-    pose({ nowSec: 0, eyeOpen: 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL, applyEmotion: false })
+    dozing = null
+    homeward = false
+    pose({ nowSec: 0, eyeOpen: routine === 'sleep' ? 0.03 : 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL, applyEmotion: false })
   }
 
   /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
@@ -1856,6 +1884,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
   function drawFx(nowSec: number) {
     const a = antic
+    if (!a && dozing !== null) {
+      fxShown = true
+      root.updateWorldMatrix(true, true)
+      fx.zzz(inParent(torso, [0, 62, 0], fxAt.head), nowSec - dozing)
+      return
+    }
     if (!a) {
       if (fxShown) {
         fx.hide()
@@ -1896,6 +1930,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function visit(goal: number, nowSec: number) {
     if (!Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
+    // Asked out while it is to stay in: home again afterwards.
+    if (routine === 'stay') homeward = goal !== 0
     if (antic) {
       // Back on its stop first (woken, if asleep), then off.
       antic.queued = goal
@@ -1927,11 +1963,30 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return true
   }
 
+  function setRoutine(next: PipRoutine) {
+    if (next === routine) return
+    const was = routine
+    routine = next
+    root.visible = next !== 'away'
+    // Nor drafted by the reconstruction.
+    root.userData.recon = next === 'away' ? 'skip' : undefined
+    // Out of sight it is home at once; standing still there anyway (reduced motion), it only shuts or opens its eyes.
+    if (next === 'away' || last < 0) {
+      rest()
+      return
+    }
+    homeward = next !== 'free'
+    // Woken, or free to go: a moment before it sets off.
+    if (was !== 'free') nextAction = last + 1.5
+  }
+
   rest()
   return {
     object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
-    asleep: () => antic?.phase === 'sleep',
+    asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
+    setRoutine,
+    routine: () => routine,
     setEmotion: (next: PipMoodId) => { currentEmotion = next },
     emotion: () => currentEmotion,
     docked: () => at === 0 && !leg && !antic,

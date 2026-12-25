@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { softlabCore } from '../../core'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
+import { PipIdleBudget } from '../autonomy/idleBudget'
 import { buildRoom01ContextualLine, type PipDialogue } from '../autonomy/dialogue'
 import type { AutonomousDecisionRecord } from '../autonomy/decisionEngine'
 import type { VisitorTier } from '../intro/pipIntro'
@@ -15,6 +16,7 @@ interface AutonomyDeps {
   visitorTier: VisitorTier
   muted: boolean
   visible: boolean
+  asleep: boolean
   paused: boolean
   autoMode: boolean
   setExpression: (expr: PipExpressionId) => void
@@ -27,10 +29,11 @@ interface AutonomyDeps {
 
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
-  const { interfaceLang, visitorTier, muted, visible, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+  const { interfaceLang, visitorTier, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
 
   // The last thing PIP said it noticed about the room, so it isn't said again and again.
   const lastObservationRef = useRef<string | null>(null)
+  const idleBudgetRef = useRef(new PipIdleBudget(30_000))
 
   const runAutonomousCycle = useCallback((): AutonomousDecisionRecord | null => {
     const now = Date.now()
@@ -86,10 +89,15 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       !isReading &&
       !muted &&
       !engines.tutor.getActiveLesson() &&
-      now - refs.lastMoodSpokeAt.current >= 45_000
+      now - refs.lastMoodSpokeAt.current >= 45_000 &&
+      idleBudgetRef.current.left(refs.lastActivityMs.current, now) > 0
+    const spoke = () => {
+      refs.lastMoodSpokeAt.current = now
+      idleBudgetRef.current.take(1, refs.lastActivityMs.current, now)
+    }
 
     if (canSpeakAutonomously && decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55) {
-      refs.lastMoodSpokeAt.current = now
+      spoke()
       const r01Line = buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang)
       if (r01Line && r01Line !== lastObservationRef.current && moodState.mood === 'curious') {
         lastObservationRef.current = r01Line
@@ -102,10 +110,10 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         quip('idle')
       }
     } else if (canSpeakAutonomously && (decision.plan.goal === 'rest' || decision.plan.goal === 'sleep') && moodState.mood === 'tired') {
-      refs.lastMoodSpokeAt.current = now
+      spoke()
       quip('mood_tired')
     } else if (canSpeakAutonomously && decision.plan.goal === 'play' && moodState.mood === 'happy') {
-      refs.lastMoodSpokeAt.current = now
+      spoke()
       quip('mood_happy')
     }
     setExpression(decision.plan.expression)
@@ -125,13 +133,23 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     const onScroll = () => {
       refs.lastScrollMs.current = Date.now()
     }
+    // A moving pointer is someone there. Keys count through notifyTyping, which needs the idle time before them.
+    const onPointer = () => {
+      refs.lastActivityMs.current = Date.now()
+    }
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
-    return () => window.removeEventListener('scroll', onScroll, true)
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('pointerdown', onPointer, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('pointerdown', onPointer)
+    }
   }, [refs])
 
   // Autonomous Cognitive Loop (Perception -> Memory -> Goal Selection -> Planning -> Action -> Feedback -> Learning)
   useEffect(() => {
-    if (!autoMode || !visible || paused) return
+    if (!autoMode || !visible || asleep || paused) return
     let timerId = 0
 
     const scheduleNext = () => {
@@ -159,7 +177,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
 
     scheduleNext()
     return () => window.clearTimeout(timerId)
-  }, [autoMode, visible, paused, runAutonomousCycle, engines, refs])
+  }, [autoMode, visible, asleep, paused, runAutonomousCycle, engines, refs])
 
   return { runAutonomousCycle }
 }

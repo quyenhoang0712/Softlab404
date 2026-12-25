@@ -53,6 +53,8 @@ export {
   watchPipBattery,
   type PipBatterySnapshot,
 } from './moodBridge'
+export { getPipPresence, pipActsAlone, pipMayTalk, rousePip, watchPipPresence, type PipPresence } from './presence'
+export { PipIdleBudget } from './autonomy/idleBudget'
 export { PipInternalStateController, DEFAULT_INTERNAL_STATE, recoverOfflineEnergy } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'
