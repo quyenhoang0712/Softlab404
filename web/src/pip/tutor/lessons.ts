@@ -111,10 +111,8 @@ export const INTERACTIVE_LESSONS: readonly InteractiveLesson[] = [
       en: "Run 'enterroom' (or 'joinroom 01' / 'joinroom lab'). You can type 'back' afterward to return to root.",
       vi: "Chạy 'enterroom' (hoặc 'joinroom 01' / 'joinroom lab'). Bạn có thể gõ 'back' để quay về prompt gốc.",
     },
-    verify: raw => {
-      const c = norm(raw)
-      return c === 'enterroom' || c === 'join lab' || c === 'join room' || c === 'joinroom' || c === 'joinroom 01' || c === 'joinroom lab' || c === 'joinroom workspace' || c === 'cd lab' || c === 'cd workspace' || c === 'cd 01'
-    },
+    // Every way in the Terminal knows; 'cd' alone goes back to the root instead.
+    verify: raw => /^((join|join room|joinroom|room join|enter|enterroom)( (01|lab|workspace))?|cd (01|lab|workspace))$/.test(norm(raw)),
     feedbackOnPass: {
       en: 'Lesson 4 complete! You know how to browse and enter Softlab rooms.',
       vi: 'Hoàn thành Bài 4! Bạn đã biết cách mở trình chọn và truy cập phòng Softlab.',

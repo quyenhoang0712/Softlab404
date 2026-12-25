@@ -1,7 +1,21 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { run, watch } from './helpers'
 
-// PIP in the front Terminal. No 3D room here, so this file can run beside smoke.spec.ts.
+// PIP in the front Terminal. No test here waits for the 3D room, so this file can run beside smoke.spec.ts.
+
+/** The lessons passed, as PIP keeps them (see src/pip/ml/storage.ts). */
+const savedLessons = (page: Page) => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+  const open = indexedDB.open('softlab_pip_ml_db', 1)
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const get = open.result.transaction('model_state').objectStore('model_state').get('active_linucb_v1')
+    get.onerror = () => reject(get.error)
+    get.onsuccess = () => {
+      open.result.close()
+      resolve(get.result?.tutorState?.completedLessonIds ?? [])
+    }
+  }
+}))
 
 test('mute, hide, sleep and auto off are still set after a reload', async ({ page }) => {
   const problems = await watch(page)
@@ -46,4 +60,19 @@ test("PIP's question model is fetched when PIP is touched or a pip command is ty
   expect(fetched).toBe(1)
   await page.locator('.pip-creature').dispatchEvent('pointerdown')
   await expect.poll(() => fetched).toBe(2)
+})
+
+test("typing 'join lab' passes lesson 4, and it is still passed after a reload", async ({ page }) => {
+  await watch(page)
+  await page.goto('/')
+  await run(page, 'pip tutor lesson 4')
+  await expect(page.getByText(/Lesson 4\/9/)).toBeVisible()
+  await run(page, 'join lab')
+  await expect(page.getByText(/\[ OK \] Lesson 4 complete!/)).toBeVisible()
+  await expect(page.getByText(/progress: 1\/9 lessons/)).toBeVisible()
+  // PIP saves in the background, and the room being built holds that up for a few seconds without a GPU.
+  await expect.poll(() => savedLessons(page), { timeout: 30_000 }).toEqual(['rooms'])
+  await page.reload()
+  await run(page, 'pip tutor lesson')
+  await expect(page.getByText(/\[✓\] 4\. Room Access/)).toBeVisible()
 })

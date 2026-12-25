@@ -119,7 +119,8 @@ export function useTerminalExecute({
       if (result.kind === 'admin') return
       if (result.kind === 'sound') {
         if (soundEnabled !== result.enabled) onToggleSound()
-        setLines(prev => [...prev, ...makeLines([promptEcho, { text: 'sound ' + (result.enabled ? 'on' : 'off'), tone: 'sage' }])])
+        const tutorFeedback = pip.observeTerminalResult(trimmed, false, lang)
+        setLines(prev => [...prev, ...makeLines([promptEcho, { text: 'sound ' + (result.enabled ? 'on' : 'off'), tone: 'sage' }, ...tutorFeedback])])
         setInput('')
         return
       }
@@ -185,7 +186,9 @@ export function useTerminalExecute({
 
       if (result.kind === 'enter') {
         inputRef.current?.blur()
-        setLines(prev => [...prev, ...makeLines([promptEcho])])
+        // At the room selector a bare '01' gets in as well: that is a choice, not a command to learn from.
+        const tutorFeedback = TOP_LEVEL_COMMANDS.includes(name) ? pip.observeTerminalResult(trimmed, false, lang) : []
+        setLines(prev => [...prev, ...makeLines([promptEcho, ...tutorFeedback])])
         setInput('')
         onSelectRoom(result.roomId)
         return

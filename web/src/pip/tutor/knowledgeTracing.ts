@@ -51,13 +51,17 @@ function createInitialSkill(skill: SkillGroupId, nowMs: number): SkillMasterySta
   }
 }
 
+const ROOM_COMMANDS = ['join', 'joinroom', 'enterroom', 'enter', 'room']
+const SYSTEM_COMMANDS = ['neofetch', 'history', 'lang', 'language', 'whoami', 'date', 'status', 'sound', 'version', 'config', 'api']
+
+/** The skill a command practises. Only a word the Terminal does not know counts as error recovery. */
 export function classifySkillFromCommand(cmd: string): SkillGroupId {
   const first = cmd.trim().toLowerCase().split(/\s+/)[0] ?? ''
   if (first === 'pip') return 'pip_ml'
-  if (first === 'joinroom' || first === 'enterroom' || first === 'enter') return 'rooms'
+  if (ROOM_COMMANDS.includes(first)) return 'rooms'
   if (first === 'ls' || first === 'rooms' || first === 'cd' || first === 'back' || first === 'exit') return 'navigation'
-  if (first === 'neofetch' || first === 'history' || first === 'lang' || first === 'language' || first === 'whoami' || first === 'date') return 'system'
-  if (first === 'help' || first === 'about' || first === 'clear') return 'basics'
+  if (SYSTEM_COMMANDS.includes(first)) return 'system'
+  if (first === 'help' || first === 'about' || first === 'clear' || first === 'cls') return 'basics'
   return 'error_recovery'
 }
 

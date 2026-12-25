@@ -14,6 +14,7 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/adaptiveTutor';
       export * from './src/pip/tutor/lessons';
       export * from './src/pip/tutor/tutorEngine';
+      export { TOP_LEVEL_COMMANDS } from './src/config/commandNames';
     `,
     resolveDir: process.cwd(),
   },
@@ -32,6 +33,8 @@ const {
   analyzeAndCorrectCommand,
   damerauLevenshteinDistance,
   PipKnowledgeTracer,
+  classifySkillFromCommand,
+  TOP_LEVEL_COMMANDS,
   AdaptiveTeachingEngine,
   INTERACTIVE_LESSONS,
   PipTutorEngine,
@@ -195,4 +198,34 @@ test('everyday words that are also command names do not hijack room questions', 
     assert.ok(!['enter', 'room'].includes(res.suggestedCommand), `${q} → ${res.suggestedCommand}`)
   }
   assert.equal(tutor.ask('how do i enter room 01', 'en').suggestedCommand, 'join lab')
+})
+
+test("every way into the lab passes lesson 4, 'join lab' first", () => {
+  for (const command of ['join lab', 'Join  LAB', 'join', 'join 01', 'joinroom lab', 'enter', 'enterroom', 'cd lab']) {
+    const tutor = new PipTutorEngine()
+    tutor.openLesson('4', 'en')
+    assert.equal(tutor.observeTerminalExecution(command, false, 'en').lessonCompleted?.id, 'rooms', command)
+  }
+  for (const [command, failed] of [['cd', false], ['cd ..', false], ['join 02', false], ['join lab', true]]) {
+    const tutor = new PipTutorEngine()
+    tutor.openLesson('4', 'en')
+    assert.equal(tutor.observeTerminalExecution(command, failed, 'en').lessonCompleted, null, command)
+  }
+})
+
+test('only a word the Terminal does not know is counted as error recovery', () => {
+  for (const command of TOP_LEVEL_COMMANDS.filter(c => c !== 'secret')) {
+    assert.notEqual(classifySkillFromCommand(command), 'error_recovery', command)
+  }
+  assert.equal(classifySkillFromCommand('join lab'), 'rooms')
+  assert.equal(classifySkillFromCommand('status'), 'system')
+  assert.equal(classifySkillFromCommand('sound on'), 'system')
+  assert.equal(classifySkillFromCommand('hepl'), 'error_recovery')
+
+  const tutor = new PipTutorEngine()
+  for (const command of ['join lab', 'status', 'sound on']) tutor.observeTerminalExecution(command, false, 'en')
+  const skills = tutor.exportState().bkt
+  assert.equal(skills.error_recovery.successCount, 0)
+  assert.equal(skills.rooms.successCount, 1)
+  assert.equal(skills.system.successCount, 2)
 })
