@@ -2,6 +2,7 @@
  * Lightweight mood bridge between PIP's 2D brain (web/src/pip/) and the 3D lab room
  * (web/src/scene/, VisionRoom.tsx). Zero Three.js dependencies, matching labMischief.ts.
  */
+import { PIP_BATTERY } from './autonomy/internalState'
 import type { PipMoodId, PipMoodState } from './autonomy/emotionEngine'
 
 const DEFAULT_MOOD_STATE: PipMoodState = {
@@ -64,8 +65,14 @@ export interface PipBatterySnapshot {
   /** Reuse internalState.energy (0..1) — single source of truth. */
   energy: number
   percent: number
+  /** In the dock or asleep, and not full yet. */
   charging: boolean
   low: boolean
+}
+
+/** How many of the battery icon's three bars are lit; the last one stays until it is all but empty. */
+export function batteryBars(energy: number): 0 | 1 | 2 | 3 {
+  return energy < 0.03 ? 0 : energy <= 1 / 3 ? 1 : energy <= 2 / 3 ? 2 : 3
 }
 
 let currentBattery: PipBatterySnapshot = {
@@ -84,7 +91,7 @@ export function getPipBattery(): PipBatterySnapshot {
 export function publishPipBattery(energy: number, charging = false): void {
   const clamped = Math.max(0, Math.min(1, energy))
   const percent = Math.round(clamped * 100)
-  const low = percent < 20
+  const low = clamped < PIP_BATTERY.low
   if (
     currentBattery.percent === percent &&
     currentBattery.charging === charging &&

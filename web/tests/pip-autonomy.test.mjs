@@ -51,12 +51,14 @@ test('Internal personality state stays bounded in [0, 1] across time ticks and i
 
   for (let i = 0; i < 20; i++) {
     ctrl.tick(30, { isSleeping: false, isMoving: true, idleSec: 0 })
+    ctrl.tickEnergy(30, { isCharging: false, isMoving: true })
   }
   const tired = ctrl.getState()
   assert.ok(tired.energy >= 0 && tired.energy < before.energy)
 
   for (let i = 0; i < 20; i++) {
     ctrl.tick(30, { isSleeping: true, isMoving: false, idleSec: 60 })
+    ctrl.tickEnergy(30, { isCharging: true, isMoving: false })
   }
   assert.ok(ctrl.getState().energy > tired.energy)
 })

@@ -505,8 +505,8 @@ export class PipEmotionEngine {
       case 'tired':
         return internal.energy < 0.4
           ? {
-              vi: `Năng lượng còn thấp (${Math.round(internal.energy * 100)}%), cần nghỉ một chút.`,
-              en: `Energy is low (${Math.round(internal.energy * 100)}%), could use a rest.`,
+              vi: 'Năng lượng còn thấp, cần nghỉ một chút.',
+              en: 'Energy is low, could use a rest.',
             }
           : {
               vi: 'Hoạt động liên tục nãy giờ nên hơi buồn ngủ.',

@@ -42,7 +42,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const storage = engines.storage
     const nextInternal = engines.internal.getState()
     const nextMood = engines.emotion.getState()
-    const isCharging = chargingRef.current || engines.machine.getCurrentAnimation() === 'sleep'
+    const isCharging = chargingRef.current && nextInternal.energy < 1
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
     setInternalState(nextInternal)
     setMood(nextMood)
@@ -57,10 +57,14 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     setCurrentGoal(engines.decision.getCurrentGoal())
   }, [engines, setInternalState])
 
+  // The room reports what 3D PIP is up to every few seconds; while it does, the Terminal's clock below stands by.
+  const roomTickAtRef = useRef(-Infinity)
   const tickEnergy = useCallback(
     (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number }) => {
       const nextCharging = Boolean(params.isCharging || params.isSleeping)
       chargingRef.current = nextCharging
+      roomTickAtRef.current = performance.now()
+      engines.internal.tickEnergy(dtSec, { isCharging: nextCharging, isMoving: params.isMoving })
       const next = engines.internal.tick(dtSec, {
         isSleeping: params.isSleeping,
         isMoving: params.isMoving,
@@ -73,6 +77,21 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     [engines, syncSnapshot],
   )
 
+  // The battery's clock outside the room: a second at a time, so short walks count; React hears of it by the percent.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.hidden || performance.now() - roomTickAtRef.current < 5000) return
+      const percent = Math.round(engines.internal.getState().energy * 100)
+      const wasCharging = chargingRef.current
+      chargingRef.current = engines.machine.getCurrentAnimation() === 'sleep'
+      const energy = engines.internal.tickEnergy(1, { isCharging: chargingRef.current, isMoving: engines.movement.isMoving() })
+      if (Math.round(energy * 100) !== percent || chargingRef.current !== wasCharging) syncSnapshot()
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [engines, syncSnapshot])
+
+  // Nothing is saved before what was saved is read back: it would be overwritten with a fresh PIP.
+  const hydratedRef = useRef(false)
   const persistModel = useCallback(() => {
     const model = engines.model
     const tutor = engines.tutor
@@ -86,6 +105,30 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     })
     syncSnapshot()
   }, [syncSnapshot, engines])
+
+  // Leaving (the tab hidden or closed) saves the battery and the time; coming back adds what it regained meanwhile.
+  useEffect(() => {
+    let leftAt = 0
+    const save = () => {
+      if (hydratedRef.current) persistModel()
+    }
+    const onVisibility = () => {
+      const now = Date.now()
+      if (document.hidden) leftAt = now
+      else if (leftAt > 0) {
+        engines.internal.importState({ energy: recoverOfflineEnergy(engines.internal.getState().energy, leftAt, now) })
+        leftAt = 0
+      }
+      save()
+    }
+    // And once a minute, for a page that ends without a word.
+    const id = window.setInterval(() => { if (!document.hidden) save() }, 60_000)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [engines, persistModel])
 
   // Fetch the lazily split intent model once the browser is idle after page load
   useEffect(() => {
@@ -101,6 +144,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const memory = engines.memory
     void storage.load<Record<string, unknown>>().then(saved => {
       if (cancelled) return
+      hydratedRef.current = true
       if (saved) {
         model.importState(saved)
         if ('tutorState' in saved && saved.tutorState) {
@@ -110,7 +154,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
           memory.importState(saved.longTermMemory)
           const restored = memory.getState()
           const now = Date.now()
-          const recoveredEnergy = recoverOfflineEnergy(restored.internalState.energy, restored.lastInteractionMs, now)
+          const recoveredEnergy = recoverOfflineEnergy(restored.internalState.energy, restored.energyAtMs, now)
           const hydratedState = { ...restored.internalState, energy: recoveredEnergy }
           engines.internal.importState(hydratedState)
           engines.emotion.applyHistoryContext({ ...restored, internalState: hydratedState }, now)

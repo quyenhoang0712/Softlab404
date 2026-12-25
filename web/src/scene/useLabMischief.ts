@@ -30,7 +30,7 @@ export const NAP_LENGTH = 22
 const SURFACE_Y = 0.75
 
 interface Pending { item: KnockItem; until: number | null }
-interface PendingAntic { kind: PipAntic; until: number | null }
+interface PendingAntic { kind: PipAntic; untilWoken: boolean; until: number | null }
 
 export interface MischiefPlan {
   /** The stop PIP stands on, or null between two. */
@@ -123,7 +123,7 @@ interface Options {
  */
 export function useLabMischief({ parts, pipNow, invalidate }: Options) {
   const { buddy } = parts
-  const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[]; antic: PipAntic[]; wake: number }>({
+  const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[]; antic: Omit<PendingAntic, 'until'>[]; wake: number }>({
     knock: [], right: [], antic: [], wake: 0,
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
@@ -143,17 +143,17 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
   useEffect(() => attachRoom({
     knock: (item?: MischiefItem) => { outbox.current.knock.push(item); invalidate() },
     right: (item?: MischiefItem) => { outbox.current.right.push(item); invalidate() },
-    antic: kind => { outbox.current.antic.push(kind); invalidate() },
+    antic: (kind, untilWoken = false) => { outbox.current.antic.push({ kind, untilWoken }); invalidate() },
     wake: () => { outbox.current.wake++; invalidate() },
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
-  function runAntic(kind: PipAntic, source: 'command' | 'stroll', now: number) {
+  function runAntic(kind: PipAntic, source: 'command' | 'stroll', now: number, untilWoken = false) {
     const s = state.current
     const said = () => reportMischief({ kind: 'antic', antic: kind, source })
     const seat = parts.chairSeat
     const off = kind === 'nap'
-      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: NAP_LENGTH, onSleep: said }, now)
+      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: untilWoken ? Infinity : NAP_LENGTH, onSleep: said }, now)
       : buddy.zap({ ...BUDDY_ZAP, onZap: said }, now)
     if (off) s.last[kind] = s.last.any = now
     return off
@@ -193,7 +193,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       const item = asked ?? standing[Math.floor(Math.random() * standing.length)]
       if (item && knocks.phase(item) === 'upright') s.pending = { item, until: null }
     }
-    for (const kind of outbox.current.antic.splice(0)) s.antic = { kind, until: null }
+    for (const asked of outbox.current.antic.splice(0)) s.antic = { ...asked, until: null }
     if (outbox.current.wake) {
       outbox.current.wake = 0
       buddy.wake(now)
@@ -227,7 +227,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       if (asked) {
         // Asked for: off to its stop, and on with it there; given up if it cannot get there in time.
         if (anticFrom(asked.kind, standing)) {
-          if (runAntic(asked.kind, 'command', now)) s.antic = null
+          if (runAntic(asked.kind, 'command', now, asked.untilWoken)) s.antic = null
         } else if (asked.until === null) {
           asked.until = buddy.visit(anticStop(asked.kind), now) ? now + COMMAND_KNOCK_WITHIN : now
         } else if (now > asked.until) s.antic = null

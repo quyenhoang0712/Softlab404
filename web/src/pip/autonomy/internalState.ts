@@ -12,7 +12,7 @@ export interface PipInternalState {
   irritability: number
   patience: number
   anger: number
-  energy: number           // [0, 1] depletes with motion/play, recovers during rest/sleep
+  energy: number           // [0, 1] PIP's battery: drains while awake, charges only in the dock or asleep
   boredom: number          // [0, 1] rises during long idle or repetitive actions, drops on novelty/play
   curiosity: number        // [0, 1] rises when idle/exploring new events, settles after exploring
   attention: number        // [0, 1] rises when user types/clicks/hovers, decays during long idle
@@ -71,15 +71,27 @@ function clamp01(v: number): number {
   return Number(Math.max(0, Math.min(1, v)).toFixed(4))
 }
 
-/**
- * Recovers energy based on elapsed offline time since last interaction.
- * Returning after a long absence (>= 10 min) restores energy to full (1.0).
- */
-export function recoverOfflineEnergy(energy: number, lastInteractionMs: number, nowMs = Date.now()): number {
-  if (lastInteractionMs <= 0 || nowMs <= lastInteractionMs) return clamp01(energy)
-  const awayMin = (nowMs - lastInteractionMs) / 60_000
-  if (awayMin >= 10) return 1
-  return clamp01(energy + awayMin * 0.1)
+/** Energy is not rounded: a few seconds' drain is smaller than four decimals can hold. */
+const clampEnergy = (v: number) => Math.max(0, Math.min(1, v))
+
+/** PIP's battery, as shares of a full charge. */
+export const PIP_BATTERY = {
+  /** Awake and still: 0.5% a minute. */
+  idlePerMin: 0.005,
+  /** Walking, playing, up to mischief: 3% a minute. */
+  activePerMin: 0.03,
+  /** In the dock or asleep: 20% to full in 8 minutes. */
+  chargePerMin: 0.1,
+  /** Away from the page: empty to full in 5 hours. */
+  awayPerMin: 1 / 300,
+  /** Below this PIP is running low. */
+  low: 0.2,
+} as const
+
+/** The energy after time away from the page (closed, or its tab hidden): it comes back over hours. */
+export function recoverOfflineEnergy(energy: number, leftAtMs: number, nowMs = Date.now()): number {
+  if (leftAtMs <= 0 || nowMs <= leftAtMs) return clampEnergy(energy)
+  return clampEnergy(energy + ((nowMs - leftAtMs) / 60_000) * PIP_BATTERY.awayPerMin)
 }
 
 export class PipInternalStateController {
@@ -94,7 +106,16 @@ export class PipInternalStateController {
   }
 
   /**
-   * Advances internal state organically over elapsed time `dtSec`.
+   * Drains or charges the battery over `dtSec`: the only thing that moves it with time.
+   */
+  tickEnergy(dtSec: number, { isCharging, isMoving }: { isCharging: boolean; isMoving: boolean }): number {
+    const perMin = isCharging ? PIP_BATTERY.chargePerMin : -(isMoving ? PIP_BATTERY.activePerMin : PIP_BATTERY.idlePerMin)
+    this.state.energy = clampEnergy(this.state.energy + (Math.max(0, dtSec) / 60) * perMin)
+    return this.state.energy
+  }
+
+  /**
+   * Advances the rest of the internal state over elapsed time `dtSec` (energy has its own clock, tickEnergy).
    */
   tick(dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec: number }): PipInternalState {
     const dtMin = Math.min(1, Math.max(0, dtSec / 60))
@@ -102,17 +123,12 @@ export class PipInternalStateController {
 
     s.anger = clamp01(s.anger - dtMin * 3)
     if (params.isSleeping || params.isCharging) {
-      s.energy = clamp01(s.energy + dtMin * 0.34)
       if (params.isSleeping) s.attention = clamp01(s.attention - dtMin * 0.12)
       s.boredom = clamp01(s.boredom - dtMin * 0.14)
     } else if (params.isMoving) {
-      // Gentle slow drain while walking/playing
-      s.energy = clamp01(s.energy - dtMin * 0.07)
       s.curiosity = clamp01(s.curiosity - dtMin * 0.08)
       s.boredom = clamp01(s.boredom - dtMin * 0.12)
     } else {
-      // Gentle resting recovery when standing still
-      s.energy = clamp01(s.energy + dtMin * 0.05)
       s.curiosity = clamp01(s.curiosity + dtMin * 0.06)
     }
 
@@ -126,6 +142,7 @@ export class PipInternalStateController {
     return this.getState()
   }
 
+  /** What just happened. A bit of play costs a little energy on top of the minutes it takes; nothing here charges. */
   onInteraction(kind: PipInteractionKind): PipInternalState {
     const s = this.state
     switch (kind) {
@@ -139,7 +156,6 @@ export class PipInternalStateController {
       case 'head_pat':
         s.familiarity = clamp01(s.familiarity + 0.06)
         s.playfulness = clamp01(s.playfulness + 0.10)
-        s.energy = clamp01(s.energy + 0.04)
         s.socialPreference = clamp01(s.socialPreference + 0.07)
         s.boredom = clamp01(s.boredom - 0.26)
         break
@@ -151,7 +167,7 @@ export class PipInternalStateController {
       case 'poke_spam':
         s.anger = clamp01(s.anger + s.irritability)
         s.playfulness = clamp01(s.playfulness - 0.14)
-        s.energy = clamp01(s.energy - 0.06)
+        s.energy = clampEnergy(s.energy - 0.01)
         s.attention = clamp01(s.attention + 0.12)
         s.curiosity = clamp01(s.curiosity - 0.16)
         s.boredom = clamp01(s.boredom + 0.18)
@@ -171,7 +187,7 @@ export class PipInternalStateController {
         s.attention = clamp01(s.attention + 0.04)
         s.playfulness = clamp01(s.playfulness + 0.03)
         s.boredom = clamp01(s.boredom - 0.12)
-        s.energy = clamp01(s.energy - 0.01)
+        s.energy = clampEnergy(s.energy - 0.001)
         break
       case 'command_err':
         s.helpfulness = clamp01(s.helpfulness + 0.12)
@@ -212,10 +228,10 @@ export class PipInternalStateController {
       case 'workspace_repeat':
         s.boredom = clamp01(s.boredom + 0.14)
         s.curiosity = clamp01(s.curiosity - 0.06)
-        s.energy = clamp01(s.energy - 0.02)
+        s.energy = clampEnergy(s.energy - 0.002)
         break
       case 'workspace_long':
-        s.energy = clamp01(s.energy - 0.10)
+        s.energy = clampEnergy(s.energy - 0.01)
         s.attention = clamp01(s.attention - 0.05)
         s.boredom = clamp01(s.boredom + 0.06)
         break
@@ -235,11 +251,9 @@ export class PipInternalStateController {
         s.boredom = clamp01(s.boredom - 0.24)
         break
       case 'lighting_night':
-        s.energy = clamp01(s.energy - 0.08)
         s.playfulness = clamp01(s.playfulness - 0.04)
         break
       case 'lighting_day':
-        s.energy = clamp01(s.energy + 0.04)
         s.attention = clamp01(s.attention + 0.06)
         break
       case 'suggestion_dismiss':
@@ -247,18 +261,18 @@ export class PipInternalStateController {
         s.socialPreference = clamp01(s.socialPreference - 0.05)
         break
       case 'mischief_effort':
-        s.energy = clamp01(s.energy - 0.12)
+        s.energy = clampEnergy(s.energy - 0.02)
         s.boredom = clamp01(s.boredom - 0.20)
         s.playfulness = clamp01(s.playfulness + 0.05)
         break
       case 'mischief_knock':
-        s.energy = clamp01(s.energy - 0.08)
+        s.energy = clampEnergy(s.energy - 0.02)
         s.boredom = clamp01(s.boredom - 0.28)
         s.playfulness = clamp01(s.playfulness + 0.08)
         s.curiosity = clamp01(s.curiosity + 0.08)
         break
       case 'mischief_zap':
-        s.energy = clamp01(s.energy - 0.24)
+        s.energy = clampEnergy(s.energy - 0.05)
         s.playfulness = clamp01(s.playfulness - 0.16)
         s.boredom = clamp01(s.boredom - 0.18)
         s.curiosity = clamp01(s.curiosity - 0.06)
@@ -269,7 +283,6 @@ export class PipInternalStateController {
         s.boredom = clamp01(s.boredom - 0.16)
         break
       case 'nap_rest':
-        s.energy = clamp01(s.energy + 0.18)
         s.attention = clamp01(s.attention - 0.14)
         s.boredom = clamp01(s.boredom - 0.16)
         break
@@ -291,7 +304,7 @@ export class PipInternalStateController {
     const d = raw as Partial<PipInternalState>
     for (const key of Object.keys(DEFAULT_INTERNAL_STATE) as (keyof PipInternalState)[]) {
       if (typeof d[key] === 'number' && Number.isFinite(d[key])) {
-        this.state[key] = clamp01(d[key]!)
+        this.state[key] = key === 'energy' ? clampEnergy(d[key]!) : clamp01(d[key]!)
       }
     }
     return true

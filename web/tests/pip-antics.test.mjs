@@ -68,6 +68,7 @@ test('a nap: up beside the chair (never over its back), onto the seat, a yawn, a
   const slept = []
   assert.ok(buddy.nap({ seat: c.seat, spot: map.napSpot, length: 6, onSleep: t => slept.push(t) }, run(0)))
   assert.equal(buddy.mood(), 'napping')
+  assert.equal(buddy.asleep(), false, 'asleep on its feet')
   assert.equal(buddy.standingAt(), null, 'off its stop')
   const seat = c.seat()
   const forward = new T.Vector3(Math.sin(seat.yaw), 0, Math.cos(seat.yaw))
@@ -85,12 +86,14 @@ test('a nap: up beside the chair (never over its back), onto the seat, a yawn, a
     if (part(buddy, 'arm-r').rotation.x < -2.3 && !slept.length) yawned = true
     if (slept.length && t < slept[0] + 5.9 && frame.rotation.x < -1.5) {
       asleep += 1 / 30
+      assert.equal(buddy.asleep(), true)
       assert.ok(eye.scale.y < 0.1, 'asleep with its eyes open')
       zzz ||= shown(buddy).some(n => n.startsWith('pip-zzz'))
     }
     return buddy.mood() === 'napping'
   })
   assert.ok(lowest > 0.38, `walked into the chair's base: ${lowest.toFixed(3)} m from its middle`)
+  assert.equal(buddy.asleep(), false, 'still asleep back on its feet')
   // It jumped from beside the seat (the side nearer its stop is open floor here), never over the back.
   const side = new T.Vector3(takeoff.x - seat.at[0], 0, takeoff.z - seat.at[2])
   assert.ok(Math.abs(side.dot(forward)) < 0.05, `jumped from ${side.dot(forward).toFixed(3)} m ahead of the seat`)
@@ -322,14 +325,17 @@ test("'pip nap' and 'pip zap' are hidden: they ask the room, which may be away; 
     assert.ok(!(autocompletePipCommand?.(word.slice(0, 2)) ?? []).some?.(c => c.includes(word)))
     assert.match(lines([word]), /join lab/)
   }
-  const asked = [], woken = []
-  const detach = channel.attachRoom({ knock: () => {}, right: () => {}, antic: kind => asked.push(kind), wake: () => woken.push(1) })
+  const asked = [], long = [], woken = []
+  const detach = channel.attachRoom({ knock: () => {}, right: () => {}, antic: (kind, untilWoken) => { asked.push(kind); long.push(untilWoken) }, wake: () => woken.push(1) })
   const events = []
   const unwatch = channel.watchMischief(e => events.push(e))
   try {
     assert.match(lines(['nap']), /chair/)
     assert.match(lines(['zap']), /oscilloscope/)
     assert.deepEqual(asked, ['nap', 'zap'])
+    // Low on battery, PIP sleeps until it is woken (full).
+    channel.requestAntic('nap', true)
+    assert.deepEqual(long, [false, false, true])
     channel.requestWake()
     assert.equal(woken.length, 1)
     // What PIP got up to goes to the room's UI, and knocks nothing over.

@@ -13,6 +13,7 @@ import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from './interactions'
+import { PipBattery } from './PipBattery'
 import { FixBoxes } from './FixBoxes'
 import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
@@ -138,6 +139,7 @@ function VisionRoomShell({
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
+  const showPipBattery = pipBatteryPeek || pipBattery.charging || pipBattery.low
   const pipBatteryPeekTimerRef = useRef<number | null>(null)
   const lastLowBatNapAtRef = useRef(0)
   const autoNapChargingRef = useRef(false)
@@ -332,7 +334,7 @@ function VisionRoomShell({
   useEffect(() => watchPipBattery(snap => {
     setPipBattery(snap)
     const now = Date.now()
-    if (snap.low && !snap.charging && canPipSpeakFreely() && now - lastLowBatNapAtRef.current >= 60_000) {
+    if (snap.low && !snap.charging && canPipSpeakFreely() && now - lastLowBatNapAtRef.current >= 180_000) {
       lastLowBatNapAtRef.current = now
       autoNapChargingRef.current = true
       emitPipSequence(
@@ -348,8 +350,8 @@ function VisionRoomShell({
         },
         { urgent: true },
       )
-      requestAntic('nap')
-    } else if (autoNapChargingRef.current && snap.percent >= 99) {
+      requestAntic('nap', true)
+    } else if (autoNapChargingRef.current && snap.energy >= 1) {
       autoNapChargingRef.current = false
       requestWake()
       if (canPipSpeakFreely()) {
@@ -360,8 +362,8 @@ function VisionRoomShell({
             style: 'brag',
             lines: [
               lang === 'vi'
-                ? 'Pin đầy 100% rồi! Tui tỉnh như sáo, lại quậy tiếp thôi!'
-                : '100% charged! Wide awake and ready to cause trouble again!',
+                ? 'Pin đầy rồi! Tui tỉnh như sáo, lại quậy tiếp thôi!'
+                : 'Fully charged! Wide awake and ready to cause trouble again!',
             ],
           },
           { urgent: true },
@@ -602,7 +604,7 @@ function VisionRoomShell({
     if (!dlg) return
     const now = Date.now()
     lastUserActionAtRef.current = now
-    // Briefly reveal PIP's tiny battery indicator on click
+    // A click shows the battery for a moment
     setPipBatteryPeek(true)
     if (pipBatteryPeekTimerRef.current) window.clearTimeout(pipBatteryPeekTimerRef.current)
     pipBatteryPeekTimerRef.current = window.setTimeout(() => {
@@ -998,7 +1000,7 @@ function VisionRoomShell({
                   onPetPip={handlePetPip}
                   speakingMood={pipSpeech?.mood ?? null}
                   trackPipBubble={
-                    (Boolean(pipSpeech) || tour.active || pipBatteryPeek || pipBattery.charging || pipBattery.low) &&
+                    (Boolean(pipSpeech) || tour.active || showPipBattery) &&
                     view === 'room' &&
                     !vision.expanded &&
                     !vision.activeWorkspace
@@ -1036,16 +1038,10 @@ function VisionRoomShell({
               onFix={requestRight}
             />
           )}
-          {pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (pipBatteryPeek || pipBattery.charging || pipBattery.low) && (
-            <div
-              className={`pip-battery-pill is-3d${pipBattery.charging ? ' is-charging' : ''}${pipBattery.low ? ' is-low' : ''}${pipSpeech ? ' has-bubble' : ''}`}
-              style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}
-              aria-label={`PIP battery ${pipBattery.percent}%`}
-            >
-              <span className="pip-battery-shell" aria-hidden="true">
-                <span className="pip-battery-fill" style={{ width: `${pipBattery.percent}%` }} />
-              </span>
-              <span className="pip-battery-pct">{pipBattery.charging ? '⚡' : ''}{pipBattery.percent}%</span>
+          {/* On PIP's head; while PIP talks it sits inside the bubble instead, so neither covers the other. */}
+          {showPipBattery && pipBubblePos && inRoom && !tour.bubble && !pipSpeech && (
+            <div className="pip-battery-float" style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}>
+              <PipBattery battery={pipBattery} lang={lang} />
             </div>
           )}
           {(tour.bubble || pipSpeech) && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
@@ -1054,11 +1050,8 @@ function VisionRoomShell({
                 ? { ...tour.bubble, sticky: true }
                 : { mood: pipSpeech!.mood, lines: pipSpeech!.lines, sequenceId: pipSpeech!.id, action: pipSpeech!.action })}
               key={tour.bubble ? 'tour' : 'speech'}
-              pos={
-                pipBatteryPeek || pipBattery.charging || pipBattery.low
-                  ? { x: pipBubblePos.x, y: pipBubblePos.y - 22 }
-                  : pipBubblePos
-              }
+              battery={showPipBattery ? <PipBattery battery={pipBattery} lang={lang} /> : undefined}
+              pos={pipBubblePos}
               stageSize={stageSize}
               safeTop={hudInsets.top}
               safeBottom={hudInsets.bottom}

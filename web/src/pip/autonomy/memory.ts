@@ -76,6 +76,8 @@ export interface PipLongTermMemoryState {
   voluntaryFeedback: VoluntaryFeedbackRecord[]
   preferredGuidanceStyle: TeachingActionId
   lastInteractionMs: number
+  /** When internalState.energy was last saved: time away counts from here. */
+  energyAtMs: number
   room01: Room01MemoryState
 }
 
@@ -96,6 +98,7 @@ export function createInitialLongTermMemory(nowMs = Date.now()): PipLongTermMemo
     voluntaryFeedback: [],
     preferredGuidanceStyle: 'short_hint',
     lastInteractionMs: nowMs,
+    energyAtMs: nowMs,
     room01: createInitialRoom01Memory(),
   }
 }
@@ -138,8 +141,9 @@ export class PipLongTermMemory {
     this.state.lastInteractionMs = nowMs
   }
 
-  syncInternalState(internal: PipInternalState): void {
+  syncInternalState(internal: PipInternalState, nowMs = Date.now()): void {
     this.state.internalState = { ...internal }
+    this.state.energyAtMs = nowMs
   }
 
   private pushRoom01Recent(entry: Room01ObservationEntry): void {
@@ -257,6 +261,8 @@ export class PipLongTermMemory {
     if (typeof d.lastInteractionMs === 'number') {
       migrated.lastInteractionMs = d.lastInteractionMs
     }
+    // Saved before energy had its own time: the last interaction is the nearest thing.
+    migrated.energyAtMs = typeof d.energyAtMs === 'number' ? d.energyAtMs : migrated.lastInteractionMs
     if (d.room01 && typeof d.room01 === 'object') {
       const r = d.room01
       migrated.room01 = {

@@ -176,19 +176,21 @@ function SceneContent({
     if (trackPipBubble) invalidate()
   }, [trackPipBubble, invalidate])
 
-  // Sync 3D PIP movement/resting/charging into PIP's shared energy (single source of truth)
+  // Tells PIP's shared battery what 3D PIP is up to. A workspace open over the room freezes PIP where it is:
+  // it goes on charging in the dock or asleep, and is still anywhere else.
   useEffect(() => {
-    if (!visible || paused || revealStage !== 'active') return
+    if (!visible || revealStage !== 'active') return
+    const { buddy } = parts
     const id = window.setInterval(() => {
       if (document.hidden) return
-      const isNapping = parts.buddy.mood() === 'napping'
-      const isDocked = parts.buddy.docked()
-      const isMoving = parts.buddy.standingAt() === null && !isNapping
-      const isCharging = isNapping || isDocked
-      onTickEnergy(3, { isSleeping: isNapping, isMoving, isCharging })
+      const mood = buddy.mood()
+      const isSleeping = buddy.asleep()
+      const isCharging = isSleeping || buddy.docked()
+      const busy = (mood !== null && mood !== 'hiding') || buddy.standingAt() === null || buddy.activity() !== null
+      onTickEnergy(3, { isSleeping, isCharging, isMoving: buddyLiveRef.current && !isCharging && busy })
     }, 3000)
     return () => window.clearInterval(id)
-  }, [visible, paused, revealStage, parts.buddy, onTickEnergy])
+  }, [visible, revealStage, parts, onTickEnergy])
 
   // Where PIP's stroll has brought it. Its place in the dock on arrival is no stroll.
   const pipLeftHomeRef = useRef(false)

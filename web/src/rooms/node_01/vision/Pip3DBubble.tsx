@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '../../../i18n'
 import { computeBubbleDurationMs, type PipMoodId } from '../../../pip'
 
@@ -22,6 +22,8 @@ export interface Pip3DBubbleProps {
   secondary?: Pip3DBubbleAction
   /** Replaces the mood label, e.g. a tour's "2/10". */
   tag?: string
+  /** Shown under the mood label: PIP's battery, when there is something to show. */
+  battery?: ReactNode
   /** Stays until a button is pressed instead of fading after a reading pause. */
   sticky?: boolean
   pos: { x: number; y: number }
@@ -50,6 +52,7 @@ export function Pip3DBubble({
   action,
   secondary,
   tag,
+  battery,
   sticky = false,
   pos,
   stageSize,
@@ -145,7 +148,10 @@ export function Pip3DBubble({
       role="status"
       aria-live="polite"
     >
-      <span className="pip-3d-bubble-tag">{tag ?? PIP_MOOD_TAG[mood][lang]}</span>
+      <span className="pip-3d-bubble-side">
+        <span className="pip-3d-bubble-tag">{tag ?? PIP_MOOD_TAG[mood][lang]}</span>
+        {battery}
+      </span>
       <span className="pip-3d-bubble-text">{shownText}</span>
       {(action || secondary) && (
         <span className="pip-3d-bubble-actions">

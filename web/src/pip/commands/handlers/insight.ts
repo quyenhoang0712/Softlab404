@@ -27,9 +27,6 @@ const status: PipCommandHandler = ({ lang, pip, snap }) => {
     say(lang, 'trạng thái PIP:', 'PIP status:', 'sand'),
     { text: `  visible      ${pip.visible ? 'yes' : 'no'}`, tone: pip.visible ? 'sage' : 'amber' },
     { text: `  animation    ${pip.currentAnimation}${pip.currentExpression ? ` · expression: ${pip.currentExpression}` : ''}` },
-    ...(pip.internalState
-      ? [{ text: `  battery      ${Math.round(pip.internalState.energy * 100)}%${pip.charging ? ' (charging)' : ''}`, tone: (pip.internalState.energy < 0.2 ? 'amber' : 'sage') as 'amber' | 'sage' }]
-      : []),
     ...moodLines,
     { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'} · room01 observe: ${pip.roomObserveEnabled === false ? 'off' : 'on'}` },
     { text: `  motion       ${pip.paused ? 'paused' : pip.reducedMotion ? 'reduced-motion' : 'active (spring 60fps)'}` },

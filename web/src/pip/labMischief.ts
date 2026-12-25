@@ -29,7 +29,7 @@ export type MischiefEvent =
 interface RoomEnd {
   knock: (item?: MischiefItem) => void
   right: (item?: MischiefItem) => void
-  antic: (kind: PipAntic) => void
+  antic: (kind: PipAntic, untilWoken?: boolean) => void
   wake: () => void
 }
 
@@ -51,11 +51,11 @@ export function requestKnock(item?: MischiefItem): KnockAnswer {
   return 'queued'
 }
 
-/** 'pip nap' and 'pip zap': asks the room for it. */
-export function requestAntic(kind: PipAntic): KnockAnswer {
+/** 'pip nap' and 'pip zap': asks the room for it. A nap `untilWoken` is one to charge on: it lasts until requestWake. */
+export function requestAntic(kind: PipAntic, untilWoken = false): KnockAnswer {
   if (prefersStill()) return 'still'
   if (!room) return 'away'
-  room.antic(kind)
+  room.antic(kind, untilWoken)
   return 'queued'
 }
 

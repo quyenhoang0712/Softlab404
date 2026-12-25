@@ -87,6 +87,8 @@ export interface DeskBuddy {
   wake(nowSec: number): void
   /** Up to mischief, running off to hide, hiding, napping on the chair, or shocked; null otherwise. */
   mood(): 'oops' | 'fleeing' | 'hiding' | 'napping' | 'zapped' | null
+  /** Fast asleep on the chair: not on its way there, settling down or getting up. */
+  asleep(): boolean
   /** Shared emotional state from PIP's brain: shapes posture, face, antenna motion, and walk speed. */
   setEmotion(next: PipMoodId): void
   emotion(): PipMoodId
@@ -1929,6 +1931,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   return {
     object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
+    asleep: () => antic?.phase === 'sleep',
     setEmotion: (next: PipMoodId) => { currentEmotion = next },
     emotion: () => currentEmotion,
     docked: () => at === 0 && !leg && !antic,

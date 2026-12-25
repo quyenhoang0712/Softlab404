@@ -887,77 +887,73 @@
   }
 }
 
-/* Tiny shared battery pill above 3D PIP (visible only on click, charging, or < 20%) */
-.pip-battery-pill {
+/* 3D PIP's battery: on its head on click, while charging or when low; inside the bubble while it talks. */
+.pip-battery-float {
   position: absolute;
   z-index: 25;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 6px));
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
+  padding: 4px 6px;
   border-radius: 7px;
   background: rgba(20, 17, 14, 0.88);
-  border: 1px solid rgba(232, 188, 122, 0.45);
-  color: #f3ead9;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
-  font-weight: 600;
-  line-height: 1;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
-  white-space: nowrap;
+  line-height: 0;
+}
+
+.pip-battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a9d89f;
 }
 
 .pip-battery-shell {
   position: relative;
   display: inline-flex;
-  align-items: center;
-  width: 22px;
-  height: 10px;
+  gap: 1.5px;
   padding: 1.5px;
-  border-radius: 2.5px;
   border: 1px solid rgba(243, 234, 217, 0.72);
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
 }
 
 .pip-battery-shell::after {
   content: '';
   position: absolute;
-  right: -3.5px;
-  top: 2px;
+  right: -3px;
+  top: 50%;
   width: 2px;
   height: 4px;
+  margin-top: -2px;
   border-radius: 0 1px 1px 0;
   background: rgba(243, 234, 217, 0.72);
 }
 
-.pip-battery-fill {
-  display: block;
-  height: 100%;
+.pip-battery-shell > span {
+  width: 4px;
+  height: 7px;
   border-radius: 1px;
-  background: #9ac692;
-  transition: width 280ms ease;
+  background: rgba(243, 234, 217, 0.16);
 }
 
-.pip-battery-pill.is-charging {
-  border-color: rgba(154, 198, 146, 0.72);
-  box-shadow: 0 0 12px rgba(154, 198, 146, 0.34);
+.pip-battery-shell > .is-on {
+  background: currentColor;
 }
 
-.pip-battery-pill.is-charging .pip-battery-fill {
-  background: #a9e09e;
-  animation: pip-charge-pulse 1.3s ease-in-out infinite;
+.pip-battery.is-low {
+  color: #f0705a;
 }
 
-.pip-battery-pill.is-low {
-  border-color: rgba(228, 134, 108, 0.75);
-  color: #ffd0c2;
+.pip-battery.is-low .pip-battery-shell {
+  border-color: #f0705a;
 }
 
-.pip-battery-pill.is-low .pip-battery-fill {
-  background: #e4866c;
-  animation: pip-charge-pulse 0.9s ease-in-out infinite;
+.pip-battery.is-low .pip-battery-shell::after {
+  background: #f0705a;
+}
+
+.pip-battery > svg {
+  margin-left: 1px;
+  color: #ffd05c;
+  animation: pip-charge-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes pip-charge-pulse {
@@ -966,8 +962,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pip-battery-pill.is-charging .pip-battery-fill,
-  .pip-battery-pill.is-low .pip-battery-fill {
+  .pip-battery > svg {
     animation: none;
   }
+}
+
+.pip-3d-bubble-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
 }

@@ -45,6 +45,7 @@ export {
   getPipMood,
   publishPipMood,
   watchPipMood,
+  batteryBars,
   getPipBattery,
   getPipRoomVisits,
   publishPipRoomVisits,
