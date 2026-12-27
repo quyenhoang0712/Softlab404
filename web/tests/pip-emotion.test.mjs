@@ -193,7 +193,6 @@ test('Autonomous Decision Engine never interrupts user while typing or reading r
           recentErrorCount: 0,
           recentSuccessCount: 1,
           roomOnline: true,
-          onboardingComplete: true,
           isCompactViewport: false,
           currentAnchor: 'top_right',
           bktOverallMastery: 0.2,

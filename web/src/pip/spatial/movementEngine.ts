@@ -92,6 +92,10 @@ export function planEdgeRoute(
   return null
 }
 
+/** Pixels per second, PIP's slowest. */
+const WALK_SPEED = 165
+const hopDurationSec = (distance: number, speed: number) => Math.max(0.32, Math.min(1.65, distance / speed))
+
 export type LocomotionMode =
   | 'resting'
   | 'walking'
@@ -154,6 +158,8 @@ export class PipSpatialMovementEngine {
   private wallTiltDeg = 0
   private behindFrame = false
   private onArriveCallback: (() => void) | null = null
+  /** How many times faster than its usual pace PIP takes the current route. */
+  private pace = 1
   private initialized = false
 
   syncMap(map: TerminalSpatialMap): void {
@@ -203,6 +209,8 @@ export class PipSpatialMovementEngine {
       urgent?: boolean
       reducedMotion?: boolean
       onArrive?: () => void
+      /** Hurry: get there in this many seconds at most, however far it is. */
+      withinSec?: number
     },
   ): { animationHint: PipAnimationId; path: SpatialAnchorId[] } {
     this.syncMap(map)
@@ -257,9 +265,20 @@ export class PipSpatialMovementEngine {
       return { animationHint: this.idleAnimationForAnchor(safeDest), path }
     }
 
+    this.pace = opts?.withinSec ? Math.max(1, this.longestTravelSec(path, map) / opts.withinSec) : 1
     this.segmentQueue = path.slice(1)
     const anim = this.startNextSegment(map, Boolean(opts?.urgent))
     return { animationHint: anim, path }
+  }
+
+  /** The most a route can take at the usual pace: every hop walked, the slowest way. */
+  private longestTravelSec(path: readonly SpatialAnchorId[], map: TerminalSpatialMap): number {
+    return path.slice(1).reduce((sec, id, i) => {
+      const from = map.anchors[path[i]]
+      const to = map.anchors[id]
+      // A corner route is as long as its two sides.
+      return sec + hopDurationSec(Math.abs(to.x - from.x) + Math.abs(to.y - from.y), WALK_SPEED)
+    }, 0)
   }
 
   /** Resolve a blocked navigation request: drop any stale callback and notify the caller. */
@@ -313,7 +332,7 @@ export class PipSpatialMovementEngine {
     let animationEvent: PipAnimationId | null = null
 
     if (this.segment) {
-      this.segment.elapsedSec += dtSec
+      this.segment.elapsedSec += dtSec * this.pace
       const u = Math.min(1, this.segment.elapsedSec / Math.max(0.05, this.segment.durationSec))
 
       // Smooth S-curve progress for walking/climbing, anticipation+arc for jumping
@@ -345,7 +364,8 @@ export class PipSpatialMovementEngine {
         targetY = linearY - arc
       }
 
-      if (reducedMotion) {
+      // In a hurry, the spring would still be catching up when PIP has arrived.
+      if (reducedMotion || this.pace > 1) {
         this.xSpring = { value: targetX, velocity: 0 }
         this.ySpring = { value: targetY, velocity: 0 }
       } else {
@@ -441,8 +461,8 @@ export class PipSpatialMovementEngine {
       jumpHeight = 0
     }
 
-    const speedPxPerSec = segMode === 'running' ? 290 : segMode === 'sliding' ? 240 : segMode === 'jumping' ? 250 : 165
-    const durationSec = Math.max(0.32, Math.min(1.65, dist / speedPxPerSec))
+    const speedPxPerSec = segMode === 'running' ? 290 : segMode === 'sliding' ? 240 : segMode === 'jumping' ? 250 : WALK_SPEED
+    const durationSec = hopDurationSec(dist, speedPxPerSec)
 
     this.mode = segMode
     this.segment = {

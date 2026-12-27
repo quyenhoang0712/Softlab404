@@ -2,13 +2,12 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
-import type { PipSpeechBubble } from '../FloatingDialogue'
-import { loadVisitorProfile, saveVisitorProfile } from '../intro/pipIntro'
+import type { CommandOutcome } from '../intro/pipIntro'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import type { PipAnimationId, PipCommandPrediction } from '../types'
 import type { PipEngines } from './engines'
-import type { PipRefs } from './refs'
+import type { PipCommandRunner, PipRefs } from './refs'
 
 /** What PIP should say after a failed command: a command to try, or a problem that has no command to fix it. */
 export type TerminalRecovery = string | { kind: 'api_unreachable' }
@@ -23,8 +22,8 @@ interface BridgeDeps {
   autoMode: boolean
   activeSuggestion: PipCommandPrediction | null
   setActiveSuggestion: Dispatch<SetStateAction<PipCommandPrediction | null>>
-  setSpeechBubble: Dispatch<SetStateAction<PipSpeechBubble | null>>
-  clearIntroTimer: () => void
+  noteTyping: () => void
+  noteCommand: (rawCmd: string, outcome: CommandOutcome) => void
   playAnimation: (id: PipAnimationId) => void
   setExpression: (expr: PipExpressionId) => void
   quip: (topic: Parameters<PipDialogue['next']>[0]) => void
@@ -36,8 +35,8 @@ interface BridgeDeps {
 /** The Terminal's side of PIP: typing, results, suggestions it accepts or dismisses, and the runner PIP types into. */
 export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: BridgeDeps) {
   const {
-    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
-    clearIntroTimer, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
+    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
+    noteTyping, noteCommand, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
   } = deps
 
   const notifyTyping = useCallback((text?: string) => {
@@ -48,28 +47,21 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
     const wasLongIdle = now - refs.lastActivityMs.current > 28_000
     refs.lastKeystrokeMs.current = now
     refs.lastActivityMs.current = now
-    // If user starts typing during intro, gracefully yield without blocking them
-    if (refs.introActive.current) {
-      clearIntroTimer()
-      refs.introActive.current = false
-      const profile = loadVisitorProfile()
-      saveVisitorProfile({ ...profile, introSeen: true, lastVisitMs: now })
-      setSpeechBubble(null)
-    }
+    noteTyping()
     if (wasLongIdle && visible && !asleep) {
       setExpression(engines.machine.getCurrentAnimation() === 'sleep' ? 'annoyed' : 'embarrassed')
       quip('back')
       playAnimation('surprised')
     }
-  }, [clearIntroTimer, playAnimation, visible, asleep, setExpression, quip, engines, refs, setSpeechBubble])
+  }, [noteTyping, playAnimation, visible, asleep, setExpression, quip, engines, refs])
 
   const notifyClearCommand = useCallback(() => {
-    if (!visible || asleep) return
+    if (!visible || asleep || refs.introActive.current) return
     playAnimation('surprised')
     setExpression('surprised')
     quip('clear')
     navigateToAnchor('top_center', true, () => playAnimation('bounce'))
-  }, [visible, asleep, playAnimation, navigateToAnchor, setExpression, quip])
+  }, [visible, asleep, playAnimation, navigateToAnchor, setExpression, quip, refs])
 
   const proposeSuggestion = useCallback(
     (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov') => {
@@ -103,7 +95,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         return []
       }
       if (wasError) refs.errorHintAt.current = Date.now() + 12000
-      if (!visible || asleep || paused) { persistModel(); return obs.feedbackLines }
+      // During its greeting and tour, PIP comments on the command there (noteCommand) and nowhere else.
+      if (!visible || asleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
         const afterLesson = engines.internal.onInteraction('lesson_pass')
@@ -183,23 +176,15 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   }, [activeSuggestion, playAnimation, persistModel, engines, setActiveSuggestion])
 
   const recordTerminalCommand = useCallback(
-    (rawCmd: string) => {
+    (rawCmd: string, outcome: CommandOutcome) => {
       const now = Date.now()
-      // A command run by a button (not typed) also means the visitor moved on from the walkthrough:
-      // end it here, or it stays half-open and keeps PIP's quips and idle life switched off.
-      if (refs.introActive.current) {
-        clearIntroTimer()
-        refs.introActive.current = false
-        const profile = loadVisitorProfile()
-        saveVisitorProfile({ ...profile, introSeen: true, lastVisitMs: now })
-        setSpeechBubble(null)
-      }
+      noteCommand(rawCmd, outcome)
       const model = engines.model
       const verb = model.recordCommand(rawCmd, now)
       if (verb === 'pip') {
         const next = engines.internal.onInteraction('pip_command')
         engines.emotion.recordActivity({ kind: 'pip_command', detail: rawCmd, nowMs: now }, next)
-      } else if (visible && autoMode && !paused) {
+      } else if (visible && autoMode && !paused && !refs.introActive.current) {
         if (verb === 'joinroom' || verb === 'enterroom' || verb === 'enter') {
           playAnimation('scanning')
         } else if (verb === 'help' || verb === 'rooms' || verb === 'ls') {
@@ -210,10 +195,10 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       }
       persistModel()
     },
-    [visible, autoMode, paused, playAnimation, persistModel, engines, refs, clearIntroTimer, setSpeechBubble],
+    [visible, autoMode, paused, playAnimation, persistModel, engines, refs, noteCommand],
   )
 
-  const registerCommandRunner = useCallback((runner: ((cmd: string) => void) | null) => {
+  const registerCommandRunner = useCallback((runner: PipCommandRunner | null) => {
     refs.commandRunner.current = runner
   }, [refs])
 

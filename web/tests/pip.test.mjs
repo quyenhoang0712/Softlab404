@@ -206,7 +206,7 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
       const card = runTerminalCommand(input, lang)
       assert.equal(card.kind, 'output', input)
       const text = card.lines.map(l => l.text).join('\n')
-      assert.ok(text.includes('pip intro') && text.includes('pip help') && text.includes('join lab'), `${lang} ${input}`)
+      assert.ok(text.includes('pip help') && text.includes('join lab'), `${lang} ${input}`)
       assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)\b/.test(text), `${lang} ${input} hides deep groups`)
     }
   }
@@ -275,7 +275,7 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
   for (const lang of ['en', 'vi']) {
     const rows = args => executePipCommand(args.split(' '), lang, mockPip).map(l => l.text)
     const overview = rows('help')
-    assert.equal(overview.filter(s => s.startsWith('  pip ')).length, 6)
+    assert.equal(overview.filter(s => s.startsWith('  pip ')).length, 5)
     assert.ok(!overview.join(' ').includes('debug'))
     assert.ok(rows('help all').join(' ').includes('dev spatial debug'))
     assert.ok(rows('interact').join(' ').includes('pip interact play dance'))

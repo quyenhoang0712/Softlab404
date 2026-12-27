@@ -901,6 +901,13 @@ button:disabled {
   margin-left: auto;
 }
 
+/* Pressed, by the visitor or by PIP (usePressedCommand). It is disabled meanwhile, but should not look it. */
+.enter-node-btn.is-sunk {
+  opacity: 1;
+  transform: translateY(2px) scale(0.95);
+  box-shadow: inset 0 2px 5px rgb(8 6 4 / 0.45);
+}
+
 .terminal-session-bar {
   display: flex;
   align-items: center;

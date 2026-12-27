@@ -63,7 +63,7 @@ export interface Dictionary {
     helpHeader: string
     helpFooter: string
     /** One line per front-Terminal command (see FRONT_COMMANDS). */
-    helpCommands: Record<'join lab' | 'help' | 'about' | 'status' | 'lang' | 'sound' | 'clear' | 'pip intro' | 'pip help', string>
+    helpCommands: Record<'join lab' | 'help' | 'about' | 'status' | 'lang' | 'sound' | 'clear' | 'pip help', string>
     pipFrontTitle: string
     pipFrontHint: string
     keysHint: string
@@ -306,7 +306,6 @@ const en: Dictionary = {
       lang: 'switch language',
       sound: 'Terminal sound',
       clear: 'clear the screen',
-      'pip intro': 'meet PIP, your Terminal companion',
       'pip help': 'what PIP does here',
     },
     pipFrontTitle: 'PIP — your companion on this Terminal. Here PIP says hello and shows you the way in.',
@@ -560,7 +559,6 @@ const vi: Dictionary = {
       lang: 'đổi ngôn ngữ',
       sound: 'âm thanh Terminal',
       clear: 'xóa màn hình',
-      'pip intro': 'làm quen với PIP, bạn đồng hành của Terminal',
       'pip help': 'PIP làm gì ở đây',
     },
     pipFrontTitle: 'PIP — bạn đồng hành trên Terminal này. Ở đây PIP chào bạn và chỉ đường vào phòng.',

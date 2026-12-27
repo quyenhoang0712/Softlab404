@@ -1,136 +1,74 @@
 import type { Lang } from '../../i18n'
 import type { PipAnimationId } from '../types'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
-import type { BktSnapshot } from '../tutor/knowledgeTracing'
 
-const VISITOR_KEY = 'softlab.pip.visitor.v1'
+type Line = Readonly<Record<Lang, string>>
 
-export interface PipVisitorProfile {
-  visits: number
-  introSeen: boolean
-  onboardingDisabled: boolean
-  lastVisitMs: number
-}
+/** How a command run in the front Terminal ended. */
+export type CommandOutcome = 'ok' | 'error' | 'entered-room'
 
-export type VisitorTier = 'first_visit' | 'returning' | 'experienced'
-
-export interface PipIntroStep {
+export interface PipTourStep {
   id: string
   anchor: SpatialAnchorId
   animation: PipAnimationId
-  holdMs: number
-  text: { en: string; vi: string }
-  hasChoices?: boolean
+  text: Line
+  /** Said instead on a touch screen. */
+  touchText?: Line
+  /** The command the step waits for. Without it, the step has a 'next' button. */
+  passes?: (rawCmd: string, outcome: CommandOutcome) => boolean
 }
 
-/**
- * Choreographed 5-step PIP Introduction.
- * PIP climbs up from behind the Terminal, discovers the user, moves across the roof
- * and right edge with matching expressions, and offers 3 non-blocking choices:
- * explore with PIP ('help'), go straight to the lab ('join lab'), or learn about PIP ('pip help').
- */
-export const PIP_INTRO_STEPS: readonly PipIntroStep[] = [
+export type PipIntroAction =
+  /** PIP runs to the command's button and presses it. */
+  | { kind: 'press'; button: SpatialAnchorId; command: string }
+  | { kind: 'tour'; steps: readonly PipTourStep[] }
+
+export interface PipIntroChoice {
+  id: string
+  label: Line
+  action: PipIntroAction
+}
+
+export const PIP_INTRO_GREETING: Line = {
+  vi: 'chào, mình là PIP, người hướng dẫn. bạn muốn làm gì?',
+  en: "hi, I'm PIP, your guide. what would you like to do?",
+}
+
+/** The visitor types every command; PIP only says which. */
+export const PIP_TOUR_STEPS: readonly PipTourStep[] = [
   {
-    id: 'discover',
-    anchor: 'top_right',
-    animation: 'surprised',
-    holdMs: 2800,
-    text: {
-      vi: 'Hừm… có khách ghé nhà à?',
-      en: 'Hmph… a visitor?',
-    },
-  },
-  {
-    id: 'greet',
-    anchor: 'top_center',
-    animation: 'greeting',
-    holdMs: 3200,
-    text: {
-      vi: 'Chào bạn! Tôi là PIP — SoftLab là nhà của tôi.',
-      en: "Hi! I'm PIP — SoftLab is my home.",
-    },
-  },
-  {
-    id: 'welcome',
-    anchor: 'top_left',
-    animation: 'happy',
-    holdMs: 2800,
-    text: {
-      vi: 'Trong này có một căn phòng 3D ấm áp để bạn ngồi làm việc, nghe nhạc và đổi ánh sáng theo tâm trạng.',
-      en: 'Inside is a warm 3D room to work, listen to music, and shift the light to your mood.',
-    },
-  },
-  {
-    id: 'role',
-    anchor: 'right_mid',
-    animation: 'curious',
-    holdMs: 4200,
-    text: {
-      vi: "Gõ 'join lab' là bước vào phòng. Đồ trong đó bấm được hết, tôi ở sẵn để chỉ cho!",
-      en: "Type 'join lab' to step inside. Things in there are clickable, and I'll show you around!",
-    },
-  },
-  {
-    id: 'invite',
+    id: 'help',
     anchor: 'input_edge',
-    animation: 'sitting',
-    holdMs: 0,
-    text: {
-      vi: 'Mình bắt đầu nhé?',
-      en: 'Ready to head in?',
-    },
-    hasChoices: true,
+    animation: 'curious',
+    text: { vi: 'gõ help rồi nhấn enter nha.', en: 'type help and press enter.' },
+    passes: (rawCmd, outcome) => outcome === 'ok' && /^help\b/i.test(rawCmd),
   },
-] as const
+  {
+    id: 'keys',
+    anchor: 'input_edge',
+    animation: 'happy',
+    text: {
+      vi: 'tab để tự hoàn thành, mũi tên lên xuống để xem lại lệnh.',
+      en: 'tab to autocomplete, up and down arrows for past commands.',
+    },
+    touchText: { vi: 'bấm mấy nút bên dưới cho nhanh nha.', en: 'tap the buttons below.' },
+  },
+  {
+    id: 'join',
+    anchor: 'join_btn',
+    animation: 'greeting',
+    text: { vi: 'giờ gõ join lab để vô phòng.', en: 'now type join lab to enter the room.' },
+    passes: (_rawCmd, outcome) => outcome === 'entered-room',
+  },
+]
 
-export function loadVisitorProfile(): PipVisitorProfile {
-  try {
-    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(VISITOR_KEY) : null
-    if (!raw) {
-      return { visits: 0, introSeen: false, onboardingDisabled: false, lastVisitMs: 0 }
-    }
-    const parsed = JSON.parse(raw) as Partial<PipVisitorProfile>
-    return {
-      visits: typeof parsed.visits === 'number' ? parsed.visits : 0,
-      introSeen: Boolean(parsed.introSeen),
-      onboardingDisabled: Boolean(parsed.onboardingDisabled),
-      lastVisitMs: typeof parsed.lastVisitMs === 'number' ? parsed.lastVisitMs : 0,
-    }
-  } catch {
-    return { visits: 0, introSeen: false, onboardingDisabled: false, lastVisitMs: 0 }
-  }
-}
+/** Said when another command is run during the tour, before the step's own line. */
+export const PIP_TOUR_NUDGE: Line = { vi: 'chạy được rồi đó, mình tiếp nha.', en: "that works, let's carry on." }
+/** Said when the tour ends in the room, whichever step it was on. */
+export const PIP_TOUR_CHEER: Line = { vi: 'giỏi lắm, vô thôi!', en: "nice, let's go!" }
 
-export function saveVisitorProfile(profile: PipVisitorProfile): void {
-  try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(VISITOR_KEY, JSON.stringify(profile))
-    }
-  } catch {
-    // Ignore private-mode storage quota errors
-  }
-}
-
-export function classifyVisitor(profile: PipVisitorProfile, bkt: BktSnapshot): VisitorTier {
-  const masteredCount = Object.values(bkt.skills).filter(
-    s => s.pMastery >= 0.8 && s.independentSuccessCount >= 3,
-  ).length
-  if (bkt.estimatedLevel === 'Advanced' || masteredCount >= 3) {
-    return 'experienced'
-  }
-  if (!profile.introSeen && profile.visits <= 1) {
-    return 'first_visit'
-  }
-  return 'returning'
-}
-
-export function getReturningGreeting(lang: Lang, tier: VisitorTier): string {
-  if (tier === 'experienced') {
-    return lang === 'vi'
-      ? 'Chào mừng trở lại — tôi sẽ để bạn tự do thao tác.'
-      : "Welcome back — I'll stay out of your way."
-  }
-  return lang === 'vi'
-    ? "A, khách quen! Gõ 'join lab' để vào phòng, hoặc 'pip help' nếu cần tôi."
-    : "Oh, a familiar face! Type 'join lab' to step in, or 'pip help' if you need me."
-}
+/** What PIP offers after its greeting, in this order. A new way in is one more entry here. */
+export const PIP_INTRO_CHOICES: readonly PipIntroChoice[] = [
+  { id: 'enter-room', label: { vi: 'vào phòng luôn', en: 'enter the room' }, action: { kind: 'press', button: 'join_btn', command: 'join lab' } },
+  { id: 'show-around', label: { vi: 'chỉ mình cách dùng', en: 'show me around' }, action: { kind: 'tour', steps: PIP_TOUR_STEPS } },
+]

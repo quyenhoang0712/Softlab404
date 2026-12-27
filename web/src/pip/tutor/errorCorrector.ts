@@ -364,7 +364,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
     const intentToCmd: Partial<Record<typeof intentPred.intent, string>> = {
       room_navigation: 'join lab',
-      beginner_tutorial: 'pip intro',
+      beginner_tutorial: 'help',
       contextual_recommendation: 'help',
       advanced_usage: 'help',
       feature_discovery: 'about',

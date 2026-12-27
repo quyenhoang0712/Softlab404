@@ -50,7 +50,6 @@ export interface PerceptionState {
   recentErrorCount: number
   recentSuccessCount: number
   roomOnline: boolean
-  onboardingComplete: boolean
   isCompactViewport: boolean
   currentAnchor: SpatialAnchorId
   bktOverallMastery: number

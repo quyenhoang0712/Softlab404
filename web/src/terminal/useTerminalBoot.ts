@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react'
-import type { Lang } from '../i18n'
 import type { PipContextValue } from '../pip/PipContext'
 import { ASCII_REVEAL_DELAYS_MS, BOOT_STEP_DELAYS_MS, SOFTLAB_ASCII_LOGO } from './TerminalBoot'
 
@@ -13,7 +12,6 @@ export function useTerminalBoot({
   admin,
   transitioning,
   pageRef,
-  lang,
   onBootComplete,
   pip,
 }: {
@@ -23,7 +21,6 @@ export function useTerminalBoot({
   admin: boolean
   transitioning: boolean
   pageRef: RefObject<HTMLElement | null>
-  lang: Lang
   onBootComplete: () => void
   /** PIP's context value: the boot follows it (as it always has), so a new value re-runs the boot effect. */
   pip: Pick<PipContextValue, 'notifyBootComplete'>
@@ -41,14 +38,14 @@ export function useTerminalBoot({
     setVisibleBootCount(BOOT_STEP_DELAYS_MS.length)
     setBooted(true)
     onBootComplete()
-    pip.notifyBootComplete(lang)
-  }, [onBootComplete, pip, lang])
+    pip.notifyBootComplete()
+  }, [onBootComplete, pip])
 
   useEffect(() => {
     if (held) return
     if (booted) {
       onBootComplete()
-      pip.notifyBootComplete(lang)
+      pip.notifyBootComplete()
       return
     }
     const asciiTimers = ASCII_REVEAL_DELAYS_MS.map((delayMs, idx) =>
@@ -62,7 +59,7 @@ export function useTerminalBoot({
         if (idx === BOOT_STEP_DELAYS_MS.length - 1) {
           setBooted(true)
           onBootComplete()
-          pip.notifyBootComplete(lang)
+          pip.notifyBootComplete()
         }
       }, delayMs),
     )
@@ -70,7 +67,7 @@ export function useTerminalBoot({
       asciiTimers.forEach(id => window.clearTimeout(id))
       timers.forEach(id => window.clearTimeout(id))
     }
-  }, [held, booted, onBootComplete, pip, lang])
+  }, [held, booted, onBootComplete, pip])
 
   useEffect(() => {
     if (held || admin || (booted && !transitioning)) return

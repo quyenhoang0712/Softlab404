@@ -39,8 +39,8 @@ test('every registered route and alias resolves uniquely, ignoring command case'
   assert.equal(runTerminalCommand('room join 02').lines[0].tone, 'amber')
   assert.equal(runTerminalCommand('room exit', 'en', true).kind, 'back')
   assert.equal(runTerminalCommand('cls').kind, 'clear')
-  // header + the 9 front commands + footer.
-  assert.equal(runTerminalCommand('help').lines.length, 11)
+  // header + the 8 front commands + footer.
+  assert.equal(runTerminalCommand('help').lines.length, 10)
   assert.match(runTerminalCommand('help network', 'vi').lines[0].text, /api status/)
   assert.equal(getCommandKnowledge('room info 01').command, 'room info')
 })
@@ -50,7 +50,7 @@ test('completion caps matches, ranks transpositions, and confines room and PIP p
   assert.equal(suggestCommands('hlep')[0], 'help')
   // Hidden commands still run but are never offered: 'join lab' is the one taught way in.
   assert.deepEqual(suggestCommands('pip ml '), [])
-  assert.deepEqual(suggestCommands('pip '), ['pip intro', 'pip help'])
+  assert.deepEqual(suggestCommands('pip '), ['pip help'])
   assert.ok(!suggestCommands('room j').includes('room join'))
   assert.deepEqual(suggestCommands('joi'), ['join lab'])
   assert.equal(suggestCommands('jion lab')[0], 'join lab')

@@ -1,6 +1,9 @@
 import { useRef, useState, type MutableRefObject } from 'react'
 import type { TerminalSpatialMap } from '../spatial/terminalEnvironment'
 
+/** Runs a command in the open Terminal. With `approach`, by its button, pressed once PIP has got to it. */
+export type PipCommandRunner = (cmd: string, approach?: (arrived: () => void) => void) => void
+
 /** The mutable bookkeeping PIP's hooks share: timestamps, counters and timers that never cause a render. */
 export interface PipRefs {
   readonly spatialMap: MutableRefObject<TerminalSpatialMap | null>
@@ -15,7 +18,7 @@ export interface PipRefs {
   readonly recentErrorCount: MutableRefObject<number>
   readonly recentSuccessCount: MutableRefObject<number>
   readonly pointerNear: MutableRefObject<boolean>
-  readonly commandRunner: MutableRefObject<((cmd: string) => void) | null>
+  readonly commandRunner: MutableRefObject<PipCommandRunner | null>
   readonly errorHintAt: MutableRefObject<number>
   readonly nextQuip: MutableRefObject<Map<string, number>>
   readonly nextPoke: MutableRefObject<number>
@@ -36,7 +39,7 @@ export function usePipRefs(): PipRefs {
   const recentErrorCount = useRef<number>(0)
   const recentSuccessCount = useRef<number>(0)
   const pointerNear = useRef<boolean>(false)
-  const commandRunner = useRef<((cmd: string) => void) | null>(null)
+  const commandRunner = useRef<PipCommandRunner | null>(null)
   const errorHintAt = useRef(0)
   const nextQuip = useRef(new Map<string, number>())
   const nextPoke = useRef(0)

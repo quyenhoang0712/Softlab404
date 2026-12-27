@@ -2,20 +2,7 @@ import { isPipAnimationId } from '../../animation/animations'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
 import { say, type PipCommandHandler } from './types'
 
-// 'pip intro …', 'pip interact …' and 'pip settings …': PIP's movement, animations and visibility.
-
-const intro: PipCommandHandler = ({ arg1, lang, pip }) => {
-  if (arg1 === 'off') {
-    pip.setOnboardingDisabled(true)
-    return [say(lang, '[ OK ] đã tắt lời giới thiệu tự động cho các lần truy cập sau.', '[ OK ] automatic onboarding intro disabled for future visits.', 'amber')]
-  }
-  if (arg1 === 'on') {
-    pip.setOnboardingDisabled(false)
-    return [say(lang, '[ OK ] đã bật lại phần giới thiệu PIP.', '[ OK ] PIP onboarding intro re-enabled.', 'sage')]
-  }
-  pip.startIntro(lang, true)
-  return [say(lang, '[ OK ] đang phát lại phần giới thiệu của PIP...', '[ OK ] replaying PIP introduction...', 'sage')]
-}
+// 'pip interact …' and 'pip settings …': PIP's movement, animations and visibility.
 
 const home: PipCommandHandler = ({ lang, pip }) => {
   pip.goHome()
@@ -93,7 +80,6 @@ const auto: PipCommandHandler = ({ arg1, lang, pip }) => {
 }
 
 export const companionHandlers: Record<string, PipCommandHandler> = {
-  intro,
   home,
   explore,
   follow,

@@ -14,7 +14,6 @@ function group(name: string, vi: string, en: string, example: string, exampleEn 
 }
 
 export const groups = [
-  group('intro', 'Làm quen với PIP', 'Meet PIP', 'intro replay'),
   group('ask', 'Hỏi về Terminal', 'Ask about the Terminal', 'ask làm sao vào phòng 01?', 'ask how do I enter room 01?'),
   group('tutor', 'Học lệnh và theo dõi tiến độ', 'Practice commands and track progress', 'tutor lesson 1'),
   group('interact', 'Chơi và di chuyển cùng PIP', 'Play and move with PIP', 'interact play dance'),
@@ -37,9 +36,6 @@ function entry(group: string, path: string, action: string, vi: string, en: stri
 }
 
 export const commands = [
-  entry('intro', 'intro replay', 'intro', 'Xem lại lời chào', 'Replay the introduction'),
-  entry('intro', 'intro on', 'intro on', 'Bật lời chào tự động', 'Enable onboarding'),
-  entry('intro', 'intro off', 'intro off', 'Tắt lời chào tự động', 'Disable onboarding'),
   entry('ask', 'explain', 'explain', 'Giải thích một lệnh, ví dụ pip explain joinroom', 'Explain a command, e.g. pip explain joinroom'),
   entry('ask', 'suggest', 'suggest', 'Gợi ý lệnh tiếp theo', 'Suggest the next command'),
   entry('tutor', 'tutor on', 'tutor on', 'Bật gợi ý sửa lỗi', 'Enable error hints'),

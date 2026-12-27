@@ -19,12 +19,15 @@ import { QUICK_TERMINAL_COMMANDS, type TerminalLine } from './commands'
 import { SOFTLAB_ASCII_LOGO } from './TerminalBoot'
 import { handlePromptKey } from './promptKeys'
 import { bootLine, renderLineTokens, statusClass as statusClassFor, statusText as statusTextFor } from './terminalStatus'
+import { usePressedCommand } from './usePressedCommand'
 import { usePromptCompletion } from './usePromptCompletion'
 import { useTerminalBoot } from './useTerminalBoot'
 import { useTerminalExecute } from './useTerminalExecute'
 import { useTerminalFocus } from './useTerminalFocus'
 import type { ConnectionLogLine } from '../transition/ConnectionSequence'
 import { isTransitionRunning, type TransitionPhase } from '../transition/types'
+
+const JOIN_COMMAND = 'join lab'
 
 const Admin = lazy(() => import('../admin/Admin'))
 export interface TerminalWindowProps {
@@ -120,7 +123,7 @@ export function TerminalWindow({
   )
 
   const { booted, visibleAsciiCount, visibleBootCount, setVisibleBootCount, skipBoot } = useTerminalBoot({
-    initialBootDone, held: behindIntro, admin, transitioning, pageRef, lang, onBootComplete, pip,
+    initialBootDone, held: behindIntro, admin, transitioning, pageRef, onBootComplete, pip,
   })
 
   useEffect(() => {
@@ -135,11 +138,15 @@ export function TerminalWindow({
   const { execute, abortProbe } = useTerminalExecute({
     isLocked, config, soundEnabled, onToggleSound, history, lang, selectingRoom, rooms, pushCommand, makeLines, setLines,
     setInput, closeOptions, setVisibleBootCount, inputRef, onOpenSelector, onCloseSelector, setLang, onSelectRoom, pip,
-    booted, skipBoot,
+  })
+
+  const { press, locked: typingItself, sunk } = usePressedCommand({
+    reducedMotion: prefersReduced, booted, skipBoot, setInput, closeOptions, execute, pip,
   })
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (typingItself) return
     if (!booted) {
       skipBoot()
       return
@@ -147,7 +154,7 @@ export function TerminalWindow({
     if (!searchHistory) execute(input)
   }
 
-  const onKeyDown = (e: Parameters<typeof handlePromptKey>[0]) => handlePromptKey(e, {
+  const onKeyDown = (e: Parameters<typeof handlePromptKey>[0]) => typingItself ? e.preventDefault() : handlePromptKey(e, {
     input, setInput, options, activeOption, setActiveOption, dismissed, setDismissed, searchHistory, setSearchHistory,
     suggestion, stepUp, stepDown, resetCursor, execute, abortProbe, soundEnabled,
   })
@@ -396,6 +403,7 @@ export function TerminalWindow({
                     aria-activedescendant={options[activeOption] ? 'terminal-option-' + activeOption : undefined}
                     onBlur={closeOptions}
                     value={input}
+                    readOnly={typingItself}
                     onChange={e => {
                       setDismissed(false)
                       setActiveOption(searchHistory ? 0 : -1)
@@ -422,6 +430,7 @@ export function TerminalWindow({
                 <button
                   type="submit"
                   className="terminal-send-btn"
+                  disabled={typingItself}
                   aria-label={lang === 'vi' ? 'Chạy lệnh' : 'Run command'}
                   title={lang === 'vi' ? 'Chạy lệnh' : 'Run command'}
                 >
@@ -454,8 +463,12 @@ export function TerminalWindow({
                   key={cmd}
                   type="button"
                   className="chip-btn"
-                  disabled={isLocked}
+                  disabled={isLocked || typingItself}
                   onClick={() => {
+                    if (cmd === JOIN_COMMAND) {
+                      press(cmd)
+                      return
+                    }
                     if (!booted) skipBoot()
                     execute(cmd)
                   }}
@@ -469,7 +482,7 @@ export function TerminalWindow({
               <button
                 type="button"
                 className="ui-btn ui-btn--secondary enter-node-btn"
-                disabled={isLocked}
+                disabled={isLocked || typingItself}
                 onClick={onCloseSelector}
               >
                 <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -478,12 +491,9 @@ export function TerminalWindow({
             ) : (
               <button
                 type="button"
-                className="ui-btn ui-btn--primary enter-node-btn"
-                disabled={isLocked || !online}
-                onClick={() => {
-                  if (!booted) skipBoot()
-                  execute('join lab')
-                }}
+                className={`ui-btn ui-btn--primary enter-node-btn ${sunk ? 'is-sunk' : ''}`}
+                disabled={isLocked || !online || typingItself}
+                onClick={() => press(JOIN_COMMAND)}
               >
                 <span>{t.terminal.joinPrimaryBtn}</span>
                 <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />

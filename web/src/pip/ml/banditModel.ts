@@ -57,7 +57,7 @@ const SUGGESTABLE_COMMANDS = [
   'status',
   'lang',
   'sound',
-  'pip intro',
+  'clear',
   'pip help',
 ] as const
 

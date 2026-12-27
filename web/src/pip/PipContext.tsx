@@ -15,9 +15,9 @@ import type { PipMoodState } from './autonomy/emotionEngine'
 import type { PipInternalState } from './autonomy/internalState'
 import type { PipLongTermMemoryState } from './autonomy/memory'
 import type { PipSpeechBubble } from './FloatingDialogue'
-import type { VisitorTier } from './intro/pipIntro'
+import type { CommandOutcome } from './intro/pipIntro'
 import { createPipEngines } from './provider/engines'
-import { usePipRefs } from './provider/refs'
+import { usePipRefs, type PipCommandRunner } from './provider/refs'
 import { usePipAutonomy } from './provider/usePipAutonomy'
 import { usePipCare } from './provider/usePipCare'
 import { usePipIntro } from './provider/usePipIntro'
@@ -92,11 +92,7 @@ export interface PipContextValue {
   /** Call on every prompt edit; pass the current text so PIP can prepare for 'pip …' questions. */
   notifyTyping: (text?: string) => void
   notifyClearCommand: () => void
-  notifyBootComplete: (lang: Lang) => void
-  startIntro: (lang: Lang, forceReplay?: boolean) => void
-  skipIntro: () => void
-  setOnboardingDisabled: (disabled: boolean) => void
-  visitorTier: VisitorTier
+  notifyBootComplete: () => void
   proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason']) => void
   observeTerminalResult: (
     rawCmd: string,
@@ -120,9 +116,9 @@ export interface PipContextValue {
   handlePetClick: () => void
   acceptSuggestion: (confirmedCommand?: string) => void
   dismissSuggestion: () => void
-  recordTerminalCommand: (rawCmd: string) => void
+  recordTerminalCommand: (rawCmd: string, outcome: CommandOutcome) => void
   resetModel: () => Promise<void>
-  registerCommandRunner: (runner: ((cmd: string) => void) | null) => void
+  registerCommandRunner: (runner: PipCommandRunner | null) => void
 }
 
 const PipContext = createContext<PipContextValue | null>(null)
@@ -155,17 +151,17 @@ export function PipProvider({ children }: { children: ReactNode }) {
     refs,
     { interfaceLang, dialogue, visible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel },
   )
-  const { visitorTier, clearIntroTimer, skipIntro, setOnboardingDisabled, startIntro, notifyBootComplete } = usePipIntro(
+  const { introBubble, notifyBootComplete, noteTyping, noteCommand } = usePipIntro(
     engines,
     refs,
-    { reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor, moveToAndSpeak },
+    { interfaceLang, reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor },
   )
   const {
     notifyTyping, notifyClearCommand, proposeSuggestion, observeTerminalResult, acceptSuggestion, dismissSuggestion,
     recordTerminalCommand, registerCommandRunner,
   } = usePipTerminalBridge(engines, refs, {
-    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion, setSpeechBubble,
-    clearIntroTimer, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
+    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
+    noteTyping, noteCommand, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
   })
   const {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
@@ -175,7 +171,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
   })
   const { runAutonomousCycle } = usePipAutonomy(engines, refs, {
-    interfaceLang, visitorTier, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot,
+    interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot,
   })
 
   const value = useMemo<PipContextValue>(
@@ -203,7 +199,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       snapshot,
       activeSuggestion,
       setMuted,
-      speechBubble: muted ? null : speechBubble,
+      speechBubble: muted ? null : introBubble ?? speechBubble,
       statusNote,
       machine: engines.machine,
       movement: engines.movement,
@@ -228,10 +224,6 @@ export function PipProvider({ children }: { children: ReactNode }) {
       notifyTyping,
       notifyClearCommand,
       notifyBootComplete,
-      startIntro,
-      skipIntro,
-      setOnboardingDisabled,
-      visitorTier,
       proposeSuggestion,
       observeTerminalResult,
       showPip,
@@ -276,7 +268,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       longTermMemory,
       snapshot,
       activeSuggestion,
-      muted, speechBubble,
+      muted, introBubble, speechBubble,
       statusNote,
       playAnimation,
       setExpression,
@@ -298,10 +290,6 @@ export function PipProvider({ children }: { children: ReactNode }) {
       notifyTyping,
       notifyClearCommand,
       notifyBootComplete,
-      startIntro,
-      skipIntro,
-      setOnboardingDisabled,
-      visitorTier,
       proposeSuggestion,
       observeTerminalResult,
       showPip,

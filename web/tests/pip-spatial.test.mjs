@@ -9,7 +9,6 @@ const { outputFiles } = await build({
       export * from './src/pip/spatial/movementEngine';
       export * from './src/pip/spatial/livingBehavior';
       export * from './src/pip/intro/pipIntro';
-      export * from './src/pip/tutor/knowledgeTracing';
       export * from './src/pip/speechPlacement';
     `,
     resolveDir: process.cwd(),
@@ -24,10 +23,11 @@ const {
   findSpatialPath,
   PipSpatialMovementEngine,
   PipLivingBehaviorPlanner,
-  PIP_INTRO_STEPS,
-  classifyVisitor,
-  getReturningGreeting,
-  PipKnowledgeTracer,
+  PIP_INTRO_GREETING,
+  PIP_INTRO_CHOICES,
+  PIP_TOUR_STEPS,
+  PIP_TOUR_NUDGE,
+  PIP_TOUR_CHEER,
   placeSpeechBubble,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
@@ -144,40 +144,42 @@ test('Living Behavior Planner enforces typing-quiet guard, corner rest on idle, 
   assert.ok(['top_left', 'top_center', 'top_right', 'bottom_left', 'bottom_right'].includes(compact.anchor))
 })
 
-test('PIP Intro defines all 5 bilingual choreographed steps and classifies first/returning/experienced visitors', () => {
-  assert.equal(PIP_INTRO_STEPS.length, 5)
-  assert.equal(PIP_INTRO_STEPS[0].text.vi, 'Hừm… có khách ghé nhà à?')
-  assert.equal(PIP_INTRO_STEPS[1].text.en, "Hi! I'm PIP — SoftLab is my home.")
-  assert.equal(PIP_INTRO_STEPS[4].text.vi, 'Mình bắt đầu nhé?')
-  assert.equal(PIP_INTRO_STEPS[4].hasChoices, true)
+test("PIP's greeting, choices and tour are bilingual", () => {
+  const lines = [PIP_INTRO_GREETING, PIP_TOUR_NUDGE, PIP_TOUR_CHEER, ...PIP_INTRO_CHOICES.map(c => c.label),
+    ...PIP_TOUR_STEPS.flatMap(s => [s.text, ...(s.touchText ? [s.touchText] : [])])]
+  for (const line of lines) assert.ok(line.vi && line.en && line.vi !== line.en)
+  const ids = PIP_INTRO_CHOICES.map(c => c.id)
+  assert.equal(new Set(ids).size, ids.length)
 
-  const bkt = new PipKnowledgeTracer()
-  assert.equal(
-    classifyVisitor({ visits: 1, introSeen: false, onboardingDisabled: false, lastVisitMs: 0 }, bkt.getSnapshot()),
-    'first_visit',
-  )
-  assert.equal(
-    classifyVisitor({ visits: 2, introSeen: true, onboardingDisabled: false, lastVisitMs: 0 }, bkt.getSnapshot()),
-    'returning',
-  )
-
-  // Master 3 skills independently -> experienced visitor
-  for (const skill of ['basics', 'navigation', 'rooms']) {
-    for (let i = 0; i < 4; i++) bkt.observe(skill, true, false)
-  }
-  assert.equal(
-    classifyVisitor({ visits: 5, introSeen: true, onboardingDisabled: false, lastVisitMs: 0 }, bkt.getSnapshot()),
-    'experienced',
-  )
+  const [help, keys, join] = PIP_TOUR_STEPS
+  assert.ok(help.passes('help', 'ok') && !help.passes('about', 'ok') && !help.passes('help', 'error'))
+  assert.equal(keys.passes, undefined)
+  assert.ok(join.passes('enter 01', 'entered-room') && !join.passes('join lab', 'ok'))
 })
 
-test("PIP's intro and returning greeting point the way in with 'join lab'", () => {
+test('PIP gets anywhere within the time it is given, and keeps its usual pace otherwise', () => {
+  const map = makeMockSpatialMap()
+  const travel = withinSec => {
+    const engine = new PipSpatialMovementEngine()
+    engine.syncMap(map)
+    engine.navigateTo('top_center', map, { reducedMotion: true })
+    let arrived = false
+    engine.navigateTo('join_btn', map, { urgent: true, withinSec, onArrive: () => { arrived = true } })
+    let sec = 0
+    while (!arrived && sec < 20) { engine.step(1 / 60, map, false); sec += 1 / 60 }
+    return { sec, at: engine.getSnapshot(), engine }
+  }
+  const hurried = travel(0.6)
+  // A hop ends on a frame, so each may run one over.
+  assert.ok(hurried.sec <= 0.7, `took ${hurried.sec}s`)
+  assert.ok(Math.hypot(hurried.at.x - map.anchors.join_btn.x, hurried.at.y - map.anchors.join_btn.y) < 1)
+  assert.ok(travel(undefined).sec > 1)
+})
+
+test("PIP's tour points the way in with 'join lab'", () => {
   for (const lang of ['vi', 'en']) {
-    assert.match(PIP_INTRO_STEPS[3].text[lang], /'join lab'/)
-    const greeting = getReturningGreeting(lang, 'returning')
-    assert.match(greeting, /'join lab'/)
-    assert.doesNotMatch(greeting, /Cuối cùng cũng quay lại|Tôi có đợi đâu|Back at last|wasn’t waiting/)
-    for (const step of PIP_INTRO_STEPS) assert.doesNotMatch(step.text[lang], /join room|joinroom/)
+    assert.match(PIP_TOUR_STEPS.at(-1).text[lang], /join lab/)
+    for (const step of PIP_TOUR_STEPS) assert.doesNotMatch(step.text[lang], /join room|joinroom/)
   }
 })
 

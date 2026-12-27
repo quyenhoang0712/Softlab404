@@ -55,7 +55,6 @@ export function executePipCommand(
     return unknown(words.join(' '), ['help all', ...groups.map(g => 'help ' + g.name)], lang)
   }
   if (group && !child) {
-    if (head === 'intro') pip.startIntro(lang, true)
     const guide = buildPipHelpLines(lang, head)
     if (head === 'tutor') {
       const progress = Math.round(pip.tutor.getBktSnapshot().overallMastery * 100)

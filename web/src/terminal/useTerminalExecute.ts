@@ -35,8 +35,6 @@ export function useTerminalExecute({
   setLang,
   onSelectRoom,
   pip,
-  booted,
-  skipBoot,
 }: {
   isLocked: boolean
   config: PublicControlsSnapshot
@@ -58,8 +56,6 @@ export function useTerminalExecute({
   setLang: (lang: Lang) => void
   onSelectRoom: (roomId: RoomId) => void
   pip: PipContextValue
-  booted: boolean
-  skipBoot: () => void
 }) {
   const pendingProbe = useRef<AbortController | null>(null)
   useEffect(() => () => pendingProbe.current?.abort(), [])
@@ -107,8 +103,8 @@ export function useTerminalExecute({
 
       if (trimmed) {
         pushCommand(trimmed)
-        pip.recordTerminalCommand(trimmed)
         const ok = !(result.kind === 'output' && result.lines.some(l => l.tone === 'error'))
+        pip.recordTerminalCommand(trimmed, result.kind === 'enter' ? 'entered-room' : ok ? 'ok' : 'error')
         softlabCore.events.emit(
           'terminal.command.executed',
           'terminal',
@@ -215,14 +211,6 @@ export function useTerminalExecute({
       pip,
     ],
   )
-
-  useEffect(() => {
-    pip.registerCommandRunner(cmd => {
-      if (!booted) skipBoot()
-      execute(cmd)
-    })
-    return () => pip.registerCommandRunner(null)
-  }, [pip, booted, skipBoot, execute])
 
   return { execute, abortProbe }
 }

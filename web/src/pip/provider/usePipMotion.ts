@@ -56,7 +56,7 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs) {
   }, [currentExpression, setExpression])
 
   const navigateToAnchor = useCallback(
-    (anchor: SpatialAnchorId, urgent = false, onArrive?: () => void) => {
+    (anchor: SpatialAnchorId, urgent = false, onArrive?: () => void, withinSec?: number) => {
       if (getPipPresence().asleep) return
       const map = refs.spatialMap.current
       if (!map) {
@@ -67,6 +67,7 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs) {
       const res = engines.movement.navigateTo(anchor, map, {
         urgent,
         reducedMotion,
+        withinSec,
         onArrive: () => {
           arrived = true
           engines.memory.recordAnchorVisit(anchor)

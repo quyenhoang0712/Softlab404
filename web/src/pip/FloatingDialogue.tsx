@@ -170,12 +170,12 @@ export function FloatingDialogue({
           <div className="pip-speech-nav">
             {bubble.onSkip && (
               <button type="button" className="pip-speech-link" onClick={bubble.onSkip}>
-                {lang === 'vi' ? 'Bỏ qua' : 'Skip'}
+                {lang === 'vi' ? 'bỏ qua' : 'skip'}
               </button>
             )}
             {bubble.onNext && (
               <button type="button" className="pip-speech-run" onClick={bubble.onNext}>
-                {lang === 'vi' ? 'Tiếp' : 'Next'}
+                {lang === 'vi' ? 'tiếp' : 'next'}
               </button>
             )}
           </div>

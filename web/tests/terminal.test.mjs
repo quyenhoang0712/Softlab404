@@ -159,7 +159,7 @@ test('terminal autocomplete offers only the front commands', () => {
   assert.equal(autocompleteCommand('join r'), 'join r', "the earlier 'join room' is never offered")
   assert.equal(findHelp('join lab', 'en'), 'enter the lab — listen, focus & explore')
   assert.equal(findHelp('join lab', 'vi'), 'bước vào phòng — nghe nhạc, làm việc & khám phá')
-  assert.equal(autocompleteCommand('pip i'), 'pip intro')
+  assert.equal(autocompleteCommand('pip i'), 'pip i', "the earlier 'pip intro' is gone")
   assert.equal(autocompleteCommand('pip h'), 'pip help')
   assert.equal(autocompleteCommand('lang v'), 'lang vi')
   assert.equal(autocompleteCommand('sound o'), 'sound on')
@@ -170,7 +170,7 @@ test('terminal autocomplete offers only the front commands', () => {
   // Every hidden command still runs but is never offered, whatever the visitor starts typing.
   const offered = new Set([...'abcdefghijklmnopqrstuvwxyz'].flatMap(ch => suggestCommands(ch))
     .concat(['join r', 'join room', 'joinroom ', 'room ', 'cd ', 'enter', 'neo', 'hist', 'api ', 'pip ', 'pip a', 'pip t', 'pip ml'].flatMap(q => suggestCommands(q))))
-  const front = ['join lab', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip intro', 'pip help',
+  const front = ['join lab', 'help', 'about', 'status', 'lang', 'sound', 'clear', 'pip help',
     'lang vi', 'lang en', 'sound on', 'sound off', 'secret']
   for (const c of offered) assert.ok(front.includes(c), `hidden command offered: ${c}`)
 })
@@ -406,7 +406,7 @@ test('about, status and the room selector content come from the room registry', 
 })
 
 test('help lists exactly the front commands, in both languages, and hides everything else', () => {
-  const front = ['join lab', 'help', 'about', 'status', 'lang vi|en', 'sound on|off', 'clear', 'pip intro', 'pip help']
+  const front = ['join lab', 'help', 'about', 'status', 'lang vi|en', 'sound on|off', 'clear', 'pip help']
   for (const lang of ['en', 'vi']) {
     const lines = runTerminalCommand('help', lang).lines
     assert.equal(lines[0].tone, 'sand')

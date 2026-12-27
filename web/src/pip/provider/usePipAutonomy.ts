@@ -5,7 +5,6 @@ import type { PipExpressionId } from '../animation/expressions'
 import { PipIdleBudget } from '../autonomy/idleBudget'
 import { buildRoom01ContextualLine, type PipDialogue } from '../autonomy/dialogue'
 import type { AutonomousDecisionRecord } from '../autonomy/decisionEngine'
-import type { VisitorTier } from '../intro/pipIntro'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipAnimationId } from '../types'
 import type { PipEngines } from './engines'
@@ -13,7 +12,6 @@ import type { PipRefs } from './refs'
 
 interface AutonomyDeps {
   interfaceLang: Lang
-  visitorTier: VisitorTier
   muted: boolean
   visible: boolean
   asleep: boolean
@@ -29,7 +27,7 @@ interface AutonomyDeps {
 
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
-  const { interfaceLang, visitorTier, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+  const { interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
 
   // The last thing PIP said it noticed about the room, so it isn't said again and again.
   const lastObservationRef = useRef<string | null>(null)
@@ -62,7 +60,6 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         recentErrorCount: refs.recentErrorCount.current,
         recentSuccessCount: refs.recentSuccessCount.current,
         roomOnline: refs.roomOnline.current,
-        onboardingComplete: visitorTier !== 'first_visit',
         isCompactViewport: map?.isCompact ?? false,
         currentAnchor: engines.movement.getCurrentAnchor(),
         bktOverallMastery: bkt.overallMastery,
@@ -126,7 +123,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     refs.pointerNear.current = false
     syncSnapshot()
     return decision
-  }, [visitorTier, interfaceLang, muted, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
+  }, [interfaceLang, muted, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
 
   // Track user reading/scrolling in terminal-body for environmental awareness
   useEffect(() => {
