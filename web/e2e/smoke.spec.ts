@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { run, watch } from './helpers'
+import { openTerminal, run, watch } from './helpers'
 
 // One pass through the product: the Terminal and PIP, 'join lab', the 3D room and objects whose model replaced their
 // stand-in, and Vision Studio with a camera. Positions are screen points at 1440×900 found by scanning the room once;
@@ -22,7 +22,7 @@ async function hover(page: Page, point: { x: number; y: number }, name: string) 
 }
 
 async function joinLab(page: Page) {
-  await page.goto('/')
+  await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
   await input.fill('join lab')
   await input.press('Enter')
@@ -32,7 +32,7 @@ async function joinLab(page: Page) {
 
 test('the Terminal loads clean', async ({ page }) => {
   const problems = await watch(page)
-  const response = await page.goto('/')
+  const response = await openTerminal(page)
   // The server applies vercel.json, so every test here runs under the production CSP; a violation is a console error.
   expect(response?.headers()['content-security-policy']).toContain("default-src 'self'")
   await expect(page.getByLabel('Terminal command input')).toBeVisible()
@@ -43,7 +43,7 @@ test('the Terminal loads clean', async ({ page }) => {
 
 test('PIP answers in the Terminal', async ({ page }) => {
   const problems = await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
   for (const [command, answer] of [['pip dev status', 'PIP status:'], ['pip interact play list', 'PIP animation catalog'], ['pip ml model', 'PIP ML model specification:']]) {
     await input.fill(command)
@@ -55,7 +55,7 @@ test('PIP answers in the Terminal', async ({ page }) => {
 
 test('the prompt completes, recalls history and clears from the keyboard', async ({ page }) => {
   const problems = await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
   await input.click()
   // Tab completes the suggestion; Enter runs it.
@@ -126,7 +126,7 @@ test('Vision Studio runs the camera, the hand-tracking worker and the draw loop'
 
 test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmuted it answers, hidden it comes when called', async ({ page }) => {
   const problems = await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   await run(page, 'pip settings mute')
   await expect(page.getByText('PIP dialogue · off')).toBeVisible()
   // Kept across the reload joinLab makes.
@@ -159,5 +159,11 @@ test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmut
   await press('PIP Charging Dock')
   await expect(bubble).toBeVisible()
   expect(await presence()).toEqual({ muted: false, visible: true, asleep: false, autoMode: true })
+  // Before leaving: three.js reports a render target disposed twice when the room unmounts, which is not PIP's.
   expect(problems.console).toEqual([])
+
+  // Leaving the room goes back to the Terminal, not through the intro again.
+  await page.locator('.hud-terminal-btn').dispatchEvent('click')
+  await expect(page.getByLabel('Terminal command input')).toBeVisible()
+  await expect(page.locator('.terminal-intro')).toHaveCount(0)
 })

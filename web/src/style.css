@@ -758,6 +758,98 @@ button:disabled {
   }
 }
 
+/* The intro: no window yet, only text on a dark screen. After the Terminal in the page, so it covers it. */
+.terminal-intro {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-terminal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--espresso-deep);
+  font-size: clamp(1rem, 0.92rem + 0.4vw, 1.25rem);
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.terminal-intro-block {
+  display: grid;
+}
+
+.terminal-intro-block > * {
+  grid-area: 1 / 1;
+}
+
+.terminal-intro-sizer {
+  visibility: hidden;
+}
+
+.terminal-intro .lang-switch {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  opacity: 0.45;
+  transition: opacity var(--dur-fast) ease;
+}
+
+.terminal-intro .lang-switch:hover,
+.terminal-intro .lang-switch:focus-within {
+  opacity: 1;
+}
+
+/* The intro's fake errors (IntroErrorStorm) cover the whole screen, over everything. Small Terminal windows,
+   all dark, so a pile of them never flashes. */
+.intro-errors {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay) + 1);
+  overflow: hidden;
+}
+
+/* left, top, width and height come from the grid; a popup may be larger than that to fit its text, never smaller. */
+.intro-error {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 210px;
+  min-height: 88px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgb(8 6 4 / 0.45);
+  font-size: 0.76rem;
+  overflow: hidden;
+}
+
+.intro-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.68rem;
+  color: var(--sand);
+}
+
+.intro-error .term-line {
+  padding: 10px 11px 12px;
+}
+
+.intro-error-count {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  margin: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--espresso-deep);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+
 .terminal-footer {
   display: flex;
   align-items: center;

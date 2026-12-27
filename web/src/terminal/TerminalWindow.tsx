@@ -30,6 +30,8 @@ const Admin = lazy(() => import('../admin/Admin'))
 export interface TerminalWindowProps {
   phase: TransitionPhase
   selectingRoom: boolean
+  /** Covered by the intro: drawn, but out of reach and not booting yet. */
+  behindIntro: boolean
   alreadyBooted: boolean
   soundEnabled: boolean
   connectionLines: readonly ConnectionLogLine[]
@@ -49,6 +51,7 @@ export interface TerminalWindowProps {
 export function TerminalWindow({
   phase,
   selectingRoom,
+  behindIntro,
   alreadyBooted,
   soundEnabled,
   connectionLines,
@@ -117,7 +120,7 @@ export function TerminalWindow({
   )
 
   const { booted, visibleAsciiCount, visibleBootCount, setVisibleBootCount, skipBoot } = useTerminalBoot({
-    initialBootDone, admin, transitioning, pageRef, lang, onBootComplete, pip,
+    initialBootDone, held: behindIntro, admin, transitioning, pageRef, lang, onBootComplete, pip,
   })
 
   useEffect(() => {
@@ -164,6 +167,7 @@ export function TerminalWindow({
   return (
     <main
       ref={pageRef}
+      inert={behindIntro}
       className={[
         'terminal-page',
         admin ? 'admin-terminal' : '',

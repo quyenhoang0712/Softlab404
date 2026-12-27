@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { run, watch } from './helpers'
+import { openTerminal, reloadTerminal, run, watch } from './helpers'
 
 // PIP in the front Terminal. No test here waits for the 3D room, so this file can run beside smoke.spec.ts.
 
@@ -19,18 +19,18 @@ const savedLessons = (page: Page) => page.evaluate(() => new Promise<string[]>((
 
 test('mute, hide, sleep and auto off are still set after a reload', async ({ page }) => {
   const problems = await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   await run(page, 'pip settings mute')
   await run(page, 'pip settings auto off')
   await run(page, 'pip interact sleep')
-  await page.reload()
+  await reloadTerminal(page)
   await run(page, 'pip dev status')
   await expect(page.getByText(/visible +yes · asleep · muted/)).toBeVisible()
   await expect(page.getByText(/animation +sleep/)).toBeVisible()
   await expect(page.getByText(/auto mode +off/)).toBeVisible()
 
   await run(page, 'pip settings hide')
-  await page.reload()
+  await reloadTerminal(page)
   // Out of sight, but for the button that calls it back.
   await expect(page.locator('.pip-hidden-peek')).toBeVisible()
   await expect(page.locator('.pip-creature')).toHaveCount(0)
@@ -45,7 +45,7 @@ test("PIP's question model is fetched when PIP is touched or a pip command is ty
   let fetched = 0
   page.on('request', r => { if (/intent-?model/i.test(r.url())) fetched += 1 })
   await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   await run(page, 'somebody show me around')
   await run(page, 'about')
   // Longer than the browser ever waited for an idle moment before fetching it.
@@ -54,7 +54,7 @@ test("PIP's question model is fetched when PIP is touched or a pip command is ty
   await page.getByLabel('Terminal command input').fill('pip a')
   await expect.poll(() => fetched).toBe(1)
 
-  await page.reload()
+  await reloadTerminal(page)
   await expect(page.locator('.pip-creature')).toBeVisible()
   await page.waitForTimeout(3000)
   expect(fetched).toBe(1)
@@ -64,7 +64,7 @@ test("PIP's question model is fetched when PIP is touched or a pip command is ty
 
 test("typing 'join lab' passes lesson 4, and it is still passed after a reload", async ({ page }) => {
   await watch(page)
-  await page.goto('/')
+  await openTerminal(page)
   await run(page, 'pip tutor lesson 4')
   await expect(page.getByText(/Lesson 4\/9/)).toBeVisible()
   await run(page, 'join lab')
@@ -72,7 +72,7 @@ test("typing 'join lab' passes lesson 4, and it is still passed after a reload",
   await expect(page.getByText(/progress: 1\/9 lessons/)).toBeVisible()
   // PIP saves in the background, and the room being built holds that up for a few seconds without a GPU.
   await expect.poll(() => savedLessons(page), { timeout: 30_000 }).toEqual(['rooms'])
-  await page.reload()
+  await reloadTerminal(page)
   await run(page, 'pip tutor lesson')
   await expect(page.getByText(/\[✓\] 4\. Room Access/)).toBeVisible()
 })

@@ -9,6 +9,7 @@ import { ASCII_REVEAL_DELAYS_MS, BOOT_STEP_DELAYS_MS, SOFTLAB_ASCII_LOGO } from 
  */
 export function useTerminalBoot({
   initialBootDone,
+  held,
   admin,
   transitioning,
   pageRef,
@@ -17,6 +18,8 @@ export function useTerminalBoot({
   pip,
 }: {
   initialBootDone: boolean
+  /** The boot waits, and no key skips it, while this is true. */
+  held: boolean
   admin: boolean
   transitioning: boolean
   pageRef: RefObject<HTMLElement | null>
@@ -42,6 +45,7 @@ export function useTerminalBoot({
   }, [onBootComplete, pip, lang])
 
   useEffect(() => {
+    if (held) return
     if (booted) {
       onBootComplete()
       pip.notifyBootComplete(lang)
@@ -66,21 +70,22 @@ export function useTerminalBoot({
       asciiTimers.forEach(id => window.clearTimeout(id))
       timers.forEach(id => window.clearTimeout(id))
     }
-  }, [booted, onBootComplete, pip, lang])
+  }, [held, booted, onBootComplete, pip, lang])
 
   useEffect(() => {
-    if (admin || (booted && !transitioning)) return
+    if (held || admin || (booted && !transitioning)) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (e.target instanceof Element && e.target !== document.body && !pageRef.current?.contains(e.target)) return
       if (!booted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
         e.preventDefault()
-        skipBoot()
+        // Enter still held down from the intro repeats here: only a new press skips the boot.
+        if (!e.repeat) skipBoot()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [admin, booted, transitioning, skipBoot, pageRef])
+  }, [held, admin, booted, transitioning, skipBoot, pageRef])
 
   return { booted, visibleAsciiCount, visibleBootCount, setVisibleBootCount, skipBoot }
 }

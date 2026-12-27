@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 export interface Problems {
   console: string[]
@@ -23,6 +23,31 @@ export async function watch(page: Page): Promise<Problems> {
       : route.fulfill({ status: 204, body: '' }),
   )
   return problems
+}
+
+/** Every load of "/" plays the intro: this presses through it, to the Terminal. */
+async function passIntro(page: Page) {
+  const text = page.locator('.terminal-intro-text')
+  // Pressed again if the first press came before the page was listening.
+  await expect(async () => {
+    await page.keyboard.press('Enter')
+    await expect(text).toContainText('[ press enter ]', { timeout: 500 })
+  }).toPass()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.terminal-intro')).toHaveCount(0)
+}
+
+/** Opens "/" and goes past the intro. */
+export async function openTerminal(page: Page) {
+  const response = await page.goto('/')
+  await passIntro(page)
+  return response
+}
+
+/** Reloads "/" and goes past the intro. */
+export async function reloadTerminal(page: Page) {
+  await page.reload()
+  await passIntro(page)
 }
 
 /** Runs a command at the front Terminal's prompt. */

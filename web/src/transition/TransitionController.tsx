@@ -25,6 +25,8 @@ import {
 } from './types'
 
 interface TransitionControllerProps {
+  /** The intro still covers the Terminal: it is drawn, but does not boot yet. */
+  behindIntro: boolean
   onRenderRoom: (params: {
     roomId: RoomId
     loadAttempt: number
@@ -37,7 +39,7 @@ interface TransitionControllerProps {
   }) => React.ReactNode
 }
 
-export function TransitionController({ onRenderRoom }: TransitionControllerProps) {
+export function TransitionController({ behindIntro, onRenderRoom }: TransitionControllerProps) {
   const { lang, t } = useI18n()
 
   const [phase, setPhase] = useState<TransitionPhase>('idle')
@@ -448,6 +450,7 @@ export function TransitionController({ onRenderRoom }: TransitionControllerProps
         <TerminalWindow
           phase={phase}
           selectingRoom={selectingRoom}
+          behindIntro={behindIntro}
           alreadyBooted={hasBooted}
           soundEnabled={soundEnabled}
           connectionLines={connectionLines}

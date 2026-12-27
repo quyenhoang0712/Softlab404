@@ -38,6 +38,7 @@ The E2E test mocks `/api/**`, so it needs no database. It goes through the Termi
 ## Architecture
 
 - `src/terminal/`: Whitelisted command parser (`commands.ts`) and boot-sequenced interactive terminal (`TerminalLanding.tsx`).
+- `src/terminal/TerminalIntro.tsx`: What every load of `/` opens on: a typed greeting, then Enter sets off a screenful of fake errors (`IntroErrorStorm.tsx`) that close on the Terminal waiting behind them. `/admin` skips it; reduced motion skips the errors.
 - `src/rooms/registry.ts`: Scalable room node registry (currently implementing `node_01 / vision`).
 - `src/rooms/node_01/vision/`:
   - `VisionContext.tsx`: Single shared `MediaStream`, single MediaPipe inference loop, and real-time telemetry.

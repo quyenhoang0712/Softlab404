@@ -25,6 +25,12 @@ export interface Dictionary {
   brandSlogan: string
   terminal: {
     skip: string
+    /** Typed out before the Terminal (see TerminalIntro); the last line is the hint to go on. */
+    introLines: readonly string[]
+    /** The fake error windows that follow it. */
+    introErrorTitle: string
+    introErrorCount: (count: number) => string
+    introErrors: readonly string[]
     ready: string
     connectedReady: string
     connecting: string
@@ -228,6 +234,34 @@ const en: Dictionary = {
   brandSlogan: 'a little space for curious minds.',
   terminal: {
     skip: 'skip',
+    introLines: [
+      "hi, I'm casablanca.",
+      'this is my softlab.',
+      'I build and learn things here.',
+      '',
+      '[ press enter ]',
+    ],
+    introErrorTitle: 'error',
+    introErrorCount: count => `errors: ${count.toLocaleString('en-US')}`,
+    introErrors: [
+      'coffee.exe not found',
+      'too many ideas',
+      'segfault in motivation',
+      'sleep() is deprecated',
+      'todo.txt is too long to open',
+      'undefined is not a weekend',
+      'could not close 87 browser tabs',
+      'it works on my machine only',
+      'focus lost: cat on keyboard',
+      'merge conflict in dinner plans',
+      'side project limit exceeded',
+      'plant.service needs water',
+      'bug promoted to feature',
+      'out of memory: where are my keys',
+      'permission denied: go to bed',
+      'infinite loop in "one more fix"',
+      '404: free time not found',
+    ],
     ready: 'ready',
     connectedReady: 'connected / ready',
     connecting: 'connecting',
@@ -250,7 +284,6 @@ const en: Dictionary = {
     offlineBadge: 'OFFLINE',
     selectRoomPrompt: "select an online node, or type 'back':",
     bootLines: [
-      { text: 'softlab — personal computing & spatial workspace by casablanca', tone: 'sand' },
       { text: '[ API ] checking control API...', tone: 'default', kind: 'api' },
       { text: "type 'join lab' to enter the lab, or 'help' to see what's here.", tone: 'muted' },
     ],
@@ -455,6 +488,34 @@ const vi: Dictionary = {
   brandSlogan: 'một góc nhỏ cho những tâm hồn tò mò.',
   terminal: {
     skip: 'bỏ qua',
+    introLines: [
+      'chào, mình là casablanca.',
+      'đây là softlab của mình.',
+      'mình mày mò và học ở đây.',
+      '',
+      '[ nhấn enter ]',
+    ],
+    introErrorTitle: 'lỗi',
+    introErrorCount: count => `lỗi: ${count.toLocaleString('en-US')}`,
+    introErrors: [
+      'không tìm thấy coffee.exe',
+      'quá nhiều ý tưởng',
+      'segfault ở động lực',
+      'sleep() đã ngừng hỗ trợ',
+      'todo.txt dài quá, không mở nổi',
+      'undefined không phải cuối tuần',
+      'không đóng nổi 87 tab trình duyệt',
+      'chỉ chạy được trên máy mình',
+      'mất tập trung: mèo nằm trên bàn phím',
+      'xung đột merge: tối nay ăn gì',
+      'vượt giới hạn dự án phụ',
+      'plant.service cần tưới nước',
+      'bug được thăng chức thành tính năng',
+      'hết bộ nhớ: chìa khóa để đâu rồi',
+      'từ chối quyền: đi ngủ đi',
+      'lặp vô hạn ở "sửa nốt cái này"',
+      '404: không tìm thấy thời gian rảnh',
+    ],
     ready: 'sẵn sàng',
     connectedReady: 'đã kết nối / sẵn sàng',
     connecting: 'đang kết nối',
@@ -477,7 +538,6 @@ const vi: Dictionary = {
     offlineBadge: 'NGOẠI TUYẾN',
     selectRoomPrompt: "chọn node đang hoạt động, hoặc nhập 'back':",
     bootLines: [
-      { text: 'softlab — không gian điện toán cá nhân & phòng 3D bởi casablanca', tone: 'sand' },
       { text: '[ API ] đang kiểm tra máy chủ điều khiển...', tone: 'default', kind: 'api' },
       { text: "gõ 'join lab' để vào phòng lab, hoặc 'help' để xem các lệnh.", tone: 'muted' },
     ],

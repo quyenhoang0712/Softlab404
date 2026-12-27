@@ -1,7 +1,9 @@
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { I18nProvider, useI18n } from './i18n'
 import { PipCompanion, PipLoader, PipProvider } from './pip'
 import { getRoomComponent } from './rooms/roomLoader'
+import { inAdminMode } from './terminal/adminMode'
+import { TerminalIntro } from './terminal/TerminalIntro'
 import { TransitionController } from './transition/TransitionController'
 
 function useIsAdminRoute(): boolean {
@@ -47,12 +49,13 @@ class RoomLoadBoundary extends Component<{ onError: (message: string) => void; c
   }
 }
 
-function SoftlabShell() {
+function SoftlabShell({ behindIntro }: { behindIntro: boolean }) {
   const isAdminRoute = useIsAdminRoute()
   const { t } = useI18n()
   return (
     <>
       <TransitionController
+        behindIntro={behindIntro}
         onRenderRoom={({
           roomId,
           loadAttempt,
@@ -88,17 +91,28 @@ function SoftlabShell() {
           )
         }}
       />
-      {!isAdminRoute && <PipCompanion />}
+      {!isAdminRoute && !behindIntro && <PipCompanion />}
     </>
   )
 }
 
+/**
+ * Every load of "/" starts with the intro. The Terminal mounts under it once its errors start, and waits
+ * there: its boot and PIP begin when the intro is over. It stays over until the page is loaded again
+ * (coming back from the room does not replay it), and a page loaded on /admin never shows it.
+ */
 export default function App() {
+  const [intro, setIntro] = useState<'greeting' | 'errors' | 'over'>(() => (inAdminMode() ? 'over' : 'greeting'))
+  const startErrors = useCallback(() => setIntro('errors'), [])
+  const endIntro = useCallback(() => setIntro('over'), [])
   return (
     <I18nProvider>
-      <PipProvider>
-        <SoftlabShell />
-      </PipProvider>
+      {intro !== 'greeting' && (
+        <PipProvider>
+          <SoftlabShell behindIntro={intro === 'errors'} />
+        </PipProvider>
+      )}
+      {intro !== 'over' && <TerminalIntro onErrors={startErrors} onDone={endIntro} />}
     </I18nProvider>
   )
 }

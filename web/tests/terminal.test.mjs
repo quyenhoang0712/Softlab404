@@ -7,6 +7,8 @@ const { outputFiles } = await build({
     contents: `
       export * as T from 'three';
       export * from './src/terminal/commands';
+      export { BOOT_STEP_DELAYS_MS } from './src/terminal/TerminalBoot';
+      export { getDictionary } from './src/i18n';
       export * from './src/rooms/registry';
       export * from './src/config/system';
       export * from './src/transition/types';
@@ -22,6 +24,8 @@ const { outputFiles } = await build({
 
 const {
   T,
+  BOOT_STEP_DELAYS_MS,
+  getDictionary,
   runTerminalCommand,
   autocompleteCommand,
   getInlineSuggestion,
@@ -449,4 +453,10 @@ test("bare 'sound' tells how it stands, in the Terminal's language; a bad argume
   assert.equal(bad.tone, 'error')
   assert.equal(bad.text, 'Cú pháp: sound on|off')
   assert.deepEqual(runTerminalCommand('sound on'), { kind: 'sound', enabled: true })
+})
+
+test('the boot has one step per line, in both languages', () => {
+  for (const lang of ['en', 'vi']) {
+    assert.equal(getDictionary(lang).terminal.bootLines.length, BOOT_STEP_DELAYS_MS.length, lang)
+  }
 })

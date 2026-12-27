@@ -11,5 +11,5 @@ export const SOFTLAB_ASCII_LOGO: readonly string[] = [
 export const ASCII_REVEAL_DELAYS_MS: readonly number[] = [40, 85, 130, 175, 220, 265]
 
 export const BOOT_STEP_DELAYS_MS: readonly number[] = [
-  310, 410, 510,
+  310, 410,
 ]
