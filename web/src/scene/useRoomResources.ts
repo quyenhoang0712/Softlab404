@@ -14,7 +14,7 @@ type Monitor = ReturnType<typeof makeMonitor>
 
 /**
  * What the room owns on the GPU: the bought .glb models that replace their stand-ins as they arrive,
- * the hover outline, and, when the scene goes, every geometry, material and the renderer itself.
+ * the hover outline, and, when the scene goes, every geometry and material.
  */
 export function useRoomResources({
   scene,
@@ -86,10 +86,9 @@ export function useRoomResources({
       keyLight?.shadow?.mapPass?.dispose()
       disposeModel(room)
       disposeModel(monitorObject)
-      gl.renderLists.dispose()
-      gl.dispose()
-      gl.forceContextLoss()
       gl.domElement.style.cursor = ''
+      // The renderer is not disposed here: <Canvas> made it, and frees it once the whole scene is gone. React runs this
+      // cleanup before those of the components inside the scene, and theirs (<Environment>'s cube map) still need it.
     }
   }, [scene, room, monitorObject, gl, labMat, keyLightRef, hoverHighlightRef, invalidate])
 }

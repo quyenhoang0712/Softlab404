@@ -159,11 +159,13 @@ test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmut
   await press('PIP Charging Dock')
   await expect(bubble).toBeVisible()
   expect(await presence()).toEqual({ muted: false, visible: true, asleep: false, autoMode: true })
-  // Before leaving: three.js reports a render target disposed twice when the room unmounts, which is not PIP's.
-  expect(problems.console).toEqual([])
 
   // Leaving the room goes back to the Terminal, not through the intro again.
   await page.locator('.hud-terminal-btn').dispatchEvent('click')
   await expect(page.getByLabel('Terminal command input')).toBeVisible()
   await expect(page.locator('.terminal-intro')).toHaveCount(0)
+  // The room frees what it holds on the GPU as it goes: in the wrong order, three.js throws.
+  await expect(page.locator('.lab')).toHaveCount(0)
+  await page.waitForTimeout(1000)
+  expect(problems.console).toEqual([])
 })
