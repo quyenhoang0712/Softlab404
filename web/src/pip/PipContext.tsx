@@ -93,7 +93,8 @@ export interface PipContextValue {
   notifyTyping: (text?: string) => void
   notifyClearCommand: () => void
   notifyBootComplete: () => void
-  proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason']) => void
+  /** `words`: what PIP says with it, instead of "Try '…'?". */
+  proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason'], words?: string) => void
   observeTerminalResult: (
     rawCmd: string,
     wasError: boolean,

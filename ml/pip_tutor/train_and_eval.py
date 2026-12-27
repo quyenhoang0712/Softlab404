@@ -9,7 +9,8 @@ Trains and compares:
   - Linear SVM (TF-IDF word + char_wb n-grams)
 
 Selects the winning model strictly on VALIDATION Macro-F1 (never training accuracy),
-evaluates finally on the independent held-out TEST set, exports a compact browser-ready
+evaluates finally on two held-out sets, the template TEST split and the hand-written everyday
+sentences (everyday/test.tsv, the number closer to real visitors), exports a compact browser-ready
 JSON model (`web/src/pip/tutor/intentModel.json`), and writes golden parity cases
 (`ml/pip_tutor/data/parity_cases.json`) to verify exact Python vs Browser inference.
 """
@@ -40,8 +41,28 @@ from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion
 from sklearn.svm import LinearSVC
 
+from everyday_data import read_test
+
 SEED = 42
-MODEL_VERSION = "pip-intent-v1.0"
+MODEL_VERSION = "pip-intent-v1.2"
+# A hand-written sentence and its spellings together weigh this many template sentences.
+EVERYDAY_WEIGHT = 3.0
+# The n-grams kept are those the classifier leans on most, not the most frequent: those come from the templates.
+MAX_FEATURES = 12000
+# Weights smaller than this are left out of the browser model; the rest keep two decimals.
+PRUNE_BELOW = 0.1
+# Below this confidence PIP says it does not understand. Set by cross-validation on the everyday training sentences.
+REJECT_BELOW = 0.25
+# The same for the command model, which has more classes and matters less in its small weights.
+PRUNE_COMMANDS_BELOW = 0.2
+# Intents whose command is a word in the question ("what does clear do", "hepl"): the browser reads it there.
+COMMAND_IS_NAMED = {"command_explanation", "command_syntax", "typo_correction", "unknown_unsupported"}
+# Several commands do the same thing: PIP suggests the one the Terminal teaches.
+TAUGHT_COMMAND = {
+    "joinroom 01": "join lab", "joinroom workspace": "join lab", "cd workspace": "join lab", "joinroom": "join lab",
+    "enter": "join lab", "enterroom": "rooms", "ls": "rooms", "exit": "back",
+    "pip learn": "pip stats", "pip predict": "pip suggest", "pip skills": "pip progress",
+}
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(__file__).resolve().parent / "data"
 BROWSER_MODEL_PATH = ROOT / "web" / "src" / "pip" / "tutor" / "intentModel.json"
@@ -110,26 +131,103 @@ def evaluate_predictions(y_true: list[str], y_pred: list[str], labels: list[str]
     }
 
 
-def make_vectorizer() -> FeatureUnion:
+def make_vectorizer(words: list[str] | None = None, chars: list[str] | None = None) -> FeatureUnion:
     # Word token regex matches ASCII + Unicode letters/digits including Vietnamese diacritics
     word_vec = TfidfVectorizer(
         analyzer="word",
         token_pattern=r"(?u)\b\w+\b",
         ngram_range=(1, 2),
         sublinear_tf=True,
-        min_df=1,
-        max_features=1800,
+        vocabulary=words,
         norm="l2",
     )
     char_vec = TfidfVectorizer(
         analyzer="char_wb",
         ngram_range=(3, 5),
         sublinear_tf=True,
-        min_df=2,
-        max_features=2200,
+        min_df=1 if chars else 2,
+        vocabulary=chars,
         norm="l2",
     )
     return FeatureUnion([("word", word_vec), ("char", char_vec)])
+
+
+def select_vectorizer(texts: list[str], labels: list[str], weights: np.ndarray) -> FeatureUnion:
+    """A vectorizer over the MAX_FEATURES n-grams with the largest weight for any intent."""
+    vec = make_vectorizer()
+    clf = make_logistic_regression().fit(vec.fit_transform(texts), labels, sample_weight=weights)
+    keep = set(np.argsort(-np.abs(clf.coef_).max(axis=0), kind="stable")[:MAX_FEATURES].tolist())
+    word_v, char_v = vec.transformer_list[0][1], vec.transformer_list[1][1]
+    offset = len(word_v.vocabulary_)
+    return make_vectorizer(
+        sorted(t for t, i in word_v.vocabulary_.items() if i in keep),
+        sorted(t for t, i in char_v.vocabulary_.items() if i + offset in keep),
+    )
+
+
+def make_logistic_regression() -> LogisticRegression:
+    return LogisticRegression(C=4.0, max_iter=2000, random_state=SEED, class_weight="balanced")
+
+
+def train_command_model(rows: list[dict], vec: FeatureUnion) -> dict:
+    """Which command answers the question, over the intent model's own features. Chosen among those its intent allows."""
+    asked = [r for r in rows if r["intent"] not in COMMAND_IS_NAMED]
+    commands = [TAUGHT_COMMAND.get(r["target_command"], r["target_command"]) for r in asked]
+    clf = make_logistic_regression()
+    clf.fit(vec.transform([preprocess_text(r["user_input"]) for r in asked]), commands, sample_weight=sample_weights(asked))
+    labels = clf.classes_.tolist()
+    return {
+        "labels": labels,
+        "byIntent": {
+            intent: sorted({labels.index(c) for r, c in zip(asked, commands) if r["intent"] == intent})
+            for intent in sorted({r["intent"] for r in asked})
+        },
+        "bias": [round(float(b), 3) for b in clf.intercept_],
+        "weights": sparse_rows(clf.coef_, PRUNE_COMMANDS_BELOW),
+    }
+
+
+def sparse_rows(weights: np.ndarray, prune_below: float) -> list[dict]:
+    """Drops near-zero weights and keeps two decimals, for a compact browser bundle."""
+    rows = []
+    for row in weights:
+        kept = np.flatnonzero(np.abs(row) >= prune_below)
+        rows.append({"i": kept.tolist(), "v": [round(float(row[i]), 2) for i in kept]})
+    return rows
+
+
+def score_rows(bias: list[float], rows: list[dict], features: dict[int, float]) -> list[float]:
+    return [
+        b + sum(features.get(i, 0.0) * v for i, v in zip(row["i"], row["v"])) for b, row in zip(bias, rows)
+    ]
+
+
+def sample_weights(rows: list[dict]) -> np.ndarray:
+    group_size = Counter(r["template_group"] for r in rows)
+    return np.array(
+        [EVERYDAY_WEIGHT / group_size[r["template_group"]] if r["source"] == "everyday_v1" else 1.0 for r in rows]
+    )
+
+
+def everyday_scores(predict) -> dict:
+    """Share of the hand-written test sentences given one of their accepted intents."""
+    rows = read_test()
+    right = [predict(preprocess_text(r["user_input"])) in r["intents"] for r in rows]
+    per_intent = {}
+    for label in sorted({r["intents"][0] for r in rows}):
+        of_label = [ok for ok, r in zip(right, rows) if r["intents"][0] == label]
+        per_intent[label] = f"{sum(of_label)}/{len(of_label)}"
+    return {"accuracy": round(sum(right) / len(right), 4), "size": len(rows), "per_intent": per_intent}
+
+
+def predict_as_browser(clf, X, threshold: float) -> list[str]:
+    """What the browser would answer: softmax over the scores, and 'unknown' below the threshold."""
+    scores = clf.predict_joint_log_proba(X) if isinstance(clf, MultinomialNB) else clf.decision_function(X)
+    probs = softmax(scores)
+    return [
+        str(clf.classes_[i]) if p >= threshold else "unknown_unsupported"
+        for i, p in zip(probs.argmax(axis=1), probs.max(axis=1))
+    ]
 
 
 def softmax(logits: np.ndarray) -> np.ndarray:
@@ -145,6 +243,7 @@ def export_linear_model(
     labels: list[str],
     threshold: float,
     metadata: dict,
+    command_model: dict,
 ) -> tuple[dict, float]:
     word_v: TfidfVectorizer = vec.transformer_list[0][1]
     char_v: TfidfVectorizer = vec.transformer_list[1][1]
@@ -158,18 +257,6 @@ def export_linear_model(
         weights = clf.coef_
         bias = clf.intercept_
         score_mode = "softmax" if isinstance(clf, LogisticRegression) else "margin"
-
-    # Sparse-prune tiny near-zero weights (< 1e-4) & round to 4 decimals for compact browser bundle
-    sparse_weights = []
-    for c_idx in range(weights.shape[0]):
-        row = weights[c_idx]
-        idx_list = []
-        val_list = []
-        for f_idx, w in enumerate(row):
-            if abs(float(w)) >= 0.02:
-                idx_list.append(int(f_idx))
-                val_list.append(round(float(w), 4))
-        sparse_weights.append({"i": idx_list, "v": val_list})
 
     payload = {
         "modelVersion": MODEL_VERSION,
@@ -186,16 +273,17 @@ def export_linear_model(
             "ngramRange": [1, 2],
             "sublinearTf": True,
             "vocab": {k: int(v) for k, v in word_v.vocabulary_.items()},
-            "idf": [round(float(x), 5) for x in word_v.idf_],
+            "idf": [round(float(x), 3) for x in word_v.idf_],
         },
         "charVectorizer": {
             "ngramRange": [3, 5],
             "sublinearTf": True,
             "vocab": {k: int(v) for k, v in char_v.vocabulary_.items()},
-            "idf": [round(float(x), 5) for x in char_v.idf_],
+            "idf": [round(float(x), 3) for x in char_v.idf_],
         },
         "bias": [round(float(b), 5) for b in bias],
-        "weights": sparse_weights,
+        "weights": sparse_rows(weights, PRUNE_BELOW),
+        "commands": command_model,
         "metadata": metadata,
     }
 
@@ -269,16 +357,7 @@ def predict_with_exported(payload: dict, text: str) -> dict:
         combined[w_dim + idx] = val
 
     # Score classes
-    logits = []
-    for c_idx, b in enumerate(payload["bias"]):
-        score = b
-        w_row = payload["weights"][c_idx]
-        for f_idx, w_val in zip(w_row["i"], w_row["v"]):
-            fv = combined.get(f_idx)
-            if fv is not None:
-                score += fv * w_val
-        logits.append(score)
-
+    logits = score_rows(payload["bias"], payload["weights"], combined)
     arr = np.array([logits], dtype=np.float64)
     probs = softmax(arr)[0]
     top_idx = int(np.argmax(probs))
@@ -289,11 +368,19 @@ def predict_with_exported(payload: dict, text: str) -> dict:
         label = "unknown_unsupported"
         rejected = True
 
+    cm = payload["commands"]
+    allowed = cm["byIntent"].get(label)
+    command = None
+    if allowed:
+        command_scores = score_rows(cm["bias"], cm["weights"], combined)
+        command = cm["labels"][max(allowed, key=lambda i: command_scores[i])]
+
     return {
         "intent": label,
         "confidence": round(top_prob, 5),
         "rawTopIntent": payload["labels"][top_idx],
         "rejected": rejected,
+        "command": command,
     }
 
 
@@ -311,7 +398,8 @@ def main() -> None:
 
     labels = sorted(set(y_train))
 
-    vec = make_vectorizer()
+    w_train = sample_weights(train_rows)
+    vec = select_vectorizer(X_train_raw, y_train, w_train)
     X_train = vec.fit_transform(X_train_raw)
     X_val = vec.transform(X_val_raw)
     X_test = vec.transform(X_test_raw)
@@ -327,9 +415,7 @@ def main() -> None:
     # Candidate ML models
     candidates = {
         "multinomial_nb": MultinomialNB(alpha=0.25),
-        "logistic_regression": LogisticRegression(
-            C=4.0, max_iter=1000, random_state=SEED, class_weight="balanced"
-        ),
+        "logistic_regression": make_logistic_regression(),
         "linear_svm": LinearSVC(
             C=1.2, random_state=SEED, class_weight="balanced", max_iter=3000
         ),
@@ -340,31 +426,36 @@ def main() -> None:
     latencies_ms = {}
 
     for name, clf in candidates.items():
-        clf.fit(X_train, y_train)
+        clf.fit(X_train, y_train, sample_weight=w_train)
         trained_models[name] = clf
 
         t0 = time.perf_counter()
-        y_val_pred = clf.predict(X_val).tolist()
+        y_val_pred = predict_as_browser(clf, X_val, REJECT_BELOW)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         latencies_ms[name] = round(elapsed_ms / max(1, len(y_val)), 4)
         val_results[name] = evaluate_predictions(y_val, y_val_pred, labels)
 
-    # Select winning model strictly on VALIDATION Macro-F1
+    # Select winning model strictly on VALIDATION Macro-F1, answers below the threshold counted as the browser does
     best_name = max(val_results.keys(), key=lambda k: val_results[k]["macro_f1"])
-    best_clf = trained_models[best_name]
 
-    # Calibrated confidence threshold for unknown rejection (tuned conservatively on val)
-    threshold = 0.28 if best_name == "logistic_regression" else 0.22
+    # The choice is made: the final models also learn from the validation sentences. Both test sets stay unseen.
+    X_all_raw, y_all, w_all = X_train_raw + X_val_raw, y_train + y_val, sample_weights(train_rows + val_rows)
+    vec = select_vectorizer(X_all_raw, y_all, w_all)
+    X_train = vec.fit_transform(X_all_raw)
+    X_test = vec.transform(X_test_raw)
+    for clf in trained_models.values():
+        clf.fit(X_train, y_all, sample_weight=w_all)
+    best_clf = trained_models[best_name]
 
     # Final evaluation on held-out TEST set for all 3 models (for comparison table)
     test_results = {}
     for name, clf in trained_models.items():
-        y_test_pred = clf.predict(X_test).tolist()
+        y_test_pred = predict_as_browser(clf, X_test, REJECT_BELOW)
         test_results[name] = evaluate_predictions(y_test, y_test_pred, labels)
 
     metadata = {
         "randomSeed": SEED,
-        "datasetVersion": "pip-tutor-dataset-v1.0",
+        "datasetVersion": "pip-tutor-dataset-v1.2",
         "trainSize": len(train_rows),
         "valSize": len(val_rows),
         "testSize": len(test_rows),
@@ -381,7 +472,8 @@ def main() -> None:
     }
 
     exported_payload, model_size_kb = export_linear_model(
-        best_name, best_clf, vec, labels, threshold, metadata
+        best_name, best_clf, vec, labels, REJECT_BELOW, metadata,
+        train_command_model(train_rows + val_rows, vec),
     )
 
     # Evaluate exported browser-quantized model on test set (verifies quantization doesn't degrade F1)
@@ -390,7 +482,11 @@ def main() -> None:
     exported_latency_ms = round(((time.perf_counter() - t_exp) * 1000.0) / max(1, len(X_test_raw)), 4)
     exported_test_eval = evaluate_predictions(y_test, exported_test_preds, labels)
 
-    # Build 25 golden parity cases for Python vs Browser JS exact verification
+    everyday_eval = everyday_scores(lambda x: predict_with_exported(exported_payload, x)["intent"])
+    metadata["everydayAccuracy"] = everyday_eval["accuracy"]
+    BROWSER_MODEL_PATH.write_text(json.dumps(exported_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Build golden parity cases for Python vs Browser JS exact verification
     parity_inputs = [
         "help",
         "làm sao vào phòng 01",
@@ -414,9 +510,12 @@ def main() -> None:
         "where is hand tracking and camera vision",
         "giúp mình đổi giao diện sang tiếng Việt",
         "please clear terminal screen",
+        "vô phòng 3d kiểu gì vậy",
+        "ko biết xài sao hết",
         "sudo rm -rf /",
         "thời tiết hôm nay ở hà nội thế nào",
         "book a flight to tokyo",
+        "cảm ơn pip nhiều nha",
     ]
     parity_cases = [
         {"input": txt, "expected": predict_with_exported(exported_payload, txt)}
@@ -440,11 +539,13 @@ def main() -> None:
         "validation": val_results,
         "test": test_results,
         "exportedBrowserModelTest": exported_test_eval,
+        "everydayTest": everyday_eval,
         "pythonInferenceLatencyMs": latencies_ms,
     }
     EVAL_REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"[Phase 3] Selected winner on VALIDATION Macro-F1: {best_name} (val F1={val_results[best_name]['macro_f1']}, test F1={test_results[best_name]['macro_f1']}, exported test F1={exported_test_eval['macro_f1']}, size={model_size_kb} KB)")
+    print(f"  everyday sentences (everyday/test.tsv, exported model): {everyday_eval['accuracy']:.4f} of {everyday_eval['size']}")
     for k in ["multinomial_nb", "logistic_regression", "linear_svm"]:
         print(
             f"  {k:22s} | val_acc={val_results[k]['accuracy']:.4f} val_F1={val_results[k]['macro_f1']:.4f} "

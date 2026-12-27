@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
+import { gradeEveryday, readEveryday } from '../scripts/eval-everyday.mjs'
 
 const { outputFiles } = await build({
   stdin: {
@@ -46,10 +47,10 @@ const {
 await loadIntentModel()
 assert.equal(isIntentModelReady(), true)
 
-test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across all 25 parity cases', () => {
+test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across all parity cases', () => {
   const parityPath = path.resolve(process.cwd(), '../ml/pip_tutor/data/parity_cases.json')
   const cases = JSON.parse(fs.readFileSync(parityPath, 'utf-8'))
-  assert.equal(cases.length, 25)
+  assert.equal(cases.length, 28)
 
   for (const item of cases) {
     const actual = classifyTutorIntent(item.input)
@@ -59,6 +60,7 @@ test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across
       `intent mismatch for "${item.input}": browser=${actual.intent} vs python=${item.expected.intent}`,
     )
     assert.equal(actual.rejected, item.expected.rejected)
+    assert.equal(actual.command, item.expected.command, `command mismatch for "${item.input}"`)
     assert.ok(
       Math.abs(actual.confidence - item.expected.confidence) < 0.001,
       `confidence drift for "${item.input}": browser=${actual.confidence} vs python=${item.expected.confidence}`,
@@ -66,8 +68,8 @@ test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across
   }
 
   const meta = getIntentModelMetadata()
-  assert.equal(meta.modelVersion, 'pip-intent-v1.0')
-  assert.equal(meta.labelCount, 12)
+  assert.equal(meta.modelVersion, 'pip-intent-v1.2')
+  assert.equal(meta.labelCount, 13)
 })
 
 test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_target, and unsupported without auto-executing', () => {
@@ -228,4 +230,27 @@ test('only a word the Terminal does not know is counted as error recovery', () =
   assert.equal(skills.error_recovery.successCount, 0)
   assert.equal(skills.rooms.successCount, 1)
   assert.equal(skills.system.successCount, 2)
+})
+
+test('everyday sentences the model never saw are understood, and answered with the right command', async () => {
+  const graded = await gradeEveryday(readEveryday(path.resolve(process.cwd(), '../ml/pip_tutor/everyday/test.tsv')))
+  const share = (list, key) => list.filter(row => row[key]).length / list.length
+  assert.ok(graded.length >= 130)
+  // The first model, trained on templates only, scored 0.54 and 0.48.
+  assert.ok(share(graded, 'intentOk') >= 0.85, `understood: ${share(graded, 'intentOk')}`)
+  const withCommand = graded.filter(row => row.commandOk !== null)
+  assert.ok(share(withCommand, 'commandOk') >= 0.8, `right command: ${share(withCommand, 'commandOk')}`)
+})
+
+test('the start of a sentence is not taken for a misspelled command', () => {
+  for (const sentence of ['cho mình bài tập đi', 'gõ gì để xem giờ', 'có trò gì không', 'lệnh nào xem giờ', 'trang này của ai', 'what do i do']) {
+    assert.notEqual(analyzeAndCorrectCommand(sentence).kind, 'typo', sentence)
+  }
+  assert.equal(analyzeAndCorrectCommand('hlpe').suggestedCommand, 'help')
+  assert.equal(analyzeAndCorrectCommand('lnag vi').suggestedCommand, 'lang vi')
+  assert.equal(analyzeAndCorrectCommand('hepl me with this').suggestedCommand, 'help')
+
+  const tutor = new PipTutorEngine()
+  assert.equal(tutor.ask('i typed histroy and it failed', 'en').suggestedCommand, 'history')
+  assert.equal(tutor.ask('hlpe', 'en').suggestedCommand, 'help')
 })

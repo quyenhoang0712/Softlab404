@@ -96,6 +96,6 @@ test('a mistyped command gets its correction without downloading the intent mode
   assert.equal(tutor.observeTerminalExecution('hepl', true, 'en').correction.suggestedCommand, 'help')
   const sentence = tutor.observeTerminalExecution('somebody show me around', true, 'en')
   assert.equal(sentence.correction.kind, 'unsupported')
-  assert.match(sentence.feedbackLines[0].text, /not a supported Softlab Terminal command/)
+  assert.match(sentence.feedbackLines[0].text, /I don't know 'somebody show me around'/)
   assert.equal(getIntentModelLoadState(), 'idle')
 })

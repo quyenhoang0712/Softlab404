@@ -138,6 +138,7 @@ const model: PipCommandHandler = ({ lang, pip, snap }) => {
       ? [
           { text: `  intent clf   ${intentMeta.selectedModel} TF-IDF word+char (${intentMeta.modelVersion} · ${intentMeta.labelCount} intents · ${intentMeta.featureCount} feats)` },
           { text: `  intent eval  val_F1=${intentMeta.validationMacroF1} · test_F1=${intentMeta.testMacroF1} · test_acc=${intentMeta.testAccuracy} (synthetic offline split)` },
+          { text: `  everyday     ${Math.round(intentMeta.everydayAccuracy * 100)}% of hand-written everyday sentences understood (never trained on)` },
         ]
       : [say(lang, '  intent clf   đang tải mô hình…', '  intent clf   model loading…', 'muted')]),
     { text: `  knowledge    Bayesian Knowledge Tracing (6 skill groups) + Adaptive Teaching LinUCB` },

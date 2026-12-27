@@ -10,8 +10,14 @@ export type TutorIntentId =
   | 'feature_discovery'
   | 'natural_language_request'
   | 'room_navigation'
+  | 'small_talk'
   | 'typo_correction'
   | 'unknown_unsupported'
+
+interface SparseRow {
+  i: number[]
+  v: number[]
+}
 
 interface ExportedIntentModel {
   modelVersion: string
@@ -32,7 +38,14 @@ interface ExportedIntentModel {
     idf: number[]
   }
   bias: number[]
-  weights: { i: number[]; v: number[] }[]
+  weights: SparseRow[]
+  /** Which command answers a question, among those its intent allows (indexes into `labels`). */
+  commands: {
+    labels: string[]
+    byIntent: Partial<Record<TutorIntentId, number[]>>
+    bias: number[]
+    weights: SparseRow[]
+  }
   metadata: {
     randomSeed: number
     datasetVersion: string
@@ -44,6 +57,8 @@ interface ExportedIntentModel {
     validationMacroF1: number
     testMacroF1: number
     testAccuracy: number
+    /** On hand-written everyday sentences, never trained on: the figure nearest to real visitors. */
+    everydayAccuracy: number
   }
 }
 
@@ -52,6 +67,8 @@ export interface IntentPrediction {
   confidence: number
   rawTopIntent: TutorIntentId
   rejected: boolean
+  /** The command that answers it, or 'say:topic' for small talk; null when out of scope, or when the question names the command. */
+  command: string | null
   topAlternatives: { intent: TutorIntentId; score: number }[]
   latencyMs: number
   /** False while the intent model is still loading; the prediction is then a safe 'unknown_unsupported'. */
@@ -108,6 +125,7 @@ function notReadyPrediction(): IntentPrediction {
     confidence: 0,
     rawTopIntent: 'unknown_unsupported',
     rejected: true,
+    command: null,
     topAlternatives: [],
     latencyMs: 0,
     modelReady: false,
@@ -132,6 +150,18 @@ function softmax(logits: number[]): number[] {
   const exps = logits.map(v => Math.exp(v - maxVal))
   const sum = exps.reduce((a, b) => a + b, 0)
   return exps.map(e => e / (sum || 1))
+}
+
+/** Linear scores of every row for a sparse feature vector. */
+function scoreRows(bias: number[], rows: SparseRow[], features: Map<number, number>): number[] {
+  return rows.map((row, c) => {
+    let score = bias[c]
+    for (let k = 0; k < row.i.length; k++) {
+      const value = features.get(row.i[k])
+      if (value !== undefined) score += value * row.v[k]
+    }
+    return score
+  })
 }
 
 /**
@@ -214,21 +244,7 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
   }
 
   // 3. Linear dot product per class
-  const logits: number[] = new Array(model.labels.length)
-  for (let c = 0; c < model.labels.length; c++) {
-    let score = model.bias[c]
-    const row = model.weights[c]
-    const idxs = row.i
-    const vals = row.v
-    for (let k = 0; k < idxs.length; k++) {
-      const fv = combined.get(idxs[k])
-      if (fv !== undefined) {
-        score += fv * vals[k]
-      }
-    }
-    logits[c] = score
-  }
-
+  const logits = scoreRows(model.bias, model.weights, combined)
   const probs = softmax(logits)
   const ranked = probs
     .map((score, idx) => ({ intent: model.labels[idx], score }))
@@ -237,12 +253,19 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
   const top = ranked[0]
   const rejected = top.score < model.confidenceThreshold
   const finalIntent: TutorIntentId = rejected ? 'unknown_unsupported' : top.intent
+  const allowed = model.commands.byIntent[finalIntent]
+  let command: string | null = null
+  if (allowed?.length) {
+    const scores = scoreRows(model.commands.bias, model.commands.weights, combined)
+    command = model.commands.labels[allowed.reduce((best, i) => (scores[i] > scores[best] ? i : best))]
+  }
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
 
   return {
     intent: finalIntent,
     confidence: Number(top.score.toFixed(5)),
     rawTopIntent: top.intent,
+    command,
     rejected,
     topAlternatives: ranked.slice(0, 3).map(r => ({
       intent: r.intent,

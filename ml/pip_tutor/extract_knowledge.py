@@ -8,12 +8,11 @@ pipeline never invents non-existent Softlab commands.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WEB_SRC = ROOT / "web" / "src"
+WEB = ROOT / "web"
 OUT_PATH = Path(__file__).resolve().parent / "data" / "terminal_knowledge.json"
 
 
@@ -23,32 +22,24 @@ def main() -> None:
       const { build } = require('esbuild');
       (async () => {
         const { outputFiles } = await build({
-          stdin: { contents: "export * from './src/config/commandNames'; export * from './src/pip/commands/registry'", resolveDir: process.cwd() },
+          stdin: { contents: "export * from './src/config/commandNames'; export * from './src/pip/commands/registry'; export { ROOM_REGISTRY } from './src/rooms/registry'", resolveDir: process.cwd() },
           bundle: true, write: false, format: 'esm',
         });
         const registry = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
-        console.log(JSON.stringify([registry.TOP_LEVEL_COMMANDS, registry.PIP_SUBCOMMANDS, registry.commandRegistry.map(c => c.path)]));
+        console.log(JSON.stringify([registry.TOP_LEVEL_COMMANDS, registry.PIP_SUBCOMMANDS, registry.commandRegistry.map(c => c.path),
+          registry.ROOM_REGISTRY.map(({ id, code, slug, status }) => ({ id, code, slug, status }))]));
       })();
     """
-    names, all_pip_subcommands, paths = json.loads(subprocess.check_output(
-        ["node", "-e", script], cwd=WEB_SRC.parent, text=True,
+    names, all_pip_subcommands, paths, rooms = json.loads(subprocess.check_output(
+        ["node", "-e", script], cwd=WEB, text=True,
     ))
     public_commands = [name for name in names if name != "secret"]
-
-    registry_src = (WEB_SRC / "rooms" / "registry.ts").read_text(encoding="utf-8")
-    rooms = []
-    for room_id, code, slug, status in re.findall(
-        r"id:\s*'([^']+)',\s*code:\s*'([^']+)',\s*slug:\s*'([^']+)'.*?status:\s*'([^']+)'",
-        registry_src,
-        flags=re.S,
-    ):
-        rooms.append({"id": room_id, "code": code, "slug": slug, "status": status})
 
     knowledge = {
         "schema_version": "1.0.0",
         "source_files": [
-            "web/src/config/commandNames.ts",
-            "web/src/rooms/registry.ts",
+            "shared/commandNames.mjs",
+            "shared/rooms.mjs",
             "web/src/pip/commands/registry.ts",
         ],
         "public_top_level_commands": public_commands,
