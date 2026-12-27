@@ -176,7 +176,7 @@ test('muted, PIP does not greet', async ({ page }) => {
   await reloadTerminal(page)
   await expect(page.locator('.pip-creature')).toBeVisible()
   // Longer than PIP ever takes to come in and speak.
-  await page.waitForTimeout(3500)
+  await page.waitForTimeout(5000)
   await expect(bubble(page)).toHaveCount(0)
 })
 

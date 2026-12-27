@@ -19,9 +19,9 @@ import type { PipRefs } from './refs'
 
 /** A moment for the Terminal to settle after its boot, before PIP comes in. */
 const ENTRANCE_DELAY_MS = 380
-const ENTRANCE_RUN_SEC = 1.8
+const ENTRANCE_RUN_SEC = 3.2
 /** PIP speaks when it arrives, or after this long if something held it up on the way. */
-const ENTRANCE_LIMIT_MS = 2500
+const ENTRANCE_LIMIT_MS = 3800
 const CHEER_MS = 4000
 /** PIP's run to the button it presses; the pressing and typing after it are in usePressedCommand. */
 const PIP_PRESS_RUN_SEC = 3
