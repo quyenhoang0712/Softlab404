@@ -11,7 +11,7 @@ import {
 import { useI18n, type Dictionary, type Lang } from '../../../i18n'
 import { useWebcam, type FacingMode, type Webcam } from '../../../camera/useWebcam'
 import type { GestureSnapshot } from '../../../camera/vision/gesture'
-import type { WorkspaceId } from './interactions'
+import type { InteractiveId, WorkspaceId } from './interactions'
 import type { Daypart, LightingMode } from '../../../scene/lighting'
 import {
   DEFAULT_SETTINGS,
@@ -52,8 +52,11 @@ export interface VisionContextValue {
   registerCompositeCanvas: (canvas: HTMLCanvasElement | null, expectedExisting?: HTMLCanvasElement | null) => void
   registerOverlayCanvas: (canvas: HTMLCanvasElement | null, expectedExisting?: HTMLCanvasElement | null) => void
   facing: FacingMode
+  /** The object whose popup is open. */
+  openedObject: InteractiveId | null
+  /** The workspace that object belongs to. */
   activeWorkspace: WorkspaceId | null
-  openWorkspace: (workspace: WorkspaceId) => void
+  openObject: (id: InteractiveId) => void
   closeWorkspace: () => void
   clock24h: boolean
   setClock24h: (use24h: boolean) => void
@@ -99,7 +102,7 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
   const media = useVisionMedia()
   // These run their effects in the order they had inline: the studio and workspace effects, the daypart
   // broadcast, then the camera pipeline.
-  const { expanded, setExpanded, activeWorkspace, openWorkspace, closeWorkspace } = useVisionWorkspace({
+  const { expanded, setExpanded, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
     controls, studioEnabled, webcam, media,
   })
   const {
@@ -140,8 +143,9 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     registerCompositeCanvas,
     registerOverlayCanvas,
     facing: webcam.facing,
+    openedObject,
     activeWorkspace,
-    openWorkspace,
+    openObject,
     closeWorkspace,
     clock24h,
     setClock24h,
@@ -176,8 +180,9 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     retryTracking,
     registerCompositeCanvas,
     registerOverlayCanvas,
+    openedObject,
     activeWorkspace,
-    openWorkspace,
+    openObject,
     closeWorkspace,
     clock24h,
     setClock24h,

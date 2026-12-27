@@ -12,7 +12,7 @@ import type { FallenItem } from '../../../scene/useLabMischief'
 import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
-import { INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from './interactions'
+import { INTERACTIVE_REGISTRY, objectOfWorkspace, type InteractiveId } from './interactions'
 import { PipBattery } from './PipBattery'
 import { FixBoxes } from './FixBoxes'
 import { usePipRoomTour } from './usePipRoomTour'
@@ -135,7 +135,7 @@ function VisionRoomShell({
   const [percent, setPercent] = useState(100)
   const [full, setFull] = useState(false)
   const [fullError, setFullError] = useState('')
-  const [roomToast, setRoomToast] = useState<{ text: string; action?: { label: string; onClick: () => void } } | null>(null)
+  const [roomToast, setRoomToast] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
   const [copiedFallbackUrl, setCopiedFallbackUrl] = useState<'idle' | 'copied' | 'error'>('idle')
   const [hoveredObject, setHoveredObject] = useState<InteractiveId | null>(null)
@@ -248,9 +248,9 @@ function VisionRoomShell({
   const exitRef = useRef(handleExit)
   exitRef.current = handleExit
 
-  const showRoomToast = useCallback((text: string, action?: { label: string; onClick: () => void }) => {
+  const showRoomToast = useCallback((text: string) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    setRoomToast({ text, action })
+    setRoomToast(text)
     toastTimerRef.current = window.setTimeout(() => {
       setRoomToast(null)
       toastTimerRef.current = null
@@ -281,6 +281,9 @@ function VisionRoomShell({
     if (!inRoom || !pipTalks) setPipSpeech(null)
   }, [inRoom, pipTalks])
 
+  // What PIP answers to a click on its dock: said once the dock's popup is closed, not behind it.
+  const heldDockLineRef = useRef<SpokenSequence | null>(null)
+
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
   const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
@@ -297,6 +300,13 @@ function VisionRoomShell({
     return true
   }, [])
 
+  useEffect(() => {
+    const line = heldDockLineRef.current
+    if (!inRoom || !line) return
+    heldDockLineRef.current = null
+    emitPipSequence(line, { urgent: true })
+  }, [inRoom, emitPipSequence])
+
   const suggestedRef = useRef(new Set<InteractiveId>())
   const idleTurnRef = useRef(0)
   const isShown = useCallback(
@@ -310,11 +320,11 @@ function VisionRoomShell({
   tourActiveRef.current = tour.active
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
-  const openWorkspaceRef = useRef(vision.openWorkspace)
-  openWorkspaceRef.current = vision.openWorkspace
-  const openFromPip = useCallback((workspace: WorkspaceId) => {
+  const openObjectRef = useRef(vision.openObject)
+  openObjectRef.current = vision.openObject
+  const openFromPip = useCallback((id: InteractiveId) => {
     setPipSpeech(null)
-    openWorkspaceRef.current(workspace)
+    openObjectRef.current(id)
   }, [])
 
   // Track stage size for responsive 3D bubble clamping (desktop & mobile)
@@ -431,7 +441,8 @@ function VisionRoomShell({
       const now = Date.now()
       const late = isLateNightHour(now)
       const favorite = late ? null : favoriteWorkspace(getPipRoomVisits())
-      if (favorite && toolAvailable(controlsRef.current, favorite)) {
+      const favoriteObject = favorite && objectOfWorkspace(favorite)
+      if (favorite && favoriteObject && toolAvailable(controlsRef.current, favorite)) {
         const name = getWorkspaceDisplayName(favorite, lang)
         emitPipSequence(
           {
@@ -440,7 +451,7 @@ function VisionRoomShell({
             style: 'nosy',
             lines: [lang === 'vi' ? `Lại ghé nè! Nay vẫn ${name} như mọi khi hả?` : `Back again! ${name} as usual?`],
           },
-          { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(favorite) } },
+          { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(favoriteObject) } },
         )
         return
       }
@@ -559,7 +570,7 @@ function VisionRoomShell({
               style: 'nosy',
               lines: [lang === 'vi' ? `${meta.name.vi} bạn chưa mở lần nào đó. Ngó thử không?` : `You’ve never opened the ${meta.name.en}. Peek?`],
             },
-            { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(meta.workspace) } },
+            { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(id) } },
           )
           return
         }
@@ -654,78 +665,13 @@ function VisionRoomShell({
     setHotspotHoveredId(null)
     setCursorPos(null)
     setPipAnchor(null)
-    if (id === 'main_computer') {
-      vision.setExpanded(true)
-      return
-    }
+    const vi = lang === 'vi'
     if (id === 'coffee' && isKnocked('mug')) {
       // Knocked over: a click mends it, like its box's button.
       requestRight('mug')
       return
     }
-    if (id === 'coffee') {
-      const nextPaused = !vision.decorativePaused
-      vision.setDecorativePaused(nextPaused)
-      showRoomToast(
-        lang === 'vi'
-          ? (nextPaused ? 'Cà phê · Đã tạm dừng hiệu ứng trang trí' : 'Cà phê · Đã bật lại hiệu ứng trang trí')
-          : (nextPaused ? 'Coffee break · Ambient motion paused' : 'Coffee break · Ambient motion resumed'),
-      )
-      return
-    }
-    if (id === 'lighting_lamp') {
-      const nextOn = !vision.lighting.deskLampOn
-      vision.setLighting({ deskLampOn: nextOn })
-      showRoomToast(
-        lang === 'vi'
-          ? `Đèn bàn: ${nextOn ? 'Bật' : 'Tắt'}`
-          : `Desk lamp: ${nextOn ? 'On' : 'Off'}`,
-        {
-          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
-          onClick: () => {
-            setRoomToast(null)
-            vision.openWorkspace('lighting_panel')
-          },
-        },
-      )
-      return
-    }
-    if (id === 'lighting_bar') {
-      const nextOn = !vision.lighting.lightBarOn
-      vision.setLighting({ lightBarOn: nextOn })
-      showRoomToast(
-        lang === 'vi'
-          ? `Thanh đèn màn hình: ${nextOn ? 'Bật' : 'Tắt'}`
-          : `Light bar: ${nextOn ? 'On' : 'Off'}`,
-        {
-          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
-          onClick: () => {
-            setRoomToast(null)
-            vision.openWorkspace('lighting_panel')
-          },
-        },
-      )
-      return
-    }
-    if (id === 'bench-lamp') {
-      const nextOn = !vision.lighting.benchLampOn
-      vision.setLighting({ benchLampOn: nextOn })
-      showRoomToast(
-        lang === 'vi'
-          ? `Đèn bàn lab: ${nextOn ? 'Bật' : 'Tắt'}`
-          : `Bench lamp: ${nextOn ? 'On' : 'Off'}`,
-        {
-          label: lang === 'vi' ? 'Chỉnh sáng' : 'Adjust',
-          onClick: () => {
-            setRoomToast(null)
-            vision.openWorkspace('lighting_panel')
-          },
-        },
-      )
-      return
-    }
-    const entry = INTERACTIVE_REGISTRY[id]
-    if (!entry) return
+    // What the click does in the room; every object then opens its popup, except the door, which leads out.
     const reaction = sceneReact.current?.(id) ?? null
     if (id === 'lab-door') {
       // The door swings open, then leads out of 01 / lab, back to the Terminal.
@@ -741,52 +687,43 @@ function VisionRoomShell({
       }, delay + 40)
       return
     }
-    if (reaction) {
-      const vi = lang === 'vi'
-      if (reaction.kind === 'pip') {
-        const line = reaction.status === 'leaving'
-          ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
-          : reaction.status === 'returning'
-            ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
-            : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
-        emitPipSequence(
-          {
-            lineId: `pip_dock_${reaction.status}`,
-            mood: reaction.status === 'leaving' ? 'happy' : 'tired',
-            style: reaction.status === 'leaving' ? 'brag' : 'blunt',
-            lines: [line],
-          },
-          {
-            urgent: true,
-            action: {
-              label: vi ? 'Chi tiết' : 'Details',
-              onClick: () => {
-                setPipSpeech(null)
-                vision.openWorkspace(entry.workspace)
-              },
-            },
-          },
-        )
-        return
+    if (id === 'coffee') {
+      const nextPaused = !vision.decorativePaused
+      vision.setDecorativePaused(nextPaused)
+      showRoomToast(
+        vi
+          ? (nextPaused ? 'Cà phê · Đã tạm dừng hiệu ứng trang trí' : 'Cà phê · Đã bật lại hiệu ứng trang trí')
+          : (nextPaused ? 'Coffee break · Ambient motion paused' : 'Coffee break · Ambient motion resumed'),
+      )
+    } else if (id === 'lighting_lamp') {
+      const nextOn = !vision.lighting.deskLampOn
+      vision.setLighting({ deskLampOn: nextOn })
+      showRoomToast(vi ? `Đèn bàn: ${nextOn ? 'Bật' : 'Tắt'}` : `Desk lamp: ${nextOn ? 'On' : 'Off'}`)
+    } else if (id === 'lighting_bar') {
+      const nextOn = !vision.lighting.lightBarOn
+      vision.setLighting({ lightBarOn: nextOn })
+      showRoomToast(vi ? `Thanh đèn màn hình: ${nextOn ? 'Bật' : 'Tắt'}` : `Light bar: ${nextOn ? 'On' : 'Off'}`)
+    } else if (id === 'bench-lamp') {
+      const nextOn = !vision.lighting.benchLampOn
+      vision.setLighting({ benchLampOn: nextOn })
+      showRoomToast(vi ? `Đèn bàn lab: ${nextOn ? 'Bật' : 'Tắt'}` : `Bench lamp: ${nextOn ? 'On' : 'Off'}`)
+    } else if (reaction?.kind === 'pip') {
+      const line = reaction.status === 'leaving'
+        ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
+        : reaction.status === 'returning'
+          ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
+          : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
+      heldDockLineRef.current = {
+        lineId: `pip_dock_${reaction.status}`,
+        mood: reaction.status === 'leaving' ? 'happy' : 'tired',
+        style: reaction.status === 'leaving' ? 'brag' : 'blunt',
+        lines: [line],
       }
-      const open = (label: string, workspace: typeof entry.workspace) => ({
-        label,
-        onClick: () => {
-          setRoomToast(null)
-          vision.openWorkspace(workspace)
-        },
-      })
-      const details = open(vi ? 'Chi tiết' : 'Details', entry.workspace)
-      const [text, action] = reactionToast(reaction, vi)
-      showRoomToast(text, action === 'details' ? details : action === 'lighting' ? open(vi ? 'Chỉnh sáng' : 'Adjust', 'lighting_panel') : undefined)
-      return
+    } else if (reaction) {
+      showRoomToast(reactionToast(reaction, vi))
     }
-    // Moves in the room, and no room to move in (no WebGL): nothing to open.
-    if (entry.workspace === 'room_action') return
-    // Everything else opens its workspace: the turntable, like the speakers, the music player; each
-    // lab station its preview.
-    vision.openWorkspace(entry.workspace)
-  }, [lang, showRoomToast, emitPipSequence, vision])
+    vision.openObject(id)
+  }, [lang, showRoomToast, vision])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
@@ -976,12 +913,7 @@ function VisionRoomShell({
       )}
       {roomToast && (
         <div className="room-action-toast" role="status" aria-live="polite">
-          <span>{roomToast.text}</span>
-          {roomToast.action && (
-            <button type="button" className="room-action-toast-btn" onClick={roomToast.action.onClick}>
-              {roomToast.action.label}
-            </button>
-          )}
+          <span>{roomToast}</span>
         </div>
       )}
 
@@ -1158,7 +1090,7 @@ function VisionRoomShell({
       </footer>
 
       <WorkspaceModal />
-      <WorkspaceHost onExitRoom={handleExit} />
+      <WorkspaceHost />
     </main>
   )
 }
@@ -1235,35 +1167,29 @@ function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: bo
     : 'Sent the tape rolling like you asked! Gotta run and hide!'
 }
 
-function reactionToast(reaction: Exclude<SceneReaction, { kind: 'pip' }>, vi: boolean): [string, 'details' | 'lighting' | null] {
+function reactionToast(reaction: Exclude<SceneReaction, { kind: 'pip' }>, vi: boolean): string {
   switch (reaction.kind) {
     case 'blind': {
       const step = reaction.closure <= 0 ? (vi ? 'Mở' : 'Open') : reaction.closure < 0.9 ? (vi ? 'Nửa chừng · 50%' : 'Half · 50%') : (vi ? 'Đóng · 95%' : 'Closed · 95%')
-      return [vi ? `Rèm cửa sổ: ${step}` : `Window blind: ${step}`, 'lighting']
+      return vi ? `Rèm cửa sổ: ${step}` : `Window blind: ${step}`
     }
     case 'chair': {
       const name = (vi ? CHAIR_POSE_NAMES.vi : CHAIR_POSE_NAMES.en)[reaction.pose] ?? ''
-      return [vi ? `Ghế xoay → ${name}` : `Office chair → ${name}`, null]
+      return vi ? `Ghế xoay → ${name}` : `Office chair → ${name}`
     }
     case 'drawer':
-      return [vi ? (reaction.open ? 'Ngăn kéo bàn: Mở' : 'Ngăn kéo bàn: Đóng') : (reaction.open ? 'Desk drawer: Open' : 'Desk drawer: Closed'), null]
+      return vi ? (reaction.open ? 'Ngăn kéo bàn: Mở' : 'Ngăn kéo bàn: Đóng') : (reaction.open ? 'Desk drawer: Open' : 'Desk drawer: Closed')
     case 'plant':
-      return [vi ? 'Cây lưỡi hổ · Đã tưới nước' : 'Snake plant · Watered', null]
+      return vi ? 'Cây lưỡi hổ · Đã tưới nước' : 'Snake plant · Watered'
     case 'car':
-      return [vi ? 'Porsche 911 · Đã khoá xe' : 'Porsche 911 · Locked', 'details']
+      return vi ? 'Porsche 911 · Đã khoá xe' : 'Porsche 911 · Locked'
     case 'arm':
-      return [vi ? 'Tay robot · Đang kiểm tra bo mạch' : 'Robot arm · Checking the board', 'details']
+      return vi ? 'Tay robot · Đang kiểm tra bo mạch' : 'Robot arm · Checking the board'
     case 'solder':
-      return [
-        vi ? (reaction.on ? 'Trạm hàn: Bật · mỏ hàn đang nóng' : 'Trạm hàn: Tắt · mỏ hàn đang nguội') : (reaction.on ? 'Soldering station: On · tip heating' : 'Soldering station: Off · tip cooling'),
-        'details',
-      ]
+      return vi ? (reaction.on ? 'Trạm hàn: Bật · mỏ hàn đang nóng' : 'Trạm hàn: Tắt · mỏ hàn đang nguội') : (reaction.on ? 'Soldering station: On · tip heating' : 'Soldering station: Off · tip cooling')
     case 'pcb':
-      return [
-        vi ? (reaction.on ? 'Bo mạch: Power Test bật · TX/RX nhấp nháy' : 'Bo mạch: Power Test tắt') : (reaction.on ? 'PCB: Power test on · TX/RX blinking' : 'PCB: Power test off'),
-        'details',
-      ]
+      return vi ? (reaction.on ? 'Bo mạch: Power Test bật · TX/RX nhấp nháy' : 'Bo mạch: Power Test tắt') : (reaction.on ? 'PCB: Power test on · TX/RX blinking' : 'PCB: Power test off')
     case 'door':
-      return [vi ? 'Rời phòng lab' : 'Leaving the lab', null]
+      return vi ? 'Rời phòng lab' : 'Leaving the lab'
   }
 }

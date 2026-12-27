@@ -160,7 +160,7 @@ export function MobileInteractionDock({
             const active =
               (item.kind === 'studio' && vision.expanded) ||
               (item.kind === 'focus' && isFocused) ||
-              (item.kind === 'object' && vision.activeWorkspace === item.workspace)
+              (item.kind === 'object' && vision.openedObject === item.objectId)
 
             const disabled = item.kind === 'focus' && (!ready || failed)
             const text = item.kind === 'focus' && isFocused

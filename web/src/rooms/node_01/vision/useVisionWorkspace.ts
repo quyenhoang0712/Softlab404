@@ -3,12 +3,12 @@ import { softlabCore } from '../../../core'
 import { track } from '../../../analytics/events'
 import { toolAvailable, type usePublicControls } from '../../../config/publicControls'
 import type { Webcam } from '../../../camera/useWebcam'
-import type { WorkspaceId } from './interactions'
+import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
 
 /**
- * Which workspace is open: Vision Studio, which owns the camera, or one of the room's other tools. Closing the
- * studio releases the camera and resumes it on reopen; opening and closing a tool are reported.
+ * What is open over the room: Vision Studio, which owns the camera, or the popup of a clicked object. Closing the
+ * studio releases the camera and resumes it on reopen; opening and closing an object's workspace are reported.
  */
 export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
   controls: ReturnType<typeof usePublicControls>['controls']
@@ -18,15 +18,16 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
 }) {
   const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef } = media
   const [studioOpen, setStudioOpen] = useState(false)
-  const [requestedWorkspace, setActiveWorkspace] = useState<WorkspaceId | null>(null)
+  const [requestedObject, setRequestedObject] = useState<InteractiveId | null>(null)
   const expanded = studioOpen && studioEnabled
-  const activeWorkspace = requestedWorkspace && toolAvailable(controls, requestedWorkspace) ? requestedWorkspace : null
+  const openedObject = requestedObject && toolAvailable(controls, INTERACTIVE_REGISTRY[requestedObject].workspace) ? requestedObject : null
+  const activeWorkspace = openedObject ? INTERACTIVE_REGISTRY[openedObject].workspace : null
   const resumeCameraOnReopenRef = useRef(false)
   const setExpanded = useCallback((open: boolean) => setStudioOpen(open && studioEnabled), [studioEnabled])
   useEffect(() => {
     if (!studioEnabled) setStudioOpen(false)
-    if (requestedWorkspace && !activeWorkspace) setActiveWorkspace(null)
-  }, [studioEnabled, requestedWorkspace, activeWorkspace])
+    if (requestedObject && !openedObject) setRequestedObject(null)
+  }, [studioEnabled, requestedObject, openedObject])
 
   // Strict Vision Studio camera lifecycle: stop tracks, clear stale frames, and release
   // MediaPipe/gesture resources when exiting Vision Studio; restart if it was live on reopen.
@@ -52,7 +53,8 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
       void webcam.start()
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
-  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace
+  // The chair, the drawer and the plant are no tools: their popups are not reported as one.
+  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()
@@ -85,20 +87,15 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
     }
   },[displayedTool])
 
-  const openWorkspace = useCallback((workspace: WorkspaceId) => {
-    if (!toolAvailable(controls, workspace)) return
-    if (workspace === 'vision_workspace') {
-      setActiveWorkspace(null)
-      setExpanded(true)
-      return
-    }
+  const openObject = useCallback((id: InteractiveId) => {
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace)) return
     setExpanded(false)
-    setActiveWorkspace(workspace)
+    setRequestedObject(id)
   }, [controls, setExpanded])
 
   const closeWorkspace = useCallback(() => {
-    setActiveWorkspace(null)
+    setRequestedObject(null)
   }, [])
 
-  return { expanded, setExpanded, activeWorkspace, openWorkspace, closeWorkspace }
+  return { expanded, setExpanded, openedObject, activeWorkspace, openObject, closeWorkspace }
 }

@@ -30,13 +30,7 @@ export type InteractiveId =
   | 'desk-drawer'
   | 'office-chair'
 
-/** The lab's hands-on stations: each opens its own workspace (a shared preview, for now). */
-export type StationId = Extract<
-  InteractiveId,
-  | 'robot-arm' | 'pcb-bench' | 'soldering-station' | 'multimeter' | 'oscilloscope' | 'whiteboard' | 'pegboard' | 'pip-dock' | 'porsche-911'
-  | 'bench-notebook'
->
-
+/** The lab's hands-on stations: each has a workspace of its own. */
 export type StationWorkspaceId =
   | 'station_robot_arm'
   | 'station_pcb_bench'
@@ -63,7 +57,7 @@ export type WorkspaceId =
   | 'changelog'
   | 'coffee_break'
   | 'lab_exit'
-  /** Something in the room moves or changes where it is (the chair, the drawer, the plant): no panel. */
+  /** Something in the room moves or changes where it is (the chair, the drawer, the plant): not a tool of its own. */
   | 'room_action'
   | StationWorkspaceId
 
@@ -480,27 +474,9 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
 
 export const INTERACTIVE_LIST: readonly InteractiveMeta[] = Object.values(INTERACTIVE_REGISTRY)
 
-/** Each station's workspace. All share one light preview for now; each gets its own tool later. */
-export const STATION_WORKSPACES: Record<StationId, StationWorkspaceId> = {
-  'robot-arm': 'station_robot_arm',
-  'pcb-bench': 'station_pcb_bench',
-  'soldering-station': 'station_soldering_station',
-  multimeter: 'station_multimeter',
-  oscilloscope: 'station_oscilloscope',
-  whiteboard: 'station_whiteboard',
-  pegboard: 'station_pegboard',
-  'pip-dock': 'station_pip_dock',
-  'porsche-911': 'station_porsche_911',
-  'bench-notebook': 'station_bench_notebook',
-}
-
-/** The station a workspace belongs to, or null for any other workspace. */
-export function stationOfWorkspace(workspace: WorkspaceId | null): StationId | null {
-  if (!workspace) return null
-  for (const [station, ws] of Object.entries(STATION_WORKSPACES) as [StationId, StationWorkspaceId][]) {
-    if (ws === workspace) return station
-  }
-  return null
+/** The object that stands for a workspace: the first one listed when several share it. */
+export function objectOfWorkspace(workspace: WorkspaceId): InteractiveId | null {
+  return INTERACTIVE_LIST.find(meta => meta.workspace === workspace)?.id ?? null
 }
 
 export type DockItem =

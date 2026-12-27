@@ -31,7 +31,7 @@ import {
 import type { Lang } from '../../../i18n'
 import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, type InteractiveIconName, type InteractiveId } from './interactions'
 
-export function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; size?: number }) {
+function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; size?: number }) {
   const props = { size, strokeWidth: 1.75, 'aria-hidden': true as const }
   switch (name) {
     case 'monitor':

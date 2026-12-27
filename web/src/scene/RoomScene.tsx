@@ -385,7 +385,8 @@ export default function RoomScene(props: SceneProps) {
     rewards: pip.snapshot.sampleCount,
     anim: pip.currentAnimation,
   }
-  const active = !props.paused || props.vision.activeWorkspace === 'lighting_panel'
+  // Behind an object's popup the room still draws on demand, so what the click did (a lamp, the blind, the chair) shows.
+  const active = !props.paused || props.vision.openedObject !== null
   const coarse = typeof window !== 'undefined' && coarsePointer()
 
   return (<>

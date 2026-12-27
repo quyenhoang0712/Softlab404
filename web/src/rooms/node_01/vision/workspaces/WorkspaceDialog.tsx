@@ -14,7 +14,7 @@ interface WorkspaceDialogProps {
   parentAction?: { label: string; onClick: () => void }
   headerExtra?: ReactNode
   footer?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }
 
 export function WorkspaceDialog({

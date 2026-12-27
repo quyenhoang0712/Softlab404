@@ -9,8 +9,9 @@ export interface ModelCredit {
 }
 
 /**
- * Sources of the bought models, shown in the Deployment Journal: every CC BY one must be credited
- * where visitors can see it. Authors, licences and links come from each file's own glTF metadata.
+ * Sources of the bought models. Every CC BY one must be credited where visitors can see it; no page shows
+ * them since the Deployment Journal was removed, so the notebook's next popup has to. Authors, licences
+ * and links come from each file's own glTF metadata.
  */
 export const MODEL_CREDITS: readonly ModelCredit[] = [
   { file: 'office_monitor__workstation_monitor.glb', model: 'Office Monitor / Workstation Monitor', author: 'DatSketch', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-monitor-workstation-monitor-6a7b0147890242418a49f6db26657ab4' },
@@ -19,7 +20,7 @@ export const MODEL_CREDITS: readonly ModelCredit[] = [
   // Source not confirmed yet: both files were optimised with glTF-Transform, which dropped their
   // glTF metadata (no author, licence or link left in them), and no record of where they came from
   // is in the repository. Until one is confirmed they carry no author, licence or link, and the
-  // Deployment Journal says "source being verified"; fill in all three together once it is.
+  // credit is to say "source being verified"; fill in all three together once it is.
   { file: 'macbook/source/ASSET.glb', model: 'MacBook' },
   { file: 'mac-studio/source/mac studio2.glb', model: 'Mac Studio' },
   { file: 'turntable.glb', model: 'Turntable', author: 'Mazou', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/turntable-f4a60d727e6c47818f71f312c5b9f78b' },

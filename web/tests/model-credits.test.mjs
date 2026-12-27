@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { build } from 'esbuild'
 
@@ -45,9 +44,4 @@ test('the snake plant (CC BY-NC-ND: no derivatives) is shown as its author made 
   const credit = MODEL_CREDITS.find(c => c.file === fileOf(PROP_SPECS.snakePlant.url))
   assert.equal(credit.license, 'CC BY-NC-ND 4.0')
   assert.equal(PROP_SPECS.snakePlant.materials, undefined)
-})
-
-test('the Deployment Journal lists the model credits', async () => {
-  const source = await readFile(new URL('../src/rooms/node_01/vision/workspaces/ChangelogModal.tsx', import.meta.url), 'utf8')
-  assert.match(source, /MODEL_CREDITS\.map/)
 })

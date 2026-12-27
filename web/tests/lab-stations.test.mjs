@@ -12,7 +12,7 @@ const { outputFiles } = await build({
       export { glbSource } from './src/scene/loadGlbProp';
       export * as layout from './src/scene/workstationLayout';
       export * as map from './src/scene/buddyMap';
-      export { INTERACTIVE_REGISTRY, STATION_WORKSPACES, stationOfWorkspace } from './src/rooms/node_01/vision/interactions';
+      export { INTERACTIVE_REGISTRY, objectOfWorkspace } from './src/rooms/node_01/vision/interactions';
       export * as T from 'three';
     `,
     resolveDir: process.cwd(),
@@ -24,7 +24,7 @@ const { outputFiles } = await build({
 })
 const {
   makeRoom, createDeskBuddy, findInteractiveTarget, shown, targetAlong, mountGlbProps, PROP_SPECS, glbSource, layout, map,
-  INTERACTIVE_REGISTRY, STATION_WORKSPACES, stationOfWorkspace, T,
+  INTERACTIVE_REGISTRY, objectOfWorkspace, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 const NEW_IDS = [
@@ -114,7 +114,7 @@ test('the new lab objects are registered with bilingual names, descriptions and 
     },
   )
   // The turntable shares the speakers' music player; the door leads out; each station opens its
-  // own workspace (one shared preview for now).
+  // own workspace.
   assert.equal(INTERACTIVE_REGISTRY.turntable.workspace, INTERACTIVE_REGISTRY.speakers.workspace)
   assert.equal(INTERACTIVE_REGISTRY['lab-door'].workspace, 'lab_exit')
   // The bench lamp is a lamp: like the desk lamp, a click switches it, and its panel is the lighting one.
@@ -122,13 +122,13 @@ test('the new lab objects are registered with bilingual names, descriptions and 
   const workspaces = new Set()
   for (const id of STATIONS) {
     const ws = INTERACTIVE_REGISTRY[id].workspace
-    assert.equal(ws, STATION_WORKSPACES[id])
-    assert.equal(stationOfWorkspace(ws), id)
+    assert.equal(objectOfWorkspace(ws), id)
     workspaces.add(ws)
   }
   assert.equal(workspaces.size, STATIONS.length)
-  assert.equal(stationOfWorkspace('music_player'), null)
-  assert.equal(stationOfWorkspace(null), null)
+  // Shared by the speakers and the turntable: the first one listed stands for it. No object opens the jersey display.
+  assert.equal(objectOfWorkspace('music_player'), 'speakers')
+  assert.equal(objectOfWorkspace('jersey_display'), null)
 })
 
 test('objects are named for what they are; the description and tooltip name the app they open', () => {
