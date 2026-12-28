@@ -15,7 +15,11 @@ export async function watch(page: Page): Promise<Problems> {
   page.on('response', r => {
     if (r.status() >= 400 && !r.url().includes('/api/')) problems.failed.push(`${r.status()} ${r.url()}`)
   })
-  page.on('requestfailed', r => problems.failed.push(`failed ${r.url()}`))
+  page.on('requestfailed', r => {
+    // A music file let go of once its length is read, or when its song stops, counts as aborted.
+    if (r.url().startsWith('blob:') && r.failure()?.errorText === 'net::ERR_ABORTED') return
+    problems.failed.push(`failed ${r.url()}`)
+  })
   // No database here: the API says it is not configured, the way a fresh local checkout does.
   await page.route('**/api/**', route =>
     route.request().url().includes('/api/site/config')

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Blocks, ChevronDown, ChevronUp, Ungroup, X } from 'lucide-react'
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
-import { COMES_APART, FACES_YOU, INTERACTIVE_REGISTRY, type InteractiveId } from '../interactions'
+import { COMES_APART, INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../interactions'
 import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
@@ -57,7 +57,7 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
   const vi = lang === 'vi'
   const hint = (
     <span className={`object-view-hint${apart && part ? ' is-part' : ''}`} role="status">
-      {apart ? part?.[lang] ?? (vi ? 'Chỉ vào từng mảnh' : 'Point at a piece') : onApart && !FACES_YOU.has(object) && (vi ? 'Kéo để xoay' : 'Drag to turn')}
+      {apart ? part?.[lang] ?? (vi ? 'Chỉ vào từng mảnh' : 'Point at a piece') : onApart && !STAYS_PUT.has(object) && (vi ? 'Kéo để xoay' : 'Drag to turn')}
     </span>
   )
   const takeApart = onApart && COMES_APART.has(object) && (

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { COMES_APART, INTERACTIVE_LIST, LOOK_AT, NO_POPUP, OBJECT_PANELS, ZOOM_TO } from '../src/rooms/node_01/vision/interactions'
+import { COMES_APART, INTERACTIVE_LIST, LOOK_AT, NO_POPUP, OBJECT_PANELS, STAYS_PUT, ZOOM_TO } from '../src/rooms/node_01/vision/interactions'
 import { MODEL_CREDITS } from '../src/scene/modelCredits'
 import { openTerminal, run, watch } from './helpers'
 
@@ -33,6 +33,13 @@ async function hover(page: Page, point: { x: number; y: number }, name: string) 
     }
     throw new Error(`no ${name} under the pointer`)
   }).toPass({ timeout: 30_000 })
+}
+
+/** 80 seconds of silence: empty MPEG frames of 26 ms, 128 kbit/s at 44.1 kHz. */
+function silentMp3() {
+  const frame = Buffer.alloc(417)
+  frame.set([0xff, 0xfb, 0x90, 0x64])
+  return Buffer.concat(Array.from({ length: 3070 }, () => frame))
 }
 
 async function joinLab(page: Page) {
@@ -139,6 +146,32 @@ test('join lab opens the room, and objects drawn by their models take hover and 
 
   // Every other object opens its popup, but the door, which leads out, those that come out of the room, and those that act on the spot. Music plays on.
   const music = page.locator('.hud-music-btn')
+  // There is no music but the visitor's own.
+  await music.dispatchEvent('click')
+  await expect(page.locator('.room-action-toast')).toContainText('Add music to listen')
+  await expect(music).toHaveAttribute('aria-pressed', 'false')
+  await press(page, 'Vinyl Turntable')
+  const deck = page.getByRole('region', { name: 'Vinyl Turntable', exact: true })
+  await expect(deck.getByText('Add music to listen')).toBeVisible()
+  await deck.getByLabel('Choose mp3 files from device').setInputFiles([
+    { name: 'Nujabes - Feather.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
+    { name: 'rec_0042.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
+  ])
+  await expect(deck.locator('.turntable-group-name')).toHaveText(['Nujabes', 'Unknown artist'])
+  await deck.getByRole('button', { name: 'Edit rec 0042' }).click()
+  await deck.getByLabel('Artist', { exact: true }).fill('Bonobo')
+  await deck.getByLabel('Artist', { exact: true }).press('Enter')
+  await expect(deck.locator('.turntable-group-name')).toHaveText(['Bonobo', 'Nujabes'])
+  // Folded, the panel keeps what plays and puts the list out of reach.
+  await deck.getByRole('button', { name: 'Minimize panel' }).click()
+  const fold = deck.locator('.turntable-fold')
+  await expect(fold).toHaveCSS('height', '0px')
+  await expect(fold).toHaveJSProperty('inert', true)
+  await expect(deck.getByRole('button', { name: 'Next track' })).toBeVisible()
+  await deck.getByRole('button', { name: 'Expand panel' }).click()
+  await expect(fold).toHaveJSProperty('inert', false)
+  await deck.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
   await music.dispatchEvent('click')
   await expect(music).toHaveAttribute('aria-pressed', 'true')
   for (const { id, name } of INTERACTIVE_LIST) {
@@ -164,23 +197,23 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await music.dispatchEvent('click')
   await expect(music).toHaveAttribute('aria-pressed', 'false')
 
-  // The Porsche and the plant are just to look at: they come out of the room, with their name and a way back, and turn under the hand.
+  // The Porsche and the plant are just to look at: they come out of the room, with their name and a way back, and all but two turn under the hand.
   for (const [name, leave] of [['Porsche 911', 'button'], ['Robotic Arm', 'button'], ['Coffee', 'button'], ['Vinyl Turntable', 'button'], ['AI Research Whiteboard', 'button'], ['Snake Plant', 'Escape']] as const) {
     await press(page, name)
     await expect(page.locator('.lab.view-focused')).toBeVisible()
     const label = page.getByRole('region', { name, exact: true })
-    await expect(label.getByRole('heading')).toHaveText(name)
+    await expect(label.getByRole('heading', { level: 2 })).toHaveText(name)
     const picture = () => page.locator('.scene-viewport canvas:not(.room-behind)').evaluate(c => (c as HTMLCanvasElement).toDataURL())
+    const { id } = INTERACTIVE_LIST.find(meta => meta.name.en === name)!
     const before = await picture()
     await page.mouse.move(600, 400)
     await page.mouse.down()
     await page.mouse.move(760, 430, { steps: 3 })
     await page.mouse.up()
-    // The board only faces you: it is there to be read.
-    if (name === 'AI Research Whiteboard') expect(await picture()).toBe(before)
+    // The board is there to be read and the turntable to play: neither turns.
+    if (STAYS_PUT.has(id)) expect(await picture()).toBe(before)
     else await expect.poll(async () => (await picture()) === before).toBe(false)
     await expect(dialogs).toHaveCount(0)
-    const { id } = INTERACTIVE_LIST.find(meta => meta.name.en === name)!
     // The car and the arm come apart, say which piece is tapped, and go back together; the others stay whole.
     await expect(label.getByRole('button', { name: 'Take apart' })).toHaveCount(COMES_APART.has(id) ? 1 : 0)
     if (COMES_APART.has(id)) {

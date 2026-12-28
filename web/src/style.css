@@ -2396,8 +2396,11 @@ button:disabled {
   cursor: default;
 }
 
+/* It stands on its bottom edge: as the playlist folds, the rest slides down. The turntable above follows its height. */
 .object-view.is-turntable {
+  --fold: 380ms cubic-bezier(0.32, 0.72, 0, 1);
   width: min(500px, calc(100% - 24px));
+  transition: width var(--fold);
 }
 
 .object-view.is-turntable.is-small {
@@ -2406,7 +2409,6 @@ button:disabled {
 
 .turntable-panel {
   display: grid;
-  gap: 10px;
 }
 
 .turntable-now {
@@ -2441,6 +2443,7 @@ button:disabled {
 }
 
 .turntable-volume {
+  margin-top: 10px;
   flex-wrap: nowrap;
   gap: 8px;
 }
@@ -2449,6 +2452,37 @@ button:disabled {
   flex: 1;
   min-width: 0;
   accent-color: var(--popup-lit);
+}
+
+.turntable-fold {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  transition: grid-template-rows var(--fold, 0s), opacity var(--fold, 0s);
+}
+
+.turntable-fold.is-folded {
+  grid-template-rows: minmax(0, 0fr);
+  opacity: 0;
+}
+
+/* Wider than the page by what a focus ring takes. */
+.turntable-fold-clip {
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: hidden;
+}
+
+.turntable-fold-page {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .object-view.is-turntable {
+    --fold: 0s;
+  }
 }
 
 .turntable-playlist {

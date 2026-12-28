@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as T from 'three'
-import { FACES_YOU, type InteractiveId } from '../rooms/node_01/vision/interactions'
+import { STAYS_PUT, type InteractiveId } from '../rooms/node_01/vision/interactions'
 import { apartTurn, dragged, firstTurn, HELD_LAYER, heldTransform, takeOut, type HeldObject, type Turn } from './heldObject'
 import { explode, type Exploded, type PartName } from './explode'
 import { reducedMotion, type FrameInsets, type View } from './roomView'
@@ -104,7 +104,7 @@ export function useHeldObject({ holding, view, id, apart, covered, room, scene, 
   useEffect(() => {
     if (!holding) return
     const canvas = gl.domElement
-    if (FACES_YOU.has(id)) {
+    if (STAYS_PUT.has(id)) {
       canvas.classList.add('is-fixed')
       return () => canvas.classList.remove('is-fixed')
     }

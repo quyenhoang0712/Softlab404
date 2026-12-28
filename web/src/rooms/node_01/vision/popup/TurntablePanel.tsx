@@ -64,7 +64,7 @@ function TrackEditor({ track, artists, vi, onDone }: {
   )
 }
 
-/** What plays, and the playlist under it. `small` leaves only what plays and its buttons. */
+/** What plays, and the playlist under it. `small` folds the playlist away. */
 export function TurntablePanel({
   compact = false,
   small = false,
@@ -207,122 +207,128 @@ export function TurntablePanel({
         </div>
       )}
 
-      {!small && <div className="turntable-playlist">
-        <div className="turntable-playlist-head">
-          <h3 className="turntable-playlist-title">
-            Playlist{hasTracks ? ` (${tracks.length})` : ''}
-          </h3>
-          <div className="popup-row turntable-playlist-actions">
+      <div className={`turntable-fold${small ? ' is-folded' : ''}`} inert={small}>
+        <div className="turntable-fold-clip">
+          <div className="turntable-fold-page">
+            <div className="turntable-playlist">
+              <div className="turntable-playlist-head">
+                <h3 className="turntable-playlist-title">
+                  Playlist{hasTracks ? ` (${tracks.length})` : ''}
+                </h3>
+                <div className="popup-row turntable-playlist-actions">
+                  {hasTracks && (
+                    <button
+                      type="button"
+                      className="popup-btn turntable-action-btn"
+                      aria-pressed={order === 'interleaved' && playing}
+                      onClick={() => musicEngine.playAll(leadIn())}
+                      title={vi ? 'Phát xen kẽ các nghệ sĩ' : 'Play the artists in turn'}
+                    >
+                      <ListMusic size={13} aria-hidden="true" />
+                      <span>{vi ? 'Phát tất cả' : 'Play all'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`popup-btn turntable-action-btn${!hasTracks ? ' is-primary' : ''}`}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    <span>{vi ? 'Thêm nhạc' : 'Add music'}</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".mp3,audio/mpeg"
+                    multiple
+                    hidden
+                    aria-label={vi ? 'Chọn file mp3 từ máy' : 'Choose mp3 files from device'}
+                    onChange={e => {
+                      void handleFilesSelected(e.currentTarget.files)
+                      e.currentTarget.value = ''
+                    }}
+                  />
+                </div>
+              </div>
+
+              {notice && (
+                <p className="popup-muted turntable-notice" role="status">
+                  {notice}
+                </p>
+              )}
+
+              {hasTracks && (
+                <div ref={listRef} className="turntable-playlist-list">
+                  {groups.map(group => (
+                    <div key={group.key} className="turntable-group">
+                      <div className="turntable-group-head">
+                        <span className="turntable-group-name">{group.artist || unknown}</span>
+                        <span className="turntable-group-count">{group.tracks.length}</span>
+                      </div>
+                      <ul className="turntable-tracks">
+                        {group.tracks.map(track => {
+                          const isCurrent = current?.id === track.id
+                          if (editing === track.id) {
+                            return (
+                              <li key={track.id} className="turntable-track-row">
+                                <TrackEditor track={track} artists={artists} vi={vi} onDone={next => void finishEdit(track.id, next)} />
+                              </li>
+                            )
+                          }
+                          return (
+                            <li key={track.id} className={`turntable-track-row${isCurrent ? ' is-active' : ''}`}>
+                              <button
+                                type="button"
+                                className="turntable-track-btn"
+                                aria-current={isCurrent ? 'true' : undefined}
+                                onClick={() => musicEngine.playTrack(track.id, leadIn())}
+                                title={track.title}
+                              >
+                                <span className="turntable-track-icon" aria-hidden="true">
+                                  {isCurrent && playing ? <Volume2 size={12} /> : <Play size={11} />}
+                                </span>
+                                <span className="turntable-track-name">{track.title}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="turntable-track-act"
+                                data-edit={track.id}
+                                onClick={() => {
+                                  setEdited(null)
+                                  setEditing(track.id)
+                                }}
+                                aria-label={vi ? `Sửa ${track.title}` : `Edit ${track.title}`}
+                                title={vi ? 'Sửa tên bài và nghệ sĩ' : 'Edit title and artist'}
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="turntable-track-act"
+                                onClick={() => void musicEngine.removeTrack(track.id)}
+                                aria-label={vi ? `Xoá ${track.title}` : `Remove ${track.title}`}
+                                title={vi ? 'Xoá bài' : 'Remove track'}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {hasTracks && (
-              <button
-                type="button"
-                className="popup-btn turntable-action-btn"
-                aria-pressed={order === 'interleaved' && playing}
-                onClick={() => musicEngine.playAll(leadIn())}
-                title={vi ? 'Phát xen kẽ các nghệ sĩ' : 'Play the artists in turn'}
-              >
-                <ListMusic size={13} aria-hidden="true" />
-                <span>{vi ? 'Phát tất cả' : 'Play all'}</span>
-              </button>
+              <p className="popup-muted turntable-note">
+                {vi ? 'Tôi hay nghe nhạc này lúc làm việc' : 'I often listen to this while I work'}
+              </p>
             )}
-            <button
-              type="button"
-              className={`popup-btn turntable-action-btn${!hasTracks ? ' is-primary' : ''}`}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Plus size={13} aria-hidden="true" />
-              <span>{vi ? 'Thêm nhạc' : 'Add music'}</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".mp3,audio/mpeg"
-              multiple
-              hidden
-              aria-label={vi ? 'Chọn file mp3 từ máy' : 'Choose mp3 files from device'}
-              onChange={e => {
-                void handleFilesSelected(e.currentTarget.files)
-                e.currentTarget.value = ''
-              }}
-            />
           </div>
         </div>
-
-        {notice && (
-          <p className="popup-muted turntable-notice" role="status">
-            {notice}
-          </p>
-        )}
-
-        {hasTracks && (
-          <div ref={listRef} className="turntable-playlist-list">
-            {groups.map(group => (
-              <div key={group.key} className="turntable-group">
-                <div className="turntable-group-head">
-                  <span className="turntable-group-name">{group.artist || unknown}</span>
-                  <span className="turntable-group-count">{group.tracks.length}</span>
-                </div>
-                <ul className="turntable-tracks">
-                  {group.tracks.map(track => {
-                    const isCurrent = current?.id === track.id
-                    if (editing === track.id) {
-                      return (
-                        <li key={track.id} className="turntable-track-row">
-                          <TrackEditor track={track} artists={artists} vi={vi} onDone={next => void finishEdit(track.id, next)} />
-                        </li>
-                      )
-                    }
-                    return (
-                      <li key={track.id} className={`turntable-track-row${isCurrent ? ' is-active' : ''}`}>
-                        <button
-                          type="button"
-                          className="turntable-track-btn"
-                          aria-current={isCurrent ? 'true' : undefined}
-                          onClick={() => musicEngine.playTrack(track.id, leadIn())}
-                          title={track.title}
-                        >
-                          <span className="turntable-track-icon" aria-hidden="true">
-                            {isCurrent && playing ? <Volume2 size={12} /> : <Play size={11} />}
-                          </span>
-                          <span className="turntable-track-name">{track.title}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="turntable-track-act"
-                          data-edit={track.id}
-                          onClick={() => {
-                            setEdited(null)
-                            setEditing(track.id)
-                          }}
-                          aria-label={vi ? `Sửa ${track.title}` : `Edit ${track.title}`}
-                          title={vi ? 'Sửa tên bài và nghệ sĩ' : 'Edit title and artist'}
-                        >
-                          <Pencil size={12} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="turntable-track-act"
-                          onClick={() => void musicEngine.removeTrack(track.id)}
-                          aria-label={vi ? `Xoá ${track.title}` : `Remove ${track.title}`}
-                          title={vi ? 'Xoá bài' : 'Remove track'}
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>}
-
-      {!small && hasTracks && (
-        <p className="popup-muted turntable-note">
-          {vi ? 'Tôi hay nghe nhạc này lúc làm việc' : 'I often listen to this while I work'}
-        </p>
-      )}
+      </div>
     </div>
   )
 }
