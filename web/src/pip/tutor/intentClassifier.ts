@@ -75,6 +75,9 @@ export interface IntentPrediction {
   modelReady: boolean
 }
 
+/** What it takes to be understood without a single known word: a misspelled 'sorryyy' gets there, a random word does not. */
+const NO_KNOWN_WORD_CONFIDENCE = 0.5
+
 let MODEL: ExportedIntentModel | null = null
 let loading: Promise<void> | null = null
 /** Set when the last load attempt failed; cleared once a later attempt succeeds. */
@@ -98,8 +101,8 @@ export function getIntentModelLoadState(): IntentModelLoadState {
 }
 
 /**
- * Load the ~640 kB intent model on demand: when the visitor touches PIP or types a pip command,
- * never before. Concurrent callers share one in-flight request; a failed load clears the cache so
+ * Load the ~990 kB intent model (344 kB gzipped) on demand: when the visitor touches PIP, types a pip command
+ * or enters a line that is no command and no slip, never before. Concurrent callers share one in-flight request; a failed load clears the cache so
  * a later call can retry.
  */
 export function loadIntentModel(): Promise<void> {
@@ -251,7 +254,9 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
     .sort((a, b) => b.score - a.score)
 
   const top = ranked[0]
-  const rejected = top.score < model.confidenceThreshold
+  // Without one word it knows, the answer rests on scraps of letters or on nothing: 'asdf' is no insult, 'pwd' no laugh.
+  const threshold = wCounts.size > 0 ? model.confidenceThreshold : Math.max(model.confidenceThreshold, NO_KNOWN_WORD_CONFIDENCE)
+  const rejected = top.score < threshold
   const finalIntent: TutorIntentId = rejected ? 'unknown_unsupported' : top.intent
   const allowed = model.commands.byIntent[finalIntent]
   let command: string | null = null

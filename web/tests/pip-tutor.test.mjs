@@ -254,3 +254,13 @@ test('the start of a sentence is not taken for a misspelled command', () => {
   assert.equal(tutor.ask('i typed histroy and it failed', 'en').suggestedCommand, 'history')
   assert.equal(tutor.ask('hlpe', 'en').suggestedCommand, 'help')
 })
+
+test('a word PIP has never seen is no small talk, a misspelled one still is', () => {
+  for (const word of ['blorp', 'asdf', 'qwerty', 'pwd', 'zxcvbn', '123', '...']) {
+    const { smallTalkTopic, answeredQuestion } = analyzeAndCorrectCommand(word)
+    assert.deepEqual([word, smallTalkTopic, answeredQuestion], [word, undefined, undefined])
+  }
+  for (const [word, topic] of [['sorryyy', 'say:sorry'], ['xinloi', 'say:sorry'], ['iloveyou', 'say:love'], ['haha', 'say:laugh'], ['alo', 'say:greeting']]) {
+    assert.equal(analyzeAndCorrectCommand(word).smallTalkTopic, topic, word)
+  }
+})
