@@ -650,6 +650,34 @@ def train_single_seed(
 # ---------------------------------------------------------------------------
 
 
+def distill_from_teachers(
+    teachers: list[PipEmotionGRU],
+    scenarios: list[dict[str, Any]],
+) -> list[JoinedScenario]:
+    """Label unlabeled scenarios with the teachers' mean answer.
+
+    Each teacher learned the labelers' slips a little differently; their mean keeps what they agree on.
+    """
+    blank = [
+        {"id": sc["id"], "at": [{"t": t, "p": [1 / NUM_EMOTIONS] * NUM_EMOTIONS, "v": 0.0, "a": 0.5} for t in sc["ask"]]}
+        for sc in scenarios
+    ]
+    items = join_annotations(scenarios, [blank])
+    answers = [predict_dataset(teacher, items) for teacher in teachers]
+    p = np.mean([a[0] for a in answers], axis=0)
+    v = np.mean([a[1] for a in answers], axis=0)
+    a = np.mean([a[2] for a in answers], axis=0)
+    start = 0
+    for item in items:
+        end = start + len(item.target_v)
+        item.target_p = p[start:end].astype(np.float32)
+        item.target_v = v[start:end].astype(np.float32)
+        item.target_a = a[start:end].astype(np.float32)
+        item.annotator_labels = []
+        start = end
+    return items
+
+
 def collect_targets(items: list[JoinedScenario]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     tp = np.concatenate([x.target_p for x in items], axis=0)
     tv = np.concatenate([x.target_v for x in items], axis=0)
@@ -1289,6 +1317,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--patience", type=int, default=25, help="Early stopping patience (default: 25)")
     parser.add_argument("--threads", type=int, default=4, help="CPU threads, capped at 4 (default: 4)")
     parser.add_argument("--trained-on", type=str, default=None, help="Label source description for model.json")
+    parser.add_argument("--unlabeled", type=Path, default=None, help="Scenarios for a group of teachers to label")
+    parser.add_argument("--teachers", type=int, default=5, help="Teachers for --unlabeled (default: 5)")
+    parser.add_argument("--teacher-hidden", type=int, default=64, help="Teachers' hidden size (default: 64)")
     parser.add_argument("--no-lfo", action="store_true", help="Skip leave-4-families-out evaluation")
     return parser.parse_args(argv)
 
@@ -1314,13 +1345,36 @@ def main(argv: list[str] | None = None) -> int:
         f"train={len(train_items)}, val={len(val_items)}, test={len(test_items)}"
     )
 
+    # Teachers see the training split only, so the test split stays unseen by them and by their student.
+    distilled: list[JoinedScenario] = []
+    teacher_losses: list[float] = []
+    if args.unlabeled:
+        known = {str(sc["id"]) for sc in scenarios}
+        unlabeled = read_jsonl(args.unlabeled)
+        if any(str(sc["id"]) in known for sc in unlabeled):
+            raise ValueError("Unlabeled scenarios reuse ids of the labeled ones")
+        teachers = []
+        for i in range(args.teachers):
+            teacher, info = train_single_seed(
+                train_items, val_items, hidden_size=args.teacher_hidden, epochs=args.epochs, batch_size=args.batch_size,
+                lr=args.lr, weight_decay=args.weight_decay, dropout=args.dropout, patience=args.patience,
+                seed=100 + i, augment=True,
+            )
+            teachers.append(teacher)
+            teacher_losses.append(info["bestValLoss"])
+        distilled = distill_from_teachers(teachers, unlabeled)
+        t_p, t_v, t_a, _ = collect_targets(test_items)
+        crowd = [predict_dataset(teacher, test_items)[:3] for teacher in teachers]
+        crowd_metrics = evaluate_predictions(*(np.mean([c[k] for c in crowd], axis=0) for k in range(3)), t_p, t_v, t_a)
+        print(f"{len(teachers)} teachers together on test: top1={crowd_metrics['top1']:.3f} kl={crowd_metrics['kl']:.4f}")
+
     # Train multiple seeds, keep best validation seed
     best_model: PipEmotionGRU | None = None
     best_seed_info: dict[str, Any] = {}
     seed_runs: list[dict[str, Any]] = []
     for seed in range(args.seeds):
         model, info = train_single_seed(
-            train_items,
+            train_items + distilled,
             val_items,
             hidden_size=args.hidden,
             epochs=args.epochs,
@@ -1378,6 +1432,7 @@ def main(argv: list[str] | None = None) -> int:
         "scenarios": len(joined),
         "annotators": len(args.labels),
         "splitSizes": {"train": len(train_items), "val": len(val_items), "test": len(test_items)},
+        "distilled": {"scenarios": len(distilled), "teacherValLosses": teacher_losses} if distilled else None,
         "seeds": args.seeds,
         "seedRuns": seed_runs,
         "bestSeed": best_seed_info["seed"],
