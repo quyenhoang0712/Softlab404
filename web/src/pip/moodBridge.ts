@@ -4,6 +4,41 @@
  */
 import { PIP_BATTERY } from './autonomy/internalState'
 import type { PipMoodId, PipMoodState } from './autonomy/emotionEngine'
+import { FEELING_EMOTIONS, type Feelings } from './feelings/feelingsModel'
+
+/** Minimum change in any feeling probability, valence, or arousal before notifying subscribers. */
+export const FEELINGS_PUBLISH_THRESHOLD = 0.04
+
+/** True when feelings appeared/disappeared or any probability, valence, or arousal shifted visibly. */
+export function feelingsChangedVisibly(
+  a: Feelings | undefined,
+  b: Feelings | undefined,
+  threshold = FEELINGS_PUBLISH_THRESHOLD,
+): boolean {
+  if (!a && !b) return false
+  if (!a || !b) return true
+  if (Math.abs(a.valence - b.valence) >= threshold) return true
+  if (Math.abs(a.arousal - b.arousal) >= threshold) return true
+  for (let i = 0; i < FEELING_EMOTIONS.length; i++) {
+    const em = FEELING_EMOTIONS[i]
+    if (Math.abs(a.p[em] - b.p[em]) >= threshold) return true
+  }
+  return false
+}
+
+/** True when two mood snapshots would look the same to the room and UI. */
+export function isMoodVisiblyUnchanged(prev: PipMoodState, next: PipMoodState): boolean {
+  return (
+    prev.mood === next.mood &&
+    Math.abs(prev.intensity - next.intensity) < FEELINGS_PUBLISH_THRESHOLD &&
+    prev.sinceMs === next.sinceMs &&
+    prev.reason.en === next.reason.en &&
+    prev.emotion3d?.emotion === next.emotion3d?.emotion &&
+    prev.emotion3d?.sinceMs === next.emotion3d?.sinceMs &&
+    prev.emotion3d?.reason.en === next.emotion3d?.reason.en &&
+    !feelingsChangedVisibly(prev.feelings, next.feelings)
+  )
+}
 
 const DEFAULT_MOOD_STATE: PipMoodState = {
   mood: 'curious',
@@ -21,6 +56,8 @@ let currentMood: PipMoodState = {
   scores: { ...DEFAULT_MOOD_STATE.scores },
   reason: { ...DEFAULT_MOOD_STATE.reason },
 }
+// Tracked separately from currentMood so gradual drifts still trigger once they cross 0.04 total.
+let lastPublishedMood: PipMoodState = cloneMood(currentMood)
 
 const listeners = new Set<(state: PipMoodState, prevMood: PipMoodId) => void>()
 
@@ -46,20 +83,12 @@ export function getPipMood(): PipMoodState {
 
 /** Publishes an updated mood state from PipProvider to all subscribers (including 3D PIP). */
 export function publishPipMood(next: PipMoodState): void {
-  const prevMood = currentMood.mood
-  const unchanged =
-    prevMood === next.mood &&
-    currentMood.intensity === next.intensity &&
-    currentMood.sinceMs === next.sinceMs &&
-    currentMood.reason.en === next.reason.en &&
-    currentMood.emotion3d?.emotion === next.emotion3d?.emotion &&
-    currentMood.emotion3d?.sinceMs === next.emotion3d?.sinceMs &&
-    currentMood.emotion3d?.reason.en === next.emotion3d?.reason.en &&
-    currentMood.feelings?.top === next.feelings?.top &&
-    currentMood.feelings?.second === next.feelings?.second
+  const prevMood = lastPublishedMood.mood
+  const unchanged = isMoodVisiblyUnchanged(lastPublishedMood, next)
   currentMood = cloneMood(next)
   if (unchanged) return
-  const snapshot = cloneMood(currentMood)
+  lastPublishedMood = cloneMood(next)
+  const snapshot = cloneMood(lastPublishedMood)
   for (const listener of [...listeners]) {
     listener(snapshot, prevMood)
   }
@@ -133,6 +162,7 @@ export function watchPipBattery(listener: (state: PipBatterySnapshot) => void): 
 /** Resets the bridge to its default state (primarily for tests). */
 export function resetPipMoodBridge(): void {
   currentMood = cloneMood(DEFAULT_MOOD_STATE)
+  lastPublishedMood = cloneMood(DEFAULT_MOOD_STATE)
   currentBattery = { energy: 0.82, percent: 82, charging: false, low: false, critical: false }
 }
 

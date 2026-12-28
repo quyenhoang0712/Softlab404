@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Model, type V3 } from './geometry'
 import type { Pip3DEmotionId, PipMoodId } from '../pip/autonomy/emotionEngine'
+import type { Feelings } from '../pip/feelings/feelingsModel'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
 import {
@@ -9,6 +10,31 @@ import {
 } from './buddyMap'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
+import {
+  BLUSH_HIGH,
+  BLUSH_LOW,
+  BUDDY_GESTURE_KINDS,
+  EMOTION_PROFILES,
+  FACE_TAU,
+  GESTURE_DURATIONS,
+  TO_3D_EMOTION,
+  TO_BASE_MOOD,
+  UPBEAT_HIGH,
+  UPBEAT_LOW,
+  blendFeelings,
+  cloneProfile,
+  copyProfile,
+  createGesturePose,
+  createMotionPhases,
+  easeProfile,
+  evaluateGesturePose,
+  fadeGesturePose,
+  hysteresisSwitch,
+  pickFeelingGesture,
+  resetGesturePose,
+  stepMotionPhases,
+  type BuddyGestureKind,
+} from './buddyFeelings'
 
 /**
  * The 3D PIP in 01 / lab: the same pixel robot as the 2D companion, built from PipCharacterSvg's
@@ -115,8 +141,18 @@ export interface DeskBuddy {
    */
   setRoutine(next: PipRoutine): void
   routine(): PipRoutine
-  /** Shared emotional state from PIP's brain (4-mood or 6-emotion 3D): shapes posture, face, antenna motion, and walk speed. */
-  setEmotion(next: PipMoodId | Pip3DEmotionId): void
+  /** Continuous feelings distribution from PIP's recurrent emotion network. */
+  setFeelings(feelings: Feelings | null): void
+  /** Single-label emotion (4-mood or 6-emotion); while non-null it wins over the blend, null returns to the blend. */
+  setEmotion(next: PipMoodId | Pip3DEmotionId | null): void
+  /** 2D wandering mood (`curious`, `bored`, `tired`, `happy`) kept separate from the 6D body blend. */
+  setWanderMood(next: PipMoodId | null): void
+  /** Marks when PIP is speaking a line so feeling gestures pause until it finishes. */
+  setSpeaking(speaking: boolean): void
+  /** Disables gestures and added oscillation while keeping still face and posture changes. */
+  setReducedMotion(enabled: boolean): void
+  /** Currently playing small feeling gesture, or null. */
+  gesture(): BuddyGestureKind | null
   emotion(): PipMoodId
   emotion3d(): Pip3DEmotionId
   /** Syncs PIP's battery (0..1): <20% slows walking, <10% sends PIP back to dock until 100% charged. */
@@ -201,227 +237,6 @@ const CRITICAL_BATTERY = 0.1
 const FULL_BATTERY = 0.995
 const LOW_BATTERY_SPEED = 0.62
 const LOW_BATTERY_STEP = 0.72
-
-interface BuddyEmotionProfile {
-  speedScale: number
-  stepScale: number
-  pitch: number
-  roll: number
-  bob: number
-  bobFreq: number
-  bobAmp: number
-  arms: number
-  calm: number
-  antennaBase: number
-  antennaFreq: number
-  antennaAmp: number
-  eyeL: [number, number]
-  eyeR: [number, number]
-  eyeY: number
-  mouth: [number, number]
-  mouthY: number
-  blush?: boolean
-}
-
-const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionProfile> = {
-  happy: {
-    speedScale: 1.25,
-    stepScale: 1.22,
-    pitch: -0.05,
-    roll: 0,
-    bob: 0.4,
-    bobFreq: 5.2,
-    bobAmp: 1.4,
-    arms: -0.18,
-    calm: 0,
-    antennaBase: -0.06,
-    antennaFreq: 7.0,
-    antennaAmp: 0.2,
-    eyeL: [1.12, 0.72],
-    eyeR: [1.12, 0.72],
-    eyeY: 27.6,
-    mouth: [1.38, 1.15],
-    mouthY: 18.2,
-  },
-  bored: {
-    speedScale: 0.78,
-    stepScale: 0.8,
-    pitch: 0.08,
-    roll: -0.1,
-    bob: -0.5,
-    bobFreq: 1.1,
-    bobAmp: 0.25,
-    arms: 0.22,
-    calm: 0.25,
-    antennaBase: 0.18,
-    antennaFreq: 1.1,
-    antennaAmp: 0.05,
-    eyeL: [1.05, 0.46],
-    eyeR: [1.05, 0.46],
-    eyeY: 25.8,
-    mouth: [1.45, 0.65],
-    mouthY: 17.0,
-  },
-  tired: {
-    speedScale: 0.62,
-    stepScale: 0.65,
-    pitch: 0.16,
-    roll: 0.03,
-    bob: -1.4,
-    bobFreq: 1.2,
-    bobAmp: 0.3,
-    arms: 0.3,
-    calm: 0.55,
-    antennaBase: 0.32,
-    antennaFreq: 1.0,
-    antennaAmp: 0.03,
-    eyeL: [1.0, 0.34],
-    eyeR: [1.0, 0.34],
-    eyeY: 25.0,
-    mouth: [0.75, 1.45],
-    mouthY: 16.8,
-  },
-  curious: {
-    speedScale: 1.0,
-    stepScale: 1.0,
-    pitch: -0.04,
-    roll: 0.1,
-    bob: 0.2,
-    bobFreq: 2.6,
-    bobAmp: 0.35,
-    arms: -0.06,
-    calm: 0,
-    antennaBase: -0.04,
-    antennaFreq: 4.2,
-    antennaAmp: 0.16,
-    eyeL: [1.08, 1.12],
-    eyeR: [0.95, 0.86],
-    eyeY: 27.2,
-    mouth: [0.85, 1.0],
-    mouthY: 17.6,
-  },
-  // Dedicated 6-emotion profiles (alongside happy): sad, sulky, excited, shy, sleepy.
-  sad: {
-    speedScale: 0.74,
-    stepScale: 0.76,
-    pitch: 0.18,
-    roll: -0.09,
-    bob: -1.1,
-    bobFreq: 1.0,
-    bobAmp: 0.2,
-    arms: 0.28,
-    calm: 0.35,
-    antennaBase: 0.34,
-    antennaFreq: 0.9,
-    antennaAmp: 0.03,
-    eyeL: [0.92, 0.52],
-    eyeR: [0.92, 0.52],
-    eyeY: 24.8,
-    mouth: [0.72, 0.75],
-    mouthY: 16.2,
-  },
-  sulky: {
-    speedScale: 0.92,
-    stepScale: 1.04,
-    pitch: 0.11,
-    roll: -0.17,
-    bob: -0.35,
-    bobFreq: 2.0,
-    bobAmp: 0.2,
-    arms: 0.18,
-    calm: 0.1,
-    antennaBase: -0.24,
-    antennaFreq: 2.4,
-    antennaAmp: 0.06,
-    eyeL: [1.14, 0.38],
-    eyeR: [1.14, 0.38],
-    eyeY: 26.2,
-    mouth: [1.28, 0.56],
-    mouthY: 16.6,
-  },
-  excited: {
-    speedScale: 1.44,
-    stepScale: 1.4,
-    pitch: -0.1,
-    roll: 0.03,
-    bob: 0.9,
-    bobFreq: 8.5,
-    bobAmp: 2.0,
-    arms: -0.36,
-    calm: 0,
-    antennaBase: -0.14,
-    antennaFreq: 11.5,
-    antennaAmp: 0.32,
-    eyeL: [1.24, 1.24],
-    eyeR: [1.24, 1.24],
-    eyeY: 28.2,
-    mouth: [1.52, 1.42],
-    mouthY: 18.6,
-  },
-  shy: {
-    speedScale: 0.84,
-    stepScale: 0.88,
-    pitch: 0.12,
-    roll: 0.22,
-    bob: -0.6,
-    bobFreq: 3.0,
-    bobAmp: 0.3,
-    arms: -0.44,
-    calm: 0.1,
-    antennaBase: 0.12,
-    antennaFreq: 3.4,
-    antennaAmp: 0.1,
-    eyeL: [0.88, 0.84],
-    eyeR: [0.88, 0.84],
-    eyeY: 26.0,
-    mouth: [0.68, 0.82],
-    mouthY: 17.0,
-    blush: true,
-  },
-  sleepy: {
-    speedScale: 0.58,
-    stepScale: 0.62,
-    pitch: 0.21,
-    roll: 0.04,
-    bob: -1.6,
-    bobFreq: 1.0,
-    bobAmp: 0.28,
-    arms: 0.34,
-    calm: 0.65,
-    antennaBase: 0.42,
-    antennaFreq: 0.8,
-    antennaAmp: 0.025,
-    eyeL: [1.0, 0.28],
-    eyeR: [1.0, 0.28],
-    eyeY: 24.6,
-    mouth: [0.72, 1.48],
-    mouthY: 16.6,
-  },
-}
-
-const TO_BASE_MOOD: Record<PipMoodId | Pip3DEmotionId, PipMoodId> = {
-  happy: 'happy',
-  bored: 'bored',
-  tired: 'tired',
-  curious: 'curious',
-  sad: 'bored',
-  sulky: 'bored',
-  excited: 'happy',
-  shy: 'curious',
-  sleepy: 'tired',
-}
-
-const TO_3D_EMOTION: Record<PipMoodId | Pip3DEmotionId, Pip3DEmotionId> = {
-  happy: 'happy',
-  bored: 'sad',
-  tired: 'sleepy',
-  curious: 'excited',
-  sad: 'sad',
-  sulky: 'sulky',
-  excited: 'excited',
-  shy: 'shy',
-  sleepy: 'sleepy',
-}
 /** Out of its dock PIP's hitbox is this much bigger than PIP, so a walking or hopping PIP is easy to hit. */
 const HIT_SLACK = 0.35
 
@@ -737,6 +552,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   const rand = seeded(seed)
+  // Separate RNG so feeling gestures never disturb walk pace, route choice, or blink cadence.
+  const gestureRand = seeded((seed ^ 0x9e3779b9) >>> 0)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
   const links = stops.map(() => [] as { to: number; kind: BuddyPathKind; cost: number }[])
   for (const { a, b, kind } of paths) {
@@ -786,6 +603,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let blinkAt = 0
   let waveStart = -Infinity
   let hopStart = -Infinity
+  let hopScale = 1
   let attentionUntil = 0
   /** The heading to the camera while the user's attention lasts, or null. */
   let attentionYaw: number | null = null
@@ -881,10 +699,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
    * - happy: lively variety across all 3 levels
    */
   function pickPoi(from: number) {
+    const mood = wanderMoodNow()
     let pool: number[]
-    if (baseEmotion() === 'tired' && chairStops.length) {
+    if (mood === 'tired' && chairStops.length) {
       pool = [...chairStops, ...(from !== 0 ? [0] : [])]
-    } else if (baseEmotion() === 'bored' && wanderStops.length) {
+    } else if (mood === 'bored' && wanderStops.length) {
       pool = [...new Set([...wanderStops, ...pois, ...shelfStops])]
     } else {
       pool = [...new Set([...pois, ...shelfStops])]
@@ -895,9 +714,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const s = stops[i]
       const crossLevel = s.zone === stops[from].zone ? 1 : 3
       if (stops[from].zone === 'shelf' && s.zone === 'shelf') return 0
-      if (baseEmotion() === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
-      if (baseEmotion() === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
-      if (baseEmotion() === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
+      if (mood === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
+      if (mood === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
+      if (mood === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
       return crossLevel * (s.poi ? 4 : 0.5)
     }
     let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
@@ -1120,8 +939,108 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return Math.max(0, Math.min(1, (dock.reach + 0.03 - d) / 0.03))
   }
 
-  let currentEmotion: PipMoodId | Pip3DEmotionId = 'curious'
-  const baseEmotion = () => TO_BASE_MOOD[currentEmotion]
+  const defaultEmotion: PipMoodId | Pip3DEmotionId = 'curious'
+  let labelOverride: PipMoodId | Pip3DEmotionId | null = null
+  let storedFeelings: Feelings | null = null
+  let wanderMood: PipMoodId | null = null
+  let speaking = false
+  let reducedMotion = false
+  const targetProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
+  const currentProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
+  const motionPhases = createMotionPhases()
+  let upbeatOn = false
+  let blushOn = false
+  let upbeatMix = 0
+
+  let gesture: { kind: BuddyGestureKind; t0: number; duration: number; side: 1 | -1; hop2Done: boolean } | null = null
+  const lastGestureAt: Record<BuddyGestureKind, number> = {
+    sulky: -Infinity,
+    shy: -Infinity,
+    sad: -Infinity,
+    excited: -Infinity,
+    sleepy: -Infinity,
+  }
+  let nextGestureAt = 0
+  const gesturePose = createGesturePose()
+  const combinedPlay: PlayPose = { ...STILL }
+  const labelProbScratch: Record<Pip3DEmotionId, number> = {
+    happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0,
+  }
+
+  const wanderMoodNow = (): PipMoodId =>
+    wanderMood ??
+    (labelOverride !== null
+      ? TO_BASE_MOOD[labelOverride]
+      : storedFeelings !== null
+        ? TO_BASE_MOOD[storedFeelings.top]
+        : TO_BASE_MOOD[defaultEmotion])
+
+  const emotion3dNow = (): Pip3DEmotionId =>
+    labelOverride !== null
+      ? TO_3D_EMOTION[labelOverride]
+      : storedFeelings !== null
+        ? storedFeelings.top
+        : TO_3D_EMOTION[defaultEmotion]
+
+  function activeGestureProbs(): Readonly<Record<Pip3DEmotionId, number>> | null {
+    if (speaking || (storedFeelings !== null && labelOverride !== null)) return null
+    if (storedFeelings !== null) return storedFeelings.p
+    if (labelOverride !== null && (BUDDY_GESTURE_KINDS as readonly string[]).includes(labelOverride)) {
+      labelProbScratch.happy = 0
+      labelProbScratch.sad = 0
+      labelProbScratch.sulky = 0
+      labelProbScratch.excited = 0
+      labelProbScratch.shy = 0
+      labelProbScratch.sleepy = 0
+      labelProbScratch[labelOverride as Pip3DEmotionId] = 1
+      return labelProbScratch
+    }
+    return null
+  }
+
+  /** Breaks a gesture off. Its pose fades in update(), and a head that was turned away comes round again. */
+  function clearGesture() {
+    if (!gesture) return
+    gesture = null
+    if (gesturePose.headYaw !== 0) headTarget = 0
+  }
+
+  function applyStillPose() {
+    pose({
+      nowSec: Math.max(0, last),
+      eyeOpen: routine === 'sleep' ? 0.03 : 1,
+      hopY: 0,
+      hopArms: 0,
+      wave: 0,
+      crouch: 0,
+      air: 0,
+      squash: 0,
+      rise: 0,
+      tuck: tuckAt(),
+      play: STILL,
+      applyEmotion: true,
+      still: true,
+    })
+  }
+
+  function refreshTargetProfile() {
+    if (labelOverride !== null) {
+      blendFeelings(labelOverride, targetProfile)
+    } else if (storedFeelings !== null) {
+      blendFeelings(storedFeelings, targetProfile)
+    } else {
+      blendFeelings(defaultEmotion, targetProfile)
+    }
+    // Before the first frame or under reduced motion there is no motion to ease from.
+    if (last < 0 || reducedMotion) {
+      copyProfile(currentProfile, targetProfile)
+      upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
+      blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
+      upbeatMix = upbeatOn ? 1 : 0
+      if (reducedMotion) applyStillPose()
+    }
+  }
+
   let routine: PipRoutine = 'free'
   /** Told to stay or sleep: off home as soon as it is done with what it is doing. */
   let homeward = false
@@ -1136,15 +1055,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let mustChargeFull = false
   const isChargingDocked = () => at === 0 && !leg && !antic && (batteryCharging || mustChargeFull) && batteryEnergy < FULL_BATTERY
 
-  function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true }: Pose & { applyEmotion?: boolean }) {
+  function pose({
+    nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true, still = false,
+  }: Pose & { applyEmotion?: boolean; still?: boolean }) {
     hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
-    const em = applyEmotion && !antic && !oops ? EMOTION_PROFILES[currentEmotion] : null
+    const em = applyEmotion && !antic && !oops ? currentProfile : null
     const emCarry = em && tuck === 0 ? 1 : 0
-    const isTickled = applyEmotion && !antic && !oops && nowSec < tickleUntil
-    const isAnnoyed = applyEmotion && !antic && !oops && nowSec < annoyedUntil
-    const isPouting = applyEmotion && !antic && !oops && nowSec < poutUntil
-    const isGrumbling = applyEmotion && !antic && !oops && nowSec < grumbleUntil
-    const isStartled = applyEmotion && !antic && !oops && nowSec < startleUntil
+    const isTickled = !still && applyEmotion && !antic && !oops && nowSec < tickleUntil
+    const isAnnoyed = !still && applyEmotion && !antic && !oops && nowSec < annoyedUntil
+    const isPouting = !still && applyEmotion && !antic && !oops && nowSec < poutUntil
+    const isGrumbling = !still && applyEmotion && !antic && !oops && nowSec < grumbleUntil
+    const isStartled = !still && applyEmotion && !antic && !oops && nowSec < startleUntil
     const isLowBat = applyEmotion && !antic && !oops && batteryEnergy < LOW_BATTERY && tuck === 0
     const reactRoll = isStartled
       ? Math.sin(nowSec * 42) * 0.12 * (1 - tuck)
@@ -1171,17 +1092,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
               : isLowBat
                 ? 0.16
                 : 0
-    const isUpbeat = currentEmotion === 'happy' || currentEmotion === 'excited'
-    const emBob = em
-      ? (em.bob + (isUpbeat ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
-      : 0
-    const emRoll = (em
-      ? (em.roll + (isUpbeat ? Math.sin(nowSec * em.bobFreq) * 0.04 : 0)) * emCarry
-      : 0) + reactRoll
+    const bobWave = still ? 0 : Math.sin(motionPhases.bob)
+    // Easing upbeatMix blends smoothly between full sine sway and upbeat bounce so switching never jumps.
+    const shapedBob = bobWave + (Math.abs(bobWave) - bobWave) * upbeatMix
+    const emBob = em ? (em.bob + shapedBob * em.bobAmp) * emCarry : 0
+    const emRoll = (em ? (em.roll + (still ? 0 : bobWave * 0.04 * upbeatMix)) * emCarry : 0) + reactRoll
     const emPitch = (em ? em.pitch * emCarry : 0) + reactPitch
     const emArms = em ? em.arms * emCarry : 0
     const emCalm = em ? Math.min(1, p.calm + em.calm) : p.calm
-    const emAntenna = (em ? em.antennaBase + Math.sin(nowSec * em.antennaFreq) * em.antennaAmp : 0) + reactAntenna
+    const emAntenna = (em ? em.antennaBase + (still ? 0 : Math.sin(motionPhases.antenna) * em.antennaAmp) : 0) + reactAntenna
 
     const rootY = pos.y + hopY + p.lift
     root.position.set(pos.x, rootY, pos.z)
@@ -1189,18 +1108,19 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const lift = (phase: number) => Math.max(0, Math.sin(phase)) * 3 * walkAmount
     footL.position.y = lift(stepPhase) + air * 2
     footR.position.y = lift(stepPhase + Math.PI) + air * 2
-    const breathe = Math.sin(nowSec * (2.2 - 1.1 * emCalm)) * (1 + 0.8 * emCalm)
+    const breathe = still ? 0 : Math.sin(motionPhases.breathe) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
     const grumbleHead = isGrumbling ? Math.sin(nowSec * 18) * 0.12 : 0
     const safeHeadYaw = (headYaw + grumbleHead) * (1 - tuck * 0.55)
     torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
     torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, safeHeadYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
     torso.scale.set(1 + give * 0.4, (1 + breathe * 0.012) * (1 - give), 1 + give * 0.4)
+    const idleAntennaSway = still ? 0 : Math.sin(nowSec * 1.7) * 0.06
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
       Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3 + (em ? em.antennaBase * 0.5 : 0),
       0,
-      Math.sin(nowSec * 1.7) * 0.06 - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna + emAntenna,
+      idleAntennaSway - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna + emAntenna,
     )
     const swing = Math.sin(stepPhase) * 0.45 * walkAmount
     const fling = air * 0.9 + hopArms * 1.2
@@ -1217,10 +1137,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeL.scale.set(p.wide * wideMult * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
     eyeR.scale.set(p.wide * wideMult * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
-    const showBlush = Boolean(em?.blush)
+    const showBlush = Boolean(em) && blushOn
     blushL.visible = showBlush
     blushR.visible = showBlush
     if (showBlush) {
+      const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost) / 0.5)
+      blushMat.opacity = 0.72 * Math.max(0.35, blushStrength)
       blushL.position.set(-16 + gaze * 0.6, 20.2, 22.65)
       blushR.position.set(16 + gaze * 0.6, 20.2, 22.65)
     }
@@ -1245,10 +1167,26 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       last = nowSec
       nextAction = nowSec + 2 + rand() * 3
       blinkAt = nowSec + 1.2 + rand() * 2
+      nextGestureAt = nowSec + 4 + gestureRand() * 2
     }
     const dt = Math.min(Math.max(nowSec - last, 0), 0.1)
     last = nowSec
     let active = false
+
+    const prevBobFreq = currentProfile.bobFreq
+    const prevAntFreq = currentProfile.antennaFreq
+    const prevCalm = currentProfile.calm
+    if (!reducedMotion && easeProfile(currentProfile, targetProfile, dt)) {
+      active = true
+    }
+    upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
+    const upbeatTarget = upbeatOn ? 1 : 0
+    if (!reducedMotion && Math.abs(upbeatTarget - upbeatMix) > 1e-4) {
+      upbeatMix += (upbeatTarget - upbeatMix) * (1 - Math.exp(-dt / FACE_TAU))
+      active = true
+    } else {
+      upbeatMix = upbeatTarget
+    }
 
     if (lookUntil && nowSec >= lookUntil) {
       headTarget = 0
@@ -1279,6 +1217,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // Critically low battery (<10%): automatically return to dock and stay charging until 100% full.
     if (mustChargeFull && routine === 'free') {
       if ((at !== 0 || leg || antic) && !headingHome()) {
+        clearGesture()
         if (antic) {
           antic.queued = 0
           if (antic.nap) wake(nowSec)
@@ -1301,7 +1240,55 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         }
       }
     }
-    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && nowSec >= attentionUntil
+
+    const busyForGesture =
+      reducedMotion ||
+      speaking ||
+      (storedFeelings !== null && labelOverride !== null) ||
+      routine === 'sleep' ||
+      routine === 'away' ||
+      dozing !== null ||
+      leg !== null ||
+      trip.length > 0 ||
+      (play !== null && play.kind !== 'dock') ||
+      oops !== null ||
+      hiding !== null ||
+      antic !== null ||
+      propPlay !== null ||
+      nowSec < attentionUntil ||
+      nowSec < tickleUntil ||
+      nowSec < annoyedUntil ||
+      nowSec < poutUntil ||
+      nowSec < grumbleUntil ||
+      nowSec < startleUntil ||
+      (nowSec >= waveStart && nowSec - waveStart < WAVE)
+    const hopBusy = nowSec >= hopStart && nowSec - hopStart < HOP
+
+    if (gesture && (busyForGesture || (hopBusy && gesture.kind !== 'excited'))) {
+      clearGesture()
+    }
+    if (!gesture && !busyForGesture && !hopBusy && nowSec >= nextGestureAt) {
+      const probs = activeGestureProbs()
+      const picked = probs ? pickFeelingGesture(probs, nowSec, lastGestureAt, gestureRand) : null
+      if (picked) {
+        lastGestureAt[picked] = nowSec
+        gesture = {
+          kind: picked,
+          t0: nowSec,
+          duration: GESTURE_DURATIONS[picked],
+          side: gestureRand() < 0.5 ? -1 : 1,
+          hop2Done: false,
+        }
+        if (picked === 'excited') {
+          hopStart = nowSec
+          hopScale = 0.65
+        }
+      } else {
+        nextGestureAt = nowSec + 3 + gestureRand() * 2
+      }
+    }
+
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && nowSec >= attentionUntil
     if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
@@ -1370,7 +1357,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             stepping = false
           } else {
             const lowBatteryScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_SPEED : 1
-            const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale * leg.pace * lowBatteryScale
+            const speedScale = hurry ? RUN : currentProfile.speedScale * leg.pace * lowBatteryScale
             const step = off < 0.5 ? Math.min(leg.ctrl ? leg.arcLen * (1 - leg.progress) : dist, WALK_SPEED * speedScale * dt) : 0
             if (leg.ctrl) {
               const nextP = Math.min(1, leg.progress + step / Math.max(0.001, leg.arcLen))
@@ -1629,6 +1616,27 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       active = true
     }
 
+    if (!gesture && fadeGesturePose(gesturePose, dt)) active = true
+    if (gesture) {
+      const elapsed = nowSec - gesture.t0
+      if (elapsed >= gesture.duration) {
+        gesture = null
+        resetGesturePose(gesturePose)
+        nextGestureAt = nowSec + 5 + gestureRand() * 3
+        headTarget = 0
+      } else {
+        active = true
+        if (gesture.kind === 'excited' && !gesture.hop2Done && elapsed >= 0.55) {
+          gesture.hop2Done = true
+          hopStart = nowSec
+          hopScale = 0.65
+        }
+        evaluateGesturePose(gesture.kind, elapsed, gesture.duration, 1 - tuckAt(), gesture.side, gesturePose)
+        if (gesturePose.turnAway !== 0) facing = viewYaw + gesturePose.turnAway
+        if (gesturePose.headYaw !== 0) headTarget = gesturePose.headYaw
+      }
+    }
+
     const turn = shortestAngle(facing - heading)
     heading += turn * (1 - Math.exp(-dt * 7))
     if (Math.abs(turn) > 0.003) active = true
@@ -1640,13 +1648,27 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // Asleep in the dock: eyes shut, slow breaths, antenna drooping.
     const doze = dozing === null ? 0 : smoothstep(nowSec - dozing)
     const played = mischiefPose ?? (dozing === null ? playPose(nowSec) : { ...STILL, eyes: 1 - 0.97 * doze, calm: doze, antenna: 0.4 * doze })
+    combinedPlay.pitch = played.pitch + gesturePose.pitch
+    combinedPlay.roll = played.roll + gesturePose.roll
+    combinedPlay.bob = played.bob + gesturePose.bob
+    combinedPlay.lift = played.lift
+    combinedPlay.antenna = played.antenna + gesturePose.antenna
+    combinedPlay.arms = played.arms + gesturePose.arms
+    combinedPlay.eyes = Math.min(played.eyes, gesturePose.eyes)
+    combinedPlay.calm = Math.min(1, played.calm + gesturePose.calm)
+    combinedPlay.reach = played.reach
+    combinedPlay.swipe = played.swipe
+    combinedPlay.wide = played.wide * gesturePose.wide
+    combinedPlay.side = played.side
+    combinedPlay.back = played.back
+
     if (play && play.t0 !== null && play.kind !== 'dock') active = true
     // Fast asleep in the dock, the room's slow ambient tick is enough.
-    if (played.eyes < 0.999 && doze < 1) active = true
+    if (combinedPlay.eyes < 0.999 && doze < 1) active = true
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
       const lowStepScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_STEP : 1
-      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : EMOTION_PROFILES[currentEmotion].stepScale * lowStepScale)
+      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : currentProfile.stepScale * lowStepScale)
       active = true
     } else {
       walkAmount = 0
@@ -1659,7 +1681,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
     let eyeOpen = 1
     const sinceBlink = nowSec - blinkAt
-    if (sinceBlink >= 0) {
+    if (!reducedMotion && sinceBlink >= 0) {
       if (sinceBlink < BLINK) {
         eyeOpen = 1 - Math.sin((Math.PI * sinceBlink) / BLINK) * 0.9
         active = true
@@ -1679,14 +1701,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const sinceHop = nowSec - hopStart
     if (sinceHop >= 0 && sinceHop < HOP) {
       const p = sinceHop / HOP
-      hopY = 4 * HOP_HEIGHT * p * (1 - p)
-      hopArms = Math.sin(Math.PI * p)
+      hopY = 4 * HOP_HEIGHT * hopScale * p * (1 - p)
+      hopArms = Math.sin(Math.PI * p) * hopScale
       active = true
+    } else if (hopScale !== 1 && sinceHop >= HOP) {
+      hopScale = 1
     }
 
-    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil || nowSec < startleUntil) active = true
-    eyeOpen = Math.min(eyeOpen, played.eyes)
-    pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played, ground: perched })
+    if (!reducedMotion) {
+      // Midpoint frequencies keep integrated phases aligned across 30 and 120 fps.
+      const midBobFreq = 0.5 * (prevBobFreq + currentProfile.bobFreq)
+      const midAntFreq = 0.5 * (prevAntFreq + currentProfile.antennaFreq)
+      const midCalm = Math.min(1, combinedPlay.calm + 0.5 * (prevCalm + currentProfile.calm))
+      stepMotionPhases(motionPhases, midBobFreq, midAntFreq, midCalm, dt)
+    }
+    blushOn = hysteresisSwitch(blushOn, Math.max(currentProfile.blush, gesturePose.blushBoost), BLUSH_HIGH, BLUSH_LOW)
+
+    if (!reducedMotion && (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil || nowSec < startleUntil)) active = true
+    eyeOpen = Math.min(eyeOpen, combinedPlay.eyes)
+    pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: combinedPlay, ground: perched, still: reducedMotion })
     drawFx(nowSec)
     return active
   }
@@ -1713,6 +1746,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return 'returning'
     }
     // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
+    clearGesture()
     dropMischief()
     play = null
     attentionUntil = 0
@@ -1727,6 +1761,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         return 'returning'
       }
       // Out of the dock: a hop to wake up, then straight off to somewhere interesting.
+      hopScale = 1
       hopStart = nowSec
       homeward = false
       planTrip(pickPoi(0))
@@ -1755,10 +1790,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     if (routine === 'sleep' || routine === 'away') return
+    clearGesture()
     if (kind === 'startle') {
       startleUntil = nowSec + 1.45
       startleYaw = faceYaw ?? Math.atan2(BUDDY_PROPS.guitar.lookAt[0] - pos.x, BUDDY_PROPS.guitar.lookAt[2] - pos.z)
-      if (leg?.phase !== 'air' && leg?.phase !== 'land') hopStart = nowSec
+      if (leg?.phase !== 'air' && leg?.phase !== 'land') {
+        hopScale = 1
+        hopStart = nowSec
+      }
       return
     }
     if (kind === 'grumble' || (isChargingDocked() && kind !== 'hover')) {
@@ -1790,10 +1829,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       trip = []
     }
     if (kind === 'click') {
-      if (!jumping) hopStart = nowSec
+      if (!jumping) {
+        hopScale = 1
+        hopStart = nowSec
+      }
     } else if (kind === 'tickle') {
       tickleUntil = nowSec + 1.25
-      if (!jumping) hopStart = nowSec
+      if (!jumping) {
+        hopScale = 1
+        hopStart = nowSec
+      }
     } else if (kind === 'annoyed') {
       annoyedUntil = nowSec + 1.65
       attentionUntil = Math.max(attentionUntil, nowSec + 2.5)
@@ -1808,6 +1853,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function rest() {
     tickleUntil = annoyedUntil = poutUntil = grumbleUntil = startleUntil = -Infinity
     startleYaw = null
+    clearGesture()
+    resetGesturePose(gesturePose)
+    for (const k of BUDDY_GESTURE_KINDS) lastGestureAt[k] = -Infinity
+    nextGestureAt = 0
     dropMischief()
     antic = null
     fx.hide()
@@ -1822,6 +1871,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     lookUntil = 0
     walkAmount = stepPhase = 0
     waveStart = hopStart = -Infinity
+    hopScale = 1
     attentionUntil = 0
     attentionYaw = null
     homeAfterLanding = false
@@ -1832,7 +1882,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     last = -1
     dozing = null
     homeward = false
-    pose({ nowSec: 0, eyeOpen: routine === 'sleep' ? 0.03 : 1, hopY: 0, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0, tuck: tuckAt(), play: STILL, applyEmotion: false })
+    pose({
+      nowSec: 0,
+      eyeOpen: routine === 'sleep' ? 0.03 : 1,
+      hopY: 0,
+      hopArms: 0,
+      wave: 0,
+      crouch: 0,
+      air: 0,
+      squash: 0,
+      rise: 0,
+      tuck: tuckAt(),
+      play: STILL,
+      applyEmotion: reducedMotion,
+      still: reducedMotion,
+    })
   }
 
   /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
@@ -2537,6 +2601,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return true
     }
     if (at === goal && !leg) return false
+    clearGesture()
     dropMischief()
     play = null
     attentionUntil = 0
@@ -2556,7 +2621,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       leg = null
       at = null
     }
-    if (at === 0) hopStart = nowSec
+    if (at === 0) {
+      hopScale = 1
+      hopStart = nowSec
+    }
     planTrip(goal)
     return true
   }
@@ -2596,6 +2664,42 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
   }
 
+  function setFeelings(feelings: Feelings | null) {
+    storedFeelings = feelings
+      ? { p: { ...feelings.p }, valence: feelings.valence, arousal: feelings.arousal, top: feelings.top, second: feelings.second }
+      : null
+    refreshTargetProfile()
+  }
+
+  function setEmotion(next: PipMoodId | Pip3DEmotionId | null) {
+    labelOverride = next
+    if (next !== null && storedFeelings !== null) clearGesture()
+    refreshTargetProfile()
+  }
+
+  function setWanderMood(next: PipMoodId | null) {
+    wanderMood = next
+  }
+
+  function setSpeaking(next: boolean) {
+    speaking = next
+    if (next) clearGesture()
+  }
+
+  function setReducedMotion(enabled: boolean) {
+    if (enabled === reducedMotion) return
+    reducedMotion = enabled
+    if (enabled) {
+      clearGesture()
+      resetGesturePose(gesturePose)
+      copyProfile(currentProfile, targetProfile)
+      upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
+      blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
+      upbeatMix = upbeatOn ? 1 : 0
+      applyStillPose()
+    }
+  }
+
   const nowSecStartled = () => last >= 0 && last < startleUntil
 
   rest()
@@ -2607,9 +2711,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
     setRoutine,
     routine: () => routine,
-    setEmotion: (next: PipMoodId | Pip3DEmotionId) => { currentEmotion = next },
-    emotion: () => baseEmotion(),
-    emotion3d: () => TO_3D_EMOTION[currentEmotion],
+    setFeelings,
+    setEmotion,
+    setWanderMood,
+    setSpeaking,
+    setReducedMotion,
+    gesture: () => gesture?.kind ?? null,
+    emotion: () => wanderMoodNow(),
+    emotion3d: () => emotion3dNow(),
     setBattery,
     battery: () => ({
       energy: batteryEnergy,
@@ -2686,16 +2795,29 @@ export function createBuddyDriver(buddy: DeskBuddy, dock?: BuddyDockLike) {
     frame(realSec: number, state: BuddyFrameState): { mode: BuddyMode; moving: boolean } {
       const mode = buddyMode(state)
       if (mode === 'run') {
+        buddy.setReducedMotion(false)
         resting = false
         const nowSec = clock.tick(realSec)
         const walking = buddy.update(nowSec)
         const easing = dock ? dock.update(nowSec, buddy.docked()) : false
         return { mode, moving: walking || easing }
       }
-      if (mode === 'rest' && !resting) {
-        resting = true
-        buddy.rest()
-        dock?.rest(true)
+      if (mode === 'rest') {
+        if (state.revealed && state.reducedMotion) {
+          if (!resting) {
+            resting = true
+            buddy.rest()
+            dock?.rest(true)
+          }
+          buddy.setReducedMotion(true)
+        } else {
+          buddy.setReducedMotion(false)
+          if (!resting) {
+            resting = true
+            buddy.rest()
+            dock?.rest(true)
+          }
+        }
       }
       return { mode, moving: false }
     },

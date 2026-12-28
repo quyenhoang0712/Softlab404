@@ -33,6 +33,7 @@ export type {
   PersistedFeelingsSnapshot,
 } from './autonomy/emotionEngine'
 export { reasonFor, type FeelingReason } from './feelings/reasons'
+export type { Feelings } from './feelings/feelingsModel'
 export {
   PipDialogue,
   dialogueHistoryStore,
@@ -57,6 +58,9 @@ export type {
   SpokenSequence,
 } from './autonomy/dialogue'
 export {
+  FEELINGS_PUBLISH_THRESHOLD,
+  feelingsChangedVisibly,
+  isMoodVisiblyUnchanged,
   getPipMood,
   publishPipMood,
   watchPipMood,

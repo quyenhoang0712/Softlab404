@@ -18,7 +18,7 @@ import { ZOOM_TO, type InteractiveId } from '../rooms/node_01/vision/interaction
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
-import { usePip, type Pip3DEmotionId, type PipMoodId, type PokeStage } from '../pip'
+import { usePip, type Feelings, type Pip3DEmotionId, type PipMoodId, type PokeStage } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
@@ -122,11 +122,14 @@ function SceneContent({
   onHoverInteractive,
   onSelectInteractive,
   onPetPip,
+  speakingMood = null,
   trackPipBubble,
   onPipScreenPos,
   onPipNear,
   onFallen,
-  pipEmotion,
+  pipFeelings,
+  pipMood,
+  pipFallbackEmotion,
   pipBatteryEnergy,
   pipCharging,
   onTickEnergy,
@@ -144,7 +147,9 @@ function SceneContent({
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
   pipMetaRef: RefObject<PipScreenMeta>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
-  pipEmotion: PipMoodId | Pip3DEmotionId
+  pipFeelings: Feelings | null
+  pipMood: PipMoodId
+  pipFallbackEmotion: PipMoodId | Pip3DEmotionId
   pipBatteryEnergy: number
   pipCharging: boolean
   onTickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; activityRate?: number }) => void
@@ -213,9 +218,19 @@ function SceneContent({
     onMonitorHover, onHoverInteractive, onSelectInteractive, onPetPip, onHoverAnchor, trackPipBubble, onPipScreenPos,
   })
   useEffect(() => {
-    parts.buddy.setEmotion(pipEmotion)
+    parts.buddy.setFeelings(pipFeelings)
     invalidate()
-  }, [parts.buddy, pipEmotion, invalidate])
+  }, [parts.buddy, pipFeelings, invalidate])
+  const hasFeelings = pipFeelings !== null
+  useEffect(() => {
+    const speaking = speakingMood !== null && speakingMood !== undefined
+    parts.buddy.setSpeaking(speaking)
+    parts.buddy.setEmotion(speaking ? speakingMood : (hasFeelings ? null : pipFallbackEmotion))
+    invalidate()
+  }, [parts.buddy, speakingMood, hasFeelings, pipFallbackEmotion, invalidate])
+  useEffect(() => {
+    parts.buddy.setWanderMood(pipMood)
+  }, [parts.buddy, pipMood])
   useEffect(() => {
     parts.buddy.setBattery(pipBatteryEnergy, pipCharging)
     invalidate()
@@ -497,7 +512,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipFeelings={pip.mood.feelings ?? null} pipMood={pip.mood.mood} pipFallbackEmotion={pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || (props.view !== 'room' && props.lookAt !== 'main_computer') || props.revealStage !== 'active'}>
       <MonitorOS

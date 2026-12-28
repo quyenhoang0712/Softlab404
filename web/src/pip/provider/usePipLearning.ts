@@ -4,7 +4,7 @@ import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
-import { publishPipBattery, publishPipMood, publishPipRoomVisits } from '../moodBridge'
+import { isMoodVisiblyUnchanged, publishPipBattery, publishPipMood, publishPipRoomVisits } from '../moodBridge'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
 import type { PipEngines } from './engines'
@@ -44,7 +44,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const isCharging = chargingRef.current && nextInternal.energy < 1
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
     setInternalState(nextInternal)
-    setMood(nextMood)
+    setMood(prev => (isMoodVisiblyUnchanged(prev, nextMood) ? prev : nextMood))
     setCharging(isCharging)
     publishPipMood(nextMood)
     publishPipBattery(nextInternal.energy, isCharging)
