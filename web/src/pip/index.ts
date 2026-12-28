@@ -33,12 +33,14 @@ export {
   MOOD_DIALOGUE_BANK,
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
+  TEASE_DIALOGUE_BANK,
 } from './autonomy/dialogue'
 export type {
   BatteryEventKind,
   DialogueLine,
   DialogueStyle,
   PipSituationId,
+  PipTeaseEventId,
   PokeStage,
   SpeakContext,
   SpokenSequence,

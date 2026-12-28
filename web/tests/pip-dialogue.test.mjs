@@ -23,6 +23,7 @@ const {
   MOOD_DIALOGUE_BANK,
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
+  TEASE_DIALOGUE_BANK,
   computeBubbleDurationMs,
   isLateNightHour,
   workspaceToSituation,
@@ -129,4 +130,46 @@ test('Escalating poke stages 1..4 produce distinct dialogue and 3D PIP pout turn
   const expectedAway = cameraYaw + Math.PI
   const diff = Math.abs(Math.atan2(Math.sin(buddy.object.rotation.y - expectedAway), Math.cos(buddy.object.rotation.y - expectedAway)))
   assert.ok(diff < 0.25, `pouting PIP should face away from camera (diff=${diff.toFixed(3)})`)
+})
+
+test('Context-aware teasing bank has >= 30 clean bilingual VI & EN lines and never repeats consecutively', () => {
+  const forbidden = /\b(ngu|đần|xấu|mập|béo|nghèo|đm|vcl|clm|stupid|ugly|fat|poor|idiot|dumb)\b/i
+  const kinds = ['lights_off', 'random_clicking', 'long_idle', 'rapid_toggling']
+  const seenIds = new Set()
+  const seenVi = new Set()
+  const seenEn = new Set()
+  let total = 0
+
+  for (const kind of kinds) {
+    const pool = TEASE_DIALOGUE_BANK[kind]
+    assert.ok(Array.isArray(pool) && pool.length >= 6, `${kind} needs >= 6 lines, got ${pool?.length}`)
+    for (const item of pool) {
+      total++
+      assert.ok(!seenIds.has(item.id), `duplicate tease id ${item.id}`)
+      assert.ok(!seenVi.has(item.vi), `duplicate VI tease ${item.id}`)
+      assert.ok(!seenEn.has(item.en), `duplicate EN tease ${item.id}`)
+      seenIds.add(item.id)
+      seenVi.add(item.vi)
+      seenEn.add(item.en)
+      assert.ok(item.vi.length > 0 && item.vi.length <= 68, `${item.id} VI too long (${item.vi.length})`)
+      assert.ok(item.en.length > 0 && item.en.length <= 68, `${item.id} EN too long (${item.en.length})`)
+      assert.equal(/\btôi\b/i.test(item.vi), false, `${item.id} should use "tui", not "tôi"`)
+      assert.equal(forbidden.test(item.vi + ' ' + item.en), false, `${item.id} hit forbidden term`)
+    }
+  }
+
+  assert.ok(total >= 30, `tease bank must have >= 30 VI & EN lines, got ${total}`)
+  assert.ok(seenVi.size >= 30 && seenEn.size >= 30)
+
+  // Never repeats consecutively across 40 calls in each category
+  const dlg = new PipDialogue()
+  for (const kind of kinds) {
+    let prevId = null
+    for (let i = 0; i < 40; i++) {
+      const seq = dlg.speakTease(kind, i % 2 === 0 ? 'vi' : 'en', { nowMs: 20_000 + i * 1000, isLateNight: false })
+      assert.notEqual(seq.lineId, prevId, `${kind} repeated ${seq.lineId} consecutively at step ${i}`)
+      assert.ok(seq.lines[0].length > 0)
+      prevId = seq.lineId
+    }
+  }
 })

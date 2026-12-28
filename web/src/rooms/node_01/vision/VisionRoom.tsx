@@ -181,6 +181,7 @@ function VisionRoomShell({
   const lastKeyAtRef = useRef(0)
   const recentErrorsRef = useRef(0)
   const cmdStreakRef = useRef(0)
+  const recentRoomClicksRef = useRef<{ id: InteractiveId; at: number }[]>([])
   const greetedRoomRef = useRef(false)
   const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
@@ -566,9 +567,13 @@ function VisionRoomShell({
     if (event.type === 'room.preference.changed') {
       const p = event.payload as CoreEventMap['room.preference.changed']
       if (p.key === 'lighting_preset' || p.key === 'desk_lamp' || p.key === 'light_bar') {
-        dlg.rememberEvent({ vi: 'đổi đèn phòng', en: 'changing the lights' }, now)
+        const turnedOff = p.value === false || p.value === 'night'
+        dlg.rememberEvent({ vi: turnedOff ? 'tắt đèn phòng' : 'đổi đèn phòng', en: turnedOff ? 'turning the lights down' : 'changing the lights' }, now)
         if (canPipSpeakFreely()) {
-          emitPipSequence(dlg.speakSituation('lighting_change', lang, { nowMs: now }), { minGapMs: 14_000 })
+          const seq = turnedOff
+            ? dlg.speakTease('lights_off', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+            : dlg.speakSituation('lighting_change', lang, { nowMs: now })
+          emitPipSequence(seq, { minGapMs: 11_000 })
         }
       }
     }
@@ -624,7 +629,10 @@ function VisionRoomShell({
           return
         }
       }
-      emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now }), { minGapMs: 42_000 })
+      const seq = sit === 'long_idle'
+        ? pipDialogueRef.current.speakTease('long_idle', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+        : pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now })
+      emitPipSequence(seq, { minGapMs: 36_000 })
     }, 20_000)
     return () => window.clearInterval(id)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
@@ -810,8 +818,37 @@ function VisionRoomShell({
     } else if (id === 'turntable' && !reducedMotion && pipActsAlone(getPipPresence())) {
       requestProp('turntable', 'trigger')
     }
+    // Track rapid clicking around the room to tease random clicking or rapid toggling.
+    const clickNow = Date.now()
+    lastUserActionAtRef.current = clickNow
+    const recent = recentRoomClicksRef.current.filter(entry => clickNow - entry.at <= 7_000)
+    recent.push({ id, at: clickNow })
+    recentRoomClicksRef.current = recent
+    if (pipDialogueRef.current && canPipSpeakFreely()) {
+      const sameCount = recent.filter(entry => entry.id === id).length
+      const uniqueCount = new Set(recent.map(entry => entry.id)).size
+      if (sameCount >= 3) {
+        recentRoomClicksRef.current = []
+        emitPipSequence(
+          pipDialogueRef.current.speakTease('rapid_toggling', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          { minGapMs: 10_000 },
+        )
+      } else if (uniqueCount >= 4 || recent.length >= 5) {
+        recentRoomClicksRef.current = []
+        emitPipSequence(
+          pipDialogueRef.current.speakTease('random_clicking', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          { minGapMs: 10_000 },
+        )
+      }
+    }
     // What the click does in the room; most objects then open their popup, or bring the camera up to them; the door leads out.
     const reaction = sceneReact.current?.(id) ?? null
+    if (reaction?.kind === 'blind' && reaction.closure >= 0.9 && pipDialogueRef.current && canPipSpeakFreely()) {
+      emitPipSequence(
+        pipDialogueRef.current.speakTease('lights_off', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+        { minGapMs: 10_000 },
+      )
+    }
     if (id === 'lab-door') {
       // The door swings open, then leads out of 01 / lab, back to the Terminal.
       if (leavingRef.current !== null) return
@@ -847,7 +884,7 @@ function VisionRoomShell({
       showRoomToast(reactionToast(reaction, vi))
     }
     showObject(id)
-  }, [lang, reducedMotion, showRoomToast, showObject])
+  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
