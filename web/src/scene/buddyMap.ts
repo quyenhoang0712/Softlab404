@@ -1,8 +1,9 @@
 import type { V3 } from './geometry'
 import {
-  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
+  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
   doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, roomFloorCenter, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
+import { shelfLevels } from './library'
 import {
   PIP_DOCK, PIP_DOCK_TIERS, buddyDeskStops, buddyYaw, chairWorldPosition, deskBack, deskFront, deskHeight, deskLeft, deskPieceScale, deskRight,
   deskToWorld, deskYaw, dockPosition, keyboardPosition, coffeePosition, laptopFoot, lampPosition, miniPosition, notebookPosition,
@@ -62,6 +63,33 @@ const [dockX, , dockZ] = deskToWorld(dockPosition)
 /** The charging dock on the CV desk, in the world: its whole footprint, the walnut foot and all. */
 export const dockBox: Box = { x: dockX, z: dockZ, hw: PIP_DOCK.width / 2, hd: PIP_DOCK.depth / 2, yaw: roomViewYaw }
 
+/** Real-world shelf top heights (metres) for the two bookcases and the wall rack. */
+export const SHELF_HEIGHTS = {
+  sideLower: (shelfLevels[0] + 0.03) * bookcaseScale,
+  sideUpper: (shelfLevels[2] + 0.03) * bookcaseScale,
+  backMid: (shelfLevels[1] + 0.03) * bookcaseScale,
+  wall: wallRack.shelf.top,
+} as const
+
+const sideShelfRect: Rect = {
+  x0: roomFloor.x0,
+  x1: sideBookcasePosition[0] + 0.245,
+  z0: sideBookcasePosition[2] - BOOKCASE.width / 2,
+  z1: sideBookcasePosition[2] + BOOKCASE.width / 2,
+}
+const backShelfRect: Rect = {
+  x0: backBookcaseX - BOOKCASE.width / 2,
+  x1: backBookcaseX + BOOKCASE.width / 2,
+  z0: roomFloor.z0,
+  z1: backBookcaseZ + 0.245,
+}
+const wallShelfRect: Rect = {
+  x0: wallRack.x - wallRack.width / 2,
+  x1: wallRack.x + wallRack.width / 2,
+  z0: wallRack.face,
+  z1: wallRack.face + wallRack.shelf.depth,
+}
+
 export interface BuddySurface extends Rect {
   name: string
   y: number
@@ -70,6 +98,10 @@ export interface BuddySurface extends Rect {
 }
 /** What PIP can stand on, highest first where they overlap. */
 export const buddySurfaces: readonly BuddySurface[] = [
+  // Shelves: wall-rack shelf, left bookcase Porsche & turntable shelves, back bookcase middle shelf.
+  { name: 'wall-shelf', y: SHELF_HEIGHTS.wall, ...wallShelfRect },
+  { name: 'side-shelf-upper', y: SHELF_HEIGHTS.sideUpper, ...sideShelfRect },
+  { name: 'back-shelf', y: SHELF_HEIGHTS.backMid, ...backShelfRect },
   // The dock's tiers: the plinth's top step with the charging disc, 1.9 cm over the desk top, its
   // bottom step and the walnut foot. PIP steps down them on the way out.
   ...PIP_DOCK_TIERS.map(({ name, top, hw, hd }) => {
@@ -80,6 +112,7 @@ export const buddySurfaces: readonly BuddySurface[] = [
   // The ESD mat on the bench, 3.5 mm proud of the walnut: PIP steps up onto it.
   { name: 'lab-mat', y: labBenchSize.height + labBenchMat.thickness, ...benchMatRect },
   { name: 'lab-bench', y: labBenchSize.height, ...benchRect },
+  { name: 'side-shelf-lower', y: SHELF_HEIGHTS.sideLower, ...sideShelfRect },
   { name: 'rug', y: rugPosition[1] + rugSize.thickness / 2, ...rugRect },
   { name: 'floor', y: FLOOR_Y, ...roomFloor },
 ]
@@ -161,6 +194,14 @@ export const topObstacles: readonly Footprint[] = [
   }),
 ]
 
+/** What stands on the shelves: checked only at each shelf's own surface so stacked shelves don't block each other. */
+export const shelfObstacles: readonly (Footprint & { surface: string })[] = [
+  { surface: 'wall-shelf', name: 'oscilloscope', rect: rectAround([wallRack.x + wallRack.scope.x, 0, wallRack.face + 0.11], 0.15, 0.1) },
+  { surface: 'side-shelf-lower', name: 'turntable-deck', rect: rectAround([sideBookcasePosition[0] + 0.04, 0, sideBookcasePosition[2]], 0.11, 0.12) },
+  { surface: 'side-shelf-upper', name: 'porsche-car', rect: rectAround([sideBookcasePosition[0] + 0.04, 0, sideBookcasePosition[2]], 0.11, 0.12) },
+  { surface: 'back-shelf', name: 'jersey-frame', rect: { x0: backBookcaseX - 0.12, x1: backBookcaseX + 0.12, z0: roomFloor.z0, z1: roomFloor.z0 + 0.14 } },
+]
+
 /** The heading that faces the default room view: the way the dock opens, too. */
 export const buddyViewYaw = roomViewYaw
 
@@ -178,8 +219,8 @@ export interface BuddyPoi {
   also?: V3
 }
 
-/** The three parts of the room PIP strolls: the CV desk top, the lab bench top and the floor. */
-export type BuddyZone = 'desk' | 'bench' | 'floor'
+/** The four levels of the room PIP strolls: the CV desk top, the lab bench top, the shelves, and the floor. */
+export type BuddyZone = 'desk' | 'bench' | 'floor' | 'shelf'
 
 export interface BuddyStop {
   name: string
@@ -191,12 +232,14 @@ export interface BuddyStop {
   poi?: BuddyPoi
 }
 
-function stop(name: string, x: number, z: number, level: number, yaw?: number, poi?: BuddyPoi): BuddyStop {
+function stop(name: string, x: number, z: number, level: number, yaw?: number, poi?: BuddyPoi, zoneOverride?: BuddyZone): BuddyStop {
   // At a point of interest PIP faces what it came for.
   const face = poi?.look ? Math.atan2(poi.look[0] - x, poi.look[2] - z) : yaw
-  const zone: BuddyZone = level < 0.5 ? 'floor' : x > (cvDeskRect.x1 + benchRect.x0) / 2 ? 'bench' : 'desk'
+  const zone: BuddyZone = zoneOverride ?? (level < 0.5 ? 'floor' : x > (cvDeskRect.x1 + benchRect.x0) / 2 ? 'bench' : 'desk')
   return { name, zone, at: [x, surfaceBelow(x, z, level), z], yaw: face, poi }
 }
+const shelfStop = (name: string, x: number, z: number, level: number, yaw?: number, poi?: BuddyPoi) =>
+  stop(name, x, z, level, yaw, poi, 'shelf')
 const desk = (name: string, local: V3, yaw?: number, poi?: BuddyPoi) => {
   const [x, , z] = deskToWorld(local)
   return stop(name, x, z, deskHeight, yaw, poi)
@@ -249,6 +292,7 @@ const stopList: BuddyStop[] = [
   stop('door', -0.35, -2.2, FLOOR_Y, undefined, {
     kind: 'door-plant', look: [doorCenterX, 1.1, roomFloor.z0], also: [floorPlantPosition[0], 0.45, floorPlantPosition[2]],
   }),
+  stop('back-bookcase-floor', backBookcaseX, -2.12, FLOOR_Y),
   // The rug in front of the bench, and the open floor round it.
   stop('rug-south', -0.5, -1.6, FLOOR_Y),
   stop('rug-west', -0.55, -0.95, FLOOR_Y),
@@ -261,6 +305,7 @@ const stopList: BuddyStop[] = [
   stop('behind-cart', -1.3, 1.52, FLOOR_Y),
   stop('north-west', -2.3, 1.5, FLOOR_Y),
   stop('bookcase', -2.75, 1.45, FLOOR_Y, undefined, { kind: 'turntable-shelf', look: [sideBookcasePosition[0], 0.3, sideBookcasePosition[2]] }),
+  stop('north-bookcase', -2.96, 1.68, FLOOR_Y),
   // The aisle between the desks: north of the chair, then down its east side (a passage at x -1.94
   // between the chair's base and the bench), then south of it.
   stop('aisle-north', -2.3, 0.4, FLOOR_Y),
@@ -282,6 +327,14 @@ const stopList: BuddyStop[] = [
     kind: 'pcb-solder', look: onBench(-0.02, -0.08, 0.03), also: onBench(0.56, 0.05, 0.16),
   }),
   stop('bench-solder', ...benchToWorld(-0.95, 0.25), bench, undefined, { kind: 'pcb-solder', look: onBench(-0.51, 0.21, 0.1) }),
+
+  // Shelves: left bookcase (turntable lower shelf & Porsche upper shelf), wall rack shelf, back bookcase shelf.
+  shelfStop('shelf-turntable', -3.51, 1.77, SHELF_HEIGHTS.sideLower, buddyViewYaw),
+  shelfStop('shelf-porsche', -3.51, 1.77, SHELF_HEIGHTS.sideUpper, buddyViewYaw),
+  shelfStop('wall-shelf-mid', -3.06, -2.68, SHELF_HEIGHTS.wall, buddyViewYaw),
+  shelfStop('wall-shelf-east', -2.85, -2.68, SHELF_HEIGHTS.wall, buddyViewYaw),
+  shelfStop('back-shelf-left', backBookcaseX - 0.16, -2.53, SHELF_HEIGHTS.backMid, buddyViewYaw),
+  shelfStop('back-shelf-right', backBookcaseX + 0.16, -2.53, SHELF_HEIGHTS.backMid, buddyViewYaw),
 ]
 export const buddyStops: readonly BuddyStop[] = stopList
 
@@ -325,11 +378,13 @@ export const buddyPaths: readonly BuddyPath[] = [
   walk('aisle-south', 'glass-board'), walk('aisle-south', 'aisle-desk'), walk('aisle-desk', 'aisle-bench'),
   walk('aisle-bench', 'aisle-east'), walk('aisle-east', 'aisle-middle'), walk('aisle-middle', 'aisle-north'),
   walk('aisle-north', 'north-west'), walk('aisle-north', 'bookcase'), walk('north-west', 'bookcase'),
+  walk('bookcase', 'north-bookcase'), walk('north-west', 'north-bookcase'),
   walk('north-west', 'behind-cart'), walk('behind-cart', 'north-east'), walk('north-east', 'rug-north'),
   walk('glass-board', 'bench-south'), walk('glass-board', 'plant-west'), walk('bench-south', 'plant-west'),
   walk('plant-west', 'plant-east'), walk('plant-east', 'door'), walk('plant-east', 'rug-south'),
   walk('plant-east', 'open-floor'),
   walk('door', 'rug-south'), walk('door', 'open-floor'),
+  walk('door', 'back-bookcase-floor'), walk('open-floor', 'back-bookcase-floor'),
   walk('rug-south', 'rug-west'), walk('rug-south', 'rug-middle'), walk('rug-south', 'open-floor'),
   walk('rug-west', 'rug-middle'), walk('rug-west', 'rug-bench'), walk('rug-west', 'open-floor'), walk('rug-west', 'rug-north'),
   walk('rug-middle', 'open-floor'), walk('rug-middle', 'rug-north'), walk('rug-middle', 'rug-bench'),
@@ -341,6 +396,10 @@ export const buddyPaths: readonly BuddyPath[] = [
   // Round the arm's base and along the mat's near edge; the space between the lamp and the arm
   // (the parts tray, under the gripper) is not walked through.
   walk('bench-end', 'bench-west'), walk('bench-end', 'robot-arm'), walk('robot-arm', 'bench-east'), walk('bench-east', 'bench-middle'),
+  // Up onto and along the shelves (left bookcase, wall-rack shelf, back bookcase).
+  jump('north-bookcase', 'shelf-turntable'), jump('shelf-turntable', 'shelf-porsche'),
+  jump('desk-front', 'wall-shelf-east'), walk('wall-shelf-east', 'wall-shelf-mid'),
+  jump('back-bookcase-floor', 'back-shelf-left'), walk('back-shelf-left', 'back-shelf-right'),
 ]
 
 // ------------------------------------------------------------------ PIP's antics
@@ -406,13 +465,20 @@ export function napSpot(seat: { at: V3; yaw: number }, from: V3): V3 | null {
 }
 
 /** Whether (x, z) is a safe walking point on `zone` (inside edges and clear of all obstacles). */
-export function isWalkClear(x: number, z: number, zone: BuddyZone): boolean {
+export function isWalkClear(x: number, z: number, zone: BuddyZone, y?: number): boolean {
   if (zone === 'floor') {
     const need = PIP_RADIUS + PIP_CLEARANCE
     if (x < roomFloor.x0 + need || x > roomFloor.x1 - need || z < roomFloor.z0 + need || z > roomFloor.z1 - need) {
       return false
     }
     return floorObstacles.every(f => gapTo(f, x, z) >= need)
+  }
+  if (zone === 'shelf') {
+    const shelf = buddySurfaces
+      .filter(s => ['wall-shelf', 'side-shelf-lower', 'side-shelf-upper', 'back-shelf'].includes(s.name))
+      .find(s => (y === undefined || Math.abs(s.y - y) < 0.05) && onSurface(s, x, z, s.name === 'wall-shelf' ? 0.075 : 0.095))
+    if (!shelf) return false
+    return shelfObstacles.filter(o => o.surface === shelf.name).every(o => gapTo(o, x, z) >= PIP_RADIUS)
   }
   const surf = buddySurfaces.find(s => s.name === (zone === 'desk' ? 'cv-desk' : 'lab-bench'))
   if (!surf || !onSurface(surf, x, z, PIP_RADIUS)) return false

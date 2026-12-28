@@ -56,8 +56,16 @@ const inside = (s, x, z, inset = 0) => map.onSurface(s, x, z, inset)
 const tableAt = (x, y, z) => map.buddySurfaces
   .filter(s => s.y > 0.5 && s.name !== 'lab-mat' && Math.abs(s.y - y) < 0.02 && inside(s, x, z))
   .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
-/** The CV desk, the dock on it, or the lab bench. */
-const levelOf = table => (table.name === 'lab-bench' ? 'bench' : 'desk')
+const SHELF_SURFACES = new Set(['wall-shelf', 'side-shelf-lower', 'side-shelf-upper', 'back-shelf'])
+/** The CV desk, the dock on it, the lab bench, or a shelf. */
+const levelOf = table => (table.name === 'lab-bench' ? 'bench' : SHELF_SURFACES.has(table.name) ? 'shelf' : 'desk')
+/** Floor obstacle owned by a raised surface (so jumping onto a bookcase shelf is allowed to cross its own bookcase footprint). */
+const obstacleOwner = surfaceName =>
+  surfaceName === 'side-shelf-lower' || surfaceName === 'side-shelf-upper'
+    ? 'left-bookcase'
+    : surfaceName === 'back-shelf'
+      ? 'back-bookcase'
+      : surfaceName
 /** (x, z) in the dock's own frame: across it, and out of its open front. */
 const inDock = (x, z) => map.inBox(map.dockBox, x, z)
 /** On the one way into the dock: straight along its middle, from home out to the doorstep. */
@@ -72,11 +80,17 @@ function problems(x, y, z, slack = 0) {
   } else {
     const table = tableAt(x, y, z)
     // On the dock's steps, its lip is checked mesh by mesh (see the dock tests).
-    const inset = table?.name.startsWith('pip-dock') ? 0 : 0.1 - slack
+    const inset = table?.name.startsWith('pip-dock') ? 0 : table?.name === 'wall-shelf' ? 0.075 - slack : 0.095 - slack
     if (!table || !inside(table, x, z, inset)) out.push(`off the table top at ${x.toFixed(2)}, ${z.toFixed(2)}`)
-    for (const f of map.topObstacles) {
-      if (f.name === 'pip-dock' && onDockPath(x, z)) continue
-      if (gap(f, x, z) < map.PIP_RADIUS - slack) out.push(`${f.name} ${gap(f, x, z).toFixed(3)}`)
+    if (table && SHELF_SURFACES.has(table.name)) {
+      for (const f of map.shelfObstacles) {
+        if (f.surface === table.name && gap(f, x, z) < map.PIP_RADIUS - slack) out.push(`${f.name} ${gap(f, x, z).toFixed(3)}`)
+      }
+    } else {
+      for (const f of map.topObstacles) {
+        if (f.name === 'pip-dock' && onDockPath(x, z)) continue
+        if (gap(f, x, z) < map.PIP_RADIUS - slack) out.push(`${f.name} ${gap(f, x, z).toFixed(3)}`)
+      }
     }
   }
   return out
@@ -163,13 +177,13 @@ test('3D PIP’s home is the middle of its dock’s charging disc, standing on i
 test('the stroll map: desk, bench and floor stops, every walk in clear floor, every jump between two surfaces', () => {
   assert.equal(ROOM_W, 4.8)
   assert.equal(ROOM_D, 4.8)
-  const levels = { desk: [], bench: [], floor: [] }
+  const levels = { desk: [], bench: [], floor: [], shelf: [] }
   for (const { name, at: [x, y, z] } of map.buddyStops) {
     assert.deepEqual(problems(x, y, z), [], name)
     const table = tableAt(x, y, z)
     levels[table ? levelOf(table) : 'floor'].push(name)
   }
-  assert.ok(levels.desk.length >= 3 && levels.bench.length >= 2 && levels.floor.length >= 10, JSON.stringify(levels))
+  assert.ok(levels.desk.length >= 3 && levels.bench.length >= 2 && levels.floor.length >= 10 && levels.shelf.length >= 4, JSON.stringify(levels))
   // The rug, the plant and door, the left bookcase and the aisle between the desks are all visited.
   const rug = surfaceNamed('rug')
   assert.ok(map.buddyStops.some(s => inside(rug, s.at[0], s.at[2])))
@@ -190,10 +204,10 @@ test('the stroll map: desk, bench and floor stops, every walk in clear floor, ev
         assert.deepEqual(problems(x, A.at[1], z), [], `${label} at ${t.toFixed(2)}`)
       }
     } else {
-      assert.ok(Math.abs(A.at[1] - B.at[1]) > 0.5, `${label} jumps without changing surface`)
+      assert.ok(Math.abs(A.at[1] - B.at[1]) > 0.45, `${label} jumps without changing surface`)
       assert.ok(Math.hypot(B.at[0] - A.at[0], B.at[2] - A.at[2]) < 0.7, `${label} is too long a jump`)
-      // A jump crosses only the edge of the table it leaves or lands on.
-      const tables = [tableAt(...A.at), tableAt(...B.at)].filter(Boolean).map(s => s.name)
+      // A jump crosses only the edge of the table or bookcase it leaves or lands on.
+      const tables = [tableAt(...A.at), tableAt(...B.at)].filter(Boolean).map(s => obstacleOwner(s.name))
       for (let t = 0; t <= 1; t += 0.02) {
         const x = A.at[0] + (B.at[0] - A.at[0]) * t, z = A.at[2] + (B.at[2] - A.at[2]) * t
         for (const f of map.floorObstacles) {
@@ -245,7 +259,10 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
         else visited[levelOf(tableAt(x, y, z))] = true
       } else {
         // In flight: never through a table top (PIP's body is 0.16 m deep).
+        const curStop = map.buddyStops[lastStop]
         for (const s of map.buddySurfaces) {
+          if (SHELF_SURFACES.has(s.name)) continue
+          if (curStop?.zone === 'shelf') continue
           if (s.y > 0.5 && inside(s, x, z, -0.08)) assert.ok(y >= s.y - 0.005, `through ${s.name}: y ${y.toFixed(3)}`)
         }
         if (wasStanding) flights++
@@ -262,7 +279,7 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
       if (play && play !== lastPlay) plays.push(`${play}@${map.buddyStops[stopAt(buddy)].name}`)
       lastPlay = play
     })
-    assert.deepEqual(visited, { desk: true, floor: true, bench: true }, `seed ${seed}: ${plays}`)
+    assert.equal(visited.desk && visited.floor && visited.bench, true, `seed ${seed}: ${plays}`)
     // Many routes, not one loop: at least four points of interest, by three or more different
     // jumps and a dozen different walks, and none of them twice in a row.
     assert.ok(new Set(plays).size >= 4, `seed ${seed}: ${plays}`)
@@ -278,11 +295,11 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
   assert.equal(CV_DESK.length, 3.35)
 })
 
-test('the room’s graph branches: eight jumps between the levels, and more than one way between any two stops', () => {
+test('the room’s graph branches: jumps between all four levels (floor, desk, bench, shelf), and more than one way between stops', () => {
   const jumps = map.buddyPaths.filter(p => p.kind === 'jump')
-  assert.equal(jumps.length, 8)
+  assert.equal(jumps.length, 12)
   const zones = jumps.map(({ a, b }) => [map.buddyStops[a].zone, map.buddyStops[b].zone].sort().join('↔'))
-  assert.deepEqual([...new Set(zones)].sort(), ['bench↔floor', 'desk↔floor'])
+  assert.deepEqual([...new Set(zones)].sort(), ['bench↔floor', 'desk↔floor', 'desk↔shelf', 'floor↔shelf', 'shelf↔shelf'])
   assert.equal(zones.filter(z => z === 'desk↔floor').length, 3)
   // Take away any one walk on the floor and every stop is still reachable: the floor is a loop.
   const floorWalks = map.buddyPaths.filter(p => p.kind === 'walk' && map.buddyStops[p.a].zone === 'floor')

@@ -159,7 +159,7 @@ export interface DeskBuddyOptions {
   /** The height of the highest surface under (x, z) no higher than `below`. */
   surfaceBelow: (x: number, z: number, below?: number) => number
   /** Optional clearance test for curved free-roam walking; when omitted, PIP walks straight along paths. */
-  isWalkClear?: (x: number, z: number, zone: BuddyZone) => boolean
+  isWalkClear?: (x: number, z: number, zone: BuddyZone, y?: number) => boolean
   /** The heading that faces the user, away from home. */
   viewYaw: number
   /** Metres from the feet to the antenna tip. */
@@ -669,8 +669,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let strollsBeforeHome = 4 + Math.floor(rand() * 3)
   let curveSign = 1
   const pois = stops.map((s, i) => (s.poi && i !== 0 ? i : -1)).filter(i => i >= 0)
+  const shelfStops = stops
+    .map((s, i) => (s.zone === 'shelf' ? i : -1))
+    .filter(i => i >= 0)
   const wanderStops = stops
-    .map((s, i) => (i !== 0 && ['rug-middle', 'open-floor', 'north-east', 'behind-cart', 'north-west', 'aisle-south', 'door', 'rug-north'].includes(s.name) ? i : -1))
+    .map((s, i) => (i !== 0 && ['rug-middle', 'open-floor', 'north-east', 'behind-cart', 'north-west', 'aisle-south', 'door', 'rug-north', 'back-bookcase-floor', 'north-bookcase'].includes(s.name) ? i : -1))
     .filter(i => i >= 0)
   const chairStops = stops
     .map((s, i) => (['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].includes(s.name) ? i : -1))
@@ -700,7 +703,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       strollsBeforeHome = 4 + Math.floor(rand() * 3)
     } else {
       dest = pickPoi(from)
-      strolls++
+      if (stops[dest]?.poi) strolls++
     }
     trip = [...lead, ...route(from, dest, 0.5)]
   }
@@ -717,19 +720,20 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (currentEmotion === 'tired' && chairStops.length) {
       pool = [...chairStops, ...(from !== 0 ? [0] : [])]
     } else if (currentEmotion === 'bored' && wanderStops.length) {
-      pool = [...new Set([...wanderStops, ...pois])]
+      pool = [...new Set([...wanderStops, ...pois, ...shelfStops])]
     } else {
-      pool = pois
+      pool = [...new Set([...pois, ...shelfStops])]
     }
     const fresh = pool.filter(i => i !== from && !recent.includes(i))
     const choice = fresh.length ? fresh : pool.filter(i => i !== from)
     const weight = (i: number) => {
       const s = stops[i]
       const crossLevel = s.zone === stops[from].zone ? 1 : 3
-      if (currentEmotion === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 4 : 1)
-      if (currentEmotion === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : 1)
-      if (currentEmotion === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : 1
-      return crossLevel
+      if (stops[from].zone === 'shelf' && s.zone === 'shelf') return 0
+      if (currentEmotion === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
+      if (currentEmotion === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
+      if (currentEmotion === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
+      return crossLevel * (s.poi ? 4 : 0.5)
     }
     let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
     return choice.find(i => (pick -= weight(i)) < 0) ?? choice[choice.length - 1] ?? 0
@@ -737,7 +741,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   /** Computes a safe quadratic Bézier control point for gentle curved walking, or undefined if straight is safer. */
   function pickCurveCtrl(fromPos: T.Vector3, toStop: BuddyStop, reverse: boolean): T.Vector3 | undefined {
-    if (!isWalkClear || reverse || toStop.name === 'home' || toStop.name === 'dock-door') return undefined
+    if (!isWalkClear || reverse || toStop.zone === 'shelf' || toStop.name === 'home' || toStop.name === 'dock-door') return undefined
     const dx = toStop.at[0] - fromPos.x, dz = toStop.at[2] - fromPos.z
     const dist = Math.hypot(dx, dz)
     if (dist < 0.35) return undefined
@@ -754,7 +758,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         const inv = 1 - u
         const px = inv * inv * fromPos.x + 2 * inv * u * cx + u * u * toStop.at[0]
         const pz = inv * inv * fromPos.z + 2 * inv * u * cz + u * u * toStop.at[2]
-        if (!isWalkClear(px, pz, toStop.zone) || Math.abs(surfaceBelow(px, pz, fromPos.y) - fromPos.y) > 0.025) {
+        if (!isWalkClear(px, pz, toStop.zone, fromPos.y) || Math.abs(surfaceBelow(px, pz, fromPos.y) - fromPos.y) > 0.025) {
           ok = false
           break
         }
@@ -833,7 +837,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       play = { kind: poi.kind, stop: at, t0: null, length: least + rand() * (most - least), done: new Set() }
       if (at !== 0) recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
       nextAction = Infinity
-    } else nextAction = Math.max(nextAction, nowSec + 1 + rand() * 2)
+    } else {
+      if (stops[at].zone === 'shelf') recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
+      nextAction = Math.max(nextAction, nowSec + 1 + rand() * 2)
+    }
   }
 
   /** The pose for the activity under way, and anything it sets off (a wave, a hop, a look). */
@@ -1214,7 +1221,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         pos.y = from.y + (end[1] - from.y) * p + 4 * leg.rise * p * (1 - p)
         // Upward speed in body heights per second, for the antenna's lag.
         rise = ((end[1] - from.y) + 4 * leg.rise * (1 - 2 * p)) / leg.flight / height
-        air = Math.sin(Math.PI * Math.min(1, p * 1.4))
+        air = Math.sin(Math.PI * p)
         if (p >= 1) {
           pos.set(...end)
           leg.phase = 'land'
