@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Model, type V3 } from './geometry'
-import type { PipMoodId } from '../pip/autonomy/emotionEngine'
+import type { Pip3DEmotionId, PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
 import {
@@ -115,9 +115,10 @@ export interface DeskBuddy {
    */
   setRoutine(next: PipRoutine): void
   routine(): PipRoutine
-  /** Shared emotional state from PIP's brain: shapes posture, face, antenna motion, and walk speed. */
-  setEmotion(next: PipMoodId): void
+  /** Shared emotional state from PIP's brain (4-mood or 6-emotion 3D): shapes posture, face, antenna motion, and walk speed. */
+  setEmotion(next: PipMoodId | Pip3DEmotionId): void
   emotion(): PipMoodId
+  emotion3d(): Pip3DEmotionId
   /** Syncs PIP's battery (0..1): <20% slows walking, <10% sends PIP back to dock until 100% charged. */
   setBattery(energy: number, charging?: boolean): void
   battery(): { energy: number; low: boolean; critical: boolean; charging: boolean; mustCharge: boolean }
@@ -219,9 +220,10 @@ interface BuddyEmotionProfile {
   eyeY: number
   mouth: [number, number]
   mouthY: number
+  blush?: boolean
 }
 
-const EMOTION_PROFILES: Record<PipMoodId, BuddyEmotionProfile> = {
+const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionProfile> = {
   happy: {
     speedScale: 1.25,
     stepScale: 1.22,
@@ -235,8 +237,8 @@ const EMOTION_PROFILES: Record<PipMoodId, BuddyEmotionProfile> = {
     antennaBase: -0.06,
     antennaFreq: 7.0,
     antennaAmp: 0.2,
-    eyeL: [1.1, 0.72],
-    eyeR: [1.1, 0.72],
+    eyeL: [1.12, 0.72],
+    eyeR: [1.12, 0.72],
     eyeY: 27.6,
     mouth: [1.38, 1.15],
     mouthY: 18.2,
@@ -298,6 +300,127 @@ const EMOTION_PROFILES: Record<PipMoodId, BuddyEmotionProfile> = {
     mouth: [0.85, 1.0],
     mouthY: 17.6,
   },
+  // Dedicated 6-emotion profiles (alongside happy): sad, sulky, excited, shy, sleepy.
+  sad: {
+    speedScale: 0.74,
+    stepScale: 0.76,
+    pitch: 0.18,
+    roll: -0.09,
+    bob: -1.1,
+    bobFreq: 1.0,
+    bobAmp: 0.2,
+    arms: 0.28,
+    calm: 0.35,
+    antennaBase: 0.34,
+    antennaFreq: 0.9,
+    antennaAmp: 0.03,
+    eyeL: [0.92, 0.52],
+    eyeR: [0.92, 0.52],
+    eyeY: 24.8,
+    mouth: [0.72, 0.75],
+    mouthY: 16.2,
+  },
+  sulky: {
+    speedScale: 0.92,
+    stepScale: 1.04,
+    pitch: 0.11,
+    roll: -0.17,
+    bob: -0.35,
+    bobFreq: 2.0,
+    bobAmp: 0.2,
+    arms: 0.18,
+    calm: 0.1,
+    antennaBase: -0.24,
+    antennaFreq: 2.4,
+    antennaAmp: 0.06,
+    eyeL: [1.14, 0.38],
+    eyeR: [1.14, 0.38],
+    eyeY: 26.2,
+    mouth: [1.28, 0.56],
+    mouthY: 16.6,
+  },
+  excited: {
+    speedScale: 1.44,
+    stepScale: 1.4,
+    pitch: -0.1,
+    roll: 0.03,
+    bob: 0.9,
+    bobFreq: 8.5,
+    bobAmp: 2.0,
+    arms: -0.36,
+    calm: 0,
+    antennaBase: -0.14,
+    antennaFreq: 11.5,
+    antennaAmp: 0.32,
+    eyeL: [1.24, 1.24],
+    eyeR: [1.24, 1.24],
+    eyeY: 28.2,
+    mouth: [1.52, 1.42],
+    mouthY: 18.6,
+  },
+  shy: {
+    speedScale: 0.84,
+    stepScale: 0.88,
+    pitch: 0.12,
+    roll: 0.22,
+    bob: -0.6,
+    bobFreq: 3.0,
+    bobAmp: 0.3,
+    arms: -0.44,
+    calm: 0.1,
+    antennaBase: 0.12,
+    antennaFreq: 3.4,
+    antennaAmp: 0.1,
+    eyeL: [0.88, 0.84],
+    eyeR: [0.88, 0.84],
+    eyeY: 26.0,
+    mouth: [0.68, 0.82],
+    mouthY: 17.0,
+    blush: true,
+  },
+  sleepy: {
+    speedScale: 0.58,
+    stepScale: 0.62,
+    pitch: 0.21,
+    roll: 0.04,
+    bob: -1.6,
+    bobFreq: 1.0,
+    bobAmp: 0.28,
+    arms: 0.34,
+    calm: 0.65,
+    antennaBase: 0.42,
+    antennaFreq: 0.8,
+    antennaAmp: 0.025,
+    eyeL: [1.0, 0.28],
+    eyeR: [1.0, 0.28],
+    eyeY: 24.6,
+    mouth: [0.72, 1.48],
+    mouthY: 16.6,
+  },
+}
+
+const TO_BASE_MOOD: Record<PipMoodId | Pip3DEmotionId, PipMoodId> = {
+  happy: 'happy',
+  bored: 'bored',
+  tired: 'tired',
+  curious: 'curious',
+  sad: 'bored',
+  sulky: 'bored',
+  excited: 'happy',
+  shy: 'curious',
+  sleepy: 'tired',
+}
+
+const TO_3D_EMOTION: Record<PipMoodId | Pip3DEmotionId, Pip3DEmotionId> = {
+  happy: 'happy',
+  bored: 'sad',
+  tired: 'sleepy',
+  curious: 'excited',
+  sad: 'sad',
+  sulky: 'sulky',
+  excited: 'excited',
+  shy: 'shy',
+  sleepy: 'sleepy',
 }
 /** Out of its dock PIP's hitbox is this much bigger than PIP, so a walking or hopping PIP is easy to hit. */
 const HIT_SLACK = 0.35
@@ -540,6 +663,18 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   const eye = (x: number) => piece(m => m.box([0, 0, 0], [8, 14, 0.8], body, 0, [0, 0, 0], 'light'), [x, 27, 22.6])
   const eyeL = eye(-11)
   const eyeR = eye(11)
+  // Soft cheek blush bars shown only when PIP feels shy (uses PIP_COLORS.heat, no vertex color attr).
+  const blushMat = new T.MeshBasicMaterial({ color: PIP_COLORS.heat, transparent: true, opacity: 0.72, toneMapped: false })
+  blushMat.userData.recon = 'skip'
+  const blushGeo = new T.BoxGeometry(7, 3.2, 0.6)
+  const blushL = new T.Mesh(blushGeo, blushMat)
+  blushL.position.set(-16, 20.2, 22.65)
+  blushL.visible = false
+  blushL.raycast = () => {}
+  const blushR = new T.Mesh(blushGeo, blushMat)
+  blushR.position.set(16, 20.2, 22.65)
+  blushR.visible = false
+  blushR.raycast = () => {}
   const antenna = piece(m => {
     m.box([0, 5, 0], [4, 10, 4], trim, 0.5)
     m.box([0, 11, 0], [10, 8, 8], body, 1.5)
@@ -558,13 +693,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   glow.position.set(0, 27.25, 0)
   glow.visible = false
   glow.raycast = () => {}
-  torso.add(eyeL, eyeR, mouth, antenna, armL, armR, glow)
+  torso.add(eyeL, eyeR, blushL, blushR, mouth, antenna, armL, armR, glow)
   // The feet and everything above them: it lies down (on its side, or its back) as one.
   const frame = new T.Group()
   frame.add(footL, footR, torso)
   root.add(frame)
   const named: [T.Object3D, string][] = [
-    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'], [mouth, 'mouth'],
+    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'], [blushL, 'blush-l'], [blushR, 'blush-r'], [mouth, 'mouth'],
     [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
@@ -743,9 +878,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
    */
   function pickPoi(from: number) {
     let pool: number[]
-    if (currentEmotion === 'tired' && chairStops.length) {
+    if (baseEmotion() === 'tired' && chairStops.length) {
       pool = [...chairStops, ...(from !== 0 ? [0] : [])]
-    } else if (currentEmotion === 'bored' && wanderStops.length) {
+    } else if (baseEmotion() === 'bored' && wanderStops.length) {
       pool = [...new Set([...wanderStops, ...pois, ...shelfStops])]
     } else {
       pool = [...new Set([...pois, ...shelfStops])]
@@ -756,9 +891,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const s = stops[i]
       const crossLevel = s.zone === stops[from].zone ? 1 : 3
       if (stops[from].zone === 'shelf' && s.zone === 'shelf') return 0
-      if (currentEmotion === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
-      if (currentEmotion === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
-      if (currentEmotion === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
+      if (baseEmotion() === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
+      if (baseEmotion() === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
+      if (baseEmotion() === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
       return crossLevel * (s.poi ? 4 : 0.5)
     }
     let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
@@ -981,7 +1116,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return Math.max(0, Math.min(1, (dock.reach + 0.03 - d) / 0.03))
   }
 
-  let currentEmotion: PipMoodId = 'curious'
+  let currentEmotion: PipMoodId | Pip3DEmotionId = 'curious'
+  const baseEmotion = () => TO_BASE_MOOD[currentEmotion]
   let routine: PipRoutine = 'free'
   /** Told to stay or sleep: off home as soon as it is done with what it is doing. */
   let homeward = false
@@ -1031,11 +1167,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
               : isLowBat
                 ? 0.16
                 : 0
+    const isUpbeat = currentEmotion === 'happy' || currentEmotion === 'excited'
     const emBob = em
-      ? (em.bob + (currentEmotion === 'happy' ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
+      ? (em.bob + (isUpbeat ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
       : 0
     const emRoll = (em
-      ? (em.roll + (currentEmotion === 'happy' ? Math.sin(nowSec * em.bobFreq) * 0.04 : 0)) * emCarry
+      ? (em.roll + (isUpbeat ? Math.sin(nowSec * em.bobFreq) * 0.04 : 0)) * emCarry
       : 0) + reactRoll
     const emPitch = (em ? em.pitch * emCarry : 0) + reactPitch
     const emArms = em ? em.arms * emCarry : 0
@@ -1076,6 +1213,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeL.scale.set(p.wide * wideMult * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
     eyeR.scale.set(p.wide * wideMult * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
+    const showBlush = Boolean(em?.blush)
+    blushL.visible = showBlush
+    blushR.visible = showBlush
+    if (showBlush) {
+      blushL.position.set(-16 + gaze * 0.6, 20.2, 22.65)
+      blushR.position.set(16 + gaze * 0.6, 20.2, 22.65)
+    }
     mouth.position.set(gaze * 0.5, isAnnoyed || isPouting || isGrumbling ? 16.8 : em ? em.mouthY : 17.5, 22.6)
     mouth.scale.set(
       isStartled ? 0.75 : isGrumbling ? 1.35 : isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
@@ -2457,8 +2601,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
     setRoutine,
     routine: () => routine,
-    setEmotion: (next: PipMoodId) => { currentEmotion = next },
-    emotion: () => currentEmotion,
+    setEmotion: (next: PipMoodId | Pip3DEmotionId) => { currentEmotion = next },
+    emotion: () => baseEmotion(),
+    emotion3d: () => TO_3D_EMOTION[currentEmotion],
     setBattery,
     battery: () => ({
       energy: batteryEnergy,

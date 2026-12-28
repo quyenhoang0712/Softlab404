@@ -25,11 +25,15 @@ let currentMood: PipMoodState = {
 const listeners = new Set<(state: PipMoodState, prevMood: PipMoodId) => void>()
 
 function cloneMood(state: PipMoodState): PipMoodState {
-  return {
+  const cloned: PipMoodState = {
     ...state,
     scores: { ...state.scores },
     reason: { ...state.reason },
   }
+  if (state.emotion3d) {
+    cloned.emotion3d = { ...state.emotion3d, reason: { ...state.emotion3d.reason } }
+  }
+  return cloned
 }
 
 /** Reads PIP's latest shared mood state (safe outside React). */
@@ -44,7 +48,9 @@ export function publishPipMood(next: PipMoodState): void {
     prevMood === next.mood &&
     currentMood.intensity === next.intensity &&
     currentMood.sinceMs === next.sinceMs &&
-    currentMood.reason.en === next.reason.en
+    currentMood.reason.en === next.reason.en &&
+    currentMood.emotion3d?.emotion === next.emotion3d?.emotion &&
+    currentMood.emotion3d?.sinceMs === next.emotion3d?.sinceMs
   currentMood = cloneMood(next)
   if (unchanged) return
   const snapshot = cloneMood(currentMood)

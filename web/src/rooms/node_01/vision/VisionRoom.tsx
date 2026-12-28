@@ -22,6 +22,7 @@ import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
+import { playPipEmotionSound } from './pipVoice'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
@@ -52,6 +53,7 @@ import {
   watchPipMood,
   watchPipPresence,
   workspaceToSituation,
+  type Pip3DEmotionId,
   type PipBatterySnapshot,
   type PipMoodId,
   type PokeStage,
@@ -159,7 +161,7 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId | Pip3DEmotionId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
@@ -499,8 +501,17 @@ function VisionRoomShell({
     return () => window.clearTimeout(timer)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
-  // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
+  const lastEmotion3dRef = useRef<Pip3DEmotionId>('happy')
+
+  // Sync 3D PIP's speech bubble & voice chirp whenever PIP's shared mood / 6-emotion state changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
+    const next3d = state.emotion3d?.emotion
+    if (next3d && next3d !== lastEmotion3dRef.current) {
+      lastEmotion3dRef.current = next3d
+      if (speakGateRef.current && pipMayTalk(getPipPresence())) {
+        playPipEmotionSound(next3d)
+      }
+    }
     if (state.mood === prevMood) return
     if (!canPipSpeakFreely() || !pipDialogueRef.current) return
     const now = Date.now()
@@ -708,12 +719,13 @@ function VisionRoomShell({
       return
     }
     if (event.kind === 'found') {
+      playPipEmotionSound('shy')
       emitPipSequence(
         {
           lineId: `found_${event.spot}`,
           mood: 'happy',
           style: 'tease',
-          lines: [vi ? 'Á, bạn tìm ra tui rồi! Mắt tinh ghê á!' : 'Aha, you found me! Sharp eyes!'],
+          lines: [vi ? 'Á, bạn tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê á!' : 'Aha, you found me! Blushing over here—sharp eyes!'],
         },
         { urgent: true },
       )
@@ -757,9 +769,11 @@ function VisionRoomShell({
     }, 4500)
     // Disturbed while charging: PIP grumbles instead of playing.
     if (getPipBattery().charging) {
+      playPipEmotionSound('sulky')
       emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
       return
     }
+    playPipEmotionSound(stage <= 2 ? 'happy' : 'sulky')
     // Gentle tap right after PIP spoke counts as positive style preference feedback
     if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
       dlg.recordPreferenceFeedback(true)

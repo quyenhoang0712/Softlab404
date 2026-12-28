@@ -7,6 +7,7 @@ const { outputFiles } = await build({
     contents: `
       export * from './src/pip/autonomy/emotionEngine';
       export * from './src/pip/moodBridge';
+      export * from './src/pip/presence';
       export * from './src/pip/autonomy/internalState';
       export * from './src/pip/autonomy/memory';
       export * from './src/pip/autonomy/dialogue';
@@ -15,6 +16,7 @@ const { outputFiles } = await build({
       export * from './src/pip/animation/pose';
       export * from './src/pip/ml/banditModel';
       export { createDeskBuddy } from './src/scene/deskBuddy';
+      export { PIP_EMOTION_SOUNDS, playPipEmotionSound } from './src/rooms/node_01/vision/pipVoice';
       export * as buddyMap from './src/scene/buddyMap';
       export * as layout from './src/scene/workstationLayout';
     `,
@@ -28,11 +30,13 @@ const { outputFiles } = await build({
 const {
   PipEmotionEngine,
   PIP_MOOD_IDS,
+  PIP_3D_EMOTION_IDS,
   moodToDefaultExpression,
   getPipMood,
   publishPipMood,
   watchPipMood,
   resetPipMoodBridge,
+  updatePipPresence,
   PipInternalStateController,
   DEFAULT_INTERNAL_STATE,
   PipLongTermMemory,
@@ -44,6 +48,8 @@ const {
   createNeutralPose,
   PipBanditModel,
   createDeskBuddy,
+  PIP_EMOTION_SOUNDS,
+  playPipEmotionSound,
   buddyMap,
   layout,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
@@ -344,4 +350,97 @@ test('Every legacy PIP interaction maps logically to the 4-mood emotion system a
   const dlg = new PipDialogue()
   dlg.hydrateFromMemory(saved, 20_000)
   assert.ok(dlg.getStyleWeights().brag > 1)
+})
+
+test('All 6 3D emotions (happy, sad, sulky, excited, shy, sleepy) have distinct triggers, eyes, posture, walk speed, and sound cues', () => {
+  assert.deepEqual([...PIP_3D_EMOTION_IDS], ['happy', 'sad', 'sulky', 'excited', 'shy', 'sleepy'])
+
+  // 1. Causal triggers -> each of the 6 emotions with a clear VI/EN reason
+  const triggerCheck = (activity, expected, internalPatch = {}) => {
+    const ctrl = new PipInternalStateController(internalPatch)
+    const em = new PipEmotionEngine(10_000)
+    const state = em.recordActivity({ ...activity, nowMs: 20_000 }, ctrl.getState())
+    assert.equal(state.emotion3d?.emotion, expected, `${activity.kind} -> expected ${expected}, got ${state.emotion3d?.emotion}`)
+    assert.ok(state.emotion3d.reason.vi.length > 0 && state.emotion3d.reason.en.length > 0)
+  }
+  triggerCheck({ kind: 'head_pat' }, 'happy')
+  triggerCheck({ kind: 'ignored' }, 'sad')
+  triggerCheck({ kind: 'poke_spam' }, 'sulky')
+  triggerCheck({ kind: 'music_play' }, 'excited')
+  triggerCheck({ kind: 'found_hiding' }, 'shy')
+  triggerCheck({ kind: 'rest' }, 'sleepy', { energy: 0.2 })
+
+  // 2. Distinct 3D eyes, blush, posture, and walk speed for all 6 emotions
+  const makeBuddy = () => createDeskBuddy({
+    stops: buddyMap.buddyStops,
+    paths: buddyMap.buddyPaths,
+    surfaceBelow: buddyMap.surfaceBelow,
+    viewYaw: buddyMap.buddyViewYaw,
+    height: layout.buddyHeight,
+    dock: { reach: layout.buddyDockReach },
+    seed: 13,
+  })
+
+  const signatures = new Set()
+  const speeds = {}
+  let shyBlushed = false
+  let happyBlushed = false
+
+  for (const em of PIP_3D_EMOTION_IDS) {
+    const b = makeBuddy()
+    b.setEmotion(em)
+    assert.equal(b.emotion3d(), em)
+    b.visit(2, 0)
+    for (let t = 0; t <= 12; t += 0.05) b.update(t)
+    const torso = b.object.getObjectByName('pip-torso')
+    const eyeL = b.object.getObjectByName('pip-eye-l')
+    const blushL = b.object.getObjectByName('pip-blush-l')
+    let maxEyeY = 0
+    for (let t = 12.05; t <= 12.6; t += 0.05) {
+      b.update(t)
+      maxEyeY = Math.max(maxEyeY, eyeL.scale.y)
+    }
+    if (em === 'shy') shyBlushed = blushL.visible
+    if (em === 'happy') happyBlushed = blushL.visible
+    signatures.add(`${eyeL.scale.x.toFixed(2)}:${maxEyeY.toFixed(2)}:${torso.rotation.x.toFixed(2)}:${torso.rotation.z.toFixed(2)}`)
+
+    // Walk speed on the exact same straight leg
+    const walker = makeBuddy()
+    walker.setEmotion(em)
+    walker.visit(1, 0)
+    for (let t = 0; t <= 3; t += 0.05) walker.update(t)
+    walker.visit(3, 3.05)
+    let dist = 0
+    let prev = walker.object.position.clone()
+    for (let t = 3.1; t <= 4.1; t += 0.05) {
+      walker.update(t)
+      dist += walker.object.position.distanceTo(prev)
+      prev = walker.object.position.clone()
+    }
+    speeds[em] = dist
+  }
+
+  assert.equal(signatures.size, 6, 'all 6 emotions must have distinct eye/posture signatures')
+  assert.equal(shyBlushed, true, 'shy emotion should show cheek blush')
+  assert.equal(happyBlushed, false, 'non-shy emotion should hide cheek blush')
+  assert.ok(speeds.excited > speeds.happy, 'excited should walk faster than happy')
+  assert.ok(speeds.happy > speeds.sulky, 'happy should walk faster than sulky')
+  assert.ok(speeds.sulky > speeds.shy, 'sulky should walk faster than shy')
+  assert.ok(speeds.shy > speeds.sad, 'shy should walk faster than sad')
+  assert.ok(speeds.sad > speeds.sleepy, 'sad should walk faster than sleepy')
+
+  // 3. Distinct sound profiles for all 6 emotions + mute/hide enforcement
+  const soundKeys = new Set(
+    PIP_3D_EMOTION_IDS.map(em => {
+      const s = PIP_EMOTION_SOUNDS[em]
+      assert.ok(s.notes.length >= 2 && s.stepSec > 0 && s.gain > 0)
+      return `${s.wave}:${s.notes.join(',')}:${s.stepSec}`
+    }),
+  )
+  assert.equal(soundKeys.size, 6, 'all 6 emotions must have distinct sound profiles')
+  updatePipPresence({ muted: true })
+  assert.equal(playPipEmotionSound('happy', 999_999), false, 'muted PIP must never play sound')
+  updatePipPresence({ muted: false, visible: false })
+  assert.equal(playPipEmotionSound('excited', 999_999), false, 'hidden PIP must never play sound')
+  updatePipPresence({ muted: false, visible: true, asleep: false })
 })

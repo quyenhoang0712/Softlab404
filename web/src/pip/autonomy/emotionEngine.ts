@@ -5,6 +5,16 @@ import type { PipLongTermMemoryState } from './memory'
 export const PIP_MOOD_IDS = ['happy', 'bored', 'tired', 'curious'] as const
 export type PipMoodId = (typeof PIP_MOOD_IDS)[number]
 
+/** The six expressive 3D room emotions: happy (vui), sad (buồn), sulky (dỗi), excited (hào hứng), shy (ngượng), sleepy (buồn ngủ). */
+export const PIP_3D_EMOTION_IDS = ['happy', 'sad', 'sulky', 'excited', 'shy', 'sleepy'] as const
+export type Pip3DEmotionId = (typeof PIP_3D_EMOTION_IDS)[number]
+
+export interface Pip3DEmotionState {
+  emotion: Pip3DEmotionId
+  reason: { vi: string; en: string }
+  sinceMs: number
+}
+
 export type PipMoodScores = Record<PipMoodId, number>
 
 export interface PipMoodState {
@@ -13,6 +23,8 @@ export interface PipMoodState {
   scores: PipMoodScores
   reason: { vi: string; en: string }
   sinceMs: number
+  /** Expressive 6-emotion state for 3D PIP (eyes, posture, speed, sound, and cause). */
+  emotion3d?: Pip3DEmotionState
 }
 
 export type PipActivityKind =
@@ -41,6 +53,10 @@ export type PipActivityKind =
   | 'mischief_knock'
   | 'mischief_zap'
   | 'mischief_righted'
+  | 'found_hiding'
+  | 'prop_play'
+  | 'music_play'
+  | 'ignored'
   | 'pip_command'
   | 'hide_seek'
   | 'rest'
@@ -107,8 +123,18 @@ export class PipEmotionEngine {
   private sleeping = false
   private historyBias: PipMoodScores = { happy: 0, bored: 0, tired: 0, curious: 0 }
   private lastStrongReason: { mood: PipMoodId; vi: string; en: string; atMs: number } | null = null
+  private current3d: Pip3DEmotionState
+  private last3dTrigger: { emotion: Pip3DEmotionId; vi: string; en: string; atMs: number } | null = null
 
   constructor(nowMs = Date.now()) {
+    this.current3d = {
+      emotion: 'happy',
+      reason: {
+        vi: 'Tâm trạng vui vẻ, sẵn sàng chơi cùng bạn.',
+        en: 'Feeling cheerful and ready to hang out.',
+      },
+      sinceMs: nowMs,
+    }
     this.current = {
       mood: 'curious',
       intensity: 0.62,
@@ -118,6 +144,7 @@ export class PipEmotionEngine {
         en: 'Curiously observing the workspace.',
       },
       sinceMs: nowMs,
+      emotion3d: { ...this.current3d, reason: { ...this.current3d.reason } },
     }
   }
 
@@ -126,6 +153,7 @@ export class PipEmotionEngine {
       ...this.current,
       scores: { ...this.current.scores },
       reason: { ...this.current.reason },
+      emotion3d: { ...this.current3d, reason: { ...this.current3d.reason } },
     }
   }
 
@@ -169,6 +197,15 @@ export class PipEmotionEngine {
     this.sleeping = false
     this.historyBias = { happy: 0, bored: 0, tired: 0, curious: 0 }
     this.lastStrongReason = null
+    this.last3dTrigger = null
+    this.current3d = {
+      emotion: 'happy',
+      reason: {
+        vi: 'Vừa khởi động lại, tâm trạng tươi mới.',
+        en: 'Freshly reset and feeling upbeat.',
+      },
+      sinceMs: nowMs,
+    }
     this.current = {
       mood: 'curious',
       intensity: 0.62,
@@ -178,6 +215,7 @@ export class PipEmotionEngine {
         en: 'Freshly reset and curious to explore.',
       },
       sinceMs: nowMs,
+      emotion3d: { ...this.current3d, reason: { ...this.current3d.reason } },
     }
   }
 
@@ -201,32 +239,38 @@ export class PipEmotionEngine {
         force = true
         this.sleeping = false
         this.setReason('happy', 'Vừa được bạn xoa đầu nên thấy rất vui.', 'Feeling happy after a head pat.', now)
+        this.set3dTrigger('happy', 'Được bạn vuốt ve nên tui vui lắm!', 'Happy because you patted me!', now)
         break
       case 'click':
         this.sleeping = false
         this.setReason('happy', 'Được bạn bấm tương tác nên thấy vui vẻ.', 'Cheered up by your click.', now)
+        this.set3dTrigger('happy', 'Được bạn ghé tương tác nên tui vui liền.', 'Cheered up by your tap.', now)
         break
       case 'poke_spam':
         force = true
         this.sleeping = false
         this.setReason('bored', 'Bị chọc liên tục quá nên hơi quạu và dỗi rồi đó.', 'Poked way too much—getting grumpy and sulky.', now)
+        this.set3dTrigger('sulky', 'Bị bấm chọc liên tục nên tui dỗi rồi đó!', 'Sulking because you kept poking me nonstop!', now)
         break
       case 'lesson_pass':
         force = true
         this.sleeping = false
         this.successStreak += 1
         this.setReason('happy', 'Bạn vừa hoàn thành bài học xuất sắc!', 'Happy seeing you finish a lesson!', now)
+        this.set3dTrigger('excited', 'Bạn vượt qua bài học mượt quá, tui hào hứng ghê!', 'Excited seeing you crush that lesson!', now)
         break
       case 'feedback_pos':
         force = true
         this.sleeping = false
         this.setReason('happy', 'Nhận được phản hồi tốt từ bạn nên khoái lắm!', 'Cheered up by your positive feedback!', now)
+        this.set3dTrigger('shy', 'Được bạn khen bất ngờ làm tui ngượng đỏ mặt luôn!', 'Blushing a little—thank you for the compliment!', now)
         break
       case 'feedback_neg':
         force = true
         this.sleeping = false
         this.successStreak = 0
         this.setReason('bored', 'Nhận góp ý chưa ổn nên tui hơi chùn xuống một chút.', 'Got negative feedback—feeling a bit down and sulky.', now)
+        this.set3dTrigger('sulky', 'Bị chê nên tui hơi dỗi xíu…', 'Feeling a bit sulky after negative feedback…', now)
         break
       case 'pip_command':
         this.sleeping = false
@@ -236,6 +280,31 @@ export class PipEmotionEngine {
         force = true
         this.sleeping = false
         this.setReason('happy', 'Chơi trốn tìm là đúng tủ của tui luôn!', 'Hide-and-seek is totally my favorite game!', now)
+        this.set3dTrigger('excited', 'Chơi trốn tìm là tui hào hứng hết nấc luôn!', 'Super excited for hide-and-seek!', now)
+        break
+      case 'found_hiding':
+        force = true
+        this.sleeping = false
+        this.setReason('happy', 'Bị bạn phát hiện chỗ trốn nên hơi ngượng mà vui.', 'Caught in my hiding spot—bashful but happy.', now)
+        this.set3dTrigger('shy', 'Á bị bạn bắt gặp lúc đang trốn, ngượng quá đi!', 'Caught while hiding—feeling shy and bashful!', now)
+        break
+      case 'music_play':
+      case 'prop_play':
+        force = true
+        this.sleeping = false
+        if (signal.detail === 'lamp') {
+          this.setReason('tired', 'Đèn ấm quá làm tui buồn ngủ ríu mắt.', 'Cozy lamp glow is making me sleepy.', now)
+          this.set3dTrigger('sleepy', 'Ngồi cạnh đèn ấm nên tui buồn ngủ quá…', 'Getting sleepy under the warm lamp…', now)
+        } else {
+          this.setReason('happy', 'Đang quậy đồ trong phòng cực hào hứng!', 'Excited playing around with the room gear!', now)
+          this.set3dTrigger('excited', 'Có nhạc với đồ hay trong phòng, tui hào hứng quá trời!', 'Pumped up playing with the lab gear!', now)
+        }
+        break
+      case 'ignored':
+        force = true
+        this.sleeping = false
+        this.setReason('bored', 'Bị bạn lờ đi lâu quá nên tui thấy buồn.', 'Feeling sad after being ignored for a while.', now)
+        this.set3dTrigger('sad', 'Bị bạn lờ đi lâu quá nên tui buồn thiu luôn…', 'Feeling sad because you ignored me for so long…', now)
         break
       case 'suggestion_accept':
         this.sleeping = false
@@ -259,6 +328,7 @@ export class PipEmotionEngine {
         this.sleeping = false
         this.cameraActive = true
         this.setReason('curious', 'Camera vừa bật, tui đang tò mò quan sát.', 'Camera started—curiously watching what happens.', now)
+        this.set3dTrigger('excited', 'Camera bật lên rồi, tui hào hứng coi cử chỉ của bạn!', 'Camera is live—excited to watch your gestures!', now)
         break
       case 'camera_stop':
         this.cameraActive = false
@@ -266,6 +336,7 @@ export class PipEmotionEngine {
       case 'gesture_ok':
         this.sleeping = false
         this.setReason('happy', 'Cử chỉ vừa rồi mượt thật đấy!', 'Delighted by that clean gesture!', now)
+        this.set3dTrigger('excited', 'Cử chỉ vừa rồi đỉnh quá, tui hào hứng hẳn lên!', 'Awesome gesture—getting super excited!', now)
         break
       case 'room_enter':
         force = true
@@ -296,21 +367,25 @@ export class PipEmotionEngine {
         break
       case 'suggestion_dismiss':
         this.setReason('bored', 'Gợi ý bị bỏ qua nên hơi chán một chút.', 'Feeling a little bored after a dismissed hint.', now)
+        this.set3dTrigger('sad', 'Gợi ý của tui bị bạn lờ đi rồi, hơi buồn xíu…', 'Feeling a bit sad my hint got ignored…', now)
         break
       case 'mischief_knock':
         force = true
         this.sleeping = false
         this.setReason('curious', 'Vừa gạt đồ xong, đang rón rén ngó xem bạn phản ứng sao.', 'Just knocked something over—peeking to see your reaction.', now)
+        this.set3dTrigger('shy', 'Lỡ tay làm đổ đồ rồi, tui ngại quá đi mất!', 'Oops, knocked it over—feeling super sheepish!', now)
         break
       case 'mischief_zap':
         force = true
         this.sleeping = false
         this.setReason('tired', 'Vừa bị que đo máy hiện sóng giật tê người, hơi choáng.', 'Got zapped by the scope probe—feeling worn out.', now)
+        this.set3dTrigger('sleepy', 'Bị giật điện hao hết sức, tui buồn ngủ muốn xỉu…', 'Zapped dry—feeling dizzy and sleepy…', now)
         break
       case 'mischief_righted':
         force = true
         this.sleeping = false
         this.setReason('happy', 'Bạn dựng đồ lại rồi, tui nhẹ nhõm và vui hẳn!', 'You stood it back up—relieved and happy!', now)
+        this.set3dTrigger('happy', 'Bạn tha thứ dựng đồ lại rồi, tui vui quá trời!', 'You fixed it—relieved and happy!', now)
         break
       case 'mischief':
         this.setReason('tired', 'Vừa nghịch một vòng nên hơi tốn sức.', 'A bit worn out after lab antics.', now)
@@ -319,6 +394,7 @@ export class PipEmotionEngine {
         force = true
         this.sleeping = true
         this.setReason('tired', 'Đang nghỉ ngơi để nạp lại năng lượng.', 'Resting to recharge energy.', now)
+        this.set3dTrigger('sleepy', 'Tới giờ nghỉ ngơi rồi, tui buồn ngủ díp mắt…', 'Time to rest—feeling super sleepy…', now)
         break
       case 'wake':
         force = true
@@ -444,14 +520,69 @@ export class PipEmotionEngine {
     }
 
     const reason = this.pickReason(nextMood, internal, idleSec, repetition, now)
+    this.current3d = this.derive3dEmotion(nextMood, internal, idleSec, isSleeping, now)
     this.current = {
       mood: nextMood,
       intensity: scores[nextMood],
       scores,
       reason,
       sinceMs,
+      emotion3d: { ...this.current3d, reason: { ...this.current3d.reason } },
     }
     return this.getState()
+  }
+
+  private set3dTrigger(emotion: Pip3DEmotionId, vi: string, en: string, atMs: number): void {
+    this.last3dTrigger = { emotion, vi, en, atMs }
+  }
+
+  private derive3dEmotion(
+    baseMood: PipMoodId,
+    internal: PipInternalState,
+    idleSec: number,
+    isSleeping: boolean,
+    nowMs: number,
+  ): Pip3DEmotionState {
+    // Explicit recent trigger takes precedence so every cause maps clearly to its 3D emotion.
+    if (this.last3dTrigger && nowMs - this.last3dTrigger.atMs < 25_000) {
+      const changed = this.last3dTrigger.emotion !== this.current3d.emotion
+      return {
+        emotion: this.last3dTrigger.emotion,
+        reason: { vi: this.last3dTrigger.vi, en: this.last3dTrigger.en },
+        sinceMs: changed ? nowMs : this.current3d.sinceMs,
+      }
+    }
+    let next: Pip3DEmotionId
+    let reason: { vi: string; en: string }
+    if (isSleeping || internal.energy < 0.35 || baseMood === 'tired') {
+      next = 'sleepy'
+      reason = { vi: 'Pin hơi yếu nên tui thấy buồn ngủ ríu mắt…', en: 'Running low on energy—feeling sleepy…' }
+    } else if (internal.anger > 0.35 || this.hasRecentKind(nowMs, ['poke_spam', 'feedback_neg'], 30_000)) {
+      next = 'sulky'
+      reason = { vi: 'Bị chọc hoài nên tui vẫn còn hơi dỗi đó.', en: 'Still feeling sulky from all those pokes.' }
+    } else if (idleSec >= 35 || baseMood === 'bored') {
+      next = 'sad'
+      reason = { vi: 'Bị bạn lờ đi lâu quá nên tui thấy buồn xíu…', en: 'Feeling a bit sad after being ignored…' }
+    } else if (this.hasRecentKind(nowMs, ['found_hiding', 'mischief_knock'], 30_000)) {
+      next = 'shy'
+      reason = { vi: 'Hơi ngại ngùng khi bị bạn chú ý quá gần.', en: 'Feeling a bit shy under the spotlight.' }
+    } else if (
+      this.cameraActive ||
+      this.successStreak >= 3 ||
+      this.hasRecentKind(nowMs, ['music_play', 'prop_play', 'lesson_pass', 'gesture_ok', 'hide_seek'], 40_000) ||
+      (baseMood === 'curious' && internal.playfulness > 0.78)
+    ) {
+      next = 'excited'
+      reason = { vi: 'Nhiều thứ thú vị quanh đây làm tui hào hứng quá!', en: 'Lots of cool things happening—feeling excited!' }
+    } else {
+      next = 'happy'
+      reason = { vi: 'Ở cạnh bạn trong phòng lab làm tui thấy vui.', en: 'Feeling happy hanging out with you in the lab.' }
+    }
+    return {
+      emotion: next,
+      reason,
+      sinceMs: next === this.current3d.emotion ? this.current3d.sinceMs : nowMs,
+    }
   }
 
   private setReason(mood: PipMoodId, vi: string, en: string, atMs: number): void {
