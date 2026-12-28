@@ -65,6 +65,8 @@ export function useTerminalExecute({
   const pendingProbe = useRef<AbortController | null>(null)
   const pendingIntentWaits = useRef(new Set<() => void>())
   const pendingIntentLines = useRef(new Set<string>())
+  const lockedRef = useRef(isLocked)
+  lockedRef.current = isLocked
   const pipRef = useRef(pip)
   pipRef.current = pip
   const makeLinesRef = useRef(makeLines)
@@ -75,6 +77,11 @@ export function useTerminalExecute({
     pendingIntentWaits.current.clear()
     pendingIntentLines.current.clear()
   }, [])
+
+  // Drop waiting sentences as soon as the Terminal locks so nothing answers over the loading screen.
+  useEffect(() => {
+    if (isLocked) cancelPendingIntentWaits()
+  }, [isLocked, cancelPendingIntentWaits])
 
   useEffect(() => () => {
     pendingProbe.current?.abort()
@@ -249,7 +256,7 @@ export function useTerminalExecute({
           pendingIntentLines.current.delete(trimmed)
         }
         const finish = () => {
-          if (settled) return
+          if (settled || lockedRef.current) return
           settled = true
           if (timer !== null) {
             clearTimeout(timer)
@@ -296,5 +303,5 @@ export function useTerminalExecute({
     ],
   )
 
-  return { execute, abortProbe }
+  return { execute, abortProbe, cancelPendingIntentWaits }
 }

@@ -58,7 +58,7 @@ interface SceneProps {
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
-  onPetPip?: (stage: PokeStage) => void
+  onPetPip?: (stage: PokeStage, chargingInDock?: boolean) => void
   speakingMood?: PipMoodId | Pip3DEmotionId | null
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void

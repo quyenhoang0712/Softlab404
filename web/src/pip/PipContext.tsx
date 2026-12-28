@@ -123,7 +123,15 @@ export interface PipContextValue {
   registerCommandRunner: (runner: PipCommandRunner | null) => void
 }
 
+export interface PipRoomShellContextValue {
+  reducedMotion: boolean
+  handleHeadPat: (lang?: Lang) => void
+  handlePokeAnnoy: (stage: 3 | 4) => void
+}
+
 const PipContext = createContext<PipContextValue | null>(null)
+// Narrow context so Room 01's shell never re-renders on every PIP snapshot.
+const PipRoomShellContext = createContext<PipRoomShellContextValue | null>(null)
 
 /**
  * PIP's state and actions for the Terminal and the room. The work lives in ./provider: each hook owns one
@@ -320,11 +328,26 @@ export function PipProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return <PipContext.Provider value={value}>{children}</PipContext.Provider>
+  const roomShellValue = useMemo<PipRoomShellContextValue>(
+    () => ({ reducedMotion, handleHeadPat, handlePokeAnnoy }),
+    [reducedMotion, handleHeadPat, handlePokeAnnoy],
+  )
+
+  return (
+    <PipRoomShellContext.Provider value={roomShellValue}>
+      <PipContext.Provider value={value}>{children}</PipContext.Provider>
+    </PipRoomShellContext.Provider>
+  )
 }
 
 export function usePip(): PipContextValue {
   const ctx = useContext(PipContext)
   if (!ctx) throw new Error('usePip must be used inside PipProvider')
+  return ctx
+}
+
+export function usePipRoomShell(): PipRoomShellContextValue {
+  const ctx = useContext(PipRoomShellContext)
+  if (!ctx) throw new Error('usePipRoomShell must be used inside PipProvider')
   return ctx
 }

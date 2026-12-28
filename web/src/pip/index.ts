@@ -1,4 +1,4 @@
-export { PipProvider, usePip, PIP_LIGHTING_EVENT } from './PipContext'
+export { PipProvider, usePip, usePipRoomShell, PIP_LIGHTING_EVENT, type PipRoomShellContextValue } from './PipContext'
 export { PipCompanion } from './PipCompanion'
 export { PipLogo, PipLoader } from './svg/PipIcons'
 export { PipCharacterSvg } from './svg/PipCharacterSvg'

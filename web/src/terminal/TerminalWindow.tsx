@@ -135,13 +135,13 @@ export function TerminalWindow({
     pageRef, bodyRef, inputRef, admin, booted, transitioning, isLocked, selectingRoom, rooms, onCloseSelector, onSelectRoom,
   })
 
-  const { execute, abortProbe } = useTerminalExecute({
+  const { execute, abortProbe, cancelPendingIntentWaits } = useTerminalExecute({
     isLocked, config, soundEnabled, onToggleSound, history, lang, selectingRoom, rooms, pushCommand, makeLines, setLines,
     setInput, closeOptions, setVisibleBootCount, inputRef, onOpenSelector, onCloseSelector, setLang, onSelectRoom, pip,
   })
 
   const { press, locked: typingItself, sunk } = usePressedCommand({
-    reducedMotion: prefersReduced, booted, skipBoot, setInput, closeOptions, execute, pip,
+    reducedMotion: prefersReduced, booted, skipBoot, setInput, closeOptions, execute, pip, onStart: cancelPendingIntentWaits,
   })
 
   const onSubmit = (e: FormEvent) => {
@@ -309,7 +309,10 @@ export function TerminalWindow({
                         className={`room-card ${available ? '' : 'is-offline'}`}
                         disabled={!available}
                         onClick={() => {
-                          if (available) onSelectRoom(room.id)
+                          if (available) {
+                            cancelPendingIntentWaits()
+                            onSelectRoom(room.id)
+                          }
                         }}
                       >
                         <div className="room-card-head">

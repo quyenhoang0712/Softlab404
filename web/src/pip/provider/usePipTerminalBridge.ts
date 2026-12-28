@@ -7,6 +7,7 @@ import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { Feelings } from '../feelings/feelingsModel'
 import { isPositiveTone, toneFor } from '../feelings/voice'
 import type { CommandOutcome } from '../intro/pipIntro'
+import { getPipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import {
@@ -100,6 +101,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
 
   const recordSmallTalk = useCallback(
     (topic: string, rawInput?: string): PipMoodState | null => {
+      if (getPipPresence().asleep) return null
       const kind = smallTalkToActivityKind(topic)
       if (!kind) return null
       const now = Date.now()
@@ -132,10 +134,12 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         refs.recentSuccessCount.current = 0
       }
       let currentMood = engines.emotion.getState()
+      const visitorAsleep = getPipPresence().asleep
       const toPip = /^pip\b/i.test(rawCmd.trim())
       // One command is one event: "pip ask sorry" was already felt as an apology, "pip interact sleep" as a rest.
+      // While the visitor has PIP asleep, passive commands never step or wake the feelings network (SPEC: rest until wake).
       const alreadyFelt = toPip && engines.emotion.feltCount !== refs.feltBeforeCommand.current
-      if (alreadyFelt || (toPip && isUnfeltPipCommand(rawCmd))) {
+      if (visitorAsleep || alreadyFelt || (toPip && isUnfeltPipCommand(rawCmd))) {
         // nothing more to feel
       } else if (toPip && !wasError) {
         currentMood = engines.emotion.recordActivity(
@@ -166,8 +170,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         return []
       }
       if (wasError && !talkedToPip) refs.errorHintAt.current = now + 12000
-      // During its greeting and tour, PIP comments on the command there (noteCommand) and nowhere else.
-      if (!visible || asleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
+      // Skip the bubble, face and motion while hidden, asleep, paused or mid-tour (muting is what silences Terminal lines).
+      if (!visible || asleep || visitorAsleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
         const afterLesson = engines.internal.onInteraction('lesson_pass')
@@ -202,7 +206,14 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         const expr = replyExpressionForFeeling(feeling)
         if (expr) setExpression(expr)
         playAnimation(anim)
-        moveToAndSpeak('input_edge', obs.correction.reason[lang], {
+        const bubbleText =
+          obs.spoken ??
+          (obs.correction.suggestedCommand
+            ? lang === 'vi'
+              ? `Thử lệnh '${obs.correction.suggestedCommand}' nhé?`
+              : `Try '${obs.correction.suggestedCommand}'?`
+            : obs.correction.reason[lang])
+        moveToAndSpeak('input_edge', bubbleText, {
           command: obs.correction.suggestedCommand,
           urgent: true,
           autoDismissMs: 14_000,
@@ -289,8 +300,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (verb === 'pip') {
         // Felt once its answer is known, in observeTerminalResult.
         refs.feltBeforeCommand.current = engines.emotion.feltCount
-        if (!isUnfeltPipCommand(rawCmd)) engines.internal.onInteraction('pip_command')
-      } else if (visible && autoMode && !paused && !refs.introActive.current) {
+        if (!getPipPresence().asleep && !isUnfeltPipCommand(rawCmd)) engines.internal.onInteraction('pip_command')
+      } else if (visible && !asleep && !getPipPresence().asleep && autoMode && !paused && !refs.introActive.current) {
         if (verb === 'joinroom' || verb === 'enterroom' || verb === 'enter') {
           playAnimation('scanning')
         } else if (verb === 'help' || verb === 'rooms' || verb === 'ls') {
@@ -301,7 +312,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       }
       persistModel()
     },
-    [visible, autoMode, paused, playAnimation, persistModel, engines, refs, noteCommand],
+    [visible, asleep, autoMode, paused, playAnimation, persistModel, engines, refs, noteCommand],
   )
 
   const registerCommandRunner = useCallback((runner: PipCommandRunner | null) => {

@@ -3,7 +3,8 @@ export { damerauLevenshteinDistance } from '../commands/commandDistance'
 import { commandCategories, TOP_LEVEL_COMMANDS } from '../../config/commandNames'
 import { ROOM_REGISTRY, isRoomAvailable, resolveRoomTarget } from '../../rooms/registry'
 import { PIP_SUBCOMMANDS, resolvePipPath, groups, paths } from '../commands/registry'
-import { classifyTutorIntent, isIntentModelReady } from './intentClassifier'
+import { classifyTutorIntent, isIntentModelReady, type IntentPrediction, type TutorIntentId } from './intentClassifier'
+import { TERMINAL_KNOWLEDGE_BASE } from './knowledgeBase'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
 
 export type CommandErrorKind =
@@ -24,6 +25,8 @@ export interface CommandCorrectionResult {
   smallTalkTopic?: string
   /** Set when the classifier understood the line as a question to PIP rather than a command error. */
   answeredQuestion?: boolean
+  /** Classifier output when the line was understood as a question, so the tutor can format the same answer as 'pip ask'. */
+  intentPrediction?: IntentPrediction
   /** Set when classification was skipped only because the intent model is not loaded yet. */
   needsIntentModel?: boolean
 }
@@ -93,6 +96,86 @@ export function findMisspelledCommand(sentence: string): string | null {
   if (TAKES_A_ROOM.has(match) && resolveRoomTarget(next)) return `${match} ${next}`
   if (match === 'lang' && (next === 'vi' || next === 'en')) return `lang ${next}`
   return match
+}
+
+export function extractMentionedCommand(query: string): string | null {
+  const lower = query.toLowerCase()
+  const ordered = [...TERMINAL_KNOWLEDGE_BASE].sort((a, b) => b.command.length - a.command.length)
+  for (const entry of ordered) {
+    // 'enter' (a hidden alias) and 'room' (a command namespace) are also everyday words
+    // ("how do I enter room 01"): let the room keywords below answer with 'joinroom' instead.
+    if (entry.command === 'enter' || entry.command === 'room') continue
+    const re = new RegExp(`\\b${entry.command}\\b`, 'i')
+    if (re.test(lower)) return entry.command
+  }
+  if (/tiếng việt|tieng viet|vietnamese/.test(lower)) return 'lang vi'
+  if (/tiếng anh|tieng anh|english/.test(lower)) return 'lang en'
+  if (/phòng 0?1|phong 0?1|room 0?1|\blab\b|workspace|vision|hand tracking|camera/.test(lower)) return 'join lab'
+  if (/phòng|phong|room/.test(lower)) return 'rooms'
+  if (/lịch sử|lich su|history/.test(lower)) return 'history'
+  if (/xóa màn|xoa man|clear/.test(lower)) return 'clear'
+  if (/debug|dashboard|linucb/.test(lower)) return 'pip debug'
+  if (/bài học|bai hoc|lesson|tutorial|người mới|nguoi moi/.test(lower)) return 'pip lesson'
+  return null
+}
+
+export function defaultCommandForIntent(intent: TutorIntentId): string | null {
+  switch (intent) {
+    case 'room_navigation':
+      return 'join lab'
+    case 'beginner_tutorial':
+      return 'pip lesson 1'
+    case 'contextual_recommendation':
+      return 'pip suggest'
+    case 'advanced_usage':
+      return 'pip debug'
+    case 'feature_discovery':
+      return 'about'
+    case 'error_recognition':
+      return 'rooms'
+    case 'command_identification':
+    case 'natural_language_request':
+    case 'command_explanation':
+    case 'command_syntax':
+      return 'help'
+    case 'typo_correction':
+      return 'help'
+    case 'unknown_unsupported':
+      return null
+    case 'small_talk':
+      return null
+  }
+}
+
+export interface IntentCommandLookup {
+  mentioned: string | null
+  pipGroup: string | null
+  misspelled: string | null
+  targetCmd: string | null
+}
+
+/** Shared command lookup for both 'pip ask' and bare-prompt questions once the intent model is ready. */
+export function resolveIntentCommand(
+  query: string,
+  pred: IntentPrediction,
+  oneWordSlipFallback: string | null = null,
+): IntentCommandLookup {
+  const mentioned = extractMentionedCommand(query)
+  const pipGroup = groups.find(g => mentioned === 'pip ' + g.name)?.name ?? null
+  const aboutCommand = pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
+  const misspelled =
+    pred.intent === 'typo_correction' ||
+    oneWordSlipFallback !== null ||
+    (aboutCommand && !mentioned && !pred.command)
+      ? findMisspelledCommand(query) ?? oneWordSlipFallback
+      : null
+  // A question about a command names it. Any other is answered by the command the model learned for it: its words
+  // are everyday ones, where 'help' or 'pip' is seldom the command.
+  const targetCmd =
+    pipGroup || (pred.intent === 'unknown_unsupported' && !misspelled)
+      ? null
+      : misspelled ?? pred.command ?? mentioned ?? defaultCommandForIntent(pred.intent)
+  return { mentioned, pipGroup, misspelled, targetCmd }
 }
 
 const KNOWN_UNSUPPORTED_PREFIXES = new Set([
@@ -404,15 +487,32 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
   const modelReady = isIntentModelReady()
   const intentPred = modelReady ? classifyTutorIntent(trimmed) : null
   if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
-    const talk = intentPred.intent === 'small_talk'
+    if (intentPred.intent === 'small_talk') {
+      return {
+        kind: 'unsupported',
+        originalInput: rawInput,
+        suggestedCommand: null,
+        similarity: intentPred.confidence,
+        requiresConfirmation: true,
+        reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
+        smallTalkTopic: intentPred.command ?? 'say:greeting',
+      }
+    }
+    const { mentioned, misspelled, targetCmd } = resolveIntentCommand(trimmed, intentPred)
+    const aboutCommand = intentPred.intent === 'command_explanation' || intentPred.intent === 'command_syntax'
+    const reason = misspelled
+      ? replyToSlip(misspelled)
+      : (aboutCommand && mentioned ? pickReply(intentPred.intent) : replyToQuestion(intentPred.intent, targetCmd ?? 'help')) ??
+        pickReply('miss:unsure')!
     return {
       kind: 'unsupported',
       originalInput: rawInput,
-      suggestedCommand: talk ? null : intentPred.command ?? 'help',
+      suggestedCommand: targetCmd,
       similarity: intentPred.confidence,
       requiresConfirmation: true,
-      reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
-      ...(talk ? { smallTalkTopic: intentPred.command ?? 'say:greeting' } : { answeredQuestion: true }),
+      reason,
+      answeredQuestion: true,
+      intentPrediction: intentPred,
     }
   }
 

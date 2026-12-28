@@ -6,15 +6,21 @@ import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
 import type { FeelingEvent, Feelings } from '../feelings/feelingsModel'
 import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/voice'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
-import { analyzeAndCorrectCommand, findMisspelledCommand, isOutsideCommand, type CommandCorrectionResult } from './errorCorrector'
+import {
+  analyzeAndCorrectCommand,
+  extractMentionedCommand,
+  isOutsideCommand,
+  resolveIntentCommand,
+  type CommandCorrectionResult,
+  type IntentCommandLookup,
+} from './errorCorrector'
 import {
   classifyTutorIntent,
   getIntentModelLoadState,
   getIntentModelMetadata,
   type IntentPrediction,
-  type TutorIntentId,
 } from './intentClassifier'
-import { getCommandKnowledge, TERMINAL_KNOWLEDGE_BASE, type SkillGroupId } from './knowledgeBase'
+import { getCommandKnowledge, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
 import { findLesson, INTERACTIVE_LESSONS, type InteractiveLesson } from './lessons'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
@@ -52,55 +58,6 @@ const SKILL_LABELS: Record<SkillGroupId, { en: string; vi: string }> = {
   system: { en: 'System Info (neofetch/history/lang)', vi: 'Hệ thống (neofetch/history/lang)' },
   pip_ml: { en: 'PIP & ML (pip commands)', vi: 'Trợ lý PIP & ML' },
   error_recovery: { en: 'Error Recovery', vi: 'Xử lý & sửa lỗi' },
-}
-
-function extractMentionedCommand(query: string): string | null {
-  const lower = query.toLowerCase()
-  const ordered = [...TERMINAL_KNOWLEDGE_BASE].sort((a, b) => b.command.length - a.command.length)
-  for (const entry of ordered) {
-    // 'enter' (a hidden alias) and 'room' (a command namespace) are also everyday words
-    // ("how do I enter room 01"): let the room keywords below answer with 'joinroom' instead.
-    if (entry.command === 'enter' || entry.command === 'room') continue
-    const re = new RegExp(`\\b${entry.command}\\b`, 'i')
-    if (re.test(lower)) return entry.command
-  }
-  if (/tiếng việt|tieng viet|vietnamese/.test(lower)) return 'lang vi'
-  if (/tiếng anh|tieng anh|english/.test(lower)) return 'lang en'
-  if (/phòng 0?1|phong 0?1|room 0?1|\blab\b|workspace|vision|hand tracking|camera/.test(lower)) return 'join lab'
-  if (/phòng|phong|room/.test(lower)) return 'rooms'
-  if (/lịch sử|lich su|history/.test(lower)) return 'history'
-  if (/xóa màn|xoa man|clear/.test(lower)) return 'clear'
-  if (/debug|dashboard|linucb/.test(lower)) return 'pip debug'
-  if (/bài học|bai hoc|lesson|tutorial|người mới|nguoi moi/.test(lower)) return 'pip lesson'
-  return null
-}
-
-function defaultCommandForIntent(intent: TutorIntentId): string | null {
-  switch (intent) {
-    case 'room_navigation':
-      return 'join lab'
-    case 'beginner_tutorial':
-      return 'pip lesson 1'
-    case 'contextual_recommendation':
-      return 'pip suggest'
-    case 'advanced_usage':
-      return 'pip debug'
-    case 'feature_discovery':
-      return 'about'
-    case 'error_recognition':
-      return 'rooms'
-    case 'command_identification':
-    case 'natural_language_request':
-    case 'command_explanation':
-    case 'command_syntax':
-      return 'help'
-    case 'typo_correction':
-      return 'help'
-    case 'unknown_unsupported':
-      return null
-    case 'small_talk':
-      return null
-  }
 }
 
 /** How PIP takes small talk. */
@@ -350,6 +307,69 @@ export class PipTutorEngine {
     }
   }
 
+  /** Formats lines, spoken bubble text and suggestion for a classified command/slip question (shared by ask & bare prompt). */
+  private formatCommandLookupAnswer(
+    pred: IntentPrediction,
+    lookup: IntentCommandLookup,
+    lang: Lang,
+    teachingAction: TeachingActionId,
+    feelings?: Feelings,
+  ): Pick<TutorResponse, 'lines' | 'spoken' | 'suggestedCommand' | 'tutorState' | 'animation'> {
+    if (lookup.pipGroup) {
+      return {
+        lines: buildPipHelpLines(lang, lookup.pipGroup),
+        suggestedCommand: null,
+        tutorState: 'explaining',
+        animation: TUTOR_STATE_TO_ANIMATION.explaining,
+      }
+    }
+    if (lookup.misspelled) {
+      const reply = replyToSlip(lookup.misspelled)
+      return {
+        lines: [{ text: reply[lang], tone: 'sand' }],
+        spoken: reply[lang],
+        suggestedCommand: lookup.misspelled,
+        tutorState: 'correcting',
+        animation: TUTOR_STATE_TO_ANIMATION.correcting,
+      }
+    }
+
+    // A question about a command gets a word from PIP and then the facts; any other gets PIP's answer, which names
+    // the command, and an example where the teaching style asks for one.
+    const { mentioned, targetCmd } = lookup
+    const kb = targetCmd ? getCommandKnowledge(targetCmd.split(' ')[0]) : null
+    const aboutCommand = pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
+    const reply = (aboutCommand && mentioned ? pickReply(pred.intent) : replyToQuestion(pred.intent, targetCmd)) ?? pickReply('help')!
+    const leadText = aboutCommand ? reply[lang] : this.withToneTail(reply[lang], feelings, lang)
+    const lines: TutorResponse['lines'] = [{ text: leadText, tone: 'sand' }]
+    const showExample = teachingAction === 'show_example' || teachingAction === 'step_by_step'
+    if (kb && aboutCommand && mentioned) {
+      lines.push({ text: `  ${kb.command}: ${kb.purpose[lang]}` })
+      if (pred.intent === 'command_syntax' || teachingAction === 'syntax_explain' || teachingAction === 'step_by_step') {
+        lines.push({ text: `  ${lang === 'vi' ? 'cú pháp' : 'syntax'}   ${kb.syntax}`, tone: 'sage' })
+      }
+    }
+    // PIP's own commands share one entry, whose examples say nothing about the one suggested.
+    if (kb && kb.command !== 'pip' && (showExample || aboutCommand)) {
+      lines.push({ text: `  ${lang === 'vi' ? 'ví dụ' : 'example'}   ${kb.examples.join('  |  ')}`, tone: 'muted' })
+    }
+
+    const tutorState: PipTutorAnimationState =
+      pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
+        ? 'explaining'
+        : pred.intent === 'beginner_tutorial'
+          ? 'demonstrating'
+          : 'understanding'
+
+    return {
+      lines,
+      spoken: aboutCommand ? undefined : leadText,
+      suggestedCommand: targetCmd,
+      tutorState,
+      animation: TUTOR_STATE_TO_ANIMATION[tutorState],
+    }
+  }
+
   /**
    * Answers natural-language Vietnamese/English questions via real browser ML inference.
    * When `feelings` is supplied, small talk follows PIP's voice tone and direct answers keep
@@ -381,15 +401,9 @@ export class PipTutorEngine {
     const correction = analyzeAndCorrectCommand(query)
 
     // One word that is nearly a command is a slip, whatever the model makes of it.
-    const oneWordSlip = correction.kind === 'typo' && !/\s/.test(query.trim())
-    const misspelled = pred.intent === 'typo_correction' || oneWordSlip
-      ? findMisspelledCommand(query) ?? correction.suggestedCommand
-      : null
-    // A question about a command names it. Any other is answered by the command the model learned for it: its words
-    // are everyday ones, where 'help' or 'pip' is seldom the command.
-    const targetCmd = pred.intent === 'unknown_unsupported' && !misspelled
-      ? null
-      : misspelled ?? pred.command ?? mentioned ?? defaultCommandForIntent(pred.intent)
+    const oneWordSlip = correction.kind === 'typo' && !/\s/.test(query.trim()) ? correction.suggestedCommand : null
+    const lookup = resolveIntentCommand(query, pred, oneWordSlip)
+    const { misspelled, targetCmd } = lookup
 
     const skill = targetCmd ? classifySkillFromCommand(targetCmd) : 'basics'
     const decision = this.teaching.selectAction({
@@ -435,51 +449,8 @@ export class PipTutorEngine {
       }
     }
 
-    if (misspelled) {
-      const reply = replyToSlip(misspelled)
-      return {
-        lines: [{ text: reply[lang], tone: 'sand' }],
-        spoken: reply[lang],
-        suggestedCommand: misspelled,
-        tutorState: 'correcting',
-        animation: TUTOR_STATE_TO_ANIMATION.correcting,
-        intentPrediction: pred,
-        teachingAction: decision.action,
-      }
-    }
-
-    // A question about a command gets a word from PIP and then the facts; any other gets PIP's answer, which names
-    // the command, and an example where the teaching style asks for one.
-    const kb = targetCmd ? getCommandKnowledge(targetCmd.split(' ')[0]) : null
-    const aboutCommand = pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
-    const reply = (aboutCommand && mentioned ? pickReply(pred.intent) : replyToQuestion(pred.intent, targetCmd)) ?? pickReply('help')!
-    const leadText = aboutCommand ? reply[lang] : this.withToneTail(reply[lang], feelings, lang)
-    const lines: TutorResponse['lines'] = [{ text: leadText, tone: 'sand' }]
-    const showExample = decision.action === 'show_example' || decision.action === 'step_by_step'
-    if (kb && aboutCommand && mentioned) {
-      lines.push({ text: `  ${kb.command}: ${kb.purpose[lang]}` })
-      if (pred.intent === 'command_syntax' || decision.action === 'syntax_explain' || decision.action === 'step_by_step') {
-        lines.push({ text: `  ${lang === 'vi' ? 'cú pháp' : 'syntax'}   ${kb.syntax}`, tone: 'sage' })
-      }
-    }
-    // PIP's own commands share one entry, whose examples say nothing about the one suggested.
-    if (kb && kb.command !== 'pip' && (showExample || aboutCommand)) {
-      lines.push({ text: `  ${lang === 'vi' ? 'ví dụ' : 'example'}   ${kb.examples.join('  |  ')}`, tone: 'muted' })
-    }
-
-    const tutorState: PipTutorAnimationState =
-      pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
-        ? 'explaining'
-        : pred.intent === 'beginner_tutorial'
-          ? 'demonstrating'
-          : 'understanding'
-
     return {
-      lines,
-      spoken: aboutCommand ? undefined : leadText,
-      suggestedCommand: targetCmd,
-      tutorState,
-      animation: TUTOR_STATE_TO_ANIMATION[tutorState],
+      ...this.formatCommandLookupAnswer(pred, lookup, lang, decision.action, feelings),
       intentPrediction: pred,
       teachingAction: decision.action,
     }
@@ -759,6 +730,7 @@ export class PipTutorEngine {
     lessonCompleted: InteractiveLesson | null
     correction: CommandCorrectionResult | null
     feedbackLines: TutorResponse['lines']
+    spoken?: string
     animation: PipAnimationId | null
   } {
     const trimmed = rawInput.trim()
@@ -808,6 +780,41 @@ export class PipTutorEngine {
 
     // If command failed, analyze error and provide non-auto-executing recovery hint
     if (correction && correction.kind !== 'valid') {
+      if (correction.answeredQuestion && correction.intentPrediction) {
+        const pred = correction.intentPrediction
+        const lookup = resolveIntentCommand(trimmed, pred)
+        const needsCommandLookup =
+          Boolean(lookup.pipGroup) ||
+          Boolean(lookup.misspelled) ||
+          pred.intent === 'command_explanation' ||
+          pred.intent === 'command_syntax' ||
+          pred.intent === 'typo_correction'
+        if (needsCommandLookup) {
+          const skill = lookup.targetCmd ? classifySkillFromCommand(lookup.targetCmd) : 'basics'
+          const decision = this.teaching.selectAction({
+            skillMastery: this.bkt.getSkillMastery(skill),
+            overallMastery: this.bkt.getOverallMastery(),
+            recentErrorRate: this.recentErrorRate(),
+            interactionRate: 0.2,
+            idleRatio: 0.1,
+            isTutorialActive: this.activeLessonId ? 1 : 0,
+            explicitHelpAsked: 1,
+            independentRatio: this.independentRatio(),
+          })
+          const answer = this.formatCommandLookupAnswer(pred, lookup, lang, decision.action)
+          const [first, ...rest] = answer.lines
+          const feedbackLines: TutorResponse['lines'] = first
+            ? [{ text: `PIP: ${first.text}`, tone: 'amber' }, ...rest]
+            : []
+          return {
+            lessonCompleted: null,
+            correction: { ...correction, suggestedCommand: answer.suggestedCommand },
+            feedbackLines,
+            spoken: answer.spoken,
+            animation: answer.animation,
+          }
+        }
+      }
       const feedbackLines: TutorResponse['lines'] = [
         { text: `PIP: ${correction.reason[lang]}`, tone: 'amber' },
       ]
@@ -815,6 +822,7 @@ export class PipTutorEngine {
         lessonCompleted: null,
         correction,
         feedbackLines,
+        spoken: correction.answeredQuestion ? correction.reason[lang] : undefined,
         animation: correction.answeredQuestion
           ? TUTOR_STATE_TO_ANIMATION.understanding
           : TUTOR_STATE_TO_ANIMATION.correcting,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { PipExpressionId } from '../animation/expressions'
-import { getPipPresence, rousePip } from '../presence'
+import { getPipPresence, rousePip, watchPipPresence } from '../presence'
 import type { SpatialAnchorId, TerminalSpatialMap } from '../spatial/terminalEnvironment'
 import type { PipAnimationId } from '../types'
 import type { PipEngines } from './engines'
@@ -44,14 +44,31 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false)
     if (getPipPresence().asleep) playAnimation('sleep')
   }, [playAnimation])
 
+  // Waking from visitor-set sleep (even from Room 01's dock or tour) leaves the 2D sleep animation too.
+  useEffect(() => {
+    let prevAsleep = getPipPresence().asleep
+    return watchPipPresence(() => {
+      const nextAsleep = getPipPresence().asleep
+      if (nextAsleep === prevAsleep) return
+      prevAsleep = nextAsleep
+      if (!nextAsleep && engines.machine.getCurrentAnimation() === 'sleep') {
+        playAnimation('wake_up')
+      }
+    })
+  }, [engines, playAnimation])
+
   const setExpression = useCallback((expr: PipExpressionId) => {
     engines.machine.setExpression(expr)
     setCurrentExpression(expr)
   }, [engines])
 
   useEffect(() => {
-    // Nothing resets while PIP is asleep; every transient awake face clears back to neutral so feelings show through.
+    // Closed eyes never outlive sleep; transient awake faces clear after 3.2 s so feelings show through.
     if (asleep || currentAnimation === 'sleep') return
+    if (currentExpression === 'sleeping') {
+      setExpression('neutral')
+      return
+    }
     if (!['angry', 'rage', 'annoyed', 'surprised', 'embarrassed', 'smug', 'focused', 'confused'].includes(currentExpression)) return
     const timer = window.setTimeout(() => {
       if (!getPipPresence().asleep && engines.machine.getCurrentAnimation() !== 'sleep') {

@@ -55,7 +55,7 @@ import {
   refreshPipMood,
   rousePip,
   toneFor,
-  usePip,
+  usePipRoomShell,
   watchPipBattery,
   watchPipMood,
   watchPipPresence,
@@ -195,11 +195,7 @@ function VisionRoomShell({
   const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
   if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue(dialogueHistoryStore('softlab.pip.said.room.v1'))
-  const pip = usePip()
-  const { reducedMotion } = pip
-  // PIP's context changes with every feeling: a click reads the latest without making the handler anew.
-  const pipRef = useRef(pip)
-  pipRef.current = pip
+  const { reducedMotion, handleHeadPat, handlePokeAnnoy } = usePipRoomShell()
   // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
   const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
   const handleModelsProgress = useCallback((progress: GlbProgress) => {
@@ -802,7 +798,7 @@ function VisionRoomShell({
     )
   }), [lang, canPipSpeakFreely, emitPipSequence])
 
-  const handlePetPip = useCallback((stage: PokeStage) => {
+  const handlePetPip = useCallback((stage: PokeStage, chargingInDock = false) => {
     const dlg = pipDialogueRef.current
     if (!dlg) return
     const now = Date.now()
@@ -814,16 +810,16 @@ function VisionRoomShell({
       setPipBatteryPeek(false)
       pipBatteryPeekTimerRef.current = null
     }, 4500)
-    // Disturbed while charging: PIP grumbles instead of playing (no pat for the network, no reward).
-    if (getPipBattery().charging || pipRef.current.charging) {
+    // Disturbed while standing in its dock charging: PIP grumbles instead of playing (no pat for the network, no reward).
+    if (chargingInDock) {
       playPipEmotionSound('sulky')
       emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
       return
     }
     pettingPipRef.current = true
     try {
-      if (stage === 1 || stage === 2) pipRef.current.handleHeadPat(lang)
-      else pipRef.current.handlePokeAnnoy(stage)
+      if (stage === 1 || stage === 2) handleHeadPat(lang)
+      else handlePokeAnnoy(stage)
     } finally {
       pettingPipRef.current = false
     }
@@ -842,7 +838,7 @@ function VisionRoomShell({
         : stage <= 2 ? 'happy' : 'sulky'
     playPipEmotionSound(soundEmotion)
     emitPipSequence(seq, { urgent: true })
-  }, [lang, emitPipSequence])
+  }, [lang, emitPipSequence, handleHeadPat, handlePokeAnnoy])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)

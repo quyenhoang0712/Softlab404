@@ -1967,7 +1967,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number) {
     // Asleep, a click wakes it with a start (a hover lets it sleep); shocked, it has its hands full.
     if (antic) {
-      if (kind === 'click' && antic.nap) wake(nowSec)
+      if (kind !== 'hover' && antic.nap) wake(nowSec)
       return
     }
     if (routine === 'sleep' || routine === 'away') return

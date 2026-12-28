@@ -15,7 +15,7 @@ export type Approach = (arrived: () => void) => void
  * runs. PIP can press the button too, once it has walked up to it (`approach`). Until it runs, `locked` keeps the
  * prompt and the buttons from taking anything else. Reduced motion runs the command straight away.
  */
-export function usePressedCommand({ reducedMotion, booted, skipBoot, setInput, closeOptions, execute, pip }: {
+export function usePressedCommand({ reducedMotion, booted, skipBoot, setInput, closeOptions, execute, pip, onStart }: {
   reducedMotion: boolean
   booted: boolean
   skipBoot: () => void
@@ -23,6 +23,8 @@ export function usePressedCommand({ reducedMotion, booted, skipBoot, setInput, c
   closeOptions: () => void
   execute: (command: string) => void
   pip: Pick<PipContextValue, 'notifyTyping' | 'registerCommandRunner'>
+  /** Called as soon as a button starts typing a command, to drop any waiting sentence. */
+  onStart?: () => void
 }) {
   const [stage, setStage] = useState<'approach' | 'pressed' | 'typing' | null>(null)
   const busy = useRef(false)
@@ -34,6 +36,7 @@ export function usePressedCommand({ reducedMotion, booted, skipBoot, setInput, c
 
   const press = useCallback((command: string, approach?: Approach) => {
     if (busy.current) return
+    onStart?.()
     if (!booted) skipBoot()
     if (reducedMotion) {
       latestExecute.current(command)
@@ -74,7 +77,7 @@ export function usePressedCommand({ reducedMotion, booted, skipBoot, setInput, c
     // PIP held up on its way (paused, asleep) holds nobody else up.
     after(APPROACH_LIMIT_MS, arrive)
     approach(arrive)
-  }, [booted, skipBoot, reducedMotion, setInput, closeOptions, pip])
+  }, [booted, skipBoot, reducedMotion, setInput, closeOptions, pip, onStart])
 
   useEffect(() => {
     pip.registerCommandRunner((command, approach) => {

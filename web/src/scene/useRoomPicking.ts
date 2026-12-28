@@ -5,6 +5,7 @@ import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { PokeStage } from '../pip'
 import { reportMischief } from '../pip/labMischief'
+import { getPipBattery } from '../pip/moodBridge'
 import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../pip/presence'
 import type { ReconstructionStage } from '../transition/types'
 import { createBuddyDriver, type BuddyMode } from './deskBuddy'
@@ -76,7 +77,7 @@ export function useRoomPicking({
   onMonitorHover?: (hovered: boolean) => void
   onHoverInteractive?: (id: InteractiveId | null) => void
   onSelectInteractive?: (id: InteractiveId) => void
-  onPetPip?: (stage: PokeStage) => void
+  onPetPip?: (stage: PokeStage, chargingInDock?: boolean) => void
   onHoverAnchor?: (point: { x: number; y: number } | null) => void
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void
@@ -211,6 +212,15 @@ export function useRoomPicking({
       invalidate()
       return
     }
+    // Only a PIP standing in its dock now with battery below full is plugged in and charging;
+    // a chair nap or a PIP that just stepped off the dock is not.
+    const chargingInDock = buddy.docked() && getPipBattery().energy < 1
+    if (chargingInDock) {
+      if (live) buddy.react('grumble', pipNow(), cameraYaw())
+      invalidate()
+      onPetPip?.(1, true)
+      return
+    }
     const now = performance.now()
     const poke = pipPokeRef.current
     const count = now - poke.lastAt > 12_000 ? 1 : poke.count + 1
@@ -221,7 +231,7 @@ export function useRoomPicking({
       buddy.react(reaction, pipNow(), cameraYaw())
     }
     invalidate()
-    onPetPip?.(stage)
+    onPetPip?.(stage, false)
   }
 
   const canInteract = () => view === 'room' && !paused && revealStage === 'active'

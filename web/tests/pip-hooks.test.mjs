@@ -59,16 +59,19 @@ function depsChanged(prev, next) {
 export function useState(init) {
   const slot = idx++
   if (!(slot in hooks)) {
-    hooks[slot] = typeof init === 'function' ? init() : init
-  }
-  const setState = val => {
-    const next = typeof val === 'function' ? val(hooks[slot]) : val
-    if (!Object.is(hooks[slot], next)) {
-      hooks[slot] = next
-      rerenderCb?.()
+    const entry = {
+      value: typeof init === 'function' ? init() : init,
+      setState: val => {
+        const next = typeof val === 'function' ? val(entry.value) : val
+        if (!Object.is(entry.value, next)) {
+          entry.value = next
+          rerenderCb?.()
+        }
+      },
     }
+    hooks[slot] = entry
   }
-  return [hooks[slot], setState]
+  return [hooks[slot].value, hooks[slot].setState]
 }
 
 export function useRef(init) {
@@ -120,6 +123,13 @@ const { outputFiles } = await build({
       export { usePipLearning } from './src/pip/provider/usePipLearning';
       export { usePipRoomObserver } from './src/pip/provider/usePipRoomObserver';
       export { useRoomAmbient } from './src/scene/useRoomAmbient';
+      export { useRoomPicking } from './src/scene/useRoomPicking';
+      export { createDeskBuddy } from './src/scene/deskBuddy';
+      export { CHAIR_POSES } from './src/scene/roomMotion';
+      export * as buddyMap from './src/scene/buddyMap';
+      export * as workstationLayout from './src/scene/workstationLayout';
+      export * as THREE from 'three';
+      export { executePipCommand } from './src/pip/commands/pipCommands';
       export { createPipEngines } from './src/pip/provider/engines';
       export { softlabCore } from './src/core';
       export { reportMischief } from './src/pip/labMischief';
@@ -129,7 +139,7 @@ const { outputFiles } = await build({
       export { PipLongTermMemory } from './src/pip/autonomy/memory';
       export { apologyStageFor } from './src/pip/feelings/voice';
       export { FEELING_EMOTIONS } from './src/pip/feelings/feelingsModel';
-      export { updatePipPresence, getPipPresence } from './src/pip/presence';
+      export { updatePipPresence, getPipPresence, rousePip } from './src/pip/presence';
       export * as moodBridge from './src/pip/moodBridge';
     `,
     resolveDir: process.cwd(),
@@ -160,6 +170,13 @@ const {
   usePipLearning,
   usePipRoomObserver,
   useRoomAmbient,
+  useRoomPicking,
+  createDeskBuddy,
+  CHAIR_POSES,
+  buddyMap,
+  workstationLayout,
+  THREE,
+  executePipCommand,
   createPipEngines,
   softlabCore,
   reportMischief,
@@ -171,9 +188,11 @@ const {
   apologyStageFor,
   FEELING_EMOTIONS,
   updatePipPresence,
+  getPipPresence,
+  rousePip,
   moodBridge,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
-const { isMoodVisiblyUnchanged, getPipMood, resetPipMoodBridge, watchPipMood } = moodBridge
+const { isMoodVisiblyUnchanged, getPipMood, publishPipBattery, resetPipMoodBridge, watchPipMood } = moodBridge
 
 function makeRefs() {
   return {
@@ -928,6 +947,7 @@ async function loadPromptHarness({ mode = 'normal', gateKey = null } = {}) {
         export * as FakeReact from 'react';
         export { usePipTerminalBridge } from './src/pip/provider/usePipTerminalBridge';
         export { useTerminalExecute } from './src/terminal/useTerminalExecute';
+        export { usePressedCommand } from './src/terminal/usePressedCommand';
         export { createPipEngines } from './src/pip/provider/engines';
         export { PipDialogue } from './src/pip/autonomy/dialogue';
         export { getIntentModelLoadState, isIntentModelReady, loadIntentModel } from './src/pip/tutor/intentClassifier';
@@ -959,6 +979,7 @@ function mountPromptSession(mod, overrides = {}) {
     muted: overrides.muted ?? false,
     autoMode: overrides.autoMode ?? true,
     lang: overrides.lang ?? 'en',
+    isLocked: overrides.isLocked ?? false,
   }
   if (overrides.tutorEnabled === false) engines.tutor.setTutorEnabled(false)
 
@@ -1025,7 +1046,7 @@ function mountPromptSession(mod, overrides = {}) {
       notifyClearCommand: bridge.notifyClearCommand,
     }
     terminal = mod.useTerminalExecute({
-      isLocked: false,
+      isLocked: state.isLocked,
       config,
       soundEnabled: false,
       onToggleSound: () => {},
@@ -1296,4 +1317,677 @@ test('Prompt talk: two questions in a row are both answered without making PIP s
   assert.equal(sulkySession.expressions.at(-1), 'annoyed', 'sulky PIP answering a question keeps its sulky face')
   sulkySession.unmount()
   session.unmount()
+})
+
+test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken, and waking evaluates and publishes feelings at once', async () => {
+  const prevDoc = globalThis.document
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} }
+  try {
+    await withFakeWindow(async () => {
+      resetPipMoodBridge()
+      updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
+
+      const engines = createPipEngines()
+      engines.storage = { backend: 'memory', async load() { return null }, async save() {}, async clear() {} }
+      const refs = makeRefs()
+      const dialogue = new PipDialogue()
+      const animations = []
+      const expressions = []
+      const bubbles = []
+
+      let learning = null
+      let care = null
+      let bridge = null
+      const render = () => {
+        const presence = getPipPresence()
+        FakeReact.__beginRender()
+        learning = usePipLearning(engines, dialogue)
+        usePipRoomObserver(engines, refs, learning.persistModel, learning.syncSnapshot, learning.setLongTermMemory)
+        care = usePipCare(engines, refs, {
+          interfaceLang: 'en',
+          dialogue,
+          paused: false,
+          setPausedState: () => {},
+          setActiveSuggestion: () => {},
+          setSpeechBubble: () => {},
+          playAnimation: a => {
+            if (getPipPresence().asleep && a !== 'sleep') return
+            engines.machine.play(a, true)
+            animations.push(a)
+          },
+          setExpression: e => expressions.push(e),
+          quip: () => {},
+          navigateToAnchor: () => {},
+          moveToAndSpeak: (anchor, text, opts) => bubbles.push({ anchor, text, opts }),
+          flashNote: () => {},
+          persistModel: learning.persistModel,
+          syncSnapshot: learning.syncSnapshot,
+        })
+        bridge = usePipTerminalBridge(engines, refs, {
+          interfaceLang: 'en',
+          dialogue,
+          visible: presence.visible,
+          asleep: presence.asleep,
+          paused: false,
+          muted: presence.muted,
+          autoMode: presence.autoMode,
+          activeSuggestion: null,
+          setActiveSuggestion: () => {},
+          noteTyping: () => {},
+          noteCommand: () => {},
+          playAnimation: a => {
+            if (getPipPresence().asleep && a !== 'sleep') return
+            engines.machine.play(a, true)
+            animations.push(a)
+          },
+          setExpression: e => expressions.push(e),
+          quip: () => {},
+          speakVoice: () => {},
+          navigateToAnchor: () => {},
+          moveToAndSpeak: (anchor, text, opts) => bubbles.push({ anchor, text, opts }),
+          persistModel: learning.persistModel,
+        })
+        FakeReact.__flushEffects()
+      }
+
+      FakeReact.__resetHooks()
+      render()
+      await flushMicrotasks()
+      render()
+
+      // Put PIP to sleep as the visitor
+      care.sleepPip()
+      render()
+      assert.equal(getPipPresence().asleep, true)
+      assert.equal(engines.emotion.isSleeping(), true)
+      const feltWhileAsleep = engines.emotion.feltCount
+      const animsBefore = animations.length
+      const exprsBefore = expressions.length
+
+      // Commands, typos, hover and Room 01 events while visitor has PIP asleep must neither wake feelings nor react
+      bridge.recordTerminalCommand('about', 'ok')
+      bridge.observeTerminalResult('about', false, 'en')
+      bridge.observeTerminalResult('foobar', true, 'en')
+      care.handleHoverPip()
+      softlabCore.events.emit('room.enter', 'vision', { roomId: 'node_01' })
+      softlabCore.events.emit('room.workspace.opened', 'vision', { workspace: 'cv_library' })
+      softlabCore.events.emit('camera.started', 'vision', {})
+      render()
+
+      assert.equal(engines.emotion.isSleeping(), true, 'commands and room events must not clear sleeping while visitor has PIP asleep')
+      assert.equal(engines.emotion.feltCount, feltWhileAsleep, 'no awake event may be stepped into the network while asleep')
+      assert.equal(learning.mood.mood, 'tired', 'mood must stay tired while asleep')
+      assert.equal(learning.mood.emotion3d?.emotion, 'sleepy', '3D emotion must stay sleepy while asleep')
+      assert.match(learning.mood.reason.en, /sleepy|recharge|nap|zzz/i, 'mood reason (and button aria-label) must stay sleeping')
+      assert.equal(animations.length, animsBefore, 'asleep PIP must not play awake animations')
+      assert.equal(expressions.length, exprsBefore, 'asleep PIP must not change expression')
+      assert.equal(bubbles.length, 0, 'asleep PIP must not open speech bubbles')
+
+      const fakePipCtx = {
+        visible: true,
+        asleep: true,
+        muted: false,
+        autoMode: true,
+        paused: false,
+        reducedMotion: false,
+        theme: 'day',
+        currentAnimation: 'sleep',
+        currentExpression: 'sleeping',
+        mood: learning.mood,
+        snapshot: learning.snapshot,
+        longTermMemory: learning.longTermMemory,
+        roomObserveEnabled: true,
+        tutor: engines.tutor,
+      }
+      const feelLines = executePipCommand(['interact', 'feel'], 'en', fakePipCtx).map(l => l.text).join('\n')
+      const statusLines = executePipCommand(['dev', 'status'], 'en', fakePipCtx).map(l => l.text).join('\n')
+      assert.match(feelLines, /sleepy|recharge|nap|zzz/i, 'pip interact feel must say it sleeps')
+      assert.match(statusLines, /mood\s+tired/i, 'pip dev status must report tired mood while asleep')
+      assert.match(statusLines, /sleepy|recharge|nap|zzz/i, 'pip dev status mood note must say it sleeps')
+
+      FakeReact.__unmount()
+
+      // Review #6: after reload while asleep, waking via rousePip / showPip evaluates feelings and publishes them immediately
+      resetPipMoodBridge()
+      updatePipPresence({ visible: false, asleep: true, muted: false, autoMode: false })
+      const engines2 = createPipEngines()
+      engines2.storage = { backend: 'memory', async load() { return null }, async save() {}, async clear() {} }
+      let learning2 = null
+      let care2 = null
+      const render2 = () => {
+        FakeReact.__beginRender()
+        learning2 = usePipLearning(engines2, dialogue)
+        care2 = usePipCare(engines2, makeRefs(), {
+          interfaceLang: 'en',
+          dialogue,
+          paused: false,
+          setPausedState: () => {},
+          setActiveSuggestion: () => {},
+          setSpeechBubble: () => {},
+          playAnimation: () => {},
+          setExpression: () => {},
+          quip: () => {},
+          navigateToAnchor: () => {},
+          moveToAndSpeak: () => {},
+          flashNote: () => {},
+          persistModel: learning2.persistModel,
+          syncSnapshot: learning2.syncSnapshot,
+        })
+        FakeReact.__flushEffects()
+      }
+      FakeReact.__resetHooks()
+      render2()
+      await flushMicrotasks()
+      render2()
+
+      assert.equal(getPipMood().mood, 'tired')
+      assert.match(getPipMood().reason.en, /nap|zzz/i)
+
+      const published = []
+      const unsub = watchPipMood(st => published.push(st))
+      care2.showPip()
+      render2()
+      unsub()
+
+      assert.equal(engines2.emotion.isSleeping(), false, 'showPip must clear sleeping')
+      assert.ok(published.length >= 1, 'waking via rousePip/showPip must immediately publish updated feelings')
+      assert.notEqual(getPipMood().mood, 'tired', 'published mood must no longer be stuck on tired after waking')
+      assert.doesNotMatch(getPipMood().reason.en, /nap|zzz/i, 'published reason must no longer say sleeping after waking')
+      assert.notEqual(learning2.mood.mood, 'tired', 'React mood state must update immediately on wake')
+
+      FakeReact.__unmount()
+      updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
+    })
+  } finally {
+    globalThis.document = prevDoc
+  }
+})
+
+test('Review #2: waking 2D PIP opens closed eyes at once regardless of how it was woken', async () => {
+  await withFakeWindow(({ activeTimeouts }) => {
+    updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
+    const engines = createPipEngines()
+    const refs = makeRefs()
+    let latest = null
+
+    const render = () => {
+      FakeReact.__beginRender()
+      latest = usePipMotion(engines, refs, getPipPresence().asleep)
+      FakeReact.__flushEffects()
+    }
+
+    FakeReact.__resetHooks()
+    render()
+
+    const putToSleepLikeRequestRest = () => {
+      latest.setExpression('sleeping')
+      updatePipPresence({ asleep: true })
+      latest.playAnimation('sleep')
+      render()
+      assert.equal(latest.currentExpression, 'sleeping')
+      assert.equal(latest.currentAnimation, 'sleep')
+    }
+
+    // 1) Woken via wakePip (rousePip + wake_up)
+    putToSleepLikeRequestRest()
+    rousePip()
+    latest.playAnimation('wake_up')
+    render()
+    render()
+    assert.equal(latest.currentExpression, 'neutral', 'wake_up must clear sleeping expression immediately without waiting 3.2s')
+    assert.equal(activeTimeouts().length, 0)
+
+    // 2) Woken via showPip / play dance (rousePip + dance)
+    putToSleepLikeRequestRest()
+    rousePip()
+    latest.playAnimation('dance')
+    render()
+    render()
+    assert.equal(latest.currentExpression, 'neutral', 'waking into dance must clear sleeping expression immediately')
+
+    // 3) Woken via rousePip alone (e.g. Room 01 dock or tour without calling playAnimation)
+    putToSleepLikeRequestRest()
+    rousePip()
+    render()
+    render()
+    assert.notEqual(latest.currentAnimation, 'sleep', 'waking via rousePip alone must exit sleep animation')
+    assert.equal(latest.currentExpression, 'neutral', 'waking via rousePip alone must open eyes immediately')
+
+    FakeReact.__unmount()
+    updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
+  })
+})
+
+test('Review #3: chair nap and stepped-off dock clicks pat/poke without plugged-in grumble; live docked charging grumbles', async () => {
+  const visionSrc = await readFile(new URL('../src/rooms/node_01/vision/VisionRoom.tsx', import.meta.url), 'utf8')
+  const sceneSrc = await readFile(new URL('../src/scene/RoomScene.tsx', import.meta.url), 'utf8')
+  // Nap still charges battery as before in RoomScene
+  assert.match(sceneSrc, /const isCharging = isSleeping \|\| buddy\.docked\(\)/, 'chair nap must keep charging battery')
+
+  await withFakeWindow(() => {
+    globalThis.window.matchMedia = () => ({ matches: false })
+    updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
+    resetPipMoodBridge()
+
+    const buddy = createDeskBuddy({
+      stops: buddyMap.buddyStops,
+      paths: buddyMap.buddyPaths,
+      surfaceBelow: buddyMap.surfaceBelow,
+      viewYaw: buddyMap.buddyViewYaw,
+      height: workstationLayout.buddyHeight,
+      dock: { reach: workstationLayout.buddyDockReach },
+      seed: 11,
+    })
+    const room = new THREE.Group()
+    room.add(buddy.object)
+    const petEvents = []
+    const buddyLiveRef = { current: true }
+    const gl = { domElement: { style: { cursor: '' }, addEventListener() {}, removeEventListener() {} } }
+    const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 50)
+    const parts = { room, buddy, dock: { update: () => false, rest() {} } }
+
+    let picking = null
+    FakeReact.__resetHooks()
+    FakeReact.__beginRender()
+    picking = useRoomPicking({
+      visible: true,
+      paused: false,
+      revealStage: 'active',
+      view: 'room',
+      activeHotspotId: null,
+      parts,
+      motion: { hoverDoor() {}, cycleBlind() {}, cycleChair() {}, toggleDrawer() {}, water() {}, flashCar() {}, armSequence() {}, toggleSolder() {}, togglePcb() {}, openDoor() {} },
+      reducedMotion: false,
+      hoverHighlightRef: { current: null },
+      buddyLiveRef,
+      controls: { current: null },
+      camera,
+      size: { width: 800, height: 600 },
+      gl,
+      events: {},
+      invalidate: () => {},
+      drawSoon: () => {},
+      domHoverSetterRef: { current: null },
+      pointerMissedRef: { current: null },
+      onPetPip: (stage, chargingInDock) => petEvents.push({ stage, chargingInDock }),
+    })
+    FakeReact.__flushEffects()
+
+    const clickBuddy = () => {
+      picking.roomHandlers.onClick({
+        pointerType: 'mouse',
+        delta: 0,
+        intersections: [{ object: buddy.object }],
+        stopPropagation() {},
+      })
+    }
+
+    // 1) Standing in dock with energy < 1 (even if stale charging flag is false) -> live docked charging grumble
+    publishPipBattery(0.6, false)
+    assert.equal(buddy.docked(), true)
+    clickBuddy()
+    assert.equal(petEvents.length, 1)
+    assert.equal(petEvents[0].chargingInDock, true, 'standing in dock with battery < 100% must report chargingInDock=true')
+
+    // 2) Standing in dock at 100% full -> not charging, normal pat
+    publishPipBattery(1.0, false)
+    clickBuddy()
+    assert.equal(petEvents.length, 2)
+    assert.equal(petEvents[1].chargingInDock, false, 'docked at 100% full must not grumble')
+
+    // 3) Just stepped off dock while stale 3s charging flag is still true -> NOT chargingInDock
+    publishPipBattery(0.6, true)
+    buddy.toggleDock(1)
+    buddy.update(1.1)
+    assert.equal(buddy.docked(), false)
+    clickBuddy()
+    assert.equal(petEvents.length, 3)
+    assert.equal(petEvents[2].chargingInDock, false, 'stepping off dock must not grumble even if 3s charging flag is still true')
+
+    // 4) Napping on the chair while 3s charging flag is true -> wakes and is NOT chargingInDock
+    let t = 2
+    buddy.visit(buddyMap.NAP_STOP, t)
+    for (; t < 60 && buddy.standingAt() !== buddyMap.NAP_STOP; t += 0.05) buddy.update(t)
+    assert.equal(buddy.standingAt(), buddyMap.NAP_STOP)
+    const pose = CHAIR_POSES[0]
+    const seat = buddyMap.chairSeatAt(pose.x, pose.z, pose.yaw)
+    const started = buddy.nap({ length: 22, seat: () => seat, spot: buddyMap.napSpot }, t)
+    assert.equal(started, true)
+    for (; t < 90 && !buddy.asleep(); t += 0.05) buddy.update(t)
+    assert.equal(buddy.asleep(), true, 'buddy must be asleep on chair')
+    assert.equal(buddy.docked(), false, 'chair nap is not docked')
+    publishPipBattery(0.6, true)
+    clickBuddy()
+    assert.equal(petEvents.length, 4)
+    assert.equal(petEvents[3].chargingInDock, false, 'clicking chair nap must not grumble')
+    buddy.update(t + 0.1)
+    assert.equal(buddy.asleep(), false, 'clicking chair nap must wake PIP')
+
+    // VisionRoom handlePetPip must gate on live chargingInDock, not stale getPipBattery().charging
+    const petBlock = visionSrc.slice(visionSrc.indexOf('const handlePetPip'), visionSrc.indexOf('const handleSelectInteractive'))
+    assert.doesNotMatch(petBlock, /getPipBattery\(\)\.charging|pipRef\.current\.charging/, 'handlePetPip must not use stale 3s charging flag')
+
+    FakeReact.__unmount()
+    resetPipMoodBridge()
+  })
+})
+
+test('Review #4: PipRoomShellContext stays identical across PIP snapshots and VisionRoomShell subscribes only to it', async () => {
+  const visionSrc = await readFile(new URL('../src/rooms/node_01/vision/VisionRoom.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(visionSrc, /\busePip\(/, 'VisionRoomShell must not subscribe to full usePip() context')
+  assert.match(visionSrc, /\busePipRoomShell\(/, 'VisionRoomShell must subscribe to narrow usePipRoomShell() context')
+
+  // Build PipContext with a fake React that records values passed to each Context.Provider
+  const PROVIDER_REACT = `
+    ${FAKE_REACT_SOURCE}
+    export const __providers = []
+    export function __clearProviders() { __providers.length = 0 }
+    function walk(node) {
+      if (!node || typeof node !== 'object') return
+      if (node.type && node.type._ctx) {
+        __providers.push({ ctx: node.type._ctx, value: node.props.value })
+      }
+      const ch = node.props?.children
+      if (Array.isArray(ch)) ch.forEach(walk)
+      else walk(ch)
+    }
+    export function __renderTree(el) { __clearProviders(); walk(el) }
+    export function createContext(defaultValue) {
+      const ctx = { _default: defaultValue }
+      const Provider = () => null
+      Provider._ctx = ctx
+      ctx.Provider = Provider
+      return ctx
+    }
+  `
+  const { outputFiles: ctxBundle } = await build({
+    stdin: {
+      contents: `
+        export * as FakeReact from 'react';
+        export { PipProvider, usePip, usePipRoomShell } from './src/pip/PipContext';
+      `,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    platform: 'node',
+    plugins: [
+      {
+        name: 'fake-react-provider',
+        setup(b) {
+          b.onResolve({ filter: /^react$/ }, () => ({ path: 'fake-react', namespace: 'fake-react' }))
+          b.onResolve({ filter: /^react\/jsx-runtime$/ }, () => ({ path: 'fake-jsx', namespace: 'fake-jsx' }))
+          b.onResolve({ filter: /\/i18n$/ }, () => ({ path: 'fake-i18n', namespace: 'fake-i18n' }))
+          b.onLoad({ filter: /.*/, namespace: 'fake-react' }, () => ({
+            // Replace createContext from FAKE_REACT_SOURCE cleanly by appending override via local wrapper
+            contents: PROVIDER_REACT.replace('export function createContext(defaultValue) { return { _default: defaultValue, Provider: () => null } }', ''),
+            loader: 'js',
+          }))
+          b.onLoad({ filter: /.*/, namespace: 'fake-jsx' }, () => ({
+            contents: `
+              export const Fragment = Symbol('Fragment')
+              export function jsx(type, props) { return { type, props } }
+              export const jsxs = jsx
+            `,
+            loader: 'js',
+          }))
+          b.onLoad({ filter: /.*/, namespace: 'fake-i18n' }, () => ({
+            contents: `export function useI18n() { return { lang: 'en', setLang() {}, t: {} } }`,
+            loader: 'js',
+          }))
+        },
+      },
+    ],
+    write: false,
+    format: 'esm',
+  })
+  const ctxMod = await import(`data:text/javascript;base64,${Buffer.from(ctxBundle[0].text).toString('base64')}`)
+
+  const prevDoc = globalThis.document
+  globalThis.document = { hidden: false, visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
+  let mqMatches = false
+  const mqListeners = new Set()
+  try {
+    await withFakeWindow(async () => {
+      globalThis.window.addEventListener = () => {}
+      globalThis.window.removeEventListener = () => {}
+      globalThis.window.matchMedia = () => ({
+        get matches() { return mqMatches },
+        addEventListener(_ev, fn) { mqListeners.add(fn) },
+        removeEventListener(_ev, fn) { mqListeners.delete(fn) },
+      })
+
+      const renderProvider = () => {
+        ctxMod.FakeReact.__beginRender()
+        const tree = ctxMod.PipProvider({ children: null })
+        ctxMod.FakeReact.__renderTree(tree)
+        ctxMod.FakeReact.__flushEffects()
+        const full = ctxMod.FakeReact.__providers.find(p => p.value && 'snapshot' in p.value)?.value
+        const shell = ctxMod.FakeReact.__providers.find(p => p.value && 'reducedMotion' in p.value && !('snapshot' in p.value))?.value
+        return { full, shell }
+      }
+
+      ctxMod.FakeReact.__resetHooks()
+      const first = renderProvider()
+      assert.ok(first.full, 'full PipContext must be provided')
+      assert.ok(first.shell, 'narrow PipRoomShellContext must be provided')
+
+      // Trigger snapshots (3s room energy ticks & hover) and re-render
+      first.full.tickEnergy(3, { isSleeping: false, isMoving: true })
+      const second = renderProvider()
+      assert.notEqual(second.full, first.full, 'full PipContext value changes on snapshot')
+      assert.equal(second.shell, first.shell, 'PipRoomShellContext value must stay identical across tickEnergy snapshot')
+
+      second.full.handleHoverPip()
+      const third = renderProvider()
+      assert.notEqual(third.full, second.full, 'full PipContext value changes on hover snapshot')
+      assert.equal(third.shell, first.shell, 'PipRoomShellContext value must stay identical across hover snapshot')
+      assert.equal(third.shell.handleHeadPat, first.shell.handleHeadPat, 'handleHeadPat must be stable')
+      assert.equal(third.shell.handlePokeAnnoy, first.shell.handlePokeAnnoy, 'handlePokeAnnoy must be stable')
+
+      // Toggling OS reducedMotion must update PipRoomShellContext while keeping handlers stable
+      mqMatches = true
+      for (const fn of mqListeners) fn()
+      const fourth = renderProvider()
+      assert.notEqual(fourth.shell, third.shell, 'PipRoomShellContext must update when reducedMotion changes')
+      assert.equal(fourth.shell.reducedMotion, true)
+      assert.equal(fourth.shell.handleHeadPat, first.shell.handleHeadPat)
+      assert.equal(fourth.shell.handlePokeAnnoy, first.shell.handlePokeAnnoy)
+
+      ctxMod.FakeReact.__unmount()
+    })
+  } finally {
+    globalThis.document = prevDoc
+  }
+})
+
+test('Review #8: waiting intent sentence is dropped when Terminal locks or a button starts typing a command', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+
+  // 1) Locking the Terminal (e.g. clicking a room card) drops a waiting sentence
+  const gateLock = '__slowIntentGateLock'
+  let resolveLock = null
+  globalThis[gateLock] = new Promise(r => { resolveLock = r })
+  try {
+    const mod = await loadPromptHarness({ mode: 'slow', gateKey: gateLock })
+    const session = mountPromptSession(mod)
+
+    session.execute('how do i enter room 01')
+    await flushMicrotasks()
+    assert.equal(session.getPipLines().length, 0)
+
+    session.state.isLocked = true
+    session.render()
+
+    resolveLock()
+    await flushMicrotasks()
+    t.mock.timers.tick(5000)
+
+    assert.equal(session.feltKinds.length, 0, 'locked Terminal must drop waiting sentence without feeling it')
+    assert.equal(session.getPipLines().length, 0, 'locked Terminal must not print PIP lines over loading screen')
+    assert.equal(session.bubbles.length, 0, 'locked Terminal must not pop a bubble over loading screen')
+    session.unmount()
+  } finally {
+    delete globalThis[gateLock]
+  }
+
+  // 2) Clicking a button that auto-types a command (press('join lab')) drops a waiting sentence immediately
+  const gatePress = '__slowIntentGatePress'
+  let resolvePress = null
+  globalThis[gatePress] = new Promise(r => { resolvePress = r })
+  const prevWin = globalThis.window
+  globalThis.window = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }
+  try {
+    const mod = await loadPromptHarness({ mode: 'slow', gateKey: gatePress })
+    const engines = mod.createPipEngines()
+    const refs = makeRefs()
+    const dialogue = new mod.PipDialogue()
+    let lines = []
+    let input = ''
+    let nextLineId = 0
+    const bubbles = []
+    const feltKinds = []
+    const origRecord = engines.emotion.recordActivity.bind(engines.emotion)
+    engines.emotion.recordActivity = (sig, internal) => {
+      feltKinds.push(sig.kind)
+      return origRecord(sig, internal)
+    }
+    const makeLines = items => items.map(item => ({ ...item, id: `ln-${++nextLineId}` }))
+    const setLines = updater => { lines = typeof updater === 'function' ? updater(lines) : updater }
+    const setInput = val => { input = val }
+    const config = {
+      state: 'ready',
+      controls: {},
+      health: { mode: 'lite', api: 'offline', adminAvailable: false, frontend: 'online', pipMl: 'online', database: 'unconfigured', supabase: 'unconfigured', analytics: 'unconfigured', consecutiveFailures: 0, nextRetryMs: 0, lastErrorKind: null },
+    }
+    let terminal = null
+    let pressed = null
+    const render = () => {
+      mod.FakeReact.__beginRender()
+      const bridge = mod.usePipTerminalBridge(engines, refs, {
+        interfaceLang: 'en',
+        dialogue,
+        visible: true,
+        asleep: false,
+        paused: false,
+        muted: false,
+        autoMode: true,
+        activeSuggestion: null,
+        setActiveSuggestion: () => {},
+        noteTyping: () => {},
+        noteCommand: () => {},
+        playAnimation: () => {},
+        setExpression: () => {},
+        quip: () => {},
+        speakVoice: () => {},
+        navigateToAnchor: () => {},
+        moveToAndSpeak: (anchor, text, opts) => bubbles.push({ anchor, text, opts }),
+        persistModel: () => {},
+      })
+      const pip = {
+        visible: true,
+        asleep: false,
+        muted: false,
+        paused: false,
+        autoMode: true,
+        tutor: engines.tutor,
+        mood: engines.emotion.getState(),
+        observeTerminalResult: bridge.observeTerminalResult,
+        recordTerminalCommand: bridge.recordTerminalCommand,
+        notifyClearCommand: bridge.notifyClearCommand,
+        notifyTyping: bridge.notifyTyping,
+        registerCommandRunner: bridge.registerCommandRunner,
+      }
+      terminal = mod.useTerminalExecute({
+        isLocked: false,
+        config,
+        soundEnabled: false,
+        onToggleSound: () => {},
+        history: [],
+        lang: 'en',
+        selectingRoom: false,
+        rooms: mod.ROOM_REGISTRY,
+        pushCommand: () => {},
+        makeLines,
+        setLines,
+        setInput,
+        closeOptions: () => {},
+        setVisibleBootCount: () => {},
+        inputRef: { current: null },
+        onOpenSelector: () => {},
+        onCloseSelector: () => {},
+        setLang: () => {},
+        onSelectRoom: () => {},
+        pip,
+      })
+      pressed = mod.usePressedCommand({
+        reducedMotion: false,
+        booted: true,
+        skipBoot: () => {},
+        setInput,
+        closeOptions: () => {},
+        execute: terminal.execute,
+        pip,
+        onStart: terminal.cancelPendingIntentWaits,
+      })
+      mod.FakeReact.__flushEffects()
+    }
+    mod.FakeReact.__resetHooks()
+    render()
+
+    terminal.execute('how do i enter room 01')
+    await flushMicrotasks()
+    // Button starts auto-typing 'join lab' before the model resolves
+    pressed.press('join lab')
+    render()
+    assert.equal(pressed.locked, true, 'press must begin auto-typing')
+
+    resolvePress()
+    await flushMicrotasks()
+    // Still mid-auto-typing (~220ms press + ~560ms typing < 1100ms), waiting sentence must already be dropped
+    t.mock.timers.tick(300)
+    assert.equal(feltKinds.length, 0, 'waiting sentence must be dropped as soon as button starts typing')
+    assert.equal(lines.filter(l => l.text.startsWith('PIP:')).length, 0, 'dropped sentence must not print PIP reply')
+    assert.equal(bubbles.length, 0, 'dropped sentence must not speak a bubble')
+    assert.ok(input.length > 0, 'button auto-typing should still be in progress')
+
+    mod.FakeReact.__unmount()
+  } finally {
+    globalThis.window = prevWin
+    delete globalThis[gatePress]
+  }
+})
+
+test('Review #9: bare-prompt command questions and misspelled-command sentences answer like pip ask', async () => {
+  const cases = [
+    ['what does neofetch do', 'en', 'neofetch', /Show Softlab OS version/i],
+    ['syntax for joinroom', 'en', 'joinroom', /syntax\s+join lab/i],
+    ['giải thích lệnh about', 'vi', 'about', /about:.*Softlab/i],
+    ['i typed histroy and it failed', 'en', 'history', /history/i],
+    ['mình gõ nhầm neoftech', 'vi', 'neofetch', /neofetch/i],
+  ]
+
+  for (const [query, lang, expectedCmd, detailPattern] of cases) {
+    const mod = await loadPromptHarness({ mode: 'normal' })
+    await mod.loadIntentModel()
+    const session = mountPromptSession(mod, { lang })
+    const askRef = session.engines.tutor.ask(query, lang)
+    assert.equal(askRef.suggestedCommand, expectedCmd, `sanity: pip ask "${query}" suggests ${expectedCmd}`)
+
+    session.execute(query)
+    const allTexts = session.getLines().map(l => l.text)
+    const errIdx = allTexts.findIndex(line => line.includes(query) && !line.includes('~$'))
+    const replyLines = allTexts.slice(errIdx + 1)
+    const joined = replyLines.join('\n')
+
+    assert.equal(session.bubbles.length, 1, `"${query}": must show one suggestion bubble`)
+    assert.equal(session.bubbles[0].opts?.command, expectedCmd, `"${query}": bubble must suggest ${expectedCmd}, not help`)
+    assert.match(joined, detailPattern, `"${query}": bare-prompt reply must include pip ask detail lines, got:\n${joined}`)
+    assert.equal(replyLines.length, askRef.lines.length, `"${query}": bare-prompt line count must match pip ask (${replyLines.length} vs ${askRef.lines.length})`)
+    // Every detail line after the lead line must match pip ask verbatim
+    for (let i = 1; i < askRef.lines.length; i++) {
+      assert.equal(replyLines[i], askRef.lines[i].text, `"${query}": detail line ${i} must match pip ask`)
+    }
+    assert.equal(session.refs.recentErrorCount.current, 0, `"${query}": must not count as a command error`)
+    session.unmount()
+  }
 })

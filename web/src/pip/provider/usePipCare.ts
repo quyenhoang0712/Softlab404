@@ -5,7 +5,7 @@ import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipSpeechBubble } from '../FloatingDialogue'
 import { requestHide } from '../labMischief'
 import { computeBoundedReward } from '../ml/reward'
-import { rousePip, updatePipPresence } from '../presence'
+import { getPipPresence, rousePip, updatePipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import { alignReplyAnimation, replyExpressionForFeeling } from '../tutor/tutorEngine'
 import type { PipAnimationId, PipCommandPrediction } from '../types'
@@ -110,8 +110,10 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       tutor.teaching.recordOutcome(positive ? 1.0 : -1.0)
       dialogue.recordPreferenceFeedback(positive)
       engines.memory.recordVoluntaryFeedback(positive, 'cli_feedback')
-      const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
-      engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
+      if (!getPipPresence().asleep) {
+        const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
+        engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
+      }
       engines.decision.attachActualReward(entry.reward)
       playAnimation(positive ? 'learning' : 'error_recovery')
       flashNote(positive ? `Reward +1.0 -> ${entry.arm}` : `Reward -1.0 -> ${entry.arm}`)
@@ -176,6 +178,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   }, [interfaceLang, paused, playAnimation, setExpression, moveToAndSpeak, navigateToAnchor, persistModel, quip, engines, refs])
 
   const handleHoverPip = useCallback(() => {
+    if (getPipPresence().asleep) return
     const now = Date.now()
     refs.pointerNear.current = true
     engines.memory.recordPattern('hovers', now)

@@ -71,7 +71,11 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
         isCharging: nextCharging,
         idleSec: params.idleSec ?? 0,
       })
-      engines.emotion.evaluate(next, { isSleeping: params.isSleeping, idleSec: params.idleSec ?? 0, nowMs: Date.now() })
+      engines.emotion.evaluate(next, {
+        isSleeping: params.isSleeping || getPipPresence().asleep,
+        idleSec: params.idleSec ?? 0,
+        nowMs: Date.now(),
+      })
       syncSnapshot()
     },
     [engines, syncSnapshot],
@@ -139,8 +143,10 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       if (nextAsleep === prevAsleep) return
       prevAsleep = nextAsleep
       engines.emotion.setSleeping(nextAsleep)
+      engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now() })
+      syncSnapshot()
     })
-  }, [engines])
+  }, [engines, syncSnapshot])
 
   useEffect(() => {
     const save = () => {
