@@ -136,8 +136,10 @@ export interface FeelingsInstance {
   peek(context: FeelingContext): Feelings
   /**
    * Find which of the last 16 events weighs most on the present top feeling
-   * by replaying with each event left out one at a time. Returns null when
-   * no event moves p(top) by at least 0.08. Does not change memory.
+   * by replaying with each event left out one at a time. An event weighs by how
+   * much it raises p(top), or by how much further it pushes valence the way the
+   * top feeling points: a kind word to a PIP already happy still counts.
+   * Returns null when none weighs at least 0.08. Does not change memory.
    */
   because(context: FeelingContext): FeelingAttribution | null
   /** Export memory as plain numbers for storage. */
@@ -161,6 +163,8 @@ const MAX_SECONDS = 1800
 const TWO_PI = Math.PI * 2
 const HISTORY_CAPACITY = 16
 const BECAUSE_THRESHOLD = 0.08
+/** Which way each feeling points on the valence scale, in the order of FEELING_EMOTIONS; sleepy points nowhere. */
+const VALENCE_SIGN = [1, -1, -1, 1, 1, 0] as const
 
 const EVENT_TO_INDEX: Readonly<Record<string, number>> = Object.freeze(
   Object.fromEntries(FEELING_EVENTS.map((ev, idx) => [ev, idx])),
@@ -573,6 +577,7 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
       }
     }
     const baseTopProb = baseProbsBuf[topIdx]
+    const baseValence = Math.tanh(outBuf[NUM_EMOTIONS])
     const ctxT = clampNonNegative(context.t)
 
     const startPos = (histHead - histCount + HISTORY_CAPACITY) % HISTORY_CAPACITY
@@ -609,7 +614,9 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
       }
 
       runPeekInto(hReplay, replayPrevT, context, altProbsBuf)
-      const delta = baseTopProb - altProbsBuf[topIdx]
+      // Valence spans [-1, 1], twice the range of a probability.
+      const pull = ((baseValence - Math.tanh(outBuf[NUM_EMOTIONS])) * VALENCE_SIGN[topIdx]) / 2
+      const delta = Math.max(baseTopProb - altProbsBuf[topIdx], pull)
       if (delta > bestDelta) {
         bestDelta = delta
         bestSlot = dropSlot

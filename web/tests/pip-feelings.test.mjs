@@ -208,6 +208,16 @@ test('a memory made by other weights is refused, because its numbers mean nothin
   assert.equal(createFeelings(modelWeights).restore(mine.snapshot()), true)
 })
 
+test('a kind word to a PIP that was already happy is still named as the reason', () => {
+  const ctx = { energy: 0.8, asleep: false, familiarity: 0.4, hour: 15 }
+  for (const event of ['say_love', 'say_praise', 'head_pat']) {
+    const model = createFeelings(modelWeights)
+    model.step('room_enter', { t: 0, ...ctx })
+    model.step(event, { t: 60, ...ctx })
+    assert.equal(model.because({ t: 63, ...ctx })?.event, event)
+  }
+})
+
 test('because() matches exact leave-one-out replay over last 16 events, returns null below 0.08, and does not mutate state', () => {
   const model = createFeelings(modelWeights)
   const baseCtx = { t: 5, energy: 0.8, asleep: false, familiarity: 0.3, hour: 14 }
@@ -251,7 +261,8 @@ test('because() matches exact leave-one-out replay over last 16 events, returns 
       replay.step(timeline[i].e, timeline[i].ctx)
     }
     const alt = replay.peek(askCtx)
-    const delta = peekBefore.p[peekBefore.top] - alt.p[peekBefore.top]
+    const sign = { happy: 1, excited: 1, shy: 1, sad: -1, sulky: -1, sleepy: 0 }[peekBefore.top]
+    const delta = Math.max(peekBefore.p[peekBefore.top] - alt.p[peekBefore.top], ((peekBefore.valence - alt.valence) * sign) / 2)
     if (delta > bestDelta) {
       bestDelta = delta
       bestIdx = dropIdx
