@@ -1,3 +1,4 @@
+import { alignReplyAnimation, replyExpressionForFeeling } from '../../tutor/tutorEngine'
 import { buildPipHelpLines } from '../registry'
 import { say, type PipCommandHandler } from './types'
 
@@ -21,13 +22,18 @@ const ask: PipCommandHandler = ({ args, lang, pip, snap }) => {
     return [say(lang, "cú pháp: 'pip ask <câu hỏi>' (vd: pip ask làm sao vào phòng 01)", "usage: 'pip ask <question>' (e.g. pip ask how do i enter room 01)", 'muted')]
   }
   const res = pip.tutor.ask(query, lang, snap.lastFeatureVector[0] ?? 0.2, snap.lastFeatureVector[2] ?? 0.1)
-  pip.playAnimation(res.animation)
+  const nextMood = res.smallTalkTopic ? pip.recordSmallTalk?.(res.smallTalkTopic, query) ?? pip.mood : pip.mood
+  const feeling = nextMood?.emotion3d?.emotion ?? nextMood?.feelings?.top
+  const anim = alignReplyAnimation(res.animation, feeling)
+  const expr = res.smallTalkTopic ? replyExpressionForFeeling(feeling) : null
+  if (expr) pip.setExpression?.(expr)
+  pip.playAnimation(anim)
   if (res.suggestedCommand) {
     // Basic mode (model not loaded) has no classifier confidence; use a modest fixed one instead of 0.
     const confidence = res.intentPrediction?.modelReady === false ? 0.6 : res.intentPrediction?.confidence ?? 0.85
     pip.proposeSuggestion(res.suggestedCommand, confidence, 'markov', res.spoken)
   } else if (res.spoken && !pip.muted) {
-    pip.moveToAndSpeak('input_edge', res.spoken, { urgent: true })
+    pip.moveToAndSpeak('input_edge', res.spoken, { urgent: true, animation: anim })
   }
   return res.lines
 }

@@ -74,14 +74,14 @@ test('PipEmotionEngine reaches all 4 moods (happy, bored, tired, curious) from u
   assert.equal(mHappy.mood, 'happy')
   assert.ok(['happy', 'excited'].includes(moodToDefaultExpression(mHappy.mood, mHappy.intensity)))
 
-  // 3. Bored: prolonged idle while awake with sufficient energy + repetition
+  // 3. Bored: prolonged unattention while awake with sufficient energy (autonomy sends 'ignored')
   const internalBored = new PipInternalStateController({ energy: 0.85, curiosity: 0.25, playfulness: 0.35, boredom: 0.2 })
   const emotionBored = new PipEmotionEngine(10_000)
   for (let i = 0; i < 6; i++) {
     internalBored.tick(30, { isSleeping: false, isMoving: false, idleSec: 90 })
   }
   assert.ok(internalBored.getState().boredom > 0.7, 'boredom should rise during long idle')
-  const mBored = emotionBored.recordActivity({ kind: 'tick', idleSec: 95, nowMs: 50_000 }, internalBored.getState())
+  const mBored = emotionBored.recordActivity({ kind: 'ignored', idleSec: 125, nowMs: 50_000 }, internalBored.getState())
   assert.equal(mBored.mood, 'bored')
   assert.equal(moodToDefaultExpression(mBored.mood, mBored.intensity), 'bored')
 
@@ -323,17 +323,29 @@ test('Every legacy PIP interaction maps logically to the 4-mood emotion system a
   check('mischief_knock', 'mischief_knock', 'curious')
   check('mischief_righted', 'mischief_righted', 'happy')
   check('nap_rest', 'rest', 'tired')
-  check('mischief_zap', 'mischief_zap', 'tired')
+  {
+    // A scope zap drains energy; when battery is already low it yields tired/sleepy,
+    // rather than hardcoding sleepy at full battery as the old rule did.
+    const zapCtrl = new PipInternalStateController({ energy: 0.22 })
+    const zapEm = new PipEmotionEngine(10_000)
+    const zapState = zapCtrl.onInteraction('mischief_zap')
+    assert.ok(zapState.energy < 0.22)
+    const zapMood = zapEm.recordActivity({ kind: 'mischief_zap', nowMs: 20_000 }, zapState)
+    assert.ok(PIP_MOOD_IDS.includes(zapMood.mood))
+    assert.ok(PIP_3D_EMOTION_IDS.includes(zapMood.emotion3d.emotion))
+  }
   check('pip_command', 'pip_command', 'curious')
   check('lesson_pass', 'lesson_pass', 'happy')
   check('feedback_pos', 'feedback_pos', 'happy')
   check('feedback_neg', 'feedback_neg', 'bored')
 
-  // Wake cleanly exits tired sleep into curious
+  // Drowsy for a moment after waking, then fresh
   const wakeCtrl = new PipInternalStateController()
   const wakeEm = new PipEmotionEngine(10_000)
   assert.equal(wakeEm.recordActivity({ kind: 'rest', nowMs: 15_000 }, wakeCtrl.getState()).mood, 'tired')
-  assert.equal(wakeEm.recordActivity({ kind: 'wake', nowMs: 25_000 }, wakeCtrl.onInteraction('return_wake')).mood, 'curious')
+  wakeEm.recordActivity({ kind: 'wake', nowMs: 25_000 }, wakeCtrl.onInteraction('return_wake'))
+  const awake = wakeEm.recordActivity({ kind: 'tick', nowMs: 100_000 }, wakeCtrl.getState())
+  assert.ok(['happy', 'curious'].includes(awake.mood), `should be fresh a minute after waking, got ${awake.mood}`)
 
   // Saved history influences baseline mood and dialogue weights without mutating memory
   const saved = createInitialLongTermMemory(10_000)

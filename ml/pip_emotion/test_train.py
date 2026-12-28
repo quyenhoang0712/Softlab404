@@ -219,6 +219,8 @@ class TestTrainPipeline(unittest.TestCase):
             deq_model.gru.bias_hh_l0.copy_(torch.from_numpy(qw.b_hh))
             deq_model.head.weight.copy_(torch.from_numpy(qw.w_head))
             deq_model.head.bias.copy_(torch.from_numpy(qw.b_head))
+        # `fade_shift` is the same zero start in both models, so the rates already agree
+        np.testing.assert_allclose(deq_model.fade_rates().detach().numpy(), qw.fade, rtol=1e-6)
         deq_model.eval()
 
         sf = features.scenario_features(_sample_scenario())
@@ -233,6 +235,23 @@ class TestTrainPipeline(unittest.TestCase):
         np.testing.assert_allclose(np_p, fl_p, atol=2e-2)
         np.testing.assert_allclose(np_v, fl_v, atol=2e-2)
         np.testing.assert_allclose(np_a, fl_a, atol=2e-2)
+
+    def test_any_memory_fades_within_half_an_hour(self) -> None:
+        # By construction, for any weights: a poke spree and a pat leave the same PIP behind once enough time has passed
+        torch.manual_seed(3)
+        model = train.PipEmotionGRU(hidden_size=32, dropout=0.0)
+        with torch.no_grad():
+            model.fade_shift.fill_(50.0)  # the slowest fading that training could ever reach
+        def after(event: str, wait: float) -> np.ndarray:
+            sc = {
+                "id": event, "family": "x", "start": {"energy": 0.8, "familiarity": 0.4, "hour": 14.0},
+                "steps": [{"t": 0.0, "e": "room_enter"}, {"t": 10.0, "e": event}], "ask": [10.0 + wait],
+            }
+            return model.predict_scenario(features.scenario_features(sc))[0][0]
+        soon = np.abs(after("poke_spam", 2.0) - after("head_pat", 2.0)).max()
+        late = np.abs(after("poke_spam", 1790.0) - after("head_pat", 1790.0)).max()
+        self.assertGreater(soon, 0.0)
+        self.assertLess(late, soon * 0.15)
 
     def test_annotator_join_jsd_and_deterministic_split(self) -> None:
         scenarios = [

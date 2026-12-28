@@ -1,5 +1,8 @@
 import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
+import type { PipExpressionId } from '../animation/expressions'
+import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
+import type { FeelingEvent } from '../feelings/feelingsModel'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
 import { analyzeAndCorrectCommand, findMisspelledCommand, isOutsideCommand, type CommandCorrectionResult } from './errorCorrector'
 import {
@@ -21,6 +24,8 @@ export interface TutorResponse {
   spoken?: string
   lines: { text: string; tone?: 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error' }[]
   suggestedCommand: string | null
+  /** Present when small-talk understanding recognised a `say:*` topic. */
+  smallTalkTopic?: string
   tutorState: PipTutorAnimationState
   animation: PipAnimationId
   intentPrediction?: IntentPrediction
@@ -95,16 +100,83 @@ function defaultCommandForIntent(intent: TutorIntentId): string | null {
 }
 
 /** How PIP takes small talk. */
-const SMALL_TALK_ANIMATION: Record<string, PipAnimationId> = {
+export const SMALL_TALK_ANIMATION: Readonly<Record<string, PipAnimationId>> = {
   'say:greeting': 'greeting',
   'say:how_are_you': 'happy',
   'say:thanks': 'happy',
   'say:praise': 'dance',
-  'say:insult': 'surprised',
+  'say:insult': 'angry',
   'say:love': 'celebration',
   'say:goodbye': 'greeting',
   'say:sorry': 'head_tilt',
   'say:laugh': 'bounce',
+}
+
+export const SMALL_TALK_TO_ACTIVITY: Readonly<Record<string, FeelingEvent>> = {
+  'say:greeting': 'say_greeting',
+  'say:how_are_you': 'say_how_are_you',
+  'say:thanks': 'say_thanks',
+  'say:praise': 'say_praise',
+  'say:insult': 'say_insult',
+  'say:love': 'say_love',
+  'say:goodbye': 'say_goodbye',
+  'say:sorry': 'say_sorry',
+  'say:laugh': 'say_laugh',
+}
+
+export function smallTalkToActivityKind(command: string | null | undefined): FeelingEvent | null {
+  return command && Object.hasOwn(SMALL_TALK_TO_ACTIVITY, command) ? SMALL_TALK_TO_ACTIVITY[command] : null
+}
+
+const CHEERFUL_ANIMATIONS = new Set<PipAnimationId>(['happy', 'bounce', 'dance', 'celebration', 'jump'])
+
+/** Keeps PIP's reply animation consistent with its current feeling (e.g. an insult never ends in a cheerful bounce). */
+export function alignReplyAnimation(animation: PipAnimationId, feeling?: Pip3DEmotionId): PipAnimationId {
+  if (!feeling) return animation
+  if (feeling === 'sulky') {
+    if (CHEERFUL_ANIMATIONS.has(animation) || animation === 'surprised' || animation === 'greeting') {
+      return 'angry'
+    }
+    return animation
+  }
+  if (feeling === 'sad') {
+    if (CHEERFUL_ANIMATIONS.has(animation) || animation === 'surprised') {
+      return 'head_tilt'
+    }
+    return animation
+  }
+  if (feeling === 'sleepy') {
+    if (CHEERFUL_ANIMATIONS.has(animation)) {
+      return 'yawn'
+    }
+    return animation
+  }
+  if (feeling === 'shy') {
+    if (animation === 'dance' || animation === 'celebration') {
+      return 'peek'
+    }
+    return animation
+  }
+  return animation
+}
+
+export function replyExpressionForFeeling(feeling?: Pip3DEmotionId): PipExpressionId | null {
+  switch (feeling) {
+    case 'sulky':
+      return 'annoyed'
+    case 'sad':
+      return 'bored'
+    case 'sleepy':
+      return 'sleepy'
+    case 'shy':
+      return 'embarrassed'
+    case 'excited':
+      return 'excited'
+    case 'happy':
+      return 'happy'
+    default:
+      return null
+  }
 }
 
 /**
@@ -292,7 +364,8 @@ export class PipTutorEngine {
         lines: [{ text: reply[lang], tone: 'sand' }],
         spoken: reply[lang],
         suggestedCommand: null,
-        tutorState: 'encouraging',
+        smallTalkTopic: topic,
+        tutorState: topic === 'say:insult' ? 'correcting' : 'encouraging',
         animation: SMALL_TALK_ANIMATION[topic] ?? TUTOR_STATE_TO_ANIMATION.encouraging,
         intentPrediction: pred,
         teachingAction: decision.action,

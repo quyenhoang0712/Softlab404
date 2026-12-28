@@ -20,8 +20,19 @@ export { PipSpatialMovementEngine } from './spatial/movementEngine'
 export { PipLivingBehaviorPlanner } from './spatial/livingBehavior'
 export { findSpatialPath, measureTerminalEnvironment, SPATIAL_GRAPH } from './spatial/terminalEnvironment'
 export { PipAutonomousDecisionEngine, AUTONOMOUS_GOALS, GOAL_DEFINITIONS } from './autonomy/decisionEngine'
-export { PipEmotionEngine, PIP_MOOD_IDS, PIP_3D_EMOTION_IDS, moodToDefaultExpression } from './autonomy/emotionEngine'
-export type { PipMoodId, Pip3DEmotionId, Pip3DEmotionState, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
+export { PipEmotionEngine, PIP_MOOD_IDS, PIP_3D_EMOTION_IDS, FEELINGS_RESTORE_MAX_AGE_MS, moodToDefaultExpression } from './autonomy/emotionEngine'
+export type {
+  PipMoodId,
+  Pip3DEmotionId,
+  Pip3DEmotionState,
+  PipMoodScores,
+  PipMoodState,
+  PipActivityKind,
+  PipActivitySignal,
+  PipEmotionEngineOptions,
+  PersistedFeelingsSnapshot,
+} from './autonomy/emotionEngine'
+export { reasonFor, type FeelingReason } from './feelings/reasons'
 export {
   PipDialogue,
   dialogueHistoryStore,

@@ -123,6 +123,8 @@ export interface FeelingsModelWeights {
     bHh: FloatVectorJson
     wHead: QuantizedMatrixJson
     bHead: FloatVectorJson
+    /** Per memory cell: how fast it fades, per second. */
+    fade: FloatVectorJson
   }
   training?: unknown
 }
@@ -146,7 +148,7 @@ export interface FeelingsInstance {
   reset(): void
 }
 
-const MODEL_VERSION = 1
+const MODEL_VERSION = 2
 const NUM_EVENTS = FEELING_EVENTS.length // 41
 const QUERY_INDEX = NUM_EVENTS // 41
 const NUM_VOCAB = NUM_EVENTS + 1 // 42
@@ -296,6 +298,17 @@ function sigmoid(x: number): number {
   return 1 / (1 + Math.exp(-x))
 }
 
+/** A number that names these exact weights: a memory only means something to the network that made it. */
+function fingerprintOf(weights: FeelingsModelWeights): number {
+  let hash = 0x811c9dc5
+  for (const part of [weights.weights.wIh.q, weights.weights.wHh.q, weights.weights.wHead.q, weights.weights.fade.f32]) {
+    for (let i = 0; i < part.length; i++) {
+      hash = Math.imul(hash ^ part.charCodeAt(i), 0x01000193)
+    }
+  }
+  return hash >>> 0
+}
+
 function validateModelWeights(weights: FeelingsModelWeights): number {
   if (!weights || typeof weights !== 'object') {
     throw new Error('Weights must be an object')
@@ -342,10 +355,13 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
   const bHh = unpackFloatVector(weights.weights.bHh, threeH)
   const wHead = unpackQuantizedMatrix(weights.weights.wHead, NUM_OUTPUTS, H)
   const bHead = unpackFloatVector(weights.weights.bHead, NUM_OUTPUTS)
+  const fade = unpackFloatVector(weights.weights.fade, H)
+  const fingerprint = fingerprintOf(weights)
 
   // Persistent recurrent memory and scratch buffers (allocated once).
   const h = new Float32Array(H)
   const hNext = new Float32Array(H)
+  const hFaded = new Float32Array(H)
   const hPeek = new Float32Array(H)
   const hReplay = new Float32Array(H)
   const hReplayNext = new Float32Array(H)
@@ -381,7 +397,11 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
     hIn: Float32Array,
     hOut: Float32Array,
   ): void {
-    const fDt = Math.log1p(Math.min(MAX_SECONDS, dtPrev > 0 ? dtPrev : 0)) / TIME_LOG_DIVISOR
+    const dt = Math.min(MAX_SECONDS, dtPrev > 0 ? dtPrev : 0)
+    for (let i = 0; i < H; i++) {
+      hFaded[i] = hIn[i] * Math.exp(-dt * fade[i])
+    }
+    const fDt = Math.log1p(dt) / TIME_LOG_DIVISOR
     const fT = Math.log1p(Math.min(MAX_SECONDS, t > 0 ? t : 0)) / TIME_LOG_DIVISOR
     const fEnergy = clamp01(energy)
     const fAsleep = asleep ? 1 : 0
@@ -408,7 +428,7 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
       const hOff = row * H
       let acc = bHh[row]
       for (let k = 0; k < H; k++) {
-        acc += wHh[hOff + k] * hIn[k]
+        acc += wHh[hOff + k] * hFaded[k]
       }
       ghBuf[row] = acc
     }
@@ -418,7 +438,7 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
       const r = sigmoid(giBuf[i] + ghBuf[i])
       const z = sigmoid(giBuf[H + i] + ghBuf[H + i])
       const n = Math.tanh(giBuf[twoH + i] + r * ghBuf[twoH + i])
-      hOut[i] = (1 - z) * n + z * hIn[i]
+      hOut[i] = (1 - z) * n + z * hFaded[i]
     }
   }
 
@@ -613,7 +633,7 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
       hOut[i] = h[i]
     }
     return {
-      version: MODEL_VERSION,
+      version: fingerprint,
       hiddenSize: H,
       lastT,
       h: hOut,
@@ -632,7 +652,7 @@ export function createFeelings(weights: FeelingsModelWeights): FeelingsInstance 
         return false
       }
     }
-    if (obj.version !== MODEL_VERSION) return false
+    if (obj.version !== fingerprint) return false
     if (obj.hiddenSize !== H) return false
     if (typeof obj.lastT !== 'number' || !Number.isFinite(obj.lastT) || obj.lastT < 0) {
       return false

@@ -42,5 +42,8 @@ Both times are capped at 1800 s, the longest the network has seen: a visitor may
 **A question is a peek:** the network's memory after the last event is run through one `query` step with the time passed
 since, and that result is thrown away. Only events change the memory. So the answer does not depend on how often it is asked.
 
+**Memory fades:** before every step and every peek, each memory cell is multiplied by `exp(-seconds since the last event / τ)`.
+Every cell learns its own τ, between 15 s and 600 s. So no feeling can outlive its cause for long, whatever the weights.
+
 ## Budget
 At most 120 kB of JSON for the weights; a peek under 0.2 ms on a laptop; no runtime dependency.

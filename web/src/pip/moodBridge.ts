@@ -33,6 +33,9 @@ function cloneMood(state: PipMoodState): PipMoodState {
   if (state.emotion3d) {
     cloned.emotion3d = { ...state.emotion3d, reason: { ...state.emotion3d.reason } }
   }
+  if (state.feelings) {
+    cloned.feelings = { ...state.feelings, p: { ...state.feelings.p } }
+  }
   return cloned
 }
 
@@ -50,7 +53,10 @@ export function publishPipMood(next: PipMoodState): void {
     currentMood.sinceMs === next.sinceMs &&
     currentMood.reason.en === next.reason.en &&
     currentMood.emotion3d?.emotion === next.emotion3d?.emotion &&
-    currentMood.emotion3d?.sinceMs === next.emotion3d?.sinceMs
+    currentMood.emotion3d?.sinceMs === next.emotion3d?.sinceMs &&
+    currentMood.emotion3d?.reason.en === next.emotion3d?.reason.en &&
+    currentMood.feelings?.top === next.feelings?.top &&
+    currentMood.feelings?.second === next.feelings?.second
   currentMood = cloneMood(next)
   if (unchanged) return
   const snapshot = cloneMood(currentMood)

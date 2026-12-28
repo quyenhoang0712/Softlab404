@@ -8,6 +8,7 @@ import {
   FEELING_EVENTS,
   createFeelings,
 } from '../src/pip/feelings/feelingsModel.ts'
+import { reasonFor } from '../src/pip/feelings/reasons.ts'
 
 const MODEL_URL = new URL('../src/pip/feelings/model.json', import.meta.url)
 const PARITY_URL = new URL('./fixtures/pip-feelings-parity.json', import.meta.url)
@@ -20,7 +21,7 @@ const MAX_MODEL_BYTES = 120 * 1024
 test('model.json stays within the 120 kB budget and matches SPEC.md vocabulary', () => {
   const bytes = statSync(MODEL_URL).size
   assert.ok(bytes > 0 && bytes <= MAX_MODEL_BYTES, `model.json is ${bytes} bytes (limit ${MAX_MODEL_BYTES})`)
-  assert.equal(modelWeights.version, 1)
+  assert.equal(modelWeights.version, 2)
   assert.equal(typeof modelWeights.trainedOn, 'string')
   assert.ok(modelWeights.trainedOn.length > 0)
   assert.deepEqual(modelWeights.emotions, [...FEELING_EMOTIONS])
@@ -162,7 +163,7 @@ test('snapshot contains numbers only and restore validates strictly without corr
     'not-an-object',
     [],
     {},
-    { ...roundtripped, version: 2 },
+    { ...roundtripped, version: roundtripped.version + 1 },
     { ...roundtripped, hiddenSize: roundtripped.hiddenSize + 1 },
     { ...roundtripped, lastT: -1 },
     { ...roundtripped, lastT: Number.NaN },
@@ -178,6 +179,33 @@ test('snapshot contains numbers only and restore validates strictly without corr
     assert.equal(cloned.restore(bad), false)
     assert.deepEqual(cloned.snapshot(), beforeInvalid)
   }
+})
+
+test('a grudge fades: sulky right after a poke spree, calm again within ten minutes, and never frozen', () => {
+  const model = createFeelings(modelWeights)
+  const ctx = { energy: 0.8, asleep: false, familiarity: 0.3, hour: 15 }
+  model.step('room_enter', { t: 0, ...ctx })
+  model.step('poke_spam', { t: 10, ...ctx })
+  const sulkAfter = (sec) => model.peek({ t: 10 + sec, ...ctx }).p.sulky
+  assert.equal(model.peek({ t: 12, ...ctx }).top, 'sulky')
+  const waits = [2, 30, 60, 120, 300, 600, 1500]
+  for (let i = 1; i < waits.length; i++) {
+    assert.ok(sulkAfter(waits[i]) < sulkAfter(waits[i - 1]), `less sulky after ${waits[i]} s than after ${waits[i - 1]} s`)
+  }
+  assert.equal(model.peek({ t: 610, ...ctx }).top, 'happy')
+  assert.ok(sulkAfter(600) < 0.2)
+})
+
+test('a memory made by other weights is refused, because its numbers mean nothing here', () => {
+  const mine = createFeelings(modelWeights)
+  mine.step('poke_spam', { t: 1, energy: 0.8, asleep: false, familiarity: 0.3, hour: 15 })
+  const q = modelWeights.weights.wHead.q
+  const others = createFeelings({
+    ...modelWeights,
+    weights: { ...modelWeights.weights, wHead: { ...modelWeights.weights.wHead, q: (q[0] === 'A' ? 'B' : 'A') + q.slice(1) } },
+  })
+  assert.equal(others.restore(mine.snapshot()), false)
+  assert.equal(createFeelings(modelWeights).restore(mine.snapshot()), true)
 })
 
 test('because() matches exact leave-one-out replay over last 16 events, returns null below 0.08, and does not mutate state', () => {
@@ -256,6 +284,7 @@ test('because() matches exact leave-one-out replay over last 16 events, returns 
       },
       bIh: { shape: modelWeights.weights.bIh.shape, f32: Buffer.alloc(modelWeights.weights.bIh.shape[0] * 4).toString('base64') },
       bHh: { shape: modelWeights.weights.bHh.shape, f32: Buffer.alloc(modelWeights.weights.bHh.shape[0] * 4).toString('base64') },
+      fade: modelWeights.weights.fade,
       wHead: {
         shape: modelWeights.weights.wHead.shape,
         q: Buffer.alloc(modelWeights.weights.wHead.shape[0] * modelWeights.weights.wHead.shape[1]).toString('base64'),
@@ -303,4 +332,80 @@ test('timing: peek under 0.2 ms and because() over 16 events under 3 ms (with ge
   // Generous margin over SPEC (0.2 ms peek, 3 ms because) to avoid flaky CI under load
   assert.ok(peekMs < 0.6, `peek took ${peekMs.toFixed(4)} ms/call (budget 0.2 ms, margin 0.6 ms)`)
   assert.ok(becauseMs < 6.0, `because() took ${becauseMs.toFixed(4)} ms/call (budget 3 ms, margin 6 ms)`)
+})
+
+test('reasonFor returns natural bilingual reasons <= 90 chars for every event kind, age, second clause, and fallback', () => {
+  const baseCtx = { t: 120, energy: 0.8, asleep: false, familiarity: 0.5, hour: 14 }
+
+  // 1. Every single one of the 41 event kinds across fresh (<=40s), aged (>40s), and strong second feeling (>=0.25)
+  for (const ev of FEELING_EVENTS) {
+    for (const top of FEELING_EMOTIONS) {
+      const second = top === 'happy' ? 'shy' : 'happy'
+      const pFresh = Object.fromEntries(
+        FEELING_EMOTIONS.map((e) => [e, e === top ? 0.72 : e === second ? 0.12 : 0.04]),
+      )
+      const fresh = reasonFor(
+        { p: pFresh, valence: 0.2, arousal: 0.5, top, second },
+        { event: ev, ageSec: 12, share: 0.3 },
+        baseCtx,
+      )
+      assert.ok(fresh.vi.length > 0 && fresh.vi.length <= 90, `${ev}/${top} fresh vi (${fresh.vi.length}): ${fresh.vi}`)
+      assert.ok(fresh.en.length > 0 && fresh.en.length <= 90, `${ev}/${top} fresh en (${fresh.en.length}): ${fresh.en}`)
+
+      const aged = reasonFor(
+        { p: pFresh, valence: 0.2, arousal: 0.5, top, second },
+        { event: ev, ageSec: 55, share: 0.3 },
+        baseCtx,
+      )
+      assert.ok(aged.vi.length > 0 && aged.vi.length <= 90, `${ev}/${top} aged vi (${aged.vi.length}): ${aged.vi}`)
+      assert.ok(aged.en.length > 0 && aged.en.length <= 90, `${ev}/${top} aged en (${aged.en.length}): ${aged.en}`)
+      assert.match(aged.vi, /lúc nãy/i, `${ev}/${top} aged vi missing 'lúc nãy': ${aged.vi}`)
+      assert.match(aged.en, /a while ago/i, `${ev}/${top} aged en missing 'a while ago': ${aged.en}`)
+
+      const pBlend = Object.fromEntries(
+        FEELING_EMOTIONS.map((e) => [e, e === top ? 0.45 : e === second ? 0.31 : 0.06]),
+      )
+      const blended = reasonFor(
+        { p: pBlend, valence: 0, arousal: 0.5, top, second },
+        { event: ev, ageSec: 55, share: 0.25 },
+        baseCtx,
+      )
+      assert.ok(blended.vi.length > 0 && blended.vi.length <= 90, `${ev}/${top}+${second} blended vi (${blended.vi.length})`)
+      assert.ok(blended.en.length > 0 && blended.en.length <= 90, `${ev}/${top}+${second} blended en (${blended.en.length})`)
+      assert.notEqual(blended.vi, aged.vi, `${ev}/${top}+${second} should add a second clause in vi`)
+      assert.notEqual(blended.en, aged.en, `${ev}/${top}+${second} should add a second clause in en`)
+    }
+  }
+
+  // 2. Classic sulky + happy after say_sorry blend
+  const sorryBlend = reasonFor(
+    {
+      p: { happy: 0.3, sad: 0.12, sulky: 0.36, excited: 0.05, shy: 0.1, sleepy: 0.07 },
+      valence: -0.1,
+      arousal: 0.5,
+      top: 'sulky',
+      second: 'happy',
+    },
+    { event: 'say_sorry', ageSec: 10, share: 0.2 },
+    baseCtx,
+  )
+  assert.ok(sorryBlend.vi.includes('dỗi') && sorryBlend.vi.includes('xin lỗi'))
+  assert.ok(sorryBlend.vi.length <= 90 && sorryBlend.en.length <= 90)
+
+  // 3. No attribution: asleep, low energy, late night, and calm defaults
+  const noAttrCases = [
+    { ctx: { ...baseCtx, asleep: true }, top: 'sleepy' },
+    { ctx: { ...baseCtx, energy: 0.12 }, top: 'sleepy' },
+    { ctx: { ...baseCtx, energy: 0.28 }, top: 'sleepy' },
+    { ctx: { ...baseCtx, hour: 1.5 }, top: 'sleepy' },
+    { ctx: { ...baseCtx, hour: 23.5 }, top: 'happy' },
+    ...FEELING_EMOTIONS.map((top) => ({ ctx: baseCtx, top })),
+  ]
+  for (const { ctx, top } of noAttrCases) {
+    const second = top === 'happy' ? 'sleepy' : 'happy'
+    const p = Object.fromEntries(FEELING_EMOTIONS.map((e) => [e, e === top ? 0.65 : e === second ? 0.15 : 0.05]))
+    const res = reasonFor({ p, valence: 0, arousal: 0.4, top, second }, null, ctx)
+    assert.ok(res.vi.length > 0 && res.vi.length <= 90, `fallback ${top} vi (${res.vi.length}): ${res.vi}`)
+    assert.ok(res.en.length > 0 && res.en.length <= 90, `fallback ${top} en (${res.en.length}): ${res.en}`)
+  }
 })

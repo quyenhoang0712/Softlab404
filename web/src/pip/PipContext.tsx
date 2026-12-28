@@ -82,7 +82,7 @@ export interface PipContextValue {
   callPipToPoint: (localX: number, localY: number) => void
   runAutonomousCycle: () => AutonomousDecisionRecord | null
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
-  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number }) => void
+  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; animation?: PipAnimationId }) => void
   dismissSpeech: () => void
   goHome: () => void
   exploreTerminal: () => SpatialAnchorId
@@ -95,6 +95,7 @@ export interface PipContextValue {
   notifyBootComplete: () => void
   /** `words`: what PIP says with it, instead of "Try '…'?". */
   proposeSuggestion: (command: string, probability?: number, reason?: PipCommandPrediction['reason'], words?: string) => void
+  recordSmallTalk: (topic: string, rawInput?: string) => PipMoodState | null
   observeTerminalResult: (
     rawCmd: string,
     wasError: boolean,
@@ -150,7 +151,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, dismissSpeech, moveToAndSpeak } = usePipSpeech(
     engines,
     refs,
-    { interfaceLang, dialogue, visible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel },
+    { interfaceLang, dialogue, visible, paused, autoMode, followMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel },
   )
   const { introBubble, notifyBootComplete, noteTyping, noteCommand } = usePipIntro(
     engines,
@@ -158,7 +159,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     { interfaceLang, reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor },
   )
   const {
-    notifyTyping, notifyClearCommand, proposeSuggestion, observeTerminalResult, acceptSuggestion, dismissSuggestion,
+    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion, dismissSuggestion,
     recordTerminalCommand, registerCommandRunner,
   } = usePipTerminalBridge(engines, refs, {
     interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
@@ -226,6 +227,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       notifyClearCommand,
       notifyBootComplete,
       proposeSuggestion,
+      recordSmallTalk,
       observeTerminalResult,
       showPip,
       hidePip,
@@ -292,6 +294,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       notifyClearCommand,
       notifyBootComplete,
       proposeSuggestion,
+      recordSmallTalk,
       observeTerminalResult,
       showPip,
       hidePip,

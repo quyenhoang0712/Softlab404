@@ -30,6 +30,10 @@ export interface CoreEventMap {
     key: 'clock24h' | 'lighting_preset' | 'desk_lamp' | 'light_bar' | 'decorative_paused'
     value: string | boolean
   }
+  'room.music.started': {
+    roomId: string
+    trackTitle?: string
+  }
   'camera.started': {
     facing: 'user' | 'environment'
     width: number

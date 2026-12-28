@@ -25,6 +25,21 @@ interface AutonomyDeps {
   syncSnapshot: () => void
 }
 
+export const IGNORED_INTERVAL_MS = 120_000
+
+/** True once a further 120 s have passed with no visitor activity while the page is visible and PIP is awake. */
+export function shouldRecordIgnored(params: {
+  nowMs: number
+  lastActivityMs: number
+  lastIgnoredAtMs: number
+  pageVisible: boolean
+  isSleeping: boolean
+}): boolean {
+  if (!params.pageVisible || params.isSleeping) return false
+  const quietSince = Math.max(params.lastActivityMs, params.lastIgnoredAtMs)
+  return params.nowMs - quietSince >= IGNORED_INTERVAL_MS
+}
+
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
   const { interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
@@ -41,12 +56,27 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     const isTyping = now - refs.lastKeystrokeMs.current < 4_500
     const isReading = now - refs.lastScrollMs.current < 5_000
 
+    const isSleeping = asleep || engines.machine.getCurrentAnimation() === 'sleep'
+    const pageVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden'
     const internal = engines.internal.tick(12, {
-      isSleeping: engines.machine.getCurrentAnimation() === 'sleep',
+      isSleeping,
       isMoving: engines.movement.isMoving(),
       idleSec,
     })
-    const moodState = engines.emotion.recordActivity({ kind: 'tick', idleSec, nowMs: now }, internal)
+    const ignoredNow = shouldRecordIgnored({
+      nowMs: now,
+      lastActivityMs: refs.lastActivityMs.current,
+      lastIgnoredAtMs: refs.lastIgnoredAtMs.current,
+      pageVisible,
+      isSleeping,
+    })
+    if (ignoredNow) {
+      refs.lastIgnoredAtMs.current = now
+    }
+    const moodState = engines.emotion.recordActivity(
+      { kind: ignoredNow ? 'ignored' : 'tick', idleSec, nowMs: now },
+      internal,
+    )
 
     const snap = model.getSnapshot(now, engines.storage.backend)
     const bkt = engines.tutor.getBktSnapshot()
@@ -123,7 +153,19 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     refs.pointerNear.current = false
     syncSnapshot()
     return decision
-  }, [interfaceLang, muted, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
+  }, [interfaceLang, muted, asleep, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
+
+  // Time spent hidden or asleep does not count toward being ignored.
+  useEffect(() => {
+    refs.lastIgnoredAtMs.current = Date.now()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refs.lastIgnoredAtMs.current = Date.now()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [asleep, refs])
 
   // Track user reading/scrolling in terminal-body for environmental awareness
   useEffect(() => {

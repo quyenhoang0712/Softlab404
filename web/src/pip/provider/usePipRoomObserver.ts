@@ -102,6 +102,12 @@ export function usePipRoomObserver(
           recorded = true
           break
         }
+        case 'room.music.started': {
+          refs.lastActivityMs.current = event.timestamp
+          engines.emotion.recordActivity({ kind: 'music_play', nowMs: event.timestamp }, engines.internal.getState())
+          moodUpdated = true
+          break
+        }
         case 'camera.started': {
           refs.lastActivityMs.current = event.timestamp
           const next = engines.internal.onInteraction('camera_start')
@@ -141,6 +147,8 @@ export function usePipRoomObserver(
       }
       if (recorded) {
         setLongTermMemory(mem.getState())
+      }
+      if (recorded || moodUpdated) {
         schedulePersist()
       }
       if (moodUpdated) {
@@ -152,26 +160,32 @@ export function usePipRoomObserver(
       if (event.kind === 'knocked') {
         const next = engines.internal.onInteraction('mischief_knock')
         engines.emotion.recordActivity({ kind: 'mischief_knock', detail: event.item, nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'righted') {
         const next = engines.internal.onInteraction('mischief_righted')
         engines.emotion.recordActivity({ kind: 'mischief_righted', detail: event.item, nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'antic' && event.antic === 'zap') {
         const next = engines.internal.onInteraction('mischief_zap')
         engines.emotion.recordActivity({ kind: 'mischief_zap', nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'antic' && event.antic === 'nap') {
         const next = engines.internal.onInteraction('nap_rest')
         engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'found') {
         const next = engines.internal.onInteraction('click')
         engines.emotion.recordActivity({ kind: 'found_hiding', detail: event.spot, nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'prop') {
         const next = engines.internal.onInteraction(event.prop === 'lamp' ? 'nap_rest' : 'click')
         engines.emotion.recordActivity({ kind: 'prop_play', detail: event.prop, nowMs: now }, next)
+        schedulePersist()
         syncSnapshot()
       }
     })

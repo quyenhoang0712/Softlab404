@@ -95,12 +95,14 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const model = engines.model
     const tutor = engines.tutor
     const memory = engines.memory
-    memory.syncInternalState(engines.internal.getState())
+    const now = Date.now()
+    memory.syncInternalState(engines.internal.getState(), now)
     const storage = engines.storage
     void storage.save({
       ...model.exportState(),
       tutorState: tutor.exportState(),
       longTermMemory: memory.getState(),
+      feelingsSnapshot: engines.emotion.exportFeelingsSnapshot(now),
     })
     syncSnapshot()
   }, [syncSnapshot, engines])
@@ -140,19 +142,24 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       if (cancelled) return
       hydratedRef.current = true
       if (saved) {
+        const now = Date.now()
         model.importState(saved)
         if ('tutorState' in saved && saved.tutorState) {
           tutor.importState(saved.tutorState as SerializedTutorState)
         }
+        if ('feelingsSnapshot' in saved) {
+          engines.emotion.restoreFeelingsSnapshot(saved.feelingsSnapshot, now)
+        }
         if ('longTermMemory' in saved && saved.longTermMemory) {
           memory.importState(saved.longTermMemory)
           const restored = memory.getState()
-          const now = Date.now()
           const recoveredEnergy = recoverOfflineEnergy(restored.internalState.energy, restored.energyAtMs, now)
           const hydratedState = { ...restored.internalState, energy: recoveredEnergy }
           engines.internal.importState(hydratedState)
           engines.emotion.applyHistoryContext({ ...restored, internalState: hydratedState }, now)
           dialogue?.hydrateFromMemory(restored, now)
+        } else if ('feelingsSnapshot' in saved) {
+          engines.emotion.evaluate(engines.internal.getState(), { nowMs: now })
         }
       }
       syncSnapshot()

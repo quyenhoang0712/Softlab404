@@ -2,9 +2,16 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
+import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { CommandOutcome } from '../intro/pipIntro'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import { loadIntentModel } from '../tutor/intentClassifier'
+import {
+  SMALL_TALK_ANIMATION,
+  alignReplyAnimation,
+  replyExpressionForFeeling,
+  smallTalkToActivityKind,
+} from '../tutor/tutorEngine'
 import type { PipAnimationId, PipCommandPrediction } from '../types'
 import type { PipEngines } from './engines'
 import type { PipCommandRunner, PipRefs } from './refs'
@@ -28,7 +35,7 @@ interface BridgeDeps {
   setExpression: (expr: PipExpressionId) => void
   quip: (topic: Parameters<PipDialogue['next']>[0]) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
-  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number }) => void
+  moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; animation?: PipAnimationId }) => void
   persistModel: () => void
 }
 
@@ -81,32 +88,76 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
     [moveToAndSpeak, interfaceLang, setActiveSuggestion],
   )
 
+  const recordSmallTalk = useCallback(
+    (topic: string, rawInput?: string): PipMoodState | null => {
+      const kind = smallTalkToActivityKind(topic)
+      if (!kind) return null
+      const now = Date.now()
+      refs.lastActivityMs.current = now
+      refs.handledSmallTalk.current = true
+      const nextMood = engines.emotion.recordActivity(
+        { kind, detail: rawInput ?? topic, nowMs: now },
+        engines.internal.getState(),
+      )
+      persistModel()
+      return nextMood
+    },
+    [engines, refs, persistModel],
+  )
+
   const observeTerminalResult = useCallback(
     (rawCmd: string, wasError: boolean, lang: Lang, recovery?: TerminalRecovery) => {
-      refs.lastActivityMs.current = Date.now()
+      const now = Date.now()
+      refs.lastActivityMs.current = now
       const tutor = engines.tutor
       const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang)
       refs.recentErrorCount.current = wasError ? refs.recentErrorCount.current + 1 : 0
       refs.recentSuccessCount.current = wasError ? 0 : refs.recentSuccessCount.current + 1
-      const nextInternal = engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
-      engines.emotion.recordActivity({ kind: wasError ? 'command_err' : 'command_ok', detail: rawCmd }, nextInternal)
-      if (wasError && (muted || !tutor.isTutorEnabled() || Date.now() < refs.errorHintAt.current)) {
+      const smallTalkTopic = wasError ? obs.correction?.smallTalkTopic : undefined
+      const smallTalkKind = smallTalkToActivityKind(smallTalkTopic)
+      let currentMood = engines.emotion.getState()
+      if (refs.handledSmallTalk.current) {
+        refs.handledSmallTalk.current = false
+      } else if (smallTalkKind) {
+        currentMood = engines.emotion.recordActivity(
+          { kind: smallTalkKind, detail: rawCmd, nowMs: now },
+          engines.internal.getState(),
+        )
+      } else {
+        const nextInternal = engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
+        currentMood = engines.emotion.recordActivity(
+          { kind: wasError ? 'command_err' : 'command_ok', detail: rawCmd, nowMs: now },
+          nextInternal,
+        )
+      }
+      if (wasError && (muted || !tutor.isTutorEnabled() || (!smallTalkKind && now < refs.errorHintAt.current))) {
         persistModel()
         return []
       }
-      if (wasError) refs.errorHintAt.current = Date.now() + 12000
+      if (wasError && !smallTalkKind) refs.errorHintAt.current = now + 12000
       // During its greeting and tour, PIP comments on the command there (noteCommand) and nowhere else.
       if (!visible || asleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
         const afterLesson = engines.internal.onInteraction('lesson_pass')
-        engines.emotion.recordActivity({ kind: 'lesson_pass' }, afterLesson)
+        engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterLesson)
         moveToAndSpeak(
           'top_center',
           dialogue.next('lesson', lang) + ' ' + obs.lessonCompleted.feedbackOnPass[lang],
           { urgent: true, autoDismissMs: 7000 },
         )
         playAnimation('celebration')
+      } else if (wasError && smallTalkTopic && obs.correction) {
+        const feeling = currentMood.emotion3d?.emotion ?? currentMood.feelings?.top
+        const anim = alignReplyAnimation(SMALL_TALK_ANIMATION[smallTalkTopic] ?? 'head_tilt', feeling)
+        const expr = replyExpressionForFeeling(feeling)
+        if (expr) setExpression(expr)
+        playAnimation(anim)
+        moveToAndSpeak('input_edge', obs.correction.reason[lang], {
+          urgent: true,
+          autoDismissMs: 6500,
+          animation: anim,
+        })
       } else if (wasError && recovery && typeof recovery !== 'string') {
         // A dropped API connection is not the visitor's mistake: say so plainly, no command to type.
         setExpression('confused')
@@ -204,7 +255,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   }, [refs])
 
   return {
-    notifyTyping, notifyClearCommand, proposeSuggestion, observeTerminalResult, acceptSuggestion, dismissSuggestion,
+    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion, dismissSuggestion,
     recordTerminalCommand, registerCommandRunner,
   }
 }

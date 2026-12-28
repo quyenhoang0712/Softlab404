@@ -21,6 +21,7 @@ export interface CommandCorrectionResult {
   similarity: number
   requiresConfirmation: true
   reason: { en: string; vi: string }
+  smallTalkTopic?: string
 }
 
 const PUBLIC_COMMANDS = TOP_LEVEL_COMMANDS.filter(c => c !== 'secret')
@@ -406,6 +407,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       similarity: intentPred.confidence,
       requiresConfirmation: true,
       reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
+      ...(talk ? { smallTalkTopic: intentPred.command ?? 'say:greeting' } : {}),
     }
   }
 

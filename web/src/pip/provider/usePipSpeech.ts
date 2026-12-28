@@ -6,7 +6,7 @@ import type { PipMoodId } from '../autonomy/emotionEngine'
 import type { PipSpeechBubble } from '../FloatingDialogue'
 import { getPipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
-import type { PipCommandPrediction } from '../types'
+import type { PipAnimationId, PipCommandPrediction } from '../types'
 import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
 
@@ -17,6 +17,7 @@ interface SpeechDeps {
   paused: boolean
   autoMode: boolean
   followMode: boolean
+  playAnimation: (id: PipAnimationId) => void
   setExpression: (expr: PipExpressionId) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   exploreTerminal: () => SpatialAnchorId
@@ -25,7 +26,7 @@ interface SpeechDeps {
 
 /** What PIP says: its speech bubble, quips, and the command it suggests (which fades after 18 s). */
 export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDeps) {
-  const { interfaceLang, dialogue, visible, paused, autoMode, followMode, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
+  const { interfaceLang, dialogue, visible, paused, autoMode, followMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
   const [activeSuggestion, setActiveSuggestion] = useState<PipCommandPrediction | null>(null)
   const [speechBubble, setSpeechBubble] = useState<PipSpeechBubble | null>(null)
 
@@ -60,12 +61,13 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     (
       anchor: SpatialAnchorId,
       text: string,
-      opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean },
+      opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean; animation?: PipAnimationId },
     ) => {
       // Hidden or put to sleep by the visitor: a line is no reason to come out.
       const { visible: shown, asleep } = getPipPresence()
       if (!shown || asleep) return
       const show = () => {
+        if (opts?.animation) playAnimation(opts.animation)
         refs.speechId.current += 1
         const bubble: PipSpeechBubble = {
           id: refs.speechId.current,
@@ -95,7 +97,7 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
       }
       navigateToAnchor(anchor, opts?.urgent ?? true, show)
     },
-    [navigateToAnchor, setExpression, persistModel, engines, refs, setSpeechBubble, dialogue],
+    [navigateToAnchor, playAnimation, setExpression, persistModel, engines, refs, setSpeechBubble, dialogue],
   )
 
   useEffect(() => {

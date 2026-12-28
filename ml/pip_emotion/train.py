@@ -56,7 +56,11 @@ except ImportError:  # pragma: no cover - direct script execution
         scenario_features_raw,
     )
 
-MODEL_VERSION = 1
+MODEL_VERSION = 2
+
+# How long a memory cell may last, as the time constant of its exponential fade, in seconds.
+FADE_TAU_MIN_S = 15.0
+FADE_TAU_MAX_S = 600.0
 MAX_MODEL_JSON_BYTES = 120 * 1024
 NUM_EMOTIONS = len(E)
 NUM_OUTPUTS = NUM_EMOTIONS + 2  # 6 logits + valence + arousal
@@ -401,6 +405,20 @@ class PipEmotionGRU(nn.Module):
         )
         self.dropout = nn.Dropout(p=dropout)
         self.head = nn.Linear(hidden_size, NUM_OUTPUTS)
+        # Each memory cell fades at its own learned pace, starting spread over the whole allowed range.
+        # `fade_shift` is learned (and pulled to zero by weight decay); `fade_base` is fixed.
+        self.register_buffer("fade_base", torch.linspace(-2.5, 2.5, hidden_size))
+        self.fade_shift = nn.Parameter(torch.zeros(hidden_size))
+
+    def fade_rates(self) -> torch.Tensor:
+        """1 / time constant of every memory cell, always within [1/FADE_TAU_MAX_S, 1/FADE_TAU_MIN_S]."""
+        lo, hi = math.log(FADE_TAU_MIN_S), math.log(FADE_TAU_MAX_S)
+        return torch.exp(-(lo + (hi - lo) * torch.sigmoid(self.fade_base + self.fade_shift)))
+
+    def _faded(self, h: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+        """Memory (N, H) after the time since the step before, read back from the input vectors (N, D)."""
+        dt = torch.expm1(x[:, IDX_DT_PREV] * TIME_LOG_DIVISOR).clamp_min(0.0)
+        return h * torch.exp(-dt.unsqueeze(1) * self.fade_rates())
 
     def forward_batch(
         self,
@@ -410,8 +428,15 @@ class PipEmotionGRU(nn.Module):
         ask_step_idx: torch.Tensor,    # (Q,) long
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Run GRU on events only, then peek each ask without mutating memory."""
-        h_seq, _ = self.gru(step_x)  # (B, T_max, H)
-        h_before = h_seq[ask_batch_idx, ask_step_idx]  # (Q, H)
+        h = step_x.new_zeros(step_x.shape[0], self.hidden_size)
+        states: list[torch.Tensor] = []
+        for i in range(step_x.shape[1]):
+            x = step_x[:, i]
+            _, h_n = self.gru(x.unsqueeze(1), self._faded(h, x).unsqueeze(0))
+            h = h_n.squeeze(0)
+            states.append(h)
+        h_seq = torch.stack(states, dim=1)  # (B, T_max, H)
+        h_before = self._faded(h_seq[ask_batch_idx, ask_step_idx], ask_x)  # (Q, H)
         h_peek, _ = self.gru(ask_x.unsqueeze(1), h_before.unsqueeze(0))  # (Q, 1, H)
         h_out = self.dropout(h_peek.squeeze(1))
         raw = self.head(h_out)  # (Q, 8)
@@ -973,7 +998,7 @@ def export_model_dict(
 
     return {
         "version": MODEL_VERSION,
-        "architecture": "gru-1layer-peek",
+        "architecture": "gru-1layer-peek-fade",
         "trainedOn": trained_on,
         "emotions": list(E),
         "events": list(K),
@@ -991,6 +1016,7 @@ def export_model_dict(
             "bHh": pack_f32(b_hh),
             "wHead": pack_quant(w_head),
             "bHead": pack_f32(b_head),
+            "fade": pack_f32(model.fade_rates().detach().cpu().numpy()),
         },
         "training": training_summary,
     }
@@ -1008,6 +1034,7 @@ class QuantizedWeights:
     b_hh: np.ndarray    # (3H,)
     w_head: np.ndarray  # (8, H)
     b_head: np.ndarray  # (8,)
+    fade: np.ndarray    # (H,) fade rate per second
 
 
 def load_quantized_weights(model_dict: dict[str, Any]) -> QuantizedWeights:
@@ -1052,6 +1079,7 @@ def load_quantized_weights(model_dict: dict[str, Any]) -> QuantizedWeights:
         b_hh=unpack_f32(w["bHh"], (3 * h,)),
         w_head=unpack_quant(w["wHead"], (NUM_OUTPUTS, h)),
         b_head=unpack_f32(w["bHead"], (NUM_OUTPUTS,)),
+        fade=unpack_f32(w["fade"], (h,)),
     )
 
 
@@ -1066,8 +1094,10 @@ def _np_softmax(logits: np.ndarray) -> np.ndarray:
 
 
 def quantized_gru_step(qw: QuantizedWeights, x: np.ndarray, h: np.ndarray) -> np.ndarray:
-    """Single PyTorch-exact GRU step using dequantised float32 weights."""
+    """Fade the memory by the time passed, then one PyTorch-exact GRU step with dequantised float32 weights."""
     hid = qw.hidden_size
+    dt = max(0.0, math.expm1(float(x[IDX_DT_PREV]) * TIME_LOG_DIVISOR))
+    h = (h * np.exp(-dt * qw.fade)).astype(np.float32)
     gi = (qw.w_ih @ x.astype(np.float32)) + qw.b_ih
     gh = (qw.w_hh @ h.astype(np.float32)) + qw.b_hh
 

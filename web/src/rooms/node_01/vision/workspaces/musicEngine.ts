@@ -4,6 +4,7 @@ import {
   saveStoredTrack,
   updateStoredTrack,
 } from './musicDb.ts'
+import { softlabCore } from '../../../../core/index.ts'
 import { audioContext } from '../chime.ts'
 import { readAudioTags } from './id3.ts'
 import { listenTo, type BeatMeter } from './musicBeat.ts'
@@ -143,7 +144,7 @@ function probeDuration(id: string, url: string, persist: boolean) {
 }
 
 /** `leadIn`: seconds of silence first, while the needle is on its way to the record. */
-function startActivePlayback(leadIn = 0) {
+function startActivePlayback(leadIn = 0, freshStart = false) {
   stopActivePlayback()
   const token = playbackToken
   const track = currentTrack()
@@ -153,6 +154,15 @@ function startActivePlayback(leadIn = 0) {
       emit()
     }
     return
+  }
+
+  if (freshStart) {
+    softlabCore.events.emit(
+      'room.music.started',
+      'room',
+      { roomId: 'node_01', trackTitle: track.title },
+      { dedupeKey: 'room.music.started:node_01', dedupeWindowMs: 60_000 },
+    )
   }
 
   const audio = new Audio(track.url)
@@ -303,9 +313,10 @@ export const musicEngine = {
       return
     }
     if (state.index < 0 || state.index >= state.tracks.length) state.index = 0
+    const wasPlaying = state.playing
     state.playing = !state.playing
     emit()
-    if (state.playing) startActivePlayback(leadIn)
+    if (state.playing) startActivePlayback(leadIn, !wasPlaying)
     else stopActivePlayback()
   },
 
@@ -316,7 +327,7 @@ export const musicEngine = {
     state.elapsed = 0
     if (autoPlay) state.playing = true
     emit()
-    if (state.playing) startActivePlayback(wasPlaying ? 0 : leadIn)
+    if (state.playing) startActivePlayback(wasPlaying ? 0 : leadIn, !wasPlaying)
     else stopActivePlayback()
   },
 
@@ -336,7 +347,7 @@ export const musicEngine = {
     state.elapsed = 0
     state.playing = true
     emit()
-    startActivePlayback(wasPlaying ? 0 : leadIn)
+    startActivePlayback(wasPlaying ? 0 : leadIn, !wasPlaying)
   },
 
   setOrder(order: PlaybackOrder) {
