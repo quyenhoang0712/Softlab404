@@ -13,6 +13,7 @@ const { outputFiles } = await build({
       export { mountGlbProps, PROP_SPECS } from './src/scene/hybridProps';
       export { glbSource, loadGlbProp } from './src/scene/loadGlbProp';
       export { toneArm } from './src/scene/recordPlayer';
+      export { speakerCones, pumpCones, releaseCones } from './src/scene/roomEffects';
       export { skipLampsOutOfReach } from './src/scene/cheaperLights';
       export { deferPaintings } from './src/scene/artwork';
       export { HoverHighlightController } from './src/scene/HoverHighlight';
@@ -31,7 +32,7 @@ const { outputFiles } = await build({
 })
 const {
   makeRoom, createDeskBuddy, createBuddyDriver, buddyMode, createPipDock, findInteractiveTarget, mountGlbProps, PROP_SPECS, glbSource, loadGlbProp, HoverHighlightController,
-  motionModule, layout, map, INTERACTIVE_REGISTRY, T, toneArm, skipLampsOutOfReach, deferPaintings,
+  motionModule, layout, map, INTERACTIVE_REGISTRY, T, toneArm, speakerCones, pumpCones, releaseCones, skipLampsOutOfReach, deferPaintings,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 const { createRoomMotion, BLIND_STOPS, CHAIR_POSES, DRAWER_TRAVEL, DOOR_AJAR, DOOR_OPEN, DOOR_OPEN_MS, NEEDLE_S } = motionModule
 
@@ -956,7 +957,7 @@ test('the speakers hit with the music, shake up close only, and keep a beat of t
   go(3, { beat: 1 })
   assert.ok(at.scale > 1.02 && at.scale < 1.05 && at.hop < 1e-6)
   go(3, { beat: 1, atSpeakers: true })
-  assert.ok(at.scale > 1.12 && at.hop > 0.95)
+  assert.ok(at.scale > 1.09 && at.hop > 0.95)
   go(0.1, { beat: 0, atSpeakers: true })
   assert.deepEqual([at.scale, at.hop], [1, 0])
   let most = 0
@@ -964,4 +965,26 @@ test('the speakers hit with the music, shake up close only, and keep a beat of t
   assert.ok(most > 0.9)
   go(3, { music: false, beat: 0, atSpeakers: true })
   assert.deepEqual([at.scale, at.hop], [1, 0])
+})
+
+test('the woofer and the tweeter of a speaker each swell about their own middle, and go back', () => {
+  // One mesh, as in the model: a wide driver below and a small one above, both facing x.
+  const woofer = new T.BoxGeometry(0.02, 0.12, 0.12).translate(0, -0.08, 0), tweeter = new T.BoxGeometry(0.02, 0.06, 0.06).translate(0, 0.06, 0)
+  const points = [...woofer.attributes.position.array, ...tweeter.attributes.position.array]
+  const own = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  own.setIndex([...woofer.index.array, ...[...tweeter.index.array].map(i => i + woofer.attributes.position.count)])
+  const mesh = new T.Mesh(own, new T.MeshBasicMaterial({ name: 'lambert2' }))
+  const cones = speakerCones(new T.Group().add(mesh), /lambert2/)
+  const box = (from, to) => new T.Box3().setFromArray([...mesh.geometry.attributes.position.array].slice(from * 3, to * 3))
+  const count = woofer.attributes.position.count
+  pumpCones(cones, 1.1)
+  for (const [driver, middle, width] of [[box(0, count), -0.08, 0.12], [box(count, 2 * count), 0.06, 0.06]]) {
+    const centre = driver.getCenter(new T.Vector3()), size = driver.getSize(new T.Vector3())
+    assert.ok(Math.abs(centre.y - middle) < 1e-6 && Math.abs(centre.x) < 1e-6, 'it stays where it is mounted')
+    assert.ok(Math.abs(size.z - width * 1.1) < 1e-6 && size.x > 0.02 * 1.2, 'and comes out more than it widens')
+  }
+  pumpCones(cones, 1)
+  points.forEach((v, i) => assert.ok(Math.abs(mesh.geometry.attributes.position.array[i] - v) < 1e-7))
+  releaseCones(cones)
+  assert.equal(mesh.geometry, own)
 })

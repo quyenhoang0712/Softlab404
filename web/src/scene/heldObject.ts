@@ -17,12 +17,16 @@ const FRONTS: Partial<Record<InteractiveId, readonly [number, number, number]>> 
   'porsche-911': [1, 0.32, 0.8],
   'robot-arm': [1, 0.3, 0.45],
   'snake-plant': [0.7, 0.2, 1],
+  speakers: [1, 0.16, 0],
   // Seen from above, just enough of its front showing to read as a deck.
   turntable: [0.24, 1, 0],
   whiteboard: [0, 0, 1],
 }
 /** Loose pieces that go wherever the object goes. */
 const GOES_WITH: Partial<Record<InteractiveId, string>> = { 'snake-plant': 'plant-drops' }
+
+/** Things that stand apart in the room and come out side by side, with this many metres between them. */
+const SIDE_BY_SIDE: Partial<Record<InteractiveId, number>> = { speakers: 0.07 }
 
 /** What would stand in the way of a look at it, by mesh name: it fades out as the object comes, and is back when it is. */
 const LEFT_OUT: Partial<Record<InteractiveId, RegExp>> = { turntable: /^couvercle/ }
@@ -81,7 +85,7 @@ export function heldTransform(box: T.Box3, camera: T.OrthographicCamera, size: {
 
 export interface HeldObject {
   id: InteractiveId
-  /** The box round it in its place in the room. */
+  /** The box round it in its place in the room; of a pair, once they stand side by side. */
   box: T.Box3
   /** What it is made of in the room. */
   roots: readonly T.Object3D[]
@@ -105,7 +109,23 @@ export function takeOut(room: T.Object3D, id: InteractiveId): HeldObject | null 
   const frame = new T.Object3D()
   const box = new T.Box3()
   const inTheWay = (mesh: T.Object3D) => Boolean(LEFT_OUT[id]?.test(mesh.name))
-  for (const root of roots) box.union(boundsIn(root, frame, mesh => shown(mesh) && !inTheWay(mesh)))
+  const boxes = roots.map(root => boundsIn(root, frame, mesh => shown(mesh) && !inTheWay(mesh)))
+  // How far each root moves toward the other as they come out.
+  const nearer = new Map<T.Object3D, T.Vector3>()
+  const gap = SIDE_BY_SIDE[id]
+  if (gap !== undefined && boxes.length === 2 && !boxes.some(b => b.isEmpty())) {
+    const between = boxes[1].getCenter(new T.Vector3()).sub(boxes[0].getCenter(new T.Vector3())).setY(0)
+    const far = between.length()
+    const along = between.normalize()
+    const span = boxes[0].getSize(new T.Vector3()).add(boxes[1].getSize(new T.Vector3())).multiplyScalar(0.5)
+    const move = (far - Math.abs(along.x) * span.x - Math.abs(along.z) * span.z - gap) / 2
+    roots.forEach((root, i) => {
+      const step = along.clone().multiplyScalar(i ? -move : move)
+      nearer.set(root, step)
+      boxes[i].translate(step)
+    })
+  }
+  for (const b of boxes) box.union(b)
   if (box.isEmpty()) return null
   const loose = GOES_WITH[id] && room.getObjectByName(GOES_WITH[id])
   if (loose) roots.push(loose)
@@ -139,6 +159,7 @@ export function takeOut(room: T.Object3D, id: InteractiveId): HeldObject | null 
     })
   }
   const local = new T.Matrix4()
+  const step = new T.Matrix4()
   const toParent = new T.Matrix4()
   return {
     id,
@@ -155,7 +176,10 @@ export function takeOut(room: T.Object3D, id: InteractiveId): HeldObject | null 
         const parent = root.parent!
         parent.updateWorldMatrix(true, false)
         local.compose(root.position, root.quaternion, root.scale)
-        root.matrix.copy(toParent.copy(parent.matrixWorld).invert()).multiply(transform).multiply(parent.matrixWorld).multiply(local)
+        root.matrix.copy(toParent.copy(parent.matrixWorld).invert()).multiply(transform)
+        const move = nearer.get(root)
+        if (move) root.matrix.multiply(step.makeTranslation(move.x * at, move.y * at, move.z * at))
+        root.matrix.multiply(parent.matrixWorld).multiply(local)
         root.updateMatrixWorld(true)
       }
     },

@@ -282,10 +282,11 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await guitar.getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
-  // So do the speakers, with the volume of the music and nothing else.
+  // The speakers come out side by side, with the volume of the music and nothing else.
   await press(page, 'Speakers')
   const speakers = page.getByRole('region', { name: 'Speakers', exact: true })
   await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(page.locator('.room-behind')).toHaveCount(1)
   await expect(dialogs).toHaveCount(0)
   await expect(speakers.getByRole('button')).toHaveCount(1)
   await speakers.getByRole('slider', { name: 'Volume' }).fill('0.3')
@@ -344,9 +345,9 @@ test('join lab opens the room, and objects drawn by their models take hover and 
     copy.drawImage(canvas, (x - left - 60) * scale, (y - top - 60) * scale, 120 * scale, 120 * scale, 0, 0, 60, 60)
     return copy.getImageData(0, 0, 60, 60).data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (60 * 60 * 3)
   }, BENCH_LAMP)
-  // It fades: dark once two looks in a row agree.
+  // It fades: dark once two looks in a row agree, two seconds apart.
   await brightness.fill('0')
-  let dark = await glow()
+  let dark = Infinity
   await expect.poll(async () => {
     const before = dark
     dark = await glow()

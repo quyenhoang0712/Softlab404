@@ -203,3 +203,35 @@ test('the board comes out whole, its face to the visitor and as large as fits', 
   assert.ok(span(0) > 1.4 * span(1) && span(0) < size.width)
   held.release()
 })
+
+test('the two speakers come out side by side, turn as one, and go back to where they stood', () => {
+  const { camera } = setup()
+  const room = new T.Group()
+  const pair = [-0.7, 0.7].map(z => {
+    const speaker = new T.Mesh(new T.BoxGeometry(0.2, 0.3, 0.18), new T.MeshBasicMaterial())
+    speaker.userData.interactiveId = 'speakers'
+    speaker.position.set(2, 1, z)
+    room.add(speaker)
+    return speaker
+  })
+  room.updateMatrixWorld(true)
+  const home = pair.map(s => s.matrixWorld.clone())
+  const held = takeOut(room, 'speakers')
+  const put = (turn, at) => held.place(heldTransform(held.box, camera, size, insets, 160, turn, at), at)
+  put(firstTurn('speakers'), 0)
+  pair.forEach((s, i) => s.matrixWorld.elements.forEach((v, k) => assert.ok(Math.abs(v - home[i].elements[k]) < 1e-9)))
+  let turn = firstTurn('speakers')
+  for (let i = 0; i < 40; i++) {
+    put(turn, 1)
+    const [a, b] = pair.map(s => new T.Vector3().setFromMatrixPosition(s.matrixWorld))
+    const scale = new T.Vector3().setFromMatrixScale(pair[0].matrixWorld).x
+    assert.ok(Math.abs(a.distanceTo(b) / scale - 0.25) < 1e-6, 'their width and 7 cm')
+    for (const [x, y] of pair.flatMap(s => corners(s, camera))) {
+      assert.ok(x >= 0 && x <= size.width && y >= insets.top && y <= size.height - 160, `${x}, ${y}`)
+    }
+    turn = dragged(turn, 37, i % 7 < 4 ? 45 : -50)
+  }
+  held.release()
+  room.updateMatrixWorld(true)
+  pair.forEach((s, i) => s.matrixWorld.elements.forEach((v, k) => assert.ok(Math.abs(v - home[i].elements[k]) < 1e-9)))
+})

@@ -93,7 +93,7 @@ export interface MotionEnv {
   music?: boolean
   /** How hard the music hits now, 0 … 1; unknown, the speakers keep a beat of their own. */
   beat?: number | null
-  /** The camera is up close to the speakers: they play for it. */
+  /** The speakers are held out of the room: they play for the visitor. */
   atSpeakers?: boolean
   /** How far into its song it is, 0 … 1. */
   played?: number
@@ -401,7 +401,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     const kick = (env.beat ?? Math.max(0, Math.sin(clock * 2 * Math.PI * 2)) ** 6) * musicMix * liveMix
     speakerMix += ((env.atSpeakers ? 1 : 0) - speakerMix) * (1 - Math.exp(-dt * 6))
     const shake = kick * speakerMix
-    rig.cones?.(1 + 0.03 * kick + 0.13 * shake, shake, Math.sin(clock * 58) * shake)
+    rig.cones?.(1 + 0.03 * kick + 0.07 * shake, shake, Math.sin(clock * 58) * shake)
 
     // Scope: the trace runs at about 15 frames a second.
     if (clock - lastScope >= 1 / 15 || lastScope === -Infinity) {

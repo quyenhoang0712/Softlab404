@@ -323,51 +323,82 @@ export function pcbLeds(board: T.Object3D, y: number, at: readonly [number, numb
 
 export interface SpeakerCone {
   mesh: T.Mesh
-  /** Its own local matrix, at rest. */
-  rest: T.Matrix4
-  /** Its middle, in its parent's frame: the cone pumps about it. */
-  centre: T.Vector3
+  /** Its geometry as it came; the mesh wears a copy whose points move. */
+  own: T.BufferGeometry
+  rest: Float32Array
+  /** For each number in `rest`, the middle it swells from, and how much of the swell it takes. */
+  from: Float32Array
+  share: Float32Array
+  /** The swell it is drawn at. */
+  at: number
 }
 
-/** The drivers of a speaker model (meshes in the `match` material), ready to pump. */
+/**
+ * The drivers of a speaker model (meshes in the `match` material), ready to pump. The woofer and the tweeter are one
+ * mesh, stacked along its longest side: each swells about its own middle, so neither slides off the cabinet.
+ */
 export function speakerCones(model: T.Object3D, match: RegExp): SpeakerCone[] {
   const cones: SpeakerCone[] = []
-  model.updateWorldMatrix(true, true)
   model.traverse(o => {
     const mesh = o as T.Mesh
     if (!mesh.isMesh || Array.isArray(mesh.material) || !match.test(mesh.material.name)) return
-    mesh.updateMatrix()
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-    const centre = mesh.geometry.boundingBox!.getCenter(new T.Vector3()).applyMatrix4(mesh.matrix)
-    cones.push({ mesh, rest: mesh.matrix.clone(), centre })
+    const own = mesh.geometry
+    const { position } = own.attributes
+    const { index } = own
+    const rest = new Float32Array(position.count * 3)
+    for (let i = 0; i < position.count; i++) rest.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3)
+    const size = new T.Box3().setFromArray(rest).getSize(new T.Vector3()).toArray()
+    const up = size.indexOf(Math.max(...size)), out = size.indexOf(Math.min(...size))
+    // Where the triangles leave a gap along `up`, one driver ends and the next begins.
+    const corner = (i: number) => rest[(index ? index.getX(i) : i) * 3 + up]
+    const spans = Array.from({ length: Math.floor((index?.count ?? position.count) / 3) }, (_, t) => {
+      const ends = [corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)]
+      return [Math.min(...ends), Math.max(...ends)]
+    }).sort((a, b) => a[0] - b[0])
+    const drivers: number[][] = []
+    for (const [low, high] of spans) {
+      const last = drivers.at(-1)
+      if (last && low <= last[1]) last[1] = Math.max(last[1], high)
+      else drivers.push([low, high])
+    }
+    const from = new Float32Array(rest.length), share = new Float32Array(rest.length)
+    for (const [low, high] of drivers) {
+      const box = new T.Box3(), point = new T.Vector3(), points: number[] = []
+      for (let i = 0; i < rest.length; i += 3) {
+        if (rest[i + up] < low || rest[i + up] > high) continue
+        points.push(i)
+        box.expandByPoint(point.fromArray(rest, i))
+      }
+      const middle = box.getCenter(new T.Vector3()).toArray()
+      // A cone travels in and out more than it widens.
+      for (const i of points) for (let k = 0; k < 3; k++) {
+        from[i + k] = middle[k]
+        share[i + k] = k === out ? 2.5 : 1
+      }
+    }
+    mesh.geometry = own.clone()
+    mesh.geometry.setAttribute('position', new T.BufferAttribute(rest.slice(), 3).setUsage(T.DynamicDrawUsage))
+    cones.push({ mesh, own, rest, from, share, at: 1 })
   })
   return cones
 }
 
-const pump = new T.Matrix4()
-const shift = new T.Matrix4()
-/** Scales each cone by `s` about its middle (1 is at rest). */
+/** Swells each driver to `s` times its size about its middle (1 is at rest). */
 export function pumpCones(cones: readonly SpeakerCone[], s: number) {
-  for (const { mesh, rest, centre } of cones) {
-    if (Math.abs(s - 1) < 1e-4) {
-      mesh.matrix.copy(rest)
-    } else {
-      pump.makeTranslation(centre.x, centre.y, centre.z)
-        .multiply(shift.makeScale(s, s, s))
-        .multiply(shift.makeTranslation(-centre.x, -centre.y, -centre.z))
-        .multiply(rest)
-      mesh.matrix.copy(pump)
-    }
-    mesh.matrixAutoUpdate = false
-    mesh.matrixWorldNeedsUpdate = true
+  for (const cone of cones) {
+    if (Math.abs(s - cone.at) < 1e-4) continue
+    cone.at = s
+    const { rest, from, share } = cone
+    const position = cone.mesh.geometry.attributes.position as T.BufferAttribute
+    for (let i = 0; i < rest.length; i++) position.array[i] = rest[i] + (rest[i] - from[i]) * share[i] * (s - 1)
+    position.needsUpdate = true
   }
 }
 
-/** Gives the cones their own transforms back. */
+/** Gives the drivers their own geometry back. */
 export function releaseCones(cones: readonly SpeakerCone[]) {
-  for (const { mesh, rest } of cones) {
-    rest.decompose(mesh.position, mesh.quaternion, mesh.scale)
-    mesh.matrix.copy(rest)
-    mesh.matrixAutoUpdate = true
+  for (const { mesh, own } of cones) {
+    mesh.geometry.dispose()
+    mesh.geometry = own
   }
 }

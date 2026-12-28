@@ -487,8 +487,8 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
   },
 }
 
-/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock, with its timer in a small panel, and things just to look at. */
-export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['clock', 'coffee', 'porsche-911', 'robot-arm', 'snake-plant', 'turntable', 'whiteboard'])
+/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music and the speakers with their volume in a small panel, and things just to look at. */
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['clock', 'coffee', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
 
 /** Of these, what comes out facing the visitor, to be read: as large as its face fits. */
 export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['whiteboard'])
@@ -496,8 +496,8 @@ export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['whiteboard'])
 /** Of these, what no hand turns: the board, and the turntable, seen from above while it plays. */
 export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['turntable', 'whiteboard'])
 
-/** What the camera moves up to when clicked: it stays where it stands, with a close button over it and its name, or for the speakers their volume. */
-export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar', 'speakers'])
+/** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
+export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
 
 /** What can be taken apart. The plant is one mesh, and its licence allows no derivatives. */
 export const COMES_APART: ReadonlySet<InteractiveId> = new Set(['clock', 'porsche-911', 'robot-arm'])
