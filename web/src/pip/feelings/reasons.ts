@@ -371,9 +371,32 @@ function combineReason(base: FeelingReason, extra: FeelingReason): FeelingReason
   }
 }
 
+/** Events whose plain line speaks of a hurt, of sleep, or of nothing in particular. Every other plain line is a glad one. */
+const HURT_LINES: ReadonlySet<FeelingEvent> = new Set<FeelingEvent>([
+  'poke_spam', 'feedback_neg', 'suggestion_dismiss', 'room_exit', 'ignored', 'say_insult', 'say_goodbye',
+])
+const SLEEPY_LINES: ReadonlySet<FeelingEvent> = new Set<FeelingEvent>(['rest'])
+const NEUTRAL_LINES: ReadonlySet<FeelingEvent> = new Set<FeelingEvent>([
+  'hover', 'command_err', 'camera_stop', 'workspace_close', 'mischief_zap',
+])
+
+/** Whether an event's plain line can be said by a PIP that feels `top`: no "that makes me happy" from a sulking one. */
+function plainLineFits(event: FeelingEvent, top: Pip3DEmotionId): boolean {
+  if (NEUTRAL_LINES.has(event)) return true
+  if (top === 'sleepy') return SLEEPY_LINES.has(event)
+  if (top === 'sad' || top === 'sulky') return HURT_LINES.has(event)
+  return !HURT_LINES.has(event) && !SLEEPY_LINES.has(event)
+}
+
 function fallbackReason(feelings: Feelings, context: FeelingContext): FeelingReason {
   if (context.asleep) {
     return r('Tui đang ngủ nạp pin, khò khò…', 'Recharging with a cozy nap, zzz…')
+  }
+  if (feelings.top === 'sad') {
+    return r('Tự dưng thấy hơi trống vắng xíu bạn ơi.', 'Feeling a tiny bit blue for no big reason.')
+  }
+  if (feelings.top === 'sulky') {
+    return r('Tui đang hơi dỗi nhẹ, bạn dỗ tui đi.', 'Still a tiny bit grumpy, come cheer me up.')
   }
   if (context.energy < 0.2) {
     return r('Pin cạn tới đáy rồi, tui buồn ngủ díp mắt.', 'Battery is nearly empty, eyes drooping.')
@@ -391,10 +414,6 @@ function fallbackReason(feelings: Feelings, context: FeelingContext): FeelingRea
   switch (feelings.top) {
     case 'happy':
       return r('Tui đang thoải mái lắm, chơi với bạn nha!', 'Feeling cozy and happy, ready to hang out!')
-    case 'sad':
-      return r('Tự dưng thấy hơi trống vắng xíu bạn ơi.', 'Feeling a tiny bit blue for no big reason.')
-    case 'sulky':
-      return r('Tui đang hơi dỗi nhẹ, bạn dỗ tui đi.', 'Still a tiny bit grumpy, come cheer me up.')
     case 'excited':
       return r('Tui đang tràn năng lượng, chơi gì vui đi!', 'Buzzing with energy, let us do something fun!')
     case 'shy':
@@ -418,7 +437,7 @@ export function reasonFor(
     feelings.second !== feelings.top &&
     (feelings.p[feelings.second] ?? 0) >= SECOND_FEELING_THRESHOLD
 
-  if (!because) {
+  if (!because || !(EVENT_REASONS[because.event].byEmotion?.[feelings.top] || plainLineFits(because.event, feelings.top))) {
     const base = fallbackReason(feelings, context)
     return showSecond ? combineReason(base, secondClause(feelings.top, feelings.second)) : base
   }

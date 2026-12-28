@@ -47,6 +47,7 @@ const {
   PipTutorEngine,
   alignReplyAnimation,
   smallTalkToActivityKind,
+  reasonFor,
   executePipCommand,
   isUnfeltPipCommand,
   PipAnimationStateMachine,
@@ -535,4 +536,38 @@ test('looking at data and changing settings leave PIP cold; asking and playing d
   for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip interact play dance', 'pip tutor lesson 2', 'ls', 'dev status']) {
     assert.equal(isUnfeltPipCommand(warm), false, warm)
   }
+})
+
+test('the reason never contradicts the feeling, whichever event weighed most', () => {
+  const glad = /happy|hyped|yay|pumped|warmed|brightened|cheered|floating|made my day|favorite|giggle/i
+  const hurt = /sulk|sulky|sad|grumpy|bummed|missing you/i
+  for (const top of FEELING_EMOTIONS) {
+    const p = Object.fromEntries(FEELING_EMOTIONS.map((e) => [e, e === top ? 0.9 : 0.02]))
+    const feelings = { p, valence: 0, arousal: 0.5, top, second: top === 'happy' ? 'shy' : 'happy' }
+    for (const event of FEELING_EVENTS) {
+      for (const ageSec of [5, 100]) {
+        const { en } = reasonFor(feelings, { event, ageSec, share: 0.5 }, { t: 200, energy: 0.8, asleep: false, familiarity: 0.3, hour: 15 })
+        if (top === 'sad' || top === 'sulky') assert.doesNotMatch(en, glad, `${top} after ${event}`)
+        else assert.doesNotMatch(en, hurt, `${top} after ${event}`)
+      }
+    }
+  }
+})
+
+test("'pip feel' shows all six feelings, strongest first, with the reason, and does not change them", () => {
+  const engine = new PipEmotionEngine(0, { hourOf: () => 15 })
+  const internal = new PipInternalStateController().getState()
+  engine.recordActivity({ kind: 'room_enter', nowMs: 1_000 }, internal)
+  engine.recordActivity({ kind: 'poke_spam', nowMs: 5_000 }, internal)
+  const pip = { mood: engine.getState(), snapshot: {} }
+  const lines = executePipCommand(['feel'], 'en', pip).map((l) => l.text)
+  const bars = lines.filter((l) => /%$/.test(l))
+  assert.equal(bars.length, 6)
+  assert.match(bars[0], /sulky/)
+  const shares = bars.map((l) => Number(l.match(/(\d+)%/)[1]))
+  assert.deepEqual(shares, [...shares].sort((a, b) => b - a))
+  assert.ok(lines.some((l) => /poked me/i.test(l)))
+  assert.match(executePipCommand(['interact', 'feel'], 'vi', pip).map((l) => l.text).join('\n'), /dỗi/)
+  assert.equal(isUnfeltPipCommand('pip feel'), true)
+  assert.equal(engine.feltCount, 2)
 })

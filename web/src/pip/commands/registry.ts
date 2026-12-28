@@ -44,6 +44,7 @@ export const commands = [
   entry('tutor', 'tutor practice', 'practice', 'Luyện tập', 'Practice'),
   entry('tutor', 'tutor progress', 'progress', 'Xem tiến độ', 'View progress'),
   entry('tutor', 'tutor skills', 'skills', 'Xem kỹ năng', 'View skills'),
+  entry('interact', 'interact feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
   entry('interact', 'interact home', 'home', 'Về nóc Terminal', 'Return home'),
   entry('interact', 'interact explore', 'explore', 'Đi khám phá', 'Explore'),
   entry('interact', 'interact follow', 'follow', 'Bật/tắt đi theo', 'Toggle follow mode'),
@@ -92,7 +93,8 @@ const UNFELT_GROUPS = new Set(['settings', 'ml', 'dev'])
 
 export function isUnfeltPipCommand(rawCommand: string): boolean {
   const [name, ...words] = rawCommand.trim().toLowerCase().split(/\s+/)
-  return name === 'pip' && UNFELT_GROUPS.has(resolvePipPath(words)?.command.group ?? words[0])
+  const command = resolvePipPath(words)?.command
+  return name === 'pip' && (command?.action === 'feel' || UNFELT_GROUPS.has(command?.group ?? words[0]))
 }
 
 export const PIP_SUBCOMMANDS = [...new Set(['help', ...groups.map(g => g.name), ...paths.keys(), 'auto on', 'auto off'])]

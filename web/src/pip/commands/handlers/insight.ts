@@ -1,4 +1,4 @@
-import type { PipMoodId } from '../../autonomy/emotionEngine'
+import { FEELINGS_MODEL_INFO, PIP_3D_EMOTION_IDS, type Pip3DEmotionId, type PipMoodId } from '../../autonomy/emotionEngine'
 import { createInitialRoom01Memory } from '../../autonomy/memory'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
@@ -7,6 +7,38 @@ const MOOD_LABELS: Record<PipMoodId, { vi: string; en: string }> = {
   bored: { vi: 'chán', en: 'bored' },
   tired: { vi: 'mệt', en: 'tired' },
   curious: { vi: 'tò mò', en: 'curious' },
+}
+
+const FEELING_LABELS: Record<Pip3DEmotionId, { vi: string; en: string }> = {
+  happy: { vi: 'vui', en: 'happy' },
+  sad: { vi: 'buồn', en: 'sad' },
+  sulky: { vi: 'dỗi', en: 'sulky' },
+  excited: { vi: 'phấn khích', en: 'excited' },
+  shy: { vi: 'ngại', en: 'shy' },
+  sleepy: { vi: 'buồn ngủ', en: 'sleepy' },
+}
+const BAR_CELLS = 16
+
+/** 'pip feel': the six feelings the network gives right now, strongest first, and what caused them. */
+const feel: PipCommandHandler = ({ lang, pip }) => {
+  const feelings = pip.mood?.feelings
+  if (!feelings) return [say(lang, 'PIP chưa kịp cảm thấy gì.', 'PIP has not felt anything yet.', 'muted')]
+  const rows = PIP_3D_EMOTION_IDS.map(id => ({ id, p: feelings.p[id] })).sort((a, b) => b.p - a.p)
+  const bars: LineOut[] = rows.map(({ id, p }, i) => {
+    const filled = Math.round(p * BAR_CELLS)
+    return {
+      text: `  ${FEELING_LABELS[id][lang].padEnd(11, ' ')}${'█'.repeat(filled)}${'░'.repeat(BAR_CELLS - filled)} ${String(Math.round(p * 100)).padStart(3, ' ')}%`,
+      tone: i === 0 ? 'sage' : p >= 0.2 ? 'sand' : 'muted',
+    }
+  })
+  const pleasant = feelings.valence > 0.15 ? { vi: 'dễ chịu', en: 'pleasant' } : feelings.valence < -0.15 ? { vi: 'khó chịu', en: 'unpleasant' } : { vi: 'lưng chừng', en: 'mixed' }
+  const awake = feelings.arousal > 0.55 ? { vi: 'đang hăng', en: 'lively' } : feelings.arousal < 0.25 ? { vi: 'lừ đừ', en: 'drowsy' } : { vi: 'thong thả', en: 'calm' }
+  return [
+    say(lang, 'PIP đang cảm thấy:', 'PIP feels:', 'sand'),
+    ...bars,
+    { text: `  ${pleasant[lang]} · ${awake[lang]}`, tone: 'muted' },
+    { text: `  “${pip.mood.reason[lang]}”` },
+  ]
 }
 
 // 'pip ml …' and 'pip dev …': what PIP has learned, its model, and diagnostics.
@@ -141,6 +173,7 @@ const model: PipCommandHandler = ({ lang, pip, snap }) => {
           { text: `  everyday     ${Math.round(intentMeta.everydayAccuracy * 100)}% of hand-written everyday sentences understood (never trained on)` },
         ]
       : [say(lang, '  intent clf   đang tải mô hình…', '  intent clf   model loading…', 'muted')]),
+    { text: `  feelings     recurrent network (GRU) · 6 feelings · ${FEELINGS_MODEL_INFO.cells} memory cells, each fading at its own pace · learned from ${FEELINGS_MODEL_INFO.stories} short stories labelled by language models` },
     { text: `  knowledge    Bayesian Knowledge Tracing (6 skill groups) + Adaptive Teaching LinUCB` },
     { text: `  hyperparams  alpha=${snap.alpha} · ridge lambda=${snap.lambda} · ||theta||2=${snap.parameterL2Norm.toFixed(4)}` },
     { text: `  persistence  ${snap.storageBackend} (on-device, zero PII)`, tone: 'sage' },
@@ -182,4 +215,4 @@ const debug: PipCommandHandler = ({ arg1, lang, pip }) => {
   return [say(lang, "[ OK ] đã mở PIP Intelligence Dashboard (dùng 'pip dev spatial debug' để bật lưới không gian).", "[ OK ] opened PIP Intelligence Dashboard (use 'pip dev spatial debug' to toggle spatial overlay).", 'sage')]
 }
 
-export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, learn, predict, feedback, model, stats, reset, debug }
+export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, learn, predict, feedback, model, stats, reset, debug, feel }

@@ -123,6 +123,12 @@ const MAX_CLOCK_SKEW_MS = 60_000
 
 const MODEL_WEIGHTS = feelingsModelWeights as unknown as FeelingsModelWeights
 
+/** What 'pip ml model' says about the network. */
+export const FEELINGS_MODEL_INFO = {
+  cells: MODEL_WEIGHTS.sizes.hidden,
+  stories: (MODEL_WEIGHTS.training as { scenarios?: number } | undefined)?.scenarios ?? 0,
+}
+
 function clamp01(v: number): number {
   return Number(Math.max(0, Math.min(1, v)).toFixed(4))
 }

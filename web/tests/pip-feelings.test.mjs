@@ -346,6 +346,7 @@ test('timing: peek under 0.2 ms and because() over 16 events under 3 ms (with ge
 })
 
 test('reasonFor returns natural bilingual reasons <= 90 chars for every event kind, age, second clause, and fallback', () => {
+  let named = 0
   const baseCtx = { t: 120, energy: 0.8, asleep: false, familiarity: 0.5, hour: 14 }
 
   // 1. Every single one of the 41 event kinds across fresh (<=40s), aged (>40s), and strong second feeling (>=0.25)
@@ -370,6 +371,10 @@ test('reasonFor returns natural bilingual reasons <= 90 chars for every event ki
       )
       assert.ok(aged.vi.length > 0 && aged.vi.length <= 90, `${ev}/${top} aged vi (${aged.vi.length}): ${aged.vi}`)
       assert.ok(aged.en.length > 0 && aged.en.length <= 90, `${ev}/${top} aged en (${aged.en.length}): ${aged.en}`)
+      // An event whose line does not suit the feeling is not named at all: then the plain line for the feeling is used.
+      const unnamed = reasonFor({ p: pFresh, valence: 0.2, arousal: 0.5, top, second }, null, baseCtx)
+      if (aged.en === unnamed.en) continue
+      named += 1
       assert.match(aged.vi, /lúc nãy/i, `${ev}/${top} aged vi missing 'lúc nãy': ${aged.vi}`)
       assert.match(aged.en, /a while ago/i, `${ev}/${top} aged en missing 'a while ago': ${aged.en}`)
 
@@ -387,6 +392,7 @@ test('reasonFor returns natural bilingual reasons <= 90 chars for every event ki
       assert.notEqual(blended.en, aged.en, `${ev}/${top}+${second} should add a second clause in en`)
     }
   }
+  assert.ok(named > FEELING_EVENTS.length * 2.5, `only ${named} pairs name their event`)
 
   // 2. Classic sulky + happy after say_sorry blend
   const sorryBlend = reasonFor(

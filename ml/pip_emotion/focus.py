@@ -93,8 +93,26 @@ def small_things_after(rng: random.Random) -> dict[str, Any]:
     return {"start": _start(rng), "steps": steps, "ask": sorted(asks)}
 
 
+def amends(rng: random.Random) -> dict[str, Any]:
+    """A hurt, then an apology or kindness: right after it, after a second one, and after a relapse."""
+    hurt = rng.choice(HURTS[:5])
+    events = [rng.choice(HARMLESS[:3])] + [hurt] * rng.choice((1, 1, 2)) + [rng.choice(("say_sorry", "say_sorry", "head_pat"))]
+    after = rng.random()
+    if after < 0.45:
+        events.append(rng.choice(("say_sorry", "head_pat", "say_love", "say_praise")))
+    elif after < 0.65:
+        events.append(hurt)
+    steps = _steps(rng, events, 2.5, 60)
+    before = next(i for i, s in enumerate(steps) if s["e"] in ("say_sorry", "head_pat"))
+    last = steps[-1]["t"]
+    asks = {round(steps[before]["t"] - 0.6, 1), round(steps[before]["t"] + 1.4, 1), round(last + log_uniform(rng, 1.8, 6), 1),
+            round(last + log_uniform(rng, 20, 90), 1)}
+    return {"start": _start(rng), "steps": steps, "ask": sorted(asks)}
+
+
 FAMILIES = ((slow_fade, 0.40), (low_energy, 0.25), (shy_moment, 0.20), (plain_wait, 0.15))
 MORE_FAMILIES = ((small_things_after, 1.0),)
+AMENDS = ((amends, 1.0),)
 
 
 def generate_focus(n: int, seed: int, families=FAMILIES, prefix: str = "f") -> list[dict[str, Any]]:
@@ -119,5 +137,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, default=Path("data/focus.jsonl"))
     args = parser.parse_args()
     rows = generate_focus(args.n, args.seed) + generate_focus(args.n // 2, args.seed + 1, MORE_FAMILIES, "g")
+    rows += generate_focus(args.n // 2, args.seed + 2, AMENDS, "h")
     args.out.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
     print(f"{len(rows)} scenarios")
