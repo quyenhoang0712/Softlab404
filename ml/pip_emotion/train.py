@@ -645,11 +645,6 @@ def train_single_seed(
     }
 
 
-# ---------------------------------------------------------------------------
-# Metrics & Annotator Ceiling
-# ---------------------------------------------------------------------------
-
-
 def distill_from_teachers(
     teachers: list[PipEmotionGRU],
     scenarios: list[dict[str, Any]],
@@ -676,6 +671,11 @@ def distill_from_teachers(
         item.annotator_labels = []
         start = end
     return items
+
+
+# ---------------------------------------------------------------------------
+# Metrics & Annotator Ceiling
+# ---------------------------------------------------------------------------
 
 
 def collect_targets(items: list[JoinedScenario]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

@@ -290,6 +290,24 @@ class TestTrainPipeline(unittest.TestCase):
         self.assertEqual([x.features.scenario_id for x in te1], [x.features.scenario_id for x in te2])
         self.assertEqual(len(tr1) + len(va1) + len(te1), 30)
 
+    def test_students_learn_the_mean_answer_of_their_teachers(self) -> None:
+        scenarios = [
+            {"id": "u1", "family": "x", "start": {"energy": 0.8, "familiarity": 0.2, "hour": 10.0}, "steps": [{"t": 0.0, "e": "room_enter"}], "ask": [5.0, 90.0]},
+            {"id": "u2", "family": "x", "start": {"energy": 0.3, "familiarity": 0.9, "hour": 23.0}, "steps": [{"t": 1.0, "e": "head_pat"}], "ask": [4.0]},
+        ]
+        torch.manual_seed(3)
+        teachers = [train.PipEmotionGRU(hidden_size=6), train.PipEmotionGRU(hidden_size=6)]
+        items = train.distill_from_teachers(teachers, scenarios)
+
+        self.assertEqual([len(item.target_v) for item in items], [2, 1])
+        for item in items:
+            each = [teacher.predict_scenario(item.features) for teacher in teachers]
+            np.testing.assert_allclose(item.target_p, np.mean([e[0] for e in each], axis=0), atol=1e-5)
+            np.testing.assert_allclose(item.target_v, np.mean([e[1] for e in each], axis=0), atol=1e-5)
+            np.testing.assert_allclose(item.target_a, np.mean([e[2] for e in each], axis=0), atol=1e-5)
+            # No labeler answered these, so they say nothing about how well labelers agree.
+            self.assertEqual(item.annotator_labels, [])
+
     def test_overfits_30_synthetic_scenarios(self) -> None:
         # Build 30 diverse synthetic scenarios spanning all 6 emotions
         templates = [

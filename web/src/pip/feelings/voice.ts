@@ -153,13 +153,13 @@ export function apologyStageFor(feelings: Feelings): ApologyStage {
 
   if (tone === 'huffy') {
     if (sulky >= 0.45 || feelings.valence < -0.1) return 'still_huffy'
-    if (feelings.valence < 0.08) return 'half_forgiven'
+    if (feelings.valence < 0.05) return 'half_forgiven'
     return 'fine'
   }
 
   if (tone === 'mixed') {
     // Once warmth overtakes the grudge and valence turns clearly positive, PIP lets it go.
-    if (happy > sulky && feelings.valence >= 0.08) return 'fine'
+    if (happy > sulky && feelings.valence >= 0.05) return 'fine'
     return 'half_forgiven'
   }
 
