@@ -3,8 +3,6 @@ import type { AudioTags } from './id3.ts'
 /** What the artist of a track is when nothing says who it is. Shown as "Chưa rõ nghệ sĩ". */
 export const UNKNOWN_ARTIST = ''
 
-export const TOSHIKI_SPOTIFY_URL = 'https://open.spotify.com/artist/6IqHDslsV3usaxCdciL3XO'
-
 export type PlaybackOrder = 'grouped' | 'interleaved'
 
 export interface TrackMeta {
@@ -22,9 +20,6 @@ export const tidy = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ')
 
 /** One artist however it is typed: capitals, spacing and full-width letters make no difference. */
 export const artistKey = (artist: string) => artist.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
-
-const TOSHIKI = new Set(['toshiki soejima', 'soejima toshiki', '副島俊樹', '副島 俊樹'])
-export const isToshikiSoejima = (artist: string) => TOSHIKI.has(artistKey(artist))
 
 const AUDIO_EXT_RE = /\.(?:mp3|m4a|wav|flac|ogg|aac|webm)$/i
 

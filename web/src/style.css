@@ -2092,6 +2092,11 @@ button:disabled {
   white-space: nowrap;
 }
 
+.popup-tab-buttons {
+  flex: none;
+  display: flex;
+}
+
 .popup-close {
   flex: none;
   display: grid;
@@ -2395,6 +2400,10 @@ button:disabled {
   width: min(500px, calc(100% - 24px));
 }
 
+.object-view.is-turntable.is-small {
+  width: min(400px, calc(100% - 24px));
+}
+
 .turntable-panel {
   display: grid;
   gap: 10px;
@@ -2486,6 +2495,8 @@ button:disabled {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--popup-line) transparent;
 }
 
 .turntable-panel.is-compact .turntable-playlist-list {
@@ -2631,26 +2642,12 @@ button:disabled {
   font-size: var(--text-xs);
 }
 
-.turntable-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-top: 4px;
+.turntable-note {
+  margin: 0;
+  padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--popup-line) 65%, transparent);
-}
-
-.turntable-spotify-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-secondary);
   font-size: var(--text-xs);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.turntable-spotify-link:hover {
-  color: var(--popup-lit);
+  text-align: center;
 }
 
 @media (max-width: 520px) {

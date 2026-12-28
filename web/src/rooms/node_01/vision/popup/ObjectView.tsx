@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Blocks, Ungroup, X } from 'lucide-react'
+import { Blocks, ChevronDown, ChevronUp, Ungroup, X } from 'lucide-react'
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
 import { COMES_APART, FACES_YOU, INTERACTIVE_REGISTRY, type InteractiveId } from '../interactions'
 import type { PartName } from '../../../../scene/explode'
@@ -28,6 +28,7 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
   const turntable = object === 'turntable'
   const hasPanel = clock || turntable
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
+  const [small, setSmall] = useState(false)
   const viewRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -70,16 +71,28 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
       <X size={14} aria-hidden="true" />
     </button>
   )
+  const resize = turntable && (
+    <button
+      type="button"
+      className="popup-close"
+      aria-expanded={!small}
+      onClick={() => setSmall(!small)}
+      aria-label={small ? (vi ? 'Mở rộng bảng' : 'Expand panel') : (vi ? 'Thu gọn bảng' : 'Minimize panel')}
+      title={small ? (vi ? 'Mở rộng bảng' : 'Expand panel') : (vi ? 'Thu gọn bảng' : 'Minimize panel')}
+    >
+      {small ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+    </button>
+  )
   return (
-    <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}`} style={{ bottom: bottom + 12 }} aria-labelledby="object-view-title">
+    <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${small ? ' is-small' : ''}`} style={{ bottom: bottom + 12 }} aria-labelledby="object-view-title">
       {hasPanel ? (
         <>
-          <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2>{close}</div>{hint}</header>
+          <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2><span className="popup-tab-buttons">{resize}{close}</span></div>{hint}</header>
           {clock ? (
             <Timer pipTalks={pipTalks} extra={takeApart} />
           ) : (
             <div className="object-view-page">
-              <TurntablePanel compact useNeedleLeadIn />
+              <TurntablePanel compact small={small} useNeedleLeadIn />
             </div>
           )}
         </>

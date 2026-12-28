@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { Check, ExternalLink, ListMusic, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Trash2, Volume2, X } from 'lucide-react'
+import { Check, ListMusic, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Trash2, Volume2, X } from 'lucide-react'
 import { NEEDLE_S } from '../../../../scene/roomMotion'
 import { useVision } from '../VisionContext'
 import { musicEngine, type TrackItem } from '../workspaces/musicEngine'
-import { groupTracksByArtist, isToshikiSoejima, TOSHIKI_SPOTIFY_URL } from '../workspaces/turntablePlaylist'
+import { groupTracksByArtist } from '../workspaces/turntablePlaylist'
 import { saveVolume } from './volume'
 
 /** A row of the list while its title and artist are typed. Enter saves, Escape leaves it as it was. */
@@ -64,12 +64,15 @@ function TrackEditor({ track, artists, vi, onDone }: {
   )
 }
 
+/** What plays, and the playlist under it. `small` leaves only what plays and its buttons. */
 export function TurntablePanel({
   compact = false,
+  small = false,
   useNeedleLeadIn = false,
   showVolume = false,
 }: {
   compact?: boolean
+  small?: boolean
   useNeedleLeadIn?: boolean
   showVolume?: boolean
 }) {
@@ -204,7 +207,7 @@ export function TurntablePanel({
         </div>
       )}
 
-      <div className="turntable-playlist">
+      {!small && <div className="turntable-playlist">
         <div className="turntable-playlist-head">
           <h3 className="turntable-playlist-title">
             Playlist{hasTracks ? ` (${tracks.length})` : ''}
@@ -313,15 +316,12 @@ export function TurntablePanel({
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
-      {tracks.some(track => isToshikiSoejima(track.artist)) && (
-        <div className="turntable-footer">
-          <a href={TOSHIKI_SPOTIFY_URL} target="_blank" rel="noopener noreferrer" className="turntable-spotify-link">
-            <span>{vi ? 'Toshiki Soejima trên Spotify' : 'Toshiki Soejima on Spotify'}</span>
-            <ExternalLink size={11} aria-hidden="true" />
-          </a>
-        </div>
+      {!small && hasTracks && (
+        <p className="popup-muted turntable-note">
+          {vi ? 'Tôi hay nghe nhạc này lúc làm việc' : 'I often listen to this while I work'}
+        </p>
       )}
     </div>
   )

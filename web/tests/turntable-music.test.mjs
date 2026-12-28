@@ -2,12 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  TOSHIKI_SPOTIFY_URL,
   artistKey,
   buildPlaybackQueue,
   groupTracksByArtist,
   interleaveTracks,
-  isToshikiSoejima,
   parseFileName,
   trackMeta,
 } from '../src/rooms/node_01/vision/workspaces/turntablePlaylist.ts'
@@ -129,12 +127,6 @@ test('groups are the artists there are, however typed, with the unknown last; Pl
   assert.deepEqual(ids(buildPlaybackQueue(items, 'grouped')), ['f1', 'n1', 't1', 't2', 't3', 'u1'])
   assert.deepEqual(interleaveTracks([]), [])
   assert.equal(artistKey(' ＦＫＪ '), 'fkj')
-})
-
-test('the Spotify link is for Toshiki Soejima alone', () => {
-  assert.equal(TOSHIKI_SPOTIFY_URL, 'https://open.spotify.com/artist/6IqHDslsV3usaxCdciL3XO')
-  for (const name of ['Toshiki Soejima', 'TOSHIKI SOEJIMA', 'Soejima Toshiki', '副島俊樹']) assert.ok(isToshikiSoejima(name), name)
-  for (const name of ['', 'FKJ', 'Toshiki']) assert.ok(!isToshikiSoejima(name), name)
 })
 
 test('tracks saved when there were only two artists are still read', () => {
