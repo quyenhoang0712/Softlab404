@@ -3,8 +3,10 @@ import { softlabCore } from '../../core'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import { PipIdleBudget } from '../autonomy/idleBudget'
-import { buildRoom01ContextualLine, type PipDialogue } from '../autonomy/dialogue'
+import { buildRoom01ContextualLine, type VoiceCategory } from '../autonomy/dialogue'
 import type { AutonomousDecisionRecord } from '../autonomy/decisionEngine'
+import type { Feelings } from '../feelings/feelingsModel'
+import { isPositiveTone, toneFor } from '../feelings/voice'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipAnimationId } from '../types'
 import type { PipEngines } from './engines'
@@ -19,13 +21,16 @@ interface AutonomyDeps {
   autoMode: boolean
   setExpression: (expr: PipExpressionId) => void
   playAnimation: (id: PipAnimationId) => void
-  quip: (topic: Parameters<PipDialogue['next']>[0]) => void
+  speakVoice: (category: VoiceCategory, feelings: Feelings | undefined, nowMs?: number) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; soft?: boolean }) => void
   syncSnapshot: () => void
 }
 
 export const IGNORED_INTERVAL_MS = 120_000
+/** Minimum spacing between autonomous spontaneous lines in the Terminal (unchanged by feelings voice). */
+export const SPONTANEOUS_SPEECH_COOLDOWN_MS = 45_000
+export const AUTONOMY_IDLE_BUDGET_MS = 30_000
 
 /** True once a further 120 s have passed with no visitor activity while the page is visible and PIP is awake. */
 export function shouldRecordIgnored(params: {
@@ -42,11 +47,11 @@ export function shouldRecordIgnored(params: {
 
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
-  const { interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+  const { interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
 
   // The last thing PIP said it noticed about the room, so it isn't said again and again.
   const lastObservationRef = useRef<string | null>(null)
-  const idleBudgetRef = useRef(new PipIdleBudget(30_000))
+  const idleBudgetRef = useRef(new PipIdleBudget(AUTONOMY_IDLE_BUDGET_MS))
 
   const runAutonomousCycle = useCallback((): AutonomousDecisionRecord | null => {
     const now = Date.now()
@@ -116,32 +121,29 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       !isReading &&
       !muted &&
       !engines.tutor.getActiveLesson() &&
-      now - refs.lastMoodSpokeAt.current >= 45_000 &&
+      now - refs.lastMoodSpokeAt.current >= SPONTANEOUS_SPEECH_COOLDOWN_MS &&
       idleBudgetRef.current.left(refs.lastActivityMs.current, now) > 0
     const spoke = () => {
       refs.lastMoodSpokeAt.current = now
       idleBudgetRef.current.take(1, refs.lastActivityMs.current, now)
     }
 
+    const tone = moodState.feelings ? toneFor(moodState.feelings).tone : 'warm'
     if (canSpeakAutonomously && decision.plan.goal === 'explore_terminal' && idleSec > 30 && internal.socialPreference >= 0.55) {
       spoke()
-      const r01Line = buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang)
+      const r01Line = isPositiveTone(tone) ? buildRoom01ContextualLine(engines.memory.getState().room01, interfaceLang) : null
       if (r01Line && r01Line !== lastObservationRef.current && moodState.mood === 'curious') {
         lastObservationRef.current = r01Line
         moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200, soft: true })
-      } else if (moodState.mood === 'bored') {
-        quip('mood_bored')
-      } else if (moodState.mood === 'curious') {
-        quip('mood_curious')
       } else {
-        quip('idle')
+        speakVoice('spontaneous', moodState.feelings, now)
       }
     } else if (canSpeakAutonomously && (decision.plan.goal === 'rest' || decision.plan.goal === 'sleep') && moodState.mood === 'tired') {
       spoke()
-      quip('mood_tired')
+      speakVoice('spontaneous', moodState.feelings, now)
     } else if (canSpeakAutonomously && decision.plan.goal === 'play' && moodState.mood === 'happy') {
       spoke()
-      quip('mood_happy')
+      speakVoice('spontaneous', moodState.feelings, now)
     }
     setExpression(decision.plan.expression)
     if (map && decision.plan.targetAnchor !== engines.movement.getCurrentAnchor() && !isTyping && !isReading) {
@@ -153,7 +155,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
     refs.pointerNear.current = false
     syncSnapshot()
     return decision
-  }, [interfaceLang, muted, asleep, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, quip, engines, refs])
+  }, [interfaceLang, muted, asleep, setExpression, navigateToAnchor, moveToAndSpeak, playAnimation, syncSnapshot, speakVoice, engines, refs])
 
   // Time spent hidden or asleep does not count toward being ignored.
   useEffect(() => {

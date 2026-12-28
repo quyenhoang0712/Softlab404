@@ -148,7 +148,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     reducedMotion, followMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
     navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
   } = usePipMotion(engines, refs)
-  const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, dismissSpeech, moveToAndSpeak } = usePipSpeech(
+  const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, speakVoice, dismissSpeech, moveToAndSpeak } = usePipSpeech(
     engines,
     refs,
     { interfaceLang, dialogue, visible, paused, autoMode, followMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel },
@@ -163,7 +163,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     recordTerminalCommand, registerCommandRunner,
   } = usePipTerminalBridge(engines, refs, {
     interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
-    noteTyping, noteCommand, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
+    noteTyping, noteCommand, playAnimation, setExpression, quip, speakVoice, navigateToAnchor, moveToAndSpeak, persistModel,
   })
   const {
     showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
@@ -173,7 +173,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
   })
   const { runAutonomousCycle } = usePipAutonomy(engines, refs, {
-    interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, quip, navigateToAnchor, moveToAndSpeak, syncSnapshot,
+    interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot,
   })
 
   const value = useMemo<PipContextValue>(

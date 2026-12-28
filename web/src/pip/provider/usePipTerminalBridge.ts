@@ -1,9 +1,11 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
-import type { PipDialogue } from '../autonomy/dialogue'
+import type { PipDialogue, VoiceCategory } from '../autonomy/dialogue'
 import { isUnfeltPipCommand } from '../commands/registry'
 import type { PipMoodState } from '../autonomy/emotionEngine'
+import type { Feelings } from '../feelings/feelingsModel'
+import { isPositiveTone, toneFor } from '../feelings/voice'
 import type { CommandOutcome } from '../intro/pipIntro'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import { loadIntentModel } from '../tutor/intentClassifier'
@@ -35,6 +37,7 @@ interface BridgeDeps {
   playAnimation: (id: PipAnimationId) => void
   setExpression: (expr: PipExpressionId) => void
   quip: (topic: Parameters<PipDialogue['next']>[0]) => void
+  speakVoice: (category: VoiceCategory, feelings: Feelings | undefined, nowMs?: number) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; animation?: PipAnimationId }) => void
   persistModel: () => void
@@ -44,7 +47,7 @@ interface BridgeDeps {
 export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: BridgeDeps) {
   const {
     interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
-    noteTyping, noteCommand, playAnimation, setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel,
+    noteTyping, noteCommand, playAnimation, setExpression, quip, speakVoice, navigateToAnchor, moveToAndSpeak, persistModel,
   } = deps
 
   const notifyTyping = useCallback((text?: string) => {
@@ -57,11 +60,17 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
     refs.lastActivityMs.current = now
     noteTyping()
     if (wasLongIdle && visible && !asleep) {
-      setExpression(engines.machine.getCurrentAnimation() === 'sleep' ? 'annoyed' : 'embarrassed')
-      quip('back')
-      playAnimation('surprised')
+      const moodState = engines.emotion.getState()
+      const feeling = moodState.emotion3d?.emotion ?? moodState.feelings?.top
+      setExpression(
+        engines.machine.getCurrentAnimation() === 'sleep'
+          ? 'annoyed'
+          : replyExpressionForFeeling(feeling) ?? 'embarrassed',
+      )
+      speakVoice('greeting', moodState.feelings, now)
+      playAnimation(alignReplyAnimation('surprised', feeling))
     }
-  }, [noteTyping, playAnimation, visible, asleep, setExpression, quip, engines, refs])
+  }, [noteTyping, playAnimation, visible, asleep, setExpression, speakVoice, engines, refs])
 
   const notifyClearCommand = useCallback(() => {
     if (!visible || asleep || refs.introActive.current) return
@@ -159,9 +168,16 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         const feeling = currentMood.emotion3d?.emotion ?? currentMood.feelings?.top
         const anim = alignReplyAnimation(SMALL_TALK_ANIMATION[smallTalkTopic] ?? 'head_tilt', feeling)
         const expr = replyExpressionForFeeling(feeling)
+        const voiced = currentMood.feelings
+          ? tutor.voiceSmallTalk(smallTalkTopic, currentMood.feelings, lang, dialogue)
+          : null
+        const spokenText = voiced ?? obs.correction.reason[lang]
+        if (voiced) {
+          obs.feedbackLines = [{ text: `PIP: ${voiced}`, tone: 'amber' }]
+        }
         if (expr) setExpression(expr)
         playAnimation(anim)
-        moveToAndSpeak('input_edge', obs.correction.reason[lang], {
+        moveToAndSpeak('input_edge', spokenText, {
           urgent: true,
           autoDismissMs: 6500,
           animation: anim,
@@ -196,8 +212,11 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         setExpression('focused')
         quip('help')
       } else if (!wasError && !/^pip\b/i.test(rawCmd)) {
-        setExpression('proud')
-        if (refs.recentSuccessCount.current === 1) quip('proud')
+        const positive = !currentMood.feelings || isPositiveTone(toneFor(currentMood.feelings).tone)
+        if (positive) {
+          setExpression('proud')
+          if (refs.recentSuccessCount.current === 1) quip('proud')
+        }
       } else if (obs.animation && visible) {
         playAnimation(obs.animation)
       }

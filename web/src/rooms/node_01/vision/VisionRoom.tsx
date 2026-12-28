@@ -31,12 +31,15 @@ import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
+  faceForTone,
+  getPipMood,
   getPipPresence,
   favoriteWorkspace,
   getPipBattery,
   getPipRoomVisits,
   getWorkspaceDisplayName,
   isLateNightHour,
+  isPositiveTone,
   GUITAR_BRAGS,
   isPipNear,
   loadIntroduced,
@@ -49,6 +52,7 @@ import {
   PipIdleBudget,
   pipMayTalk,
   rousePip,
+  toneFor,
   watchPipBattery,
   watchPipMood,
   watchPipPresence,
@@ -63,7 +67,9 @@ import { softlabCore, type CoreEventMap } from '../../../core'
 import { Pip3DBubble, type Pip3DBubbleAction } from './Pip3DBubble'
 
 /** No key, click or pointer move for this long: the visitor is sitting still. */
-const IDLE_AFTER_MS = 55_000
+export const IDLE_AFTER_MS = 55_000
+export const ROOM_MOOD_SPEECH_GAP_MS = 18_000
+export const ROOM_IDLE_SPEECH_GAP_MS = 36_000
 
 const RoomScene = lazy(() => import('../../../scene/RoomScene'))
 
@@ -456,8 +462,10 @@ function VisionRoomShell({
       id => isShownRef.current(id) && !(id === 'coffee' && isKnocked('mug')),
     )
     if (!intro) {
-      const brag = pickDeskBrag(stop, braggedRef.current)
-      if (brag && emitPipSequence({ lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }, { minGapMs: 12_000 })) {
+      const feelings = getPipMood().feelings
+      const tone = feelings ? toneFor(feelings).tone : 'warm'
+      const brag = isPositiveTone(tone) ? pickDeskBrag(stop, braggedRef.current) : null
+      if (brag && emitPipSequence({ lineId: `brag_${brag.id}`, mood: faceForTone(tone, feelings), style: 'brag', lines: [brag[lang]] }, { minGapMs: 12_000 })) {
         braggedRef.current.add(brag.id)
       }
       return
@@ -471,7 +479,7 @@ function VisionRoomShell({
     saveIntroduced(introduced)
   }, [lang, canPipSpeakFreely, emitPipSequence])
 
-  // Greeting on entering the 3D room: PIP speaks to the visitor's habit, or cares for a late-night one.
+  // Greeting on entering the 3D room: follows PIP's real feelings, with favorite/late-night only when upbeat.
   useEffect(() => {
     if (!ready || !visible || failed || greetedRoomRef.current) return
     // Waiting for the room to load is not sitting still.
@@ -480,15 +488,17 @@ function VisionRoomShell({
       if (!canPipSpeakFreely() || !pipDialogueRef.current) return
       greetedRoomRef.current = true
       const now = Date.now()
+      const feelings = getPipMood().feelings
+      const tone = feelings ? toneFor(feelings).tone : 'warm'
       const late = isLateNightHour(now)
-      const favorite = late ? null : favoriteWorkspace(getPipRoomVisits())
+      const favorite = late || !isPositiveTone(tone) ? null : favoriteWorkspace(getPipRoomVisits())
       const favoriteObject = favorite && objectOfWorkspace(favorite)
       if (favorite && favoriteObject && toolAvailable(controlsRef.current, favorite)) {
         const name = getWorkspaceDisplayName(favorite, lang)
         emitPipSequence(
           {
             lineId: 'habit_favorite',
-            mood: 'happy',
+            mood: faceForTone(tone, feelings),
             style: 'nosy',
             lines: [lang === 'vi' ? `Lại ghé nè! Nay vẫn ${name} như mọi khi hả?` : `Back again! ${name} as usual?`],
           },
@@ -496,7 +506,10 @@ function VisionRoomShell({
         )
         return
       }
-      const seq = pipDialogueRef.current.speakSituation(late ? 'late_night' : 'room_enter', lang, { nowMs: now, allowChain: true })
+      const caring = late && (isPositiveTone(tone) || tone === 'drowsy')
+      const seq = caring
+        ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
+        : pipDialogueRef.current.speakSituation('room_enter', lang, { nowMs: now, allowChain: true, feelings })
       emitPipSequence(seq, { urgent: true })
     }, 1400)
     return () => window.clearTimeout(timer)
@@ -516,12 +529,12 @@ function VisionRoomShell({
     if (state.mood === prevMood) return
     if (!canPipSpeakFreely() || !pipDialogueRef.current) return
     const now = Date.now()
-    const seq = pipDialogueRef.current.speakMood(state.mood, lang, {
+    const seq = pipDialogueRef.current.speakSpontaneous(state.feelings, lang, {
       nowMs: now,
       recentErrors: recentErrorsRef.current,
       allowChain: true,
     })
-    emitPipSequence(seq, { minGapMs: 18_000 })
+    emitPipSequence(seq, { minGapMs: ROOM_MOOD_SPEECH_GAP_MS })
   }), [lang, canPipSpeakFreely, emitPipSequence])
 
   // Situational 3D comments from Core Event Bus (workspace visits, camera, lighting, terminal streaks/errors)
@@ -570,6 +583,9 @@ function VisionRoomShell({
         const turnedOff = p.value === false || p.value === 'night'
         dlg.rememberEvent({ vi: turnedOff ? 'tắt đèn phòng' : 'đổi đèn phòng', en: turnedOff ? 'turning the lights down' : 'changing the lights' }, now)
         if (canPipSpeakFreely()) {
+          const feelings = getPipMood().feelings
+          const upbeat = !feelings || isPositiveTone(toneFor(feelings).tone)
+          if (turnedOff && !upbeat) return
           const seq = turnedOff
             ? dlg.speakTease('lights_off', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
             : dlg.speakSituation('lighting_change', lang, { nowMs: now })
@@ -591,8 +607,12 @@ function VisionRoomShell({
       lastUserActionAtRef.current = Date.now()
       if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current) {
         const now = Date.now()
-        const sit = isLateNightHour(now) ? 'late_night' : 'return_away'
-        emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now, allowChain: true }), { urgent: true })
+        const feelings = getPipMood().feelings
+        const tone = feelings ? toneFor(feelings).tone : 'warm'
+        const seq = isLateNightHour(now) && (isPositiveTone(tone) || tone === 'drowsy')
+          ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
+          : pipDialogueRef.current.speakGreeting(feelings, lang, { nowMs: now })
+        emitPipSequence(seq, { urgent: true })
       }
       hiddenAt = 0
     }
@@ -608,9 +628,11 @@ function VisionRoomShell({
       const now = Date.now()
       const idleMs = now - lastUserActionAtRef.current
       if (idleMs < IDLE_AFTER_MS) return
-      const sit = isLateNightHour(now) ? 'late_night' : 'long_idle'
-      // Now and then, instead of small talk: something clickable PIP is next to and they have never opened.
-      if (sit === 'long_idle' && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
+      const feelings = getPipMood().feelings
+      const tone = feelings ? toneFor(feelings).tone : 'warm'
+      const late = isLateNightHour(now)
+      // Now and then, when upbeat, point out something clickable PIP is next to that they have never opened.
+      if (!late && isPositiveTone(tone) && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
         const id = pickUnvisitedObject(
           getPipRoomVisits(), suggestedRef.current, id => isShownRef.current(id) && isPipNear(id, pipNearRef.current),
         )
@@ -620,7 +642,7 @@ function VisionRoomShell({
           emitPipSequence(
             {
               lineId: `habit_unvisited_${id}`,
-              mood: 'curious',
+              mood: faceForTone(tone, feelings),
               style: 'nosy',
               lines: [lang === 'vi' ? `${meta.name.vi} bạn chưa mở lần nào đó. Ngó thử không?` : `You’ve never opened the ${meta.name.en}. Peek?`],
             },
@@ -629,10 +651,10 @@ function VisionRoomShell({
           return
         }
       }
-      const seq = sit === 'long_idle'
-        ? pipDialogueRef.current.speakTease('long_idle', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
-        : pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now })
-      emitPipSequence(seq, { minGapMs: 36_000 })
+      const seq = late && isPositiveTone(tone)
+        ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now })
+        : pipDialogueRef.current.speakSpontaneous(feelings, lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+      emitPipSequence(seq, { minGapMs: ROOM_IDLE_SPEECH_GAP_MS })
     }, 20_000)
     return () => window.clearInterval(id)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
@@ -645,7 +667,7 @@ function VisionRoomShell({
         emitPipSequence(
           {
             lineId: 'antic_zap',
-            mood: 'curious',
+            mood: 'sulky',
             style: 'tease',
             lines: [vi ? 'Á á bzzt! Que đo giật tê ăng-ten tui rồi, cười gì mà cười!' : 'Bzzt! Scope probe fried my antenna—hey, stop laughing!'],
           },
@@ -656,7 +678,7 @@ function VisionRoomShell({
       emitPipSequence(
         {
           lineId: 'antic_nap',
-          mood: 'tired',
+          mood: 'sleepy',
           style: 'blunt',
           lines: [vi ? 'Khò… cái ghế này êm hơn dock nhiều, đừng gọi tui dậy nha.' : 'Zzz… way comfier than my dock, don’t wake me up.'],
         },
@@ -681,7 +703,7 @@ function VisionRoomShell({
         plant: vi ? 'Trốn sau chậu cây lưỡi hổ rồi, tui tàng hình luôn nha!' : 'Hiding behind the snake plant—totally invisible now!',
       } as const
       emitPipSequence(
-        { lineId: `hide_${event.spot}`, mood: 'curious', style: 'tease', lines: [linesBySpot[event.spot]] },
+        { lineId: `hide_${event.spot}`, mood: 'happy', style: 'tease', lines: [linesBySpot[event.spot]] },
         event.source === 'command' ? { urgent: true } : { minGapMs: 9_000 },
       )
       return
@@ -689,32 +711,32 @@ function VisionRoomShell({
     if (event.kind === 'prop') {
       const propLines = {
         turntable: {
-          mood: 'happy' as PipMoodId,
+          mood: 'excited' as Pip3DEmotionId,
           vi: 'Ối trời ngồi lên đĩa than quay vòng vòng, chóng mặt mà đã ghê!',
           en: 'Whoa, riding the spinning vinyl—dizzy but totally worth it!',
         },
         speakers: {
-          mood: 'happy' as PipMoodId,
+          mood: 'excited' as Pip3DEmotionId,
           vi: 'Loa đập sung quá, để tui nhún theo nhịp cho nóng phòng!',
           en: 'Speakers are pumping—bouncing right along to the beat!',
         },
         lamp: {
-          mood: 'tired' as PipMoodId,
+          mood: 'sleepy' as Pip3DEmotionId,
           vi: 'Đèn ấm quá… mắt tui cứ díp lại, ngủ gật cạnh đèn xíu nha…',
           en: 'Warm lamp glow… nodding off right beside it for a sec…',
         },
         plant: {
-          mood: 'curious' as PipMoodId,
+          mood: 'happy' as Pip3DEmotionId,
           vi: 'Tui núp sau chậu cây lưỡi hổ đây, hóa trang thành lá luôn!',
           en: 'Ducked behind the snake plant—leaf camouflage activated!',
         },
         porsche: {
-          mood: 'happy' as PipMoodId,
+          mood: 'excited' as Pip3DEmotionId,
           vi: 'Vroom vroom! Tui lái thử con Porsche 911 xíu, bám chắc nha!',
           en: 'Vroom vroom! Taking this Porsche 911 for a quick spin—hold tight!',
         },
         guitar: {
-          mood: 'curious' as PipMoodId,
+          mood: 'shy' as Pip3DEmotionId,
           vi: 'Á á giật cả mình! Bạn gảy đàn bất ngờ rung hết ăng-ten tui rồi!',
           en: 'Whoa, you startled me! That guitar strum rattled my antenna!',
         },
@@ -732,7 +754,7 @@ function VisionRoomShell({
       emitPipSequence(
         {
           lineId: `found_${event.spot}`,
-          mood: 'happy',
+          mood: 'shy',
           style: 'tease',
           lines: [vi ? 'Á, bạn tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê á!' : 'Aha, you found me! Blushing over here—sharp eyes!'],
         },
@@ -756,7 +778,7 @@ function VisionRoomShell({
     emitPipSequence(
       {
         lineId: `antic_knock_${event.item}_${event.source}`,
-        mood: event.source === 'command' ? 'happy' : 'bored',
+        mood: event.source === 'command' ? 'happy' : 'shy',
         style: 'tease',
         lines: [mischiefLine(event, vi)],
       },
@@ -782,12 +804,20 @@ function VisionRoomShell({
       emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
       return
     }
-    playPipEmotionSound(stage <= 2 ? 'happy' : 'sulky')
+    const feelings = getPipMood().feelings
+    const tone = feelings ? toneFor(feelings).tone : 'warm'
     // Gentle tap right after PIP spoke counts as positive style preference feedback
     if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
       dlg.recordPreferenceFeedback(true)
     }
-    const seq = dlg.speakPoke(stage, lang, { nowMs: now })
+    const seq = stage === 1 || (stage === 2 && !isPositiveTone(tone))
+      ? dlg.speakPat(feelings, lang, { nowMs: now })
+      : dlg.speakPoke(stage, lang, { nowMs: now })
+    const soundEmotion: Pip3DEmotionId =
+      seq.mood === 'happy' || seq.mood === 'sad' || seq.mood === 'sulky' || seq.mood === 'excited' || seq.mood === 'shy' || seq.mood === 'sleepy'
+        ? seq.mood
+        : stage <= 2 ? 'happy' : 'sulky'
+    playPipEmotionSound(soundEmotion)
     emitPipSequence(seq, { urgent: true })
   }, [lang, emitPipSequence])
 
@@ -825,7 +855,9 @@ function VisionRoomShell({
     const recent = recentRoomClicksRef.current.filter(entry => clickNow - entry.at <= 7_000)
     recent.push({ id, at: clickNow })
     recentRoomClicksRef.current = recent
-    if (pipDialogueRef.current && canPipSpeakFreely()) {
+    const clickFeelings = getPipMood().feelings
+    const clickUpbeat = !clickFeelings || isPositiveTone(toneFor(clickFeelings).tone)
+    if (pipDialogueRef.current && canPipSpeakFreely() && clickUpbeat) {
       const sameCount = recent.filter(entry => entry.id === id).length
       const uniqueCount = new Set(recent.map(entry => entry.id)).size
       if (sameCount >= 3) {
@@ -844,7 +876,7 @@ function VisionRoomShell({
     }
     // What the click does in the room; most objects then open their popup, or bring the camera up to them; the door leads out.
     const reaction = sceneReact.current?.(id) ?? null
-    if (reaction?.kind === 'blind' && reaction.closure >= 0.9 && pipDialogueRef.current && canPipSpeakFreely()) {
+    if (reaction?.kind === 'blind' && reaction.closure >= 0.9 && pipDialogueRef.current && canPipSpeakFreely() && clickUpbeat) {
       emitPipSequence(
         pipDialogueRef.current.speakTease('lights_off', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
         { minGapMs: 10_000 },
@@ -876,7 +908,7 @@ function VisionRoomShell({
             : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
         heldLineRef.current = {
           lineId: `pip_dock_${reaction.status}`,
-          mood: reaction.status === 'leaving' ? 'happy' : 'tired',
+          mood: reaction.status === 'leaving' ? 'excited' : 'sleepy',
           style: reaction.status === 'leaving' ? 'brag' : 'blunt',
           lines: [line],
         }

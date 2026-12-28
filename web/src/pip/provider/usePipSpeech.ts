@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
-import type { PipDialogue } from '../autonomy/dialogue'
-import type { PipMoodId } from '../autonomy/emotionEngine'
+import type { PipDialogue, VoiceCategory } from '../autonomy/dialogue'
+import type { Feelings } from '../feelings/feelingsModel'
 import type { PipSpeechBubble } from '../FloatingDialogue'
 import { getPipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
@@ -44,13 +44,20 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || getPipPresence().asleep || paused || refs.introActive.current) return
     const gap = engines.internal.getState().socialPreference < 0.5 ? 22000 : 9000
     refs.nextQuip.current.set(topic, now + gap)
-    // Moods draw on the full 30+ line banks; the other topics keep their short alternating pairs.
-    const text = topic.startsWith('mood_')
-      ? dialogue.nextForMood(topic.slice('mood_'.length) as PipMoodId, interfaceLang, { recentErrors: refs.recentErrorCount.current })
-      : dialogue.next(topic, interfaceLang)
+    const text = dialogue.next(topic, interfaceLang)
     const line = { id: ++refs.speechId.current, text, autoDismissMs: 3400 }
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
   }, [dialogue, interfaceLang, visible, paused, engines, refs])
+
+  const speakVoice = useCallback((category: VoiceCategory, feelings: Feelings | undefined, nowMs = Date.now()) => {
+    if (!visible || getPipPresence().asleep || paused || refs.introActive.current) return
+    const seq = dialogue.speakVoice(category, feelings, interfaceLang, {
+      nowMs,
+      recentErrors: refs.recentErrorCount.current,
+    })
+    const line = { id: ++refs.speechId.current, text: seq.lines[0], autoDismissMs: 3600 }
+    setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
+  }, [dialogue, interfaceLang, visible, paused, refs])
 
   const dismissSpeech = useCallback(() => {
     setSpeechBubble(null)
@@ -112,5 +119,5 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     return () => window.clearTimeout(timer)
   }, [speechBubble, visible, autoMode, paused, followMode, exploreTerminal, refs])
 
-  return { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, dismissSpeech, moveToAndSpeak }
+  return { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, speakVoice, dismissSpeech, moveToAndSpeak }
 }

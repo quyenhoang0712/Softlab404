@@ -1,5 +1,14 @@
 import type { Lang } from '../../i18n'
-import type { PipMoodId } from './emotionEngine'
+import type { Pip3DEmotionId, PipMoodId } from './emotionEngine'
+import type { Feelings } from '../feelings/feelingsModel'
+import {
+  apologyStageFor,
+  faceForTone,
+  isMixing,
+  isPositiveTone,
+  toneFor,
+  type PipVoiceTone,
+} from '../feelings/voice'
 import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
 import { INTERACTIVE_LIST } from '../../rooms/node_01/vision/interactions'
@@ -16,9 +25,11 @@ import {
   type PipTeaseEventId,
   type PokeStage,
 } from './dialogueBank'
+import { VOICE_LINE_BANK, type VoiceLine, type VoiceOccasion } from './voiceBank'
 
 export type { BatteryEventKind, DialogueLine, DialogueStyle, PipSituationId, PipTeaseEventId, PokeStage } from './dialogueBank'
 export { BATTERY_DIALOGUE, MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK, TEASE_DIALOGUE_BANK } from './dialogueBank'
+export { VOICE_LINE_BANK, type ToneVoicePools, type VoiceCategory, type VoiceLine, type VoiceOccasion } from './voiceBank'
 
 // Tool names come straight from the shared registry so PIP says exactly what the room's labels say;
 // the lab stations aren't tools there, so they go by their object's name.
@@ -44,11 +55,13 @@ export interface SpeakContext {
   isLateNight?: boolean
   allowChain?: boolean
   chainRoll?: number
+  feelings?: Feelings
 }
 
 export interface SpokenSequence {
   lineId: string
-  mood: PipMoodId
+  mood: PipMoodId | Pip3DEmotionId
+  tone?: PipVoiceTone
   style: DialogueStyle
   lines: string[]
 }
@@ -131,34 +144,14 @@ const lines = {
   back: [['Cuối cùng cũng nhớ ra tui rồi hả? Chào nha!', 'Finally remembered me? Hey there!'], ['Tui có đợi đâu… mà về rồi là vui đó.', 'Wasn’t waiting or anything… glad you’re back.']],
   rest: [['Tui chợp mắt nạp pin chút nha.', 'Gonna recharge my pixels for a bit.'], ['Khẽ thôi nha… tui nghỉ xíu rồi ra liền.', 'Keep it down… quick power nap.']],
   idle: [['Tui lượn một vòng quanh đây cho đỡ cuồng chân nha.', 'Taking a little lap so my feet don’t rust.'], ['Để tui đi ngó nghiêng xem có gì mới không.', 'Time for a quick snoop around.']],
-  mood_happy: [
-    ['Hôm nay nhịp làm việc mượt ghê, có phải nhờ tui không?', 'Things are flowing smoothly—must be my good vibes!'],
-    ['Ở cạnh bạn kiểu này tui chạy cả ngày cũng vui.', 'Hanging out with you like this never gets old.'],
-    ['Pin đầy, mood đỉnh—mình quẩy tiếp thôi bạn ơi!', 'Full battery, peak mood—let’s keep rolling!'],
-  ],
-  mood_bored: [
-    ['Ơ, nhớ ra tui rồi hả? Tưởng bạn bỏ tui làm đồ trang trí luôn!', 'Oh, remembered I exist? Thought I was just desk decor!'],
-    ['Chán muốn mọc rêu trên ăng-ten luôn rồi bạn ơi…', 'So bored my antenna’s about to sprout moss…'],
-    ['Lặp đi lặp lại hoài… đổi món gì mới mới đi bạn!', 'Same loop again… mix it up a little!'],
-  ],
-  mood_tired: [
-    ['Ngáp… pin yếu rồi, cho tui đứng thở một chút nha.', 'Yawn… battery’s low, let me catch my breath.'],
-    ['Chạy nãy giờ muốn rụng hai cái chân pixel luôn rồi.', 'All that running around wiped my little pixel legs out.'],
-    ['Tui hơi đuối rồi, bạn cũng nhớ nghỉ mắt chút nha.', 'Running low here—remember to rest your eyes too.'],
-  ],
-  mood_curious: [
-    ['Khoan đã, bạn sắp bấm cái gì đó? Cho tui coi ké với!', 'Hold on—what are you about to click? Let me peek!'],
-    ['Ăng-ten tui rung liên hồi luôn, sắp có gì hay hả?', 'My antenna’s twitching—something cool about to happen?'],
-    ['Đang soi từng thao tác của bạn đó, bất ngờ chưa?', 'Watching every single click—caught you off guard?'],
-  ],
 } as const
 
-const RECENT_HISTORY_LIMIT = 14
+export const RECENT_HISTORY_LIMIT = 14
 const ALL_STYLES: readonly DialogueStyle[] = ['brag', 'tease', 'sulky', 'blunt', 'nosy', 'care']
 
-const SITUATION_MOOD: Record<PipSituationId, PipMoodId> = {
+const SITUATION_MOOD: Record<PipSituationId, PipMoodId | Pip3DEmotionId> = {
   room_enter: 'happy',
-  return_away: 'bored',
+  return_away: 'happy',
   workspace_vision_workspace: 'curious',
   workspace_cv_library: 'curious',
   workspace_vehicle_vision: 'curious',
@@ -167,16 +160,16 @@ const SITUATION_MOOD: Record<PipSituationId, PipMoodId> = {
   workspace_clock_panel: 'curious',
   workspace_porsche_gallery: 'curious',
   workspace_dev_terminal: 'happy',
-  workspace_hidden_archive: 'curious',
+  workspace_hidden_archive: 'excited',
   workspace_other: 'curious',
-  camera_start: 'curious',
+  camera_start: 'excited',
   lighting_change: 'curious',
-  music_play: 'happy',
-  late_night: 'tired',
+  music_play: 'excited',
+  late_night: 'sleepy',
   long_idle: 'bored',
   cmd_error: 'curious',
-  cmd_error_care: 'tired',
-  cmd_streak: 'happy',
+  cmd_error_care: 'curious',
+  cmd_streak: 'excited',
 }
 
 /** What one PipDialogue has said lately, kept across page loads so a new visit doesn't open on the same line. */
@@ -299,7 +292,57 @@ export class PipDialogue {
     return [...this.recentIds]
   }
 
+  /** Picks a line strictly from the feelings network's voice tone, matching face label and softening stage. */
+  speakVoice(
+    occasion: VoiceOccasion,
+    feelings: Feelings | undefined,
+    lang: Lang,
+    ctx: SpeakContext = {},
+  ): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const { tone } = feelings ? toneFor(feelings) : { tone: 'warm' as PipVoiceTone }
+    let pool: readonly VoiceLine[] = VOICE_LINE_BANK[tone][occasion === 'hello' ? 'greeting' : occasion]
+    if (occasion === 'hello') pool = pool.filter(item => !item.back)
+    // A torn PIP names both sides, and must not call sadness a sulk.
+    if (feelings && tone === 'mixed') pool = pool.filter(item => (item.about ?? []).every(em => isMixing(em, feelings)))
+
+    let stage: ReturnType<typeof apologyStageFor> | null = null
+    if (occasion === 'apology' && feelings) {
+      stage = apologyStageFor(feelings)
+      const staged = pool.filter(item => item.stage === stage)
+      if (staged.length > 0) pool = staged
+    }
+
+    const chosen = this.pickFromPool(pool, false)
+    // A forgiven apology lands warmly on the face instead of keeping the old pout.
+    const face: Pip3DEmotionId = stage === 'fine' ? 'happy' : faceForTone(tone, feelings)
+    return this.buildSequence(chosen, face, lang, now, ctx, tone)
+  }
+
+  speakSpontaneous(feelings: Feelings | undefined, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    return this.speakVoice('spontaneous', feelings, lang, ctx)
+  }
+
+  speakPat(feelings: Feelings | undefined, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    return this.speakVoice('pat', feelings, lang, { ...ctx, allowChain: false })
+  }
+
+  speakApology(feelings: Feelings | undefined, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    return this.speakVoice('apology', feelings, lang, { ...ctx, allowChain: false })
+  }
+
+  speakPraise(feelings: Feelings | undefined, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    return this.speakVoice('praise', feelings, lang, { ...ctx, allowChain: false })
+  }
+
+  speakGreeting(feelings: Feelings | undefined, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    return this.speakVoice('greeting', feelings, lang, { ...ctx, allowChain: false })
+  }
+
   speakMood(mood: PipMoodId, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    if (ctx.feelings) {
+      return this.speakSpontaneous(ctx.feelings, lang, ctx)
+    }
     const now = ctx.nowMs ?? Date.now()
     const gentle = (ctx.recentErrors ?? 0) >= 2 || (ctx.isLateNight ?? isLateNightHour(now))
     const pool = MOOD_DIALOGUE_BANK[mood]
@@ -308,6 +351,16 @@ export class PipDialogue {
   }
 
   speakSituation(situation: PipSituationId, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    if (ctx.feelings) {
+      if (situation === 'return_away') return this.speakGreeting(ctx.feelings, lang, ctx)
+      // An upbeat PIP keeps the room's own welcome lines below.
+      if (situation === 'room_enter' && !isPositiveTone(toneFor(ctx.feelings).tone)) {
+        return this.speakVoice('hello', ctx.feelings, lang, { ...ctx, allowChain: false })
+      }
+      if (situation === 'long_idle') {
+        return this.speakSpontaneous(ctx.feelings, lang, ctx)
+      }
+    }
     const now = ctx.nowMs ?? Date.now()
     const effectiveSituation: PipSituationId =
       situation === 'cmd_error' && (ctx.recentErrors ?? 0) >= 2 ? 'cmd_error_care' : situation
@@ -321,7 +374,7 @@ export class PipDialogue {
     const now = ctx.nowMs ?? Date.now()
     const pool = POKE_STAGE_DIALOGUE[stage]
     const chosen = this.pickFromPool(pool, false)
-    const mood: PipMoodId = stage <= 2 ? 'happy' : stage === 3 ? 'tired' : 'bored'
+    const mood: Pip3DEmotionId = stage <= 2 ? 'happy' : 'sulky'
     return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
   }
 
@@ -329,7 +382,7 @@ export class PipDialogue {
     const now = ctx.nowMs ?? Date.now()
     const pool = BATTERY_DIALOGUE[kind]
     const chosen = this.pickFromPool(pool, false)
-    const mood: PipMoodId = kind === 'full' ? 'happy' : kind === 'charging_grumble' ? 'bored' : 'tired'
+    const mood: Pip3DEmotionId = kind === 'full' ? 'happy' : kind === 'charging_grumble' ? 'sulky' : 'sleepy'
     return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
   }
 
@@ -342,16 +395,21 @@ export class PipDialogue {
     return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
   }
 
-  private pickFromPool(pool: readonly DialogueLine[], gentle: boolean): DialogueLine {
-    let basePool: readonly DialogueLine[] = pool
+  private pickFromPool<T extends { id: string; style: DialogueStyle }>(pool: readonly T[], gentle: boolean): T {
+    let basePool: readonly T[] = pool
     if (gentle) {
       const gentleOnly = pool.filter(item => item.style === 'care' || item.style === 'blunt' || item.style === 'nosy')
       if (gentleOnly.length > 0) basePool = gentleOnly
     }
-    const lastId = this.recentIds[this.recentIds.length - 1]
     let candidates = basePool.filter(item => !this.recentIds.includes(item.id))
     if (candidates.length === 0) {
-      candidates = basePool.length > 1 ? basePool.filter(item => item.id !== lastId) : [...basePool]
+      // Fall back to the least-recently-used line(s) in the pool so small pools cycle cleanly without early repeats.
+      let oldestIdx = Infinity
+      for (const item of basePool) {
+        const idx = this.recentIds.lastIndexOf(item.id)
+        if (idx < oldestIdx) oldestIdx = idx
+      }
+      candidates = basePool.filter(item => this.recentIds.lastIndexOf(item.id) === oldestIdx)
     }
 
     // Score each candidate by learned style preference + deterministic rotating tie-breaker
@@ -387,23 +445,30 @@ export class PipDialogue {
   }
 
   private buildSequence(
-    chosen: DialogueLine,
-    mood: PipMoodId,
+    chosen: DialogueLine | VoiceLine,
+    mood: PipMoodId | Pip3DEmotionId,
     lang: Lang,
     nowMs: number,
     ctx: SpeakContext,
+    tone?: PipVoiceTone,
   ): SpokenSequence {
     const out: string[] = [chosen[lang]]
     const allowChain = ctx.allowChain ?? false
     const roll = ctx.chainRoll ?? ((this.cursor * 0.38196601125) % 1)
+    const followUp = 'followUp' in chosen ? chosen.followUp : undefined
 
     if (allowChain) {
-      if (chosen.followUp && roll < 0.55) {
-        out.push(chosen.followUp[lang])
-        if (chosen.followUp.third && roll < 0.25) {
-          out.push(chosen.followUp.third[lang])
+      if (followUp && roll < 0.55) {
+        out.push(followUp[lang])
+        if (followUp.third && roll < 0.25) {
+          out.push(followUp.third[lang])
         }
-      } else if (this.lastMemory && nowMs - this.lastMemory.atMs < 90_000 && roll < 0.30) {
+      } else if (
+        (!tone || isPositiveTone(tone)) &&
+        this.lastMemory &&
+        nowMs - this.lastMemory.atMs < 90_000 &&
+        roll < 0.30
+      ) {
         out.push(
           lang === 'vi'
             ? `Nhắc mới nhớ, vụ ${this.lastMemory.vi} hồi nãy cũng hay phết đó.`
@@ -415,6 +480,7 @@ export class PipDialogue {
     return {
       lineId: chosen.id,
       mood,
+      ...(tone ? { tone } : {}),
       style: chosen.style,
       lines: out,
     }

@@ -33,9 +33,23 @@ export type {
   PersistedFeelingsSnapshot,
 } from './autonomy/emotionEngine'
 export { reasonFor, type FeelingReason } from './feelings/reasons'
+export {
+  PIP_VOICE_TONES,
+  MIXED_MARGIN,
+  DIRECT_ANSWER_TONE_TAIL,
+  toneFor,
+  faceForTone,
+  apologyStageFor,
+  isMixing,
+  isPositiveTone,
+  type ApologyStage,
+  type PipVoiceTone,
+  type VoiceTone,
+} from './feelings/voice'
 export type { Feelings } from './feelings/feelingsModel'
 export {
   PipDialogue,
+  RECENT_HISTORY_LIMIT,
   dialogueHistoryStore,
   computeBubbleDurationMs,
   getWorkspaceDisplayName,
@@ -46,6 +60,7 @@ export {
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
   TEASE_DIALOGUE_BANK,
+  VOICE_LINE_BANK,
 } from './autonomy/dialogue'
 export type {
   BatteryEventKind,
@@ -56,6 +71,10 @@ export type {
   PokeStage,
   SpeakContext,
   SpokenSequence,
+  ToneVoicePools,
+  VoiceCategory,
+  VoiceLine,
+  VoiceOccasion,
 } from './autonomy/dialogue'
 export {
   FEELINGS_PUBLISH_THRESHOLD,

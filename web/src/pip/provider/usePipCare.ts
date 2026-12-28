@@ -7,6 +7,7 @@ import { requestHide } from '../labMischief'
 import { computeBoundedReward } from '../ml/reward'
 import { rousePip, updatePipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
+import { alignReplyAnimation, replyExpressionForFeeling } from '../tutor/tutorEngine'
 import type { PipAnimationId, PipCommandPrediction } from '../types'
 import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
@@ -193,20 +194,22 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       updatePipPresence({ asleep: false })
       engines.memory.recordPattern('headPats', now)
       const next = engines.internal.onInteraction('head_pat')
-      engines.emotion.recordActivity({ kind: 'head_pat', nowMs: now }, next)
+      const nextMood = engines.emotion.recordActivity({ kind: 'head_pat', nowMs: now }, next)
       const entry = engines.model.recordFeedback(0.55, 'interaction_click')
       engines.decision.attachActualReward(entry.reward)
-      setExpression('proud')
-      playAnimation('happy')
+      const feeling = nextMood.emotion3d?.emotion ?? nextMood.feelings?.top
+      setExpression(feeling === 'happy' || !feeling ? 'proud' : replyExpressionForFeeling(feeling) ?? 'proud')
+      playAnimation(alignReplyAnimation('happy', feeling))
       // A pat never covers the walkthrough, its choices or a command waiting to be run.
       if (!refs.introActive.current) {
+        const seq = dialogue.speakPat(nextMood.feelings, lang, { nowMs: now })
         refs.speechId.current += 1
-        const line = { id: refs.speechId.current, text: lang === 'vi' ? 'Dễ chịu quá!' : 'That feels nice!', autoDismissMs: 2600 }
+        const line = { id: refs.speechId.current, text: seq.lines[0], autoDismissMs: 2800 }
         setSpeechBubble(prev => (prev?.command || prev?.choices ? prev : line))
       }
       persistModel()
     },
-    [setExpression, playAnimation, persistModel, engines, refs, setSpeechBubble],
+    [dialogue, setExpression, playAnimation, persistModel, engines, refs, setSpeechBubble],
   )
 
   const requestRest = useCallback(() => {

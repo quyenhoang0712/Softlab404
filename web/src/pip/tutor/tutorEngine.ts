@@ -1,8 +1,10 @@
 import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
+import { PipDialogue, type VoiceOccasion } from '../autonomy/dialogue'
 import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
-import type { FeelingEvent } from '../feelings/feelingsModel'
+import type { FeelingEvent, Feelings } from '../feelings/feelingsModel'
+import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/voice'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
 import { analyzeAndCorrectCommand, findMisspelledCommand, isOutsideCommand, type CommandCorrectionResult } from './errorCorrector'
 import {
@@ -179,6 +181,29 @@ export function replyExpressionForFeeling(feeling?: Pip3DEmotionId): PipExpressi
   }
 }
 
+const TONE_TAIL_GAP_MS = 90_000
+
+/** The occasion a bit of small talk is, or null when the topic's own replies suit an upbeat PIP better. */
+function smallTalkOccasion(topic: string, feelings: Feelings): VoiceOccasion | null {
+  const upbeat = isPositiveTone(toneFor(feelings).tone)
+  switch (topic) {
+    case 'say:sorry':
+      return 'apology'
+    case 'say:praise':
+      return 'praise'
+    case 'say:greeting':
+      return upbeat ? null : 'hello'
+    case 'say:love':
+      return upbeat ? null : 'praise'
+    case 'say:how_are_you':
+    case 'say:thanks':
+    case 'say:laugh':
+      return upbeat ? null : 'spontaneous'
+    default:
+      return null
+  }
+}
+
 /**
  * Phase 8: PIP Intelligent Terminal Tutor Engine.
  * Integrates:
@@ -191,10 +216,28 @@ export function replyExpressionForFeeling(feeling?: Pip3DEmotionId): PipExpressi
 export class PipTutorEngine {
   readonly bkt = new PipKnowledgeTracer()
   readonly teaching = new AdaptiveTeachingEngine()
+  private readonly voiceDialogue = new PipDialogue()
+  private lastTailAt = -Infinity
   private completedLessons = new Set<string>()
   private activeLessonId: string | null = null
   private tutorEnabled = true
   private recentOutcomes: boolean[] = []
+
+  /** Picks a feeling-matched small-talk reply, or null when the static topic reply already fits. */
+  voiceSmallTalk(topic: string, feelings: Feelings, lang: Lang, dialogue?: PipDialogue): string | null {
+    const occasion = smallTalkOccasion(topic, feelings)
+    if (!occasion) return null
+    return (dialogue ?? this.voiceDialogue).speakVoice(occasion, feelings, lang).lines[0] ?? null
+  }
+
+  /** A few words on how PIP feels after an answer, now and then: after every answer they would grate. */
+  private withToneTail(text: string, feelings: Feelings | undefined, lang: Lang): string {
+    const tail = feelings && DIRECT_ANSWER_TONE_TAIL[toneFor(feelings).tone]?.[lang]
+    const now = Date.now()
+    if (!tail || text.length + tail.length > 125 || now - this.lastTailAt < TONE_TAIL_GAP_MS) return text
+    this.lastTailAt = now
+    return text + tail
+  }
 
   isTutorEnabled(): boolean {
     return this.tutorEnabled
@@ -302,8 +345,10 @@ export class PipTutorEngine {
 
   /**
    * Answers natural-language Vietnamese/English questions via real browser ML inference.
+   * When `feelings` is supplied, small talk follows PIP's voice tone and direct answers keep
+   * all commands/information intact with at most a short tone tail.
    */
-  ask(query: string, lang: Lang, interactionRate = 0.2, idleRatio = 0.1): TutorResponse {
+  ask(query: string, lang: Lang, interactionRate = 0.2, idleRatio = 0.1, feelings?: Feelings): TutorResponse {
     // Read the load state before classifying: classifying starts (or retries) the lazy load.
     const loadState = getIntentModelLoadState()
     const pred = classifyTutorIntent(query)
@@ -359,10 +404,11 @@ export class PipTutorEngine {
 
     if (pred.intent === 'small_talk' && !misspelled) {
       const topic = pred.command ?? 'say:greeting'
-      const reply = pickReply(topic, 'say:greeting')!
+      const voiced = feelings ? this.voiceSmallTalk(topic, feelings, lang) : null
+      const reply = voiced ?? pickReply(topic, 'say:greeting')![lang]
       return {
-        lines: [{ text: reply[lang], tone: 'sand' }],
-        spoken: reply[lang],
+        lines: [{ text: reply, tone: 'sand' }],
+        spoken: reply,
         suggestedCommand: null,
         smallTalkTopic: topic,
         tutorState: topic === 'say:insult' ? 'correcting' : 'encouraging',
@@ -390,7 +436,8 @@ export class PipTutorEngine {
     const kb = targetCmd ? getCommandKnowledge(targetCmd.split(' ')[0]) : null
     const aboutCommand = pred.intent === 'command_explanation' || pred.intent === 'command_syntax'
     const reply = (aboutCommand && mentioned ? pickReply(pred.intent) : replyToQuestion(pred.intent, targetCmd)) ?? pickReply('help')!
-    const lines: TutorResponse['lines'] = [{ text: reply[lang], tone: 'sand' }]
+    const leadText = aboutCommand ? reply[lang] : this.withToneTail(reply[lang], feelings, lang)
+    const lines: TutorResponse['lines'] = [{ text: leadText, tone: 'sand' }]
     const showExample = decision.action === 'show_example' || decision.action === 'step_by_step'
     if (kb && aboutCommand && mentioned) {
       lines.push({ text: `  ${kb.command}: ${kb.purpose[lang]}` })
@@ -412,7 +459,7 @@ export class PipTutorEngine {
 
     return {
       lines,
-      spoken: aboutCommand ? undefined : reply[lang],
+      spoken: aboutCommand ? undefined : leadText,
       suggestedCommand: targetCmd,
       tutorState,
       animation: TUTOR_STATE_TO_ANIMATION[tutorState],
