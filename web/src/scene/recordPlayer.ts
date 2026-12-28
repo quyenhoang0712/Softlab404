@@ -35,40 +35,148 @@ function grooveTexture() {
   return map
 }
 
-function labelTexture() {
-  return texture(512, 512, (ctx, w) => {
-    const c = w / 2
-    const disc = (r: number, fill: string) => {
-      ctx.fillStyle = fill
-      ctx.beginPath()
-      ctx.arc(c, c, r, 0, Math.PI * 2)
-      ctx.fill()
+export interface VinylLabelInfo {
+  title?: string
+  artist?: string
+}
+
+const PLAIN_LABEL = { top: '#7a5438', ring: '#5b3e28', topText: '#f6ead0' }
+const ARTIST_LABELS = [
+  { top: '#b8432c', ring: '#8f3322', topText: '#f6ead0' },
+  { top: '#2f506e', ring: '#223a52', topText: '#eef3f7' },
+  { top: '#3f5f45', ring: '#2c4431', topText: '#f1f0dc' },
+  { top: '#6b3f5c', ring: '#4d2c42', topText: '#f7e9ee' },
+  { top: '#8a6419', ring: '#654810', topText: '#fbf1d6' },
+]
+
+/** The label's colours: always the same ones for the same artist. */
+function labelPalette(artist: string | undefined) {
+  if (!artist) return PLAIN_LABEL
+  let sum = 0
+  for (const char of artist.toLowerCase()) sum = (sum * 31 + char.codePointAt(0)!) >>> 0
+  return ARTIST_LABELS[sum % ARTIST_LABELS.length]
+}
+
+function fitLine(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text
+  let end = text.length
+  while (end > 1 && ctx.measureText(`${text.slice(0, end).trimEnd()}…`).width > maxWidth) {
+    end -= 1
+  }
+  return `${text.slice(0, Math.max(1, end)).trimEnd()}…`
+}
+
+function wrapTitleLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const lines: string[] = []
+  let current = words[0]
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+    } else {
+      lines.push(current)
+      current = words[i]
+      if (lines.length === 1) {
+        const rest = [current, ...words.slice(i + 1)].join(' ')
+        lines.push(fitLine(ctx, rest, maxWidth))
+        return lines
+      }
     }
-    disc(c, '#b8432c')
-    // The lower half cream, so the turning shows from across the room.
-    ctx.fillStyle = '#efe2c6'
+  }
+  lines.push(fitLine(ctx, current, maxWidth))
+  return lines
+}
+
+function paintVinylLabel(ctx: CanvasRenderingContext2D, w: number, info: VinylLabelInfo) {
+  const c = w / 2
+  const palette = labelPalette(info.artist)
+  const disc = (r: number, fill: string) => {
+    ctx.fillStyle = fill
     ctx.beginPath()
-    ctx.arc(c, c, c * 0.93, 0, Math.PI)
+    ctx.arc(c, c, r, 0, Math.PI * 2)
     ctx.fill()
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#f6ead0'
-    ctx.font = '700 62px Georgia, serif'
+  }
+  ctx.clearRect(0, 0, w, w)
+  disc(c, palette.top)
+  // The lower half cream, so the turning shows from across the room.
+  ctx.fillStyle = '#efe2c6'
+  ctx.beginPath()
+  ctx.arc(c, c, c * 0.93, 0, Math.PI)
+  ctx.fill()
+  ctx.textAlign = 'center'
+  ctx.fillStyle = palette.topText
+
+  if (info.artist) {
+    const artistUpper = info.artist.toUpperCase()
+    ctx.font = artistUpper.length > 8 ? '700 34px Georgia, serif' : '700 58px Georgia, serif'
+    ctx.fillText(fitLine(ctx, artistUpper, 330), c, c - 90)
+    ctx.font = '500 20px Georgia, serif'
+    ctx.fillText('SOFTLAB · STEREO', c, c - 50)
+  } else {
+    ctx.font = '700 58px Georgia, serif'
     ctx.fillText('SOFTLAB', c, c - 92)
     ctx.font = '500 22px Georgia, serif'
     ctx.fillText('RECORDS · STEREO', c, c - 54)
-    ctx.fillStyle = '#3a2a22'
-    ctx.font = '600 26px Georgia, serif'
-    ctx.fillText('SIDE A', c - 150, c + 50)
-    ctx.fillText('33⅓', c + 150, c + 50)
-    ctx.font = 'italic 600 30px Georgia, serif'
-    ctx.fillText('Night Shift', c, c + 100)
-    ctx.font = '400 20px Georgia, serif'
-    ctx.fillText('1. Ambient Focus', c, c + 136)
-    ctx.fillText('2. Rain on Glass', c, c + 162)
-    ctx.fillText('3. Espresso Late', c, c + 188)
-    disc(30, '#8f3322')
-    disc(9, '#0c0c0d')
+  }
+
+  ctx.fillStyle = '#3a2a22'
+  ctx.font = '600 25px Georgia, serif'
+  ctx.fillText('SIDE A', c - 150, c + 48)
+  ctx.fillText('33⅓', c + 150, c + 48)
+
+  if (info.title) {
+    ctx.font = 'italic 600 28px Georgia, serif'
+    const lines = wrapTitleLines(ctx, info.title, 330)
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], c, c + 114)
+    } else if (lines.length >= 2) {
+      ctx.fillText(lines[0], c, c + 100)
+      ctx.fillText(lines[1], c, c + 134)
+    }
+    if (info.artist) {
+      ctx.font = '500 20px Georgia, serif'
+      ctx.fillStyle = '#634c3d'
+      ctx.fillText(fitLine(ctx, info.artist, 280), c, c + 174)
+    }
+  } else {
+    ctx.font = 'italic 600 26px Georgia, serif'
+    ctx.fillText('Night Shift', c, c + 112)
+    ctx.font = '400 19px Georgia, serif'
+    ctx.fillStyle = '#634c3d'
+    ctx.fillText('33⅓ RPM · STEREO', c, c + 148)
+  }
+
+  disc(30, palette.ring)
+  disc(9, '#0c0c0d')
+}
+
+function createLabelTexture(initial: VinylLabelInfo = {}) {
+  let current: VinylLabelInfo = initial
+  let lastKey = ''
+  const keyOf = (info: VinylLabelInfo) => `${info.artist ?? ''}|${info.title ?? ''}`
+  const map = texture(512, 512, (ctx, w) => {
+    lastKey = keyOf(current)
+    paintVinylLabel(ctx, w, current)
   })
+  const update = (next: VinylLabelInfo) => {
+    current = next
+    const nextKey = keyOf(next)
+    if (nextKey === lastKey) return
+    lastKey = nextKey
+    const canvas = map.image as HTMLCanvasElement | undefined
+    const ctx = canvas?.getContext?.('2d')
+    if (!canvas || !ctx) return
+    paintVinylLabel(ctx, canvas.width || 512, next)
+    map.needsUpdate = true
+  }
+  return { map, update }
+}
+
+export function setVinylLabel(record: T.Object3D, info: VinylLabelInfo): void {
+  const updater = record.userData.setLabel as ((next: VinylLabelInfo) => void) | undefined
+  updater?.(info)
 }
 
 /**
@@ -95,11 +203,13 @@ export function vinylRecord(radius: number, thick: number) {
   const vinyl = new T.Mesh(disc, new T.MeshPhysicalMaterial({
     color: '#0b0b0c', map: grooves, roughnessMap: grooves, roughness: 0.36, metalness: 0, specularIntensity: 0.7, anisotropy: 0.9, anisotropyRotation: Math.PI / 2,
   }))
-  const label = new T.Mesh(new T.CircleGeometry(LABEL * radius, 64), new T.MeshStandardMaterial({ map: labelTexture(), roughness: 0.75 }))
+  const labelTex = createLabelTexture()
+  const label = new T.Mesh(new T.CircleGeometry(LABEL * radius, 64), new T.MeshStandardMaterial({ map: labelTex.map, roughness: 0.75 }))
   label.rotation.x = -Math.PI / 2
   label.position.y = thick
   vinyl.receiveShadow = label.receiveShadow = true
   group.add(vinyl, label)
+  group.userData.setLabel = labelTex.update
   return group
 }
 

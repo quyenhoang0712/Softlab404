@@ -114,19 +114,37 @@ test('what is set by hand during a session outlives it, and a lamp’s brightnes
   assert.equal(loadRoomState().lighting.deskLampLevel, 0)
 })
 
-const audioNode = () => ({ gain: { value: 0 }, frequency: { value: 0 }, connect() {}, disconnect() {}, start() {}, stop() {} })
-class FakeAudioContext {
-  state = 'running'
-  createGain = audioNode
-  createOscillator = audioNode
-  createBiquadFilter = audioNode
-  close() { return Promise.resolve() }
+class FakeAudio {
+  volume = 1
+  loop = false
+  currentTime = 0
+  duration = 120
+  addEventListener() {}
+  removeEventListener() {}
+  pause() {}
+  play() { return Promise.resolve() }
 }
 
-test('work puts music on and off again, but leaves alone what was playing before it', t => {
+test('work puts music on and off again when tracks exist, and leaves alone what was playing before it', async t => {
   useStorage(t, memory())
-  Object.assign(globalThis.window, { AudioContext: FakeAudioContext, setInterval, clearInterval })
+  const origAudio = globalThis.Audio
+  const origURL = globalThis.URL
+  globalThis.Audio = FakeAudio
+  globalThis.URL = { createObjectURL: () => 'blob:focus-track', revokeObjectURL: () => {} }
+  t.after(() => {
+    musicEngine.stopAndCleanup()
+    globalThis.Audio = origAudio
+    globalThis.URL = origURL
+  })
+
   const playing = () => musicEngine.getSnapshot().playing
+  // Empty playlist: focus session does not flip playing on.
+  musicEngine.stopAndCleanup()
+  startTimer()
+  assert.equal(playing(), false)
+  resetTimer()
+
+  await musicEngine.addLocalFiles([{ name: 'FKJ - Ylang Ylang.mp3' }])
   startTimer()
   assert.equal(playing(), true)
   resetTimer()
@@ -136,7 +154,6 @@ test('work puts music on and off again, but leaves alone what was playing before
   startTimer()
   resetTimer()
   assert.equal(playing(), true)
-  musicEngine.stopAndCleanup()
 })
 
 test('a daypart that turns during a session sets the lamps it goes back to', t => {

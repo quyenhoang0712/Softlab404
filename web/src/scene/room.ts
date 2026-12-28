@@ -28,7 +28,7 @@ import { swingDoor } from './door'
 import { addHitbox, boundsIn, makeInteractive } from './hitbox'
 import { createMendFx } from './mendFx'
 import { carLamps, pcbLeds, plantDrops, pumpCones, releaseCones, solderRig, speakerCones, type CarLamps, type SolderRig, type SpeakerCone } from './roomEffects'
-import { disposeRecord, toneArm, vinylRecord, type ToneArm } from './recordPlayer'
+import { disposeRecord, setVinylLabel, toneArm, vinylRecord, type ToneArm, type VinylLabelInfo } from './recordPlayer'
 import { DRAWER_TRAVEL, type ChairPose, type RoomRig } from './roomMotion'
 
 export { makeMonitor } from './workstation'
@@ -322,7 +322,17 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   }
 
   // What turns while music plays: the built-in record, or the bought turntable's platter.
-  const turntable = { record: displays.record as T.Object3D, arm: null as ToneArm | null }
+  let currentLabel: VinylLabelInfo = {}
+  let loadedVinyl: T.Object3D | null = null
+  const turntable = {
+    record: displays.record as T.Object3D,
+    arm: null as ToneArm | null,
+    setLabel: (info: VinylLabelInfo) => {
+      currentLabel = info
+      setVinylLabel(displays.vinyl, info)
+      if (loadedVinyl) setVinylLabel(loadedVinyl, info)
+    },
+  }
   const platter = /^(plateau|tapis1|pointe)(_lambert1_0)?$/
   const { standIns } = equipment
   /** Where the desk lamp's light sits: in the bought lamp's shade once it is in, else the built-in one's. */
@@ -454,12 +464,15 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
         const vinyl = vinylRecord(radius, RECORD_THICK)
         vinyl.position.copy(centre).sub(pivot.position)
         pivot.add(vinyl)
+        loadedVinyl = vinyl
+        setVinylLabel(vinyl, currentLabel)
         const [needle, gimbal, tube] = ['arm-needle', 'arm-pivot', 'arm-tube'].map(name => prop.source.getObjectByName(name))
         if (needle && gimbal && tube) {
           turntable.arm = toneArm(prop.object, [needle, gimbal, tube], gimbal, needle, centre.setY(centre.y + RECORD_THICK), radius)
         }
         return () => {
           disposeRecord(vinyl)
+          if (loadedVinyl === vinyl) loadedVinyl = null
           turntable.record = displays.record
           turntable.arm = null
         }

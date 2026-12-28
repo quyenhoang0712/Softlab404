@@ -91,8 +91,9 @@ test('musicEngine prevents stale play() rejection from overwriting newer track s
 
   try {
     musicEngine.stopAndCleanup()
-    musicEngine.addLocalFiles([{ name: 'track1.mp3' }, { name: 'track2.mp3' }], 'local')
+    await musicEngine.addLocalFiles([{ name: 'FKJ - Ylang Ylang.mp3' }, { name: 'Toshiki Soejima - Life.mp3' }])
     const baseLen = musicEngine.getSnapshot().tracks.length
+    assert.equal(baseLen, 2)
     musicEngine.selectTrack(baseLen - 2, true)
     assert.equal(musicEngine.getSnapshot().playing, true)
     musicEngine.selectTrack(baseLen - 1, true)

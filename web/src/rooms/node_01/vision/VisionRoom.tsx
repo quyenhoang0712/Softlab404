@@ -238,7 +238,7 @@ function VisionRoomShell({
   }, [viewedObject])
   const showObject = useCallback((id: InteractiveId) => {
     if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
-    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock')) return
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable')) return
     setLookAt(id)
     setView(failed ? 'focused' : 'focusing')
   }, [controls, failed, openObject, setLookAt, setView])
@@ -406,6 +406,7 @@ function VisionRoomShell({
   }, [])
 
   useEffect(() => {
+    void musicEngine.hydrate()
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
       if (pipBatteryPeekTimerRef.current) window.clearTimeout(pipBatteryPeekTimerRef.current)
@@ -845,6 +846,24 @@ function VisionRoomShell({
           : 'is-preloading'
 
   const music = useSyncExternalStore(musicEngine.subscribe, musicEngine.getSnapshot)
+  const musicAudible = music.playing && !music.muted && music.volume > 0
+  const handleHudMusicToggle = () => {
+    if (musicAudible) {
+      musicEngine.togglePlay()
+      return
+    }
+    if (music.playing) {
+      if (music.muted) musicEngine.setMuted(false)
+      if (music.volume <= 0) musicEngine.setVolume(0.55)
+      return
+    }
+    if (music.tracks.length === 0) {
+      showRoomToast(lang === 'vi' ? 'Thêm nhạc để nghe' : 'Add music to listen')
+      return
+    }
+    if (music.muted) musicEngine.setMuted(false)
+    musicEngine.togglePlay()
+  }
   useEffect(() => {
     const started = music.playing && !prevMusicPlayingRef.current
     prevMusicPlayingRef.current = music.playing
@@ -896,12 +915,12 @@ function VisionRoomShell({
           <button
             type="button"
             className="ui-btn ui-btn--secondary ui-btn--icon hud-music-btn"
-            aria-pressed={music.playing}
-            onClick={() => musicEngine.togglePlay()}
-            title={music.playing ? t.room.musicOff : t.room.musicOn}
-            aria-label={music.playing ? t.room.musicOff : t.room.musicOn}
+            aria-pressed={musicAudible}
+            onClick={handleHudMusicToggle}
+            title={musicAudible ? t.room.musicOff : t.room.musicOn}
+            aria-label={musicAudible ? t.room.musicOff : t.room.musicOn}
           >
-            {music.playing ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
+            {musicAudible ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
           </button>
           <div className="ui-segmented hud-lang-switch" role="group" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button

@@ -2391,6 +2391,268 @@ button:disabled {
   cursor: default;
 }
 
+.object-view.is-turntable {
+  width: min(500px, calc(100% - 24px));
+}
+
+.turntable-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.turntable-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.turntable-now-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.turntable-now-title,
+.turntable-now-artist,
+.turntable-empty {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turntable-now-artist {
+  font-size: var(--text-xs);
+}
+
+.turntable-transport {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.turntable-volume {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.turntable-volume input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--popup-lit);
+}
+
+.turntable-playlist {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--popup-line);
+}
+
+.turntable-playlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.turntable-playlist-title {
+  margin: 0;
+  font: 600 var(--text-xs) var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.turntable-playlist-actions {
+  gap: 6px;
+}
+
+.turntable-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.turntable-notice {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.turntable-playlist-list {
+  display: grid;
+  gap: 10px;
+  max-height: min(260px, 34dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+
+.turntable-panel.is-compact .turntable-playlist-list {
+  max-height: min(172px, 24dvh);
+}
+
+.turntable-group {
+  display: grid;
+  gap: 4px;
+}
+
+.turntable-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 var(--text-xs) var(--font-mono);
+  color: var(--popup-lit);
+}
+
+.turntable-group-count {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.turntable-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turntable-tracks {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.turntable-track-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  transition: background-color 120ms;
+}
+
+.turntable-track-row:hover {
+  background: color-mix(in srgb, var(--popup-screen) 75%, transparent);
+}
+
+.turntable-track-row.is-active {
+  background: color-mix(in srgb, var(--popup-lit) 14%, var(--popup-screen));
+}
+
+.turntable-track-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.turntable-track-row.is-active .turntable-track-btn {
+  color: var(--popup-lit);
+  font-weight: 600;
+}
+
+.turntable-track-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.turntable-track-row.is-active .turntable-track-icon {
+  color: var(--popup-lit);
+}
+
+.turntable-track-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turntable-track-act {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.turntable-track-act:hover {
+  background: var(--popup-screen);
+  color: var(--text-primary);
+}
+
+/* The list scrolls and cuts at its edges: focus rings go inside, and a row brought into view brings its artist's name. */
+.turntable-playlist-list :is(button, input):focus-visible {
+  outline-offset: -2px;
+}
+
+.turntable-playlist-list .turntable-track-act {
+  scroll-margin: 28px 0 4px;
+}
+
+.turntable-edit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.turntable-panel .turntable-edit input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 3px 8px;
+  border: 1px solid var(--popup-line);
+  border-radius: 6px;
+  background: var(--popup-screen);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.turntable-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--popup-line) 65%, transparent);
+}
+
+.turntable-spotify-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.turntable-spotify-link:hover {
+  color: var(--popup-lit);
+}
+
 @media (max-width: 520px) {
   .object-view-status {
     min-height: 2.8em;
@@ -2531,7 +2793,8 @@ button:disabled {
   }
 
   /* 16px: any smaller and iOS zooms in on it. */
-  .popup-page input[type='text'] {
+  .popup-page input[type='text'],
+  .turntable-panel .turntable-edit input {
     min-height: 40px;
     font-size: 16px;
   }

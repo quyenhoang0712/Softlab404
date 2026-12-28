@@ -96,7 +96,8 @@ function isHeld(view: View, lookAt: InteractiveId) {
 /** How far into its song the music is, 0 to 1. */
 function played() {
   const { tracks, index, elapsed } = musicEngine.getSnapshot()
-  return elapsed / Math.max(1, tracks[index]?.durationSec ?? 1)
+  const dur = tracks[index]?.durationSec ?? 0
+  return dur > 0 ? Math.min(1, elapsed / dur) : 0
 }
 
 function SceneContent({
@@ -165,6 +166,10 @@ function SceneContent({
   const motion = useMemo(() => createRoomMotion(rig, performance.now() / 1000), [rig])
   const motionQuery = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
+  const currentTrack = useSyncExternalStore(musicEngine.subscribe, () => {
+    const snap = musicEngine.getSnapshot()
+    return snap.tracks[snap.index] ?? null
+  })
   const monitorParts = built.monitor
   // The sun looks at the middle of the room; the target is not in the scene, so its matrix is set here.
   const sunTarget = useMemo(() => {
@@ -207,6 +212,17 @@ function SceneContent({
     parts.buddy.setEmotion(pipEmotion)
     invalidate()
   }, [parts.buddy, pipEmotion, invalidate])
+  useEffect(() => {
+    parts.turntable.setLabel(
+      currentTrack
+        ? { title: currentTrack.title, artist: currentTrack.artist }
+        : {},
+    )
+    invalidate()
+  }, [parts.turntable, currentTrack, invalidate])
+  useEffect(() => {
+    invalidate()
+  }, [musicPlaying, invalidate])
   useEffect(() => {
     if (trackPipBubble) invalidate()
   }, [trackPipBubble, invalidate])

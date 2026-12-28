@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
-import { Pause, Play, Plus, SkipBack, SkipForward } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { track } from '../../../../analytics/events'
 import { TOPICS } from '../../../../config/libraryTopics'
 import { usePublicControls } from '../../../../config/publicControls'
@@ -12,7 +12,8 @@ import { useVision } from '../VisionContext'
 import { musicEngine } from '../workspaces/musicEngine'
 import { ModelCredits } from './ModelCredits'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
-import { loadVolume, saveVolume } from './volume'
+import { TurntablePanel } from './TurntablePanel'
+import { loadVolume } from './volume'
 
 const savedVolume = loadVolume()
 if (savedVolume !== null) musicEngine.setVolume(savedVolume)
@@ -75,33 +76,7 @@ function Tasks() {
 }
 
 function Music() {
-  const vi = useVision().lang === 'vi'
-  // The engine changes its state in place: subscribe to what is shown, which does change.
-  const playing = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
-  const volume = useSyncExternalStore(musicEngine.subscribe, () => (musicEngine.getSnapshot().muted ? 0 : musicEngine.getSnapshot().volume))
-  const song = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().tracks[musicEngine.getSnapshot().index])
-  return (
-    <>
-      <p className="popup-strong">{song.title}</p>
-      <p className="popup-muted">{song.artist}</p>
-      <div className="popup-row is-end">
-        <button type="button" className="popup-btn is-icon" onClick={() => musicEngine.stepTrack(-1)} aria-label={vi ? 'Bài trước' : 'Previous track'}>
-          <SkipBack size={14} aria-hidden="true" />
-        </button>
-        <button type="button" className="popup-btn is-icon is-primary" onClick={() => musicEngine.togglePlay()} aria-label={playing ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Phát' : 'Play')}>
-          {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-        </button>
-        <button type="button" className="popup-btn is-icon" onClick={() => musicEngine.stepTrack(1)} aria-label={vi ? 'Bài tiếp theo' : 'Next track'}>
-          <SkipForward size={14} aria-hidden="true" />
-        </button>
-        <input type="range" min={0} max={1} step={0.02} value={volume} onChange={e => {
-            musicEngine.setVolume(Number(e.target.value))
-            saveVolume(Number(e.target.value))
-          }}
-          aria-label={vi ? 'Âm lượng' : 'Volume'} />
-      </div>
-    </>
-  )
+  return <TurntablePanel showVolume />
 }
 
 const LAMPS = [

@@ -59,7 +59,7 @@ function turntable() {
   group.add(deck, record)
   group.userData.interactiveId = 'turntable'
   group.userData.reconEdges = 'bbox'
-  return { group, record }
+  return { group, record, vinyl }
 }
 
 /** The inside of a compartment in world space, between its shelves, side panels and back. */
@@ -133,7 +133,7 @@ export function shelfDisplays(
   const carAt = place(carDisplay, side, cell(side.width, 1, 0, 2, 0.1))
   lightAt(side, cell(side.width, 1, 0, 2, 0.32).setY(shelfLevels[3] - 0.1), 0.1)
 
-  const { group: deck, record } = turntable()
+  const { group: deck, record, vinyl } = turntable()
   deck.scale.setScalar(side.scale)
   const deckAt = place(deck, side, cell(side.width, 1, 0, 0, 0.0875))
   lightAt(side, cell(side.width, 1, 0, 0, 0.32).setY(shelfLevels[2] - 0.1), 0.1)
@@ -166,5 +166,5 @@ export function shelfDisplays(
       within: turntableSpace,
     },
   } satisfies Record<string, PropSlot>
-  return { record, lights, slots }
+  return { record, vinyl, lights, slots }
 }

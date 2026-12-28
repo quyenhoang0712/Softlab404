@@ -1,16 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Blocks, Pause, Play, Ungroup, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Blocks, Ungroup, X } from 'lucide-react'
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
 import { COMES_APART, FACES_YOU, INTERACTIVE_REGISTRY, type InteractiveId } from '../interactions'
 import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
-import { NEEDLE_S } from '../../../../scene/roomMotion'
-import { musicEngine } from '../workspaces/musicEngine'
+import { TurntablePanel } from './TurntablePanel'
 
 /**
- * What the screen shows while an object is held out of the room: the clock's small panel, or just the object's
- * name. `onCover` hears how much of the stage's bottom the panel takes, so the clock floats above it.
+ * What the screen shows while an object is held out of the room: a small panel (for the clock or turntable), or just
+ * the object's name. `onCover` hears how much of the stage's bottom the panel takes, so the object floats above it.
  */
 export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onClose, onCover }: {
   object: InteractiveId
@@ -26,13 +25,15 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
 }) {
   const { lang } = useVision()
   const clock = object === 'clock'
+  const turntable = object === 'turntable'
+  const hasPanel = clock || turntable
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
   const viewRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => {
     const view = viewRef.current
-    if (!clock || !view) return
+    if (!hasPanel || !view) return
     const measure = () => onCover(view.offsetHeight + bottom + 12)
     measure()
     const observer = new ResizeObserver(measure)
@@ -41,7 +42,7 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
       observer.disconnect()
       onCover(0)
     }
-  }, [clock, bottom, onCover])
+  }, [hasPanel, bottom, onCover])
 
   // As a dialog does: the keyboard goes to it, and back where it was.
   useEffect(() => {
@@ -70,29 +71,22 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
     </button>
   )
   return (
-    <section ref={viewRef} className={`object-view ${clock ? 'is-panel' : 'is-label'}`} style={{ bottom: bottom + 12 }} aria-labelledby="object-view-title">
-      {clock ? (
+    <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}`} style={{ bottom: bottom + 12 }} aria-labelledby="object-view-title">
+      {hasPanel ? (
         <>
           <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2>{close}</div>{hint}</header>
-          <Timer pipTalks={pipTalks} extra={takeApart} />
+          {clock ? (
+            <Timer pipTalks={pipTalks} extra={takeApart} />
+          ) : (
+            <div className="object-view-page">
+              <TurntablePanel compact useNeedleLeadIn />
+            </div>
+          )}
         </>
       ) : (
-        <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}{object === 'turntable' && <PlayRecord />}{close}</>
+        <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}{close}</>
       )}
     </section>
-  )
-}
-
-/** Music on or off: the record turns, the arm goes over, and the sound starts as the needle lands. */
-function PlayRecord() {
-  const { lang } = useVision()
-  const vi = lang === 'vi'
-  const playing = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
-  return (
-    <button type="button" className="object-view-action" onClick={() => musicEngine.togglePlay(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : NEEDLE_S)}>
-      {playing ? <Pause size={15} strokeWidth={1.75} aria-hidden="true" /> : <Play size={15} strokeWidth={1.75} aria-hidden="true" />}
-      {playing ? (vi ? 'Dừng nhạc' : 'Stop music') : (vi ? 'Phát nhạc' : 'Play music')}
-    </button>
   )
 }
 

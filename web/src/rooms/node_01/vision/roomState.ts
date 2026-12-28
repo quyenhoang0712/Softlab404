@@ -102,7 +102,8 @@ export function settleLamps(daypart: Daypart): void {
 function beginFocus(): Pick<RoomState, 'focus' | 'lighting'> {
   const { focus, lighting } = current
   if (focus) return { focus, lighting }
-  const startedMusic = !musicEngine.getSnapshot().playing
+  const snap = musicEngine.getSnapshot()
+  const startedMusic = !snap.playing && snap.tracks.length > 0
   if (startedMusic) musicEngine.togglePlay()
   return { focus: { lightingBefore: lighting, startedMusic }, lighting: { ...lighting, ...FOCUS_LIGHTING } }
 }

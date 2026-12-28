@@ -6,7 +6,7 @@ import {
   autocompleteDevCommand,
   executeDevCommand,
 } from '../src/rooms/node_01/vision/workspaces/devTerminalEngine.ts'
-import { BUILTIN_TRACKS, musicEngine } from '../src/rooms/node_01/vision/workspaces/musicEngine.ts'
+import { musicEngine } from '../src/rooms/node_01/vision/workspaces/musicEngine.ts'
 import { ROOM_01_RELEASES } from '../src/config/releases.ts'
 
 const { outputFiles } = await build({
@@ -75,26 +75,48 @@ test('dev terminal engine handles whitelisted commands, updated protocol outputs
   assert.ok(blocked.lines[0].text.includes('not in sandbox whitelist'))
 })
 
-test('musicEngine preserves playlist state, track selection, volume, and cleans up on stop', () => {
-  musicEngine.stopAndCleanup()
-  const initial = musicEngine.getSnapshot()
-  assert.equal(initial.tracks.length, BUILTIN_TRACKS.length)
-  assert.equal(initial.index, 0)
-  assert.equal(initial.playing, false)
+test('musicEngine preserves playlist state, track selection, volume, and cleans up on stop', async () => {
+  const origAudio = globalThis.Audio
+  const origURL = globalThis.URL
+  globalThis.Audio = class {
+    addEventListener() {}
+    removeEventListener() {}
+    pause() {}
+    play() { return Promise.resolve() }
+  }
+  globalThis.URL = { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} }
+  try {
+    musicEngine.stopAndCleanup()
+    const initial = musicEngine.getSnapshot()
+    assert.equal(initial.tracks.length, 0)
+    assert.equal(initial.index, -1)
+    assert.equal(initial.playing, false)
 
-  musicEngine.selectTrack(2, false)
-  assert.equal(musicEngine.getSnapshot().index, 2)
+    await musicEngine.addLocalFiles([
+      { name: 'FKJ - Ylang Ylang.mp3' },
+      { name: 'FKJ - Skyline.mp3' },
+      { name: 'Toshiki Soejima - Life.mp3' },
+    ])
+    assert.equal(musicEngine.getSnapshot().tracks.length, 3)
 
-  musicEngine.setVolume(0.75)
-  assert.equal(musicEngine.getSnapshot().volume, 0.75)
-  assert.equal(musicEngine.getSnapshot().muted, false)
+    musicEngine.selectTrack(2, false)
+    assert.equal(musicEngine.getSnapshot().index, 2)
 
-  musicEngine.toggleMute()
-  assert.equal(musicEngine.getSnapshot().muted, true)
+    musicEngine.setVolume(0.75)
+    assert.equal(musicEngine.getSnapshot().volume, 0.75)
+    assert.equal(musicEngine.getSnapshot().muted, false)
 
-  musicEngine.stopAndCleanup()
-  assert.equal(musicEngine.getSnapshot().index, 0)
-  assert.equal(musicEngine.getSnapshot().playing, false)
+    musicEngine.toggleMute()
+    assert.equal(musicEngine.getSnapshot().muted, true)
+
+    musicEngine.stopAndCleanup()
+    assert.equal(musicEngine.getSnapshot().tracks.length, 0)
+    assert.equal(musicEngine.getSnapshot().index, -1)
+    assert.equal(musicEngine.getSnapshot().playing, false)
+  } finally {
+    globalThis.Audio = origAudio
+    globalThis.URL = origURL
+  }
 })
 
 test('PipLongTermMemory learns Room 01 workspace visits, durations, transitions, gestures, preferences, and migrates legacy payloads', () => {
