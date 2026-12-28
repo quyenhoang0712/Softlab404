@@ -1029,6 +1029,8 @@ button:disabled {
 
 .lab {
   isolation: isolate;
+  /* Two fingers never zoom the page in here (usePinchZoom). */
+  touch-action: pan-x pan-y;
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -1327,14 +1329,32 @@ button:disabled {
   touch-action: none;
 }
 
+/* Up close to something, the display's live screen may lie past the canvas's edge: cut it there. */
+.lab:not(.view-room) .scene-viewport {
+  overflow: clip;
+}
+
 .scene-viewport canvas {
   display: block;
   cursor: grab;
   touch-action: none;
 }
 
+/* The room behind an object held out of it, blurred while it is (useHeldObject). */
+.scene-viewport .room-behind {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .scene-viewport canvas:active {
   cursor: grabbing !important;
+}
+
+.scene-viewport canvas.is-fixed {
+  cursor: default !important;
 }
 
 /* ── Minimal Cursor Tooltip for Direct 3D Object Hover ─────────────────── */
@@ -1649,66 +1669,13 @@ button:disabled {
   }
 }
 
-/* ==========================================================================
-   04. EXPANDED VISION WORKSPACE / WEBCAM STUDIO (<dialog>)
-   ========================================================================== */
-
-.camera-dialog {
-  box-sizing: border-box;
-  color: var(--cream);
-  width: min(860px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 14px;
-  background: linear-gradient(175deg, #29221C 0%, var(--espresso) 100%);
-  box-shadow: 0 24px 80px rgb(10 8 6 / 0.68);
-  overflow: auto;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.25s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .camera-dialog {
-    transform: translateY(8px) scale(0.985);
-  }
-}
-
-.camera-dialog[open] {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .camera-dialog[open] {
-    transform: translateY(0) scale(1);
-    @starting-style {
-      opacity: 0;
-      transform: translateY(8px) scale(0.985);
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .camera-dialog,
   .terminal-page,
   .terminal-window,
   .lab,
   .object-cursor-tooltip {
     transition-duration: 0.06s;
   }
-}
-
-.camera-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-.camera-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: rgb(20 16 13 / 0.8);
 }
 
 .camera-head,
@@ -1913,12 +1880,6 @@ button:disabled {
     font-size: 0.7rem;
   }
 
-  .camera-dialog {
-    width: calc(100% - 12px);
-    max-height: calc(100dvh - 12px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    border-radius: 12px;
-  }
-
   .camera-head {
     padding: 12px 14px;
     gap: 10px;
@@ -1957,9 +1918,6 @@ button:disabled {
 }
 
 @media (max-height: 530px) and (orientation: landscape) {
-  .camera-dialog {
-    width: min(620px, 95vw);
-  }
 
   .camera-head {
     padding: 10px 16px;
@@ -2042,23 +2000,6 @@ button:disabled {
   }
 }
 
-.ws-dialog {
-  width: min(820px, calc(100% - 24px));
-  max-height: min(88dvh, 760px);
-  padding: 0;
-  overscroll-behavior: contain;
-}
-
-.ws-dialog.ws-compact {
-  width: min(500px, calc(100% - 24px));
-  max-height: min(84dvh, 620px);
-}
-
-.ws-dialog.ws-wide {
-  width: min(1040px, calc(100% - 24px));
-  max-height: min(90dvh, 840px);
-}
-
 .room-action-toast {
   position: fixed;
   left: 50%;
@@ -2080,88 +2021,520 @@ button:disabled {
   max-width: calc(100% - 24px);
 }
 
-.ws-dialog.ws-terminal-shell {
-  background: var(--bg);
-  border-color: var(--border-strong);
-  overflow: visible;
+/* An object's popup: a browser window with one tab, over the dimmed room. */
+.popup,
+.object-view {
+  --popup-screen: #3a3128;
+  --popup-tile: #1c1915;
+  --popup-line: #3d372e;
+  --popup-lit: #d6c6a8;
 }
 
-.ws-shell {
-  display: flex;
-  flex-direction: column;
-  max-height: inherit;
-  min-height: 0;
-}
-
-.ws-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--border-soft);
-  background: rgb(33 28 23 / 0.85);
-}
-
-.ws-head-left {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.ws-path {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--success);
-  letter-spacing: 0.03em;
-}
-
-.ws-title {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+.popup {
+  box-sizing: border-box;
+  width: min(900px, calc(100vw - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-primary);
 }
 
-.ws-subtitle {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
+.popup::backdrop {
+  background: rgb(20 16 13 / 0.62);
+  backdrop-filter: blur(3px);
 }
 
-.ws-head-actions {
+@media (prefers-reduced-motion: no-preference) {
+  .popup[open] {
+    animation: popup-open 0.2s var(--ease-out);
+  }
+}
+
+@keyframes popup-open {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+.popup-window {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: min(520px, calc(100dvh - 48px));
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+  overflow: hidden;
+}
+
+.popup-strip {
+  flex: none;
+  display: flex;
+  padding: 8px 12px 0;
+  background: var(--popup-screen);
+}
+
+.popup-tab {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  min-width: 0;
+  padding: 4px 6px 4px 14px;
+  border-radius: 9px 9px 0 0;
+  background: var(--popup-tile);
 }
 
-.ws-back-btn {
+.popup-tab :is(h1, h2) {
+  margin: 0;
+  font: 500 var(--text-sm) var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-close {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
 }
 
-.ws-body {
-  padding: 18px 20px 22px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.popup-close:hover {
+  background: var(--popup-screen);
+}
+
+.popup-page {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  min-height: 0;
+  gap: 14px;
+  padding: 24px 28px 28px;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.ws-foot {
-  padding: 12px 20px;
-  border-top: 1px solid var(--border-soft);
-  background: rgb(23 20 16 / 0.72);
+.popup-page p {
+  margin: 0;
+}
+
+.popup-strong {
+  font-weight: 600;
+}
+
+.popup-muted {
+  color: var(--text-secondary);
+}
+
+.popup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.popup-row.is-spread {
+  justify-content: space-between;
+}
+
+.popup-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--popup-line);
+  border-radius: 7px;
+  background: var(--popup-screen);
+  color: var(--text-primary);
+  font: 500 var(--text-xs) var(--font-mono);
+  cursor: pointer;
+}
+
+.popup-btn:hover {
+  border-color: var(--text-secondary);
+}
+
+.popup-btn.is-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+}
+
+.popup-btn.is-primary,
+.popup-btn[aria-pressed='true'] {
+  border-color: var(--popup-lit);
+  background: var(--popup-lit);
+  color: var(--popup-tile);
+}
+
+.popup-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.popup-page input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border: 1px solid var(--popup-line);
+  border-radius: 7px;
+  background: var(--popup-screen);
+  color: inherit;
+  font: inherit;
+}
+
+.popup-page input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+}
+
+.popup-page input[type='range'],
+.popup-page input[type='checkbox'] {
+  accent-color: var(--popup-lit);
+}
+
+.popup-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.popup-time {
+  font-size: 1.7rem;
+  line-height: 1.1;
+}
+
+.popup-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popup-tasks label {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.popup-tasks span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.popup-tasks input:checked + span {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.popup-page form {
+  flex-wrap: nowrap;
+}
+
+.popup-library summary {
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.popup-library details > p {
+  padding: 2px 0 8px;
+  color: var(--text-secondary);
+}
+
+.popup-credits {
+  color: var(--text-secondary);
+}
+
+.popup-credits ul {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.popup-credits li {
+  padding: 3px 0;
+}
+
+.popup-credits a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.popup-credits-license {
+  margin-right: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+/* Up close to an object: the clock's panel at the bottom, or a name in the corner. The room behind stays clear. */
+.object-view {
+  position: absolute;
+  z-index: 30;
+  box-sizing: border-box;
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.object-view.is-panel {
+  left: 50%;
+  width: min(480px, calc(100% - 24px));
+  transform: translateX(-50%);
+}
+
+.object-view.is-label {
+  left: max(clamp(12px, 3.6vw, 56px), env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 9px 9px 16px;
+  border-radius: 16px;
+}
+
+.object-view.is-label h2 {
+  margin: 0;
+  font: 600 0.95rem/1.25 var(--font-sans);
+}
+
+.object-view-hint {
+  color: var(--text-secondary);
+  font: 400 var(--text-xs) var(--font-sans);
+}
+
+.object-view .popup-strip .object-view-hint {
+  align-self: center;
+  margin-left: auto;
+}
+
+.object-view-hint.is-part {
+  color: var(--popup-lit);
+  font-weight: 600;
+}
+
+.object-view .popup-strip .object-view-hint {
+  padding: 0 6px 8px 12px;
+}
+
+.object-view-name {
+  display: grid;
+  gap: 2px;
+  min-width: 9.5rem;
+}
+
+.object-view-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px 0 13px;
+  border: 1px solid color-mix(in srgb, var(--popup-lit) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--popup-lit) 12%, transparent);
+  color: var(--popup-lit);
+  font: 600 var(--text-sm) var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms, color 160ms, transform 160ms;
+}
+
+.object-view-action:hover {
+  background: var(--popup-lit);
+  color: var(--popup-tile);
+}
+
+.object-view-action:active {
+  transform: scale(0.97);
+}
+
+/* At the far end of the clock's row of buttons. */
+.popup-row > .object-view-action {
+  min-height: 32px;
+  margin-left: auto;
+}
+
+
+.object-view-page {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+/* Two lines kept free where a line of PIP's wraps, so the panel, and the camera with it, holds still. */
+.object-view-status {
+  margin: 0;
+  min-height: 1.4em;
+}
+
+.object-view .popup-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 520px) {
+  .object-view-status {
+    min-height: 2.8em;
+  }
+}
+
+/* The lamps' popup leaves the room in sight, and clear. */
+.popup.is-lights {
+  width: min(360px, calc(100vw - 48px));
+  margin-right: 24px;
+}
+
+.popup.is-lights::backdrop {
+  background: rgb(20 16 13 / 0.2);
+  backdrop-filter: none;
+}
+
+.popup.is-lights .popup-window {
+  height: auto;
+  max-height: calc(100dvh - 48px);
+}
+
+.popup.is-lights .popup-page {
+  padding: 16px;
+}
+
+.popup-lamps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popup-lamps li {
+  padding: 10px 12px;
+  border: 1px solid var(--popup-line);
+  border-radius: 9px;
+}
+
+.popup-lamps li[aria-current] {
+  border-color: var(--popup-lit);
+  background: var(--popup-screen);
+}
+
+.popup-lamp-switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.popup-lamp-switch input {
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--text-secondary);
+  border-radius: 11px;
+  background: var(--popup-tile);
+  cursor: pointer;
+}
+
+.popup-lamp-switch input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--dur-fast);
+}
+
+.popup-lamp-switch input:checked {
+  border-color: var(--popup-lit);
+  background: var(--popup-lit);
+}
+
+.popup-lamp-switch input:checked::before {
+  background: var(--popup-tile);
+  transform: translateX(18px);
+}
+
+.popup-lamp-level {
+  min-width: 4ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+/* A phone, either way up: the whole screen. */
+@media (max-width: 760px), (max-height: 520px) {
+  .popup.is-lights {
+    width: 100%;
+    margin: 0;
+  }
+
+  .popup.is-lights .popup-window {
+    height: 100%;
+    max-height: none;
+  }
+
+  .popup {
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+  }
+
+  .popup-window {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .popup-strip {
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+
+  .popup-close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .popup-page {
+    padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .popup-btn {
+    min-height: 40px;
+  }
+
+  .popup-btn.is-icon {
+    width: 44px;
+  }
+
+  /* 16px: any smaller and iOS zooms in on it. */
+  .popup-page input[type='text'] {
+    min-height: 40px;
+    font-size: 16px;
+  }
 }
 
 .ws-muted {
@@ -2169,37 +2542,6 @@ button:disabled {
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: 1.55;
-}
-
-@media (max-width: 760px) {
-  .ws-dialog,
-  .ws-dialog.ws-compact,
-  .ws-dialog.ws-wide {
-    width: calc(100% - 12px);
-    max-height: calc(100dvh - 14px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    border-radius: var(--radius-lg);
-  }
-
-  .ws-head {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 12px 14px;
-    gap: 8px 10px;
-  }
-
-  .ws-head-actions {
-    margin-left: auto;
-  }
-
-  .ws-close-label {
-    display: none;
-  }
-
-  .ws-body {
-    padding: 14px;
-    gap: 12px;
-  }
 }
 
 /* ── Softlab Mobile UX V2 (Keyboard Safe, Interaction Dock, Mobile Layout) ── */

@@ -37,6 +37,10 @@ export function useRoomLighting({
   const barLightRef = useRef<T.PointLight>(null)
 
   const { lightBarOn, deskLampOn, benchLampOn, warmth, brightness } = vision.lighting
+  // Each lamp as bright as it was set, dark when off.
+  const lamp = deskLampOn ? vision.lighting.deskLampLevel : 0
+  const bar = lightBarOn ? vision.lighting.lightBarLevel : 0
+  const bench = benchLampOn ? vision.lighting.benchLampLevel : 0
   const mood = roomLight[vision.daypart]
   // The lamps pool warmer and stronger on the desk and the bench as the light outside goes.
   const evening = isEvening(vision.daypart)
@@ -46,10 +50,10 @@ export function useRoomLighting({
   // Each lamp fades in and out (RoomMotion); the first setting is taken at once.
   const lampsSetRef = useRef(false)
   useLayoutEffect(() => {
-    motion.setLamps({ lamp: deskLampOn ? 1 : 0, bar: lightBarOn ? 1 : 0, bench: benchLampOn ? 1 : 0 }, !lampsSetRef.current)
+    motion.setLamps({ lamp, bar, bench }, !lampsSetRef.current)
     lampsSetRef.current = true
     invalidate()
-  }, [motion, deskLampOn, lightBarOn, benchLampOn, invalidate])
+  }, [motion, lamp, bar, bench, invalidate])
   // The desk lamp points at the desk from the built-in lamp's head; the bought lamp moves it (useRoomResources).
   useLayoutEffect(() => {
     if (lampLightRef.current) aimDeskLamp(lampLightRef.current, deskLampHead)

@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject, type RefObject } from 'react'
 import type * as T from 'three'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
+import { formatRemaining, isCounting, timeLeft } from '../rooms/node_01/vision/focusSession'
 import type { makeRoom } from './room'
 import { reducedMotion, type PipScreenMeta } from './roomView'
 
@@ -19,6 +20,7 @@ export function useRoomAmbient({
   pipMetaRef,
   buddyLiveRef,
   invalidate,
+  drawSoon,
 }: {
   visible: boolean
   paused: boolean
@@ -27,37 +29,40 @@ export function useRoomAmbient({
   pipMetaRef: RefObject<PipScreenMeta>
   buddyLiveRef: MutableRefObject<boolean>
   invalidate: () => void
+  /** A frame for what moves by itself (useSteadyFrames). */
+  drawSoon: () => void
 }) {
   const { clockFace, steamGroup, canopies, statusLedMat, updateWindow, laptopScreenCtrl } = parts
 
-  // Live retro flip clock update (paused while room is hidden/paused or tab inactive)
+  // The flip clock: the time, or the timer's count while there is one. It goes on behind an object's popup.
+  const { timer } = vision
+  const clockStops = !visible || (paused && vision.openedObject === null)
   useEffect(() => {
-    if (!visible || paused) return
-    let lastStamp = ''
+    if (clockStops) return
+    let shownText = ''
     const tick = () => {
       if (document.hidden) return
-      const now = new Date()
-      const stamp = `${vision.clock24h ? '24' : '12'}:${now.getHours()}:${now.getMinutes()}`
-      if (stamp !== lastStamp) {
-        lastStamp = stamp
-        clockFace.update(vision.clock24h)
-        invalidate()
-      }
+      const text = isCounting(timer)
+        ? formatRemaining(timeLeft(timer))
+        : new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      if (text === shownText) return
+      shownText = text
+      clockFace.show(text)
+      invalidate()
     }
     tick()
-    const timer = window.setInterval(tick, 1000)
+    const id = window.setInterval(tick, 250)
     document.addEventListener('visibilitychange', tick)
     return () => {
-      window.clearInterval(timer)
+      window.clearInterval(id)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [clockFace, vision.clock24h, visible, paused, invalidate])
+  }, [clockFace, timer, clockStops, invalidate])
 
   // Unified low-frequency ambient micro-animation loop (~15 Hz, zero per-frame allocations).
-  // Pauses completely when room is hidden, paused, decorativePaused, reduced-motion, or tab hidden.
+  // Pauses completely when room is hidden, paused, reduced-motion, or tab hidden.
   useEffect(() => {
-    if (!visible || paused || vision.decorativePaused || reducedMotion()) {
-      steamGroup.visible = !vision.decorativePaused
+    if (!visible || paused || reducedMotion()) {
       canopies.forEach(c => { c.rotation.set(0, 0, 0) })
       statusLedMat.emissiveIntensity = 0.75
       updateWindow(vision.daypart, 0)
@@ -66,7 +71,6 @@ export function useRoomAmbient({
       invalidate()
       return
     }
-    steamGroup.visible = true
     buddyLiveRef.current = true
     let tickCount = 0
     const startMs = performance.now()
@@ -108,7 +112,7 @@ export function useRoomAmbient({
         laptopScreenCtrl.update(step, pipMetaRef.current)
       }
 
-      invalidate()
+      drawSoon()
     }, 66)
     return () => {
       window.clearInterval(timer)
@@ -117,7 +121,6 @@ export function useRoomAmbient({
   }, [
     visible,
     paused,
-    vision.decorativePaused,
     vision.daypart,
     steamGroup,
     canopies,
@@ -127,5 +130,6 @@ export function useRoomAmbient({
     pipMetaRef,
     buddyLiveRef,
     invalidate,
+    drawSoon,
   ])
 }

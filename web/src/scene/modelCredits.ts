@@ -9,9 +9,8 @@ export interface ModelCredit {
 }
 
 /**
- * Sources of the bought models. Every CC BY one must be credited where visitors can see it; no page shows
- * them since the Deployment Journal was removed, so the notebook's next popup has to. Authors, licences
- * and links come from each file's own glTF metadata.
+ * Sources of the bought models, shown in the bookshelf's popup: every CC BY one must be credited where
+ * visitors can see it. Authors, licences and links come from each file's own glTF metadata.
  */
 export const MODEL_CREDITS: readonly ModelCredit[] = [
   { file: 'office_monitor__workstation_monitor.glb', model: 'Office Monitor / Workstation Monitor', author: 'DatSketch', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/office-monitor-workstation-monitor-6a7b0147890242418a49f6db26657ab4' },
@@ -20,7 +19,7 @@ export const MODEL_CREDITS: readonly ModelCredit[] = [
   // Source not confirmed yet: both files were optimised with glTF-Transform, which dropped their
   // glTF metadata (no author, licence or link left in them), and no record of where they came from
   // is in the repository. Until one is confirmed they carry no author, licence or link, and the
-  // credit is to say "source being verified"; fill in all three together once it is.
+  // popup says "source being verified"; fill in all three together once it is.
   { file: 'macbook/source/ASSET.glb', model: 'MacBook' },
   { file: 'mac-studio/source/mac studio2.glb', model: 'Mac Studio' },
   { file: 'turntable.glb', model: 'Turntable', author: 'Mazou', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/turntable-f4a60d727e6c47818f71f312c5b9f78b' },
@@ -30,4 +29,7 @@ export const MODEL_CREDITS: readonly ModelCredit[] = [
   { file: 'snake_plant_in_pot__game-ready_3d_model.glb', model: 'Snake Plant in Pot', author: 'CHEN', license: 'CC BY-NC-ND 4.0', url: 'https://sketchfab.com/3d-models/snake-plant-in-pot-game-ready-3d-model-aee11e6a64644d3691a1a4fbe47323ef' },
   { file: 'desk_lamp.glb', model: 'Desk lamp', author: 'KaramellGlass', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/desk-lamp-7377ec591df04445a1aae370017aaa13' },
   { file: 'porsche_911.glb', model: 'Porsche 911', author: 'Arslon.Aminboyv', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/porsche-911-b142254332b14f38ba61f44fcec8d54a' },
+  { file: 'keyboard.glb', model: 'Keyboard', author: 'Scarecrow_original', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/keyboard-a36310c1988c4b7abaa63443fcf73b81' },
+  { file: 'computermouse.glb', model: 'Computer mouse A4Tech bloody V7', author: 'Prokyovec', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/computer-mouse-a4tech-bloody-v7-69e3f3ec5cc44b14afaa85c53db09c1f' },
+  { file: 'electricguitar.glb', model: 'Electric Guitar', author: 'Flow Studio', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/electric-guitar-9b7e233ca9674fcfa1995a9b846d4a4f' },
 ]

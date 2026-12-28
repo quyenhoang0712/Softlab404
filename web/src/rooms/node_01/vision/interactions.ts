@@ -29,6 +29,7 @@ export type InteractiveId =
   | 'snake-plant'
   | 'desk-drawer'
   | 'office-chair'
+  | 'electric-guitar'
 
 /** The lab's hands-on stations: each has a workspace of its own. */
 export type StationWorkspaceId =
@@ -88,6 +89,7 @@ export type InteractiveIconName =
   | 'plant'
   | 'drawer'
   | 'chair'
+  | 'guitar'
 
 export interface InteractiveMeta {
   id: InteractiveId
@@ -110,10 +112,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 100,
     name: { en: 'Main Display', vi: 'Màn hình chính' },
     description: {
-      en: 'Opens Vision Studio',
-      vi: 'Mở Vision Studio',
+      en: 'Coming soon',
+      vi: 'Sắp có',
     },
-    tooltip: { en: 'Open Vision Studio', vi: 'Mở Vision Studio' },
+    tooltip: { en: 'Open Main Display', vi: 'Mở Màn hình chính' },
   },
   bookshelf: {
     id: 'bookshelf',
@@ -123,10 +125,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 90,
     name: { en: 'Bookshelf', vi: 'Kệ sách' },
     description: {
-      en: 'Opens the Vision Library · 11 study modules',
-      vi: 'Mở Thư viện thị giác · 11 chuyên đề',
+      en: 'Opens the Library · 11 study modules',
+      vi: 'Mở Thư viện · 11 chuyên đề',
     },
-    tooltip: { en: 'Open Vision Library', vi: 'Mở Thư viện thị giác' },
+    tooltip: { en: 'Open Library', vi: 'Mở Thư viện' },
   },
   macbook: {
     id: 'macbook',
@@ -136,10 +138,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 85,
     name: { en: 'MacBook & PIP', vi: 'MacBook & PIP' },
     description: {
-      en: 'Opens the PIP Terminal',
-      vi: 'Mở PIP Terminal',
+      en: 'PIP: battery and voice',
+      vi: 'PIP: pin và tiếng nói',
     },
-    tooltip: { en: 'Open PIP Terminal', vi: 'Mở PIP Terminal' },
+    tooltip: { en: 'Open PIP', vi: 'Mở PIP' },
   },
   compute_node: {
     id: 'compute_node',
@@ -149,10 +151,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 80,
     name: { en: 'Mac Studio', vi: 'Mac Studio' },
     description: {
-      en: 'Opens Vehicle Vision · 3D perception study',
-      vi: 'Mở Thị giác xe · khảo sát mô hình 3D',
+      en: 'Coming soon',
+      vi: 'Sắp có',
     },
-    tooltip: { en: 'Open Vehicle Vision', vi: 'Mở Thị giác xe' },
+    tooltip: { en: 'Open Mac Studio', vi: 'Mở Mac Studio' },
   },
   lighting_lamp: {
     id: 'lighting_lamp',
@@ -162,10 +164,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 72,
     name: { en: 'Desk Lamp', vi: 'Đèn bàn' },
     description: {
-      en: 'Lighting preset',
-      vi: 'Chỉnh ánh sáng',
+      en: 'Opens Lights: switch and brightness',
+      vi: 'Mở Đèn: công tắc và độ sáng',
     },
-    tooltip: { en: 'Lighting preset', vi: 'Chỉnh ánh sáng' },
+    tooltip: { en: 'Open Lights', vi: 'Mở Đèn' },
   },
   speakers: {
     id: 'speakers',
@@ -189,10 +191,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     minZoomRatio: 0.78,
     name: { en: 'Flip Clock', vi: 'Đồng hồ bàn' },
     description: {
-      en: 'Local time',
-      vi: 'Giờ thực tế',
+      en: 'The time, and a Pomodoro timer',
+      vi: 'Xem giờ và đếm giờ Pomodoro',
     },
-    tooltip: { en: 'Local time', vi: 'Giờ thực tế' },
+    tooltip: { en: 'Pomodoro timer', vi: 'Đếm giờ Pomodoro' },
   },
   lighting_bar: {
     id: 'lighting_bar',
@@ -206,7 +208,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       en: 'Task lighting',
       vi: 'Ánh sáng bàn',
     },
-    tooltip: { en: 'Task lighting', vi: 'Ánh sáng bàn' },
+    tooltip: { en: 'Open Lights', vi: 'Mở Đèn' },
   },
   notebook: {
     id: 'notebook',
@@ -217,10 +219,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     minZoomRatio: 0.82,
     name: { en: 'Notebook', vi: 'Sổ tay' },
     description: {
-      en: 'Project changelog',
-      vi: 'Nhật ký dự án',
+      en: 'Opens the task list',
+      vi: 'Mở Bảng việc',
     },
-    tooltip: { en: 'Project changelog', vi: 'Nhật ký dự án' },
+    tooltip: { en: 'Open Tasks', vi: 'Mở Bảng việc' },
   },
   coffee: {
     id: 'coffee',
@@ -231,10 +233,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     minZoomRatio: 0.82,
     name: { en: 'Coffee', vi: 'Cà phê' },
     description: {
-      en: 'Quiet pause',
-      vi: 'Khoảng nghỉ nhẹ',
+      en: 'A mug of hot coffee',
+      vi: 'Cốc cà phê nóng',
     },
-    tooltip: { en: 'Quiet pause', vi: 'Khoảng nghỉ nhẹ' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   turntable: {
     id: 'turntable',
@@ -244,10 +246,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 62,
     name: { en: 'Vinyl Turntable', vi: 'Mâm đĩa than' },
     description: {
-      en: 'Background music player',
-      vi: 'Trình phát nhạc nền',
+      en: 'A record player: it turns while music plays',
+      vi: 'Mâm đĩa quay theo nhạc',
     },
-    tooltip: { en: 'Open music player', vi: 'Mở trình phát nhạc' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   'robot-arm': {
     id: 'robot-arm',
@@ -260,7 +262,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       en: 'Four-joint desktop arm: servos and reach',
       vi: 'Tay máy 4 khớp: servo và tầm với',
     },
-    tooltip: { en: 'Robotic arm station', vi: 'Trạm tay máy robot' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   'pcb-bench': {
     id: 'pcb-bench',
@@ -325,7 +327,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       en: 'Glass board of research notes',
       vi: 'Bảng kính ghi chú nghiên cứu AI',
     },
-    tooltip: { en: 'Research notes', vi: 'Ghi chú nghiên cứu' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   pegboard: {
     id: 'pegboard',
@@ -364,7 +366,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       en: 'Scale model on the bookcase',
       vi: 'Mô hình tỉ lệ trên kệ sách',
     },
-    tooltip: { en: 'Scale model', vi: 'Mô hình tỉ lệ' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   'lab-door': {
     id: 'lab-door',
@@ -390,7 +392,7 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       en: 'Light over the lab bench',
       vi: 'Đèn chiếu sáng bàn lab',
     },
-    tooltip: { en: 'Bench light on / off', vi: 'Bật / tắt đèn bàn lab' },
+    tooltip: { en: 'Open Lights', vi: 'Mở Đèn' },
   },
   'bench-notebook': {
     id: 'bench-notebook',
@@ -426,10 +428,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 22,
     name: { en: 'Snake Plant', vi: 'Cây lưỡi hổ' },
     description: {
-      en: 'A floor plant by the door: give it some water',
-      vi: 'Cây đứng cạnh cửa: tưới cho nó chút nước',
+      en: 'A floor plant by the door',
+      vi: 'Cây đứng cạnh cửa',
     },
-    tooltip: { en: 'Water the plant', vi: 'Tưới cây' },
+    tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
   'desk-drawer': {
     id: 'desk-drawer',
@@ -457,6 +459,19 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     },
     tooltip: { en: 'Turn the chair', vi: 'Xoay ghế' },
   },
+  'electric-guitar': {
+    id: 'electric-guitar',
+    workspace: 'room_action',
+    icon: 'guitar',
+    anchor: [-3.1, 0.6, 1.06],
+    priority: 24,
+    name: { en: 'Electric Guitar', vi: 'Đàn guitar' },
+    description: {
+      en: 'On its stand by the record shelf: click for a chord',
+      vi: 'Dựng trên giá cạnh kệ đĩa than: bấm để gảy một hợp âm',
+    },
+    tooltip: { en: 'Play a chord', vi: 'Gảy đàn' },
+  },
   hidden_archive: {
     id: 'hidden_archive',
     workspace: 'hidden_archive',
@@ -470,6 +485,39 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     },
     tooltip: { en: 'Hidden archive', vi: 'Kho ghi chú ẩn' },
   },
+}
+
+/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock, with its timer in a small panel, and things just to look at. */
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['clock', 'coffee', 'porsche-911', 'robot-arm', 'snake-plant', 'turntable', 'whiteboard'])
+
+/** Of these, what does not turn: it comes out facing the visitor, to be read. */
+export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['whiteboard'])
+
+/** What the camera moves up to when clicked: it stays where it stands, with only its name and a close button over it. */
+export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
+
+/** What can be taken apart. The plant is one mesh, and its licence allows no derivatives. */
+export const COMES_APART: ReadonlySet<InteractiveId> = new Set(['clock', 'porsche-911', 'robot-arm'])
+
+/** Decoration, and things that act on the spot (the chair turns, the blind and the drawer move): a click opens no popup. */
+export const NO_POPUP: ReadonlySet<InteractiveId> = new Set([
+  'porsche-911', 'snake-plant', 'office-chair', 'window-blind', 'desk-drawer', 'coffee', 'electric-guitar',
+])
+
+/** What a popup can hold. */
+export type PanelId = 'tasks' | 'music' | 'lights' | 'pip' | 'library'
+
+/** The objects whose popup has something in it; the popup of any other is still empty. */
+export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
+  notebook: 'tasks',
+  'bench-notebook': 'tasks',
+  speakers: 'music',
+  lighting_lamp: 'lights',
+  lighting_bar: 'lights',
+  'bench-lamp': 'lights',
+  macbook: 'pip',
+  'pip-dock': 'pip',
+  bookshelf: 'library',
 }
 
 export const INTERACTIVE_LIST: readonly InteractiveMeta[] = Object.values(INTERACTIVE_REGISTRY)
@@ -529,7 +577,7 @@ export function buildMobileDockItems(): DockItem[] {
       key: 'enter_computer',
       kind: 'studio',
       icon: 'monitor',
-      label: { en: 'Vision Studio', vi: 'Vision Studio' },
+      label: { en: 'Main Display', vi: 'Màn hình chính' },
       workspace: 'vision_workspace',
     },
     {

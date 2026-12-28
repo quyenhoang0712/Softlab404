@@ -1,6 +1,6 @@
 # SoftLab
 
-SoftLab là một căn phòng 3D ấm áp chạy ngay trong trình duyệt: nơi bạn vào ngồi làm việc, nghe nhạc, đổi ánh sáng và tò mò khám phá các món đồ thí nghiệm trong phòng (Computer Vision, vi mạch, AI cục bộ). Mở Terminal trên trang và gõ `join lab` để bước vào phòng `01 / lab`: xoay, zoom và bấm vào đồ vật để mở các công cụ bằng chuột hoặc cảm ứng. Bấm vào màn hình chính để mở **Vision Studio**, nơi webcam nhận diện cử chỉ tay theo thời gian thực: chỉ tay, chụm ngón và tia điện nối hai tay.
+SoftLab là một căn phòng 3D ấm áp chạy ngay trong trình duyệt: nơi bạn vào ngồi làm việc, nghe nhạc, đổi ánh sáng và tò mò khám phá các món đồ thí nghiệm trong phòng (Computer Vision, vi mạch, AI cục bộ). Mở Terminal trên trang và gõ `join lab` để bước vào phòng `01 / lab`: xoay, zoom và bấm vào đồ vật bằng chuột hoặc cảm ứng để mở popup của món đó: việc cần làm, đồng hồ Pomodoro, nhạc, đèn, PIP, thư viện. Trên trình duyệt không có WebGL, phòng mở **Vision Studio** thay thế, nơi webcam nhận diện cử chỉ tay theo thời gian thực: chỉ tay, chụm ngón và tia điện nối hai tay.
 
 <!-- TODO: thêm ảnh chụp / GIF -->
 
@@ -34,6 +34,25 @@ npm test                    # test server
 npm test --prefix web       # test frontend
 npm run build --prefix web  # build production vào web/dist
 ```
+
+## Model 3D
+
+File trong `web/public/models/` đã được nén bằng [glTF Transform](https://gltf-transform.dev) (meshopt, texture WebP tối đa 1024 px), kèm giảm lưới rất nhẹ. Nguồn và giấy phép ghi ở `web/src/scene/modelCredits.ts`. Liệt kê dung lượng: `npm run models:sizes --prefix web`.
+
+| File | File gốc | Sau khi nén |
+| --- | --- | --- |
+| `keyboard.glb` | 10,35 MB | 0,17 MB |
+| `computermouse.glb` | 6,90 MB | 0,42 MB |
+| `electricguitar.glb` | 34,74 MB | 0,95 MB |
+
+```sh
+npx @gltf-transform/cli optimize goc.glb ra.glb --compress meshopt --texture-compress webp --texture-size 1024 \
+  --join false --flatten false --instance false --palette false --simplify-ratio 0 --simplify-error 0.0005
+```
+
+Bốn model quá dày so với cỡ của chúng trong phòng được giảm lưới thêm bằng `web/scripts/simplify-model.mjs` (cách dùng ghi ở đầu file): MacBook 143k → 17k tam giác, Mac Studio 136k → 23k, chuột 66k → 36k, đàn 65k → 38k.
+
+Riêng cây đàn: texture của ốc, phím, núm được hạ trước xuống 256–512 px; thân và cần giữ 1024 px.
 
 ## Cấu trúc thư mục
 

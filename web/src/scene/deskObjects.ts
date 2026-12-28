@@ -110,7 +110,7 @@ export function buildRetroClock(at: V3, yaw: number) {
     emissiveIntensity: 0.22,
     roughness: 0.56,
   })
-  picture(m.group, [.26, .105], [0, .098, .063], [-.12, 0, 0], faceMat)
+  picture(m.group, [.26, .105], [0, .098, .063], [-.12, 0, 0], faceMat).name = 'clock-face'
   const clockGroup = m.finish()
   clockGroup.position.set(...at)
   clockGroup.rotation.y = yaw
@@ -189,19 +189,32 @@ function coffeeSpill() {
   return spill
 }
 
+/** A wisp of steam: white, fading out toward the edges. */
+function steamWisp(w = 32, h = 64) {
+  const data = new Uint8Array(w * h * 4).fill(255)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const r = Math.min(1, Math.hypot((x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1))
+    data[(y * w + x) * 4 + 3] = Math.round(255 * (1 - r * r * (3 - 2 * r)))
+  }
+  const map = new T.DataTexture(data, w, h)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 export function buildCoffeeMug(at: V3, yaw: number) {
   // Warm sand-cork coaster
   const base = new Model()
-  base.cylinder([0, .007, 0], .092, .092, .014, '#c7af8e', 'soft')
+  base.add(new T.CylinderGeometry(.092, .092, .014, 64), '#c7af8e', [0, .007, 0], undefined, undefined, 'soft')
   const cupGroup = base.finish()
 
   // + ceramic mug + dark espresso coffee: a group of its own on the coaster, so PIP can knock it
   // over (it tips about the rim of its foot) and it can be stood back up.
   const m = new Model()
-  m.cylinder([0, .068, 0], .064, .058, .112, '#efe6d5', 'clay')
-  m.cylinder([0, .122, 0], .055, .055, .008, '#3b261c', 'metal')
+  m.add(new T.CylinderGeometry(.064, .058, .112, 64), '#efe6d5', [0, .068, 0])
+  m.add(new T.CylinderGeometry(.055, .055, .008, 64), '#3b261c', [0, .122, 0], undefined, undefined, 'metal')
   // Mug handle on right side
-  m.box([.074, .068, 0], [.038, .066, .018], '#efe6d5', .008)
+  m.add(new T.TorusGeometry(.026, .0085, 12, 28, Math.PI), '#efe6d5', [.06, .068, 0], [0, 0, -halfPi], [1.1, 1, 1])
   const mugGroup = m.finish()
   mugGroup.name = 'coffee-mug'
   // One mesh a surface, in the order first drawn: the ceramic, then the coffee.
@@ -209,13 +222,15 @@ export function buildCoffeeMug(at: V3, yaw: number) {
   if (coffee) coffee.name = 'coffee-surface'
   cupGroup.add(mugGroup)
 
-  // Subtle translucent steam wisps (animated/paused via decorativePaused); in a holder of their own
+  // Subtle translucent steam wisps (useRoomAmbient moves them); in a holder of their own
   // that the knock hides while the mug is down.
   const steamHolder = new T.Group()
   steamHolder.name = 'coffee-steam'
   const steamGroup = new T.Group()
   steamGroup.userData.recon = 'skip'
+  const wisp = steamWisp()
   const steamMat = new T.MeshBasicMaterial({
+    map: wisp,
     color: '#f5f0e6',
     transparent: true,
     opacity: 0.22,
@@ -223,7 +238,7 @@ export function buildCoffeeMug(at: V3, yaw: number) {
     side: T.DoubleSide,
   })
   for (let i = 0; i < 3; i++) {
-    const plane = new T.Mesh(new T.PlaneGeometry(0.032, 0.085), steamMat)
+    const plane = new T.Mesh(new T.PlaneGeometry(0.05, 0.11), steamMat)
     plane.position.set((i - 1) * 0.022, 0.175 + i * 0.025, (i % 2 === 0 ? 1 : -1) * 0.012)
     plane.rotation.y = i * 0.65
     steamGroup.add(plane)

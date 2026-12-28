@@ -3,9 +3,10 @@ import type { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
 import type { ReconstructionStage } from '../transition/types'
+import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import { monitorScale } from './room'
 import {
-  closePosition, displayCenter, entrancePosition, homePosition, reducedMotion, roomCenter,
+  closePosition, closeUps, displayCenter, entrancePosition, homePosition, reducedMotion, roomCenter,
   type FrameInsets, type Move, type Pose, type RoomCommand, type View,
 } from './roomView'
 
@@ -19,6 +20,8 @@ export function useRoomCamera({
   size,
   frameInsets,
   view,
+  lookAt,
+  holding,
   paused,
   revealStage,
   commandRef,
@@ -31,6 +34,10 @@ export function useRoomCamera({
   size: { width: number; height: number }
   frameInsets: FrameInsets
   view: View
+  /** What the camera goes up to: the monitor, or one of `closeUps`. */
+  lookAt: InteractiveId
+  /** An object is held out of the room: the camera stays where it is. */
+  holding: boolean
   paused: boolean
   revealStage: ReconstructionStage
   commandRef: RefObject<((command: RoomCommand) => void) | null>
@@ -51,8 +58,9 @@ export function useRoomCamera({
   // focused monitor) in the band between them, so 100 % looks the same as before the HUD floated.
   const frameHeight = Math.max(160, size.height - frameInsets.top - frameInsets.bottom)
   const zoom = Math.min(size.width * (isPortrait ? .92 : .85) / 7.0, frameHeight * .85 / 6.18)
-  const closeZoom = Math.min(size.width * (isPortrait ? .92 : .84) / (1.71 * monitorScale),
-    frameHeight * .81 / (.98 * monitorScale))
+  const closeUp = closeUps[lookAt]
+  const closeZoom = Math.min(size.width * (isPortrait ? .92 : .84) / (closeUp?.width ?? 1.71 * monitorScale),
+    frameHeight * .81 / (closeUp?.height ?? .98 * monitorScale))
 
   // ...and centre it in that band: a view offset moves the projection itself, so raycasts, the
   // projected hotspots and the monitor's DOM screen all stay registered with the picture.
@@ -88,10 +96,13 @@ export function useRoomCamera({
       invalidate()
       return
     }
-    if ((revealStage === 'materials' || revealStage === 'lighting') && !entranceStartedRef.current) {
+    // A slow machine may skip straight to 'active': the glide still has to bring the camera home.
+    const due = revealStage === 'materials' || revealStage === 'lighting' || (revealStage === 'active' && !entranceDoneRef.current)
+    if (due && !entranceStartedRef.current) {
       entranceStartedRef.current = true
       if (reducedMotion()) {
         entranceDoneRef.current = true
+        orbit.enabled = revealStage === 'active' && view === 'room' && !paused
         camera.position.copy(homePosition)
         orbit.target.copy(roomCenter)
         camera.zoom = zoom
@@ -133,9 +144,21 @@ export function useRoomCamera({
       invalidate()
     }
 
-    if (view === 'focusing') {
+    if (holding) {
+      orbit.enabled = false
+      // Taken out from up close to the monitor: the camera is back in the room at once, behind the blur.
+      if (saved.current) {
+        camera.position.copy(saved.current.eye)
+        orbit.target.copy(saved.current.target)
+        camera.lookAt(orbit.target)
+        camera.zoom = saved.current.zoom * zoom
+        camera.updateProjectionMatrix()
+        saved.current = null
+        invalidate()
+      }
+    } else if (view === 'focusing') {
       if (!saved.current) saved.current = { ...pose(), zoom: camera.zoom / zoom }
-      start({ eye: closePosition, target: displayCenter, zoom: closeZoom }, 920, 'focused')
+      start({ eye: closeUp?.eye ?? closePosition, target: closeUp?.target ?? displayCenter, zoom: closeZoom }, 920, 'focused')
     } else if (view === 'returning') {
       const target = saved.current ?? { eye: homePosition, target: roomCenter, zoom: 1 }
       start({ ...target, zoom: target.zoom * zoom }, 780, 'room')
@@ -151,7 +174,13 @@ export function useRoomCamera({
     commandRef.current = command => {
       if (view !== 'room') return
       const p = pose()
-      if (command === 'reset') start({ eye: homePosition, target: roomCenter, zoom }, 540)
+      if (typeof command === 'object') {
+        // A pinch: right away, unless the camera is on its way somewhere.
+        if (move.current || !orbit.enabled) return
+        camera.zoom = T.MathUtils.clamp(camera.zoom * command.zoomBy, zoom * .70, zoom * 1.85)
+        camera.updateProjectionMatrix()
+        invalidate()
+      } else if (command === 'reset') start({ eye: homePosition, target: roomCenter, zoom }, 540)
       else {
         const current = move.current?.to.zoom ?? p.zoom
         start({ ...p, zoom: T.MathUtils.clamp(current * (command === 'closer' ? 1.2 : 1 / 1.2), zoom * .70, zoom * 1.85) }, 220)
@@ -160,12 +189,14 @@ export function useRoomCamera({
 
     return () => {
       commandRef.current = null
+      // The frame changed size in the middle of the entrance: it starts again from here.
+      if (move.current && !entranceDoneRef.current) entranceStartedRef.current = false
       move.current = null
     }
     // Runs when the view changes. revealStage only seeds orbit.enabled here (the entrance glide enables it when
     // the reconstruction ends); re-running on it would cancel a camera move in flight.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, zoom, closeZoom, commandRef, invalidate, camera])
+  }, [view, holding, zoom, closeZoom, commandRef, invalidate, camera])
 
   /** One frame of a camera move, if one runs. False while the controls are not mounted: the frame stops there. */
   function stepCamera(now: number): boolean {

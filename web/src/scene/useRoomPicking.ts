@@ -39,6 +39,7 @@ export function useRoomPicking({
   gl,
   events,
   invalidate,
+  drawSoon,
   domHoverSetterRef,
   pointerMissedRef,
   reactRef,
@@ -66,6 +67,8 @@ export function useRoomPicking({
   gl: T.WebGLRenderer
   events: { update?: () => void }
   invalidate: () => void
+  /** A frame for what moves by itself (useSteadyFrames). */
+  drawSoon: () => void
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
   reactRef?: RefObject<SceneReact | null>
@@ -264,7 +267,7 @@ export function useRoomPicking({
       reducedMotion: motionQuery.matches,
     })
     if (mode === 'run') {
-      if (moving) invalidate()
+      if (moving) drawSoon()
       // R3F ray-casts only when the pointer moves: when PIP walks under a still pointer, or out
       // from under it, cast again from where the pointer is (about ten times a second).
       if (moving && pointerInsideRef.current && !draggingRef.current && view === 'room' && !paused && now - lastRehoverRef.current > 100) {

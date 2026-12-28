@@ -2,11 +2,27 @@ import * as T from 'three'
 
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void
 
+/** Paintings put off while a room is built ahead (deferPaintings); null: each is painted as it is made. */
+let putOff: (() => void)[] | null = null
+
+/** Runs `build` with its textures left blank, and hands over what paints them, one by one: to be done before they are drawn. */
+export function deferPaintings<R>(build: () => R): { built: R; paintings: (() => void)[] } {
+  const paintings: (() => void)[] = []
+  putOff = paintings
+  try {
+    return { built: build(), paintings }
+  } finally {
+    putOff = null
+  }
+}
+
 export function texture(w: number, h: number, paint: Painter) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  paint(canvas.getContext('2d')!, w, h)
+  const paintIt = () => paint(canvas.getContext('2d')!, w, h)
+  if (putOff) putOff.push(paintIt)
+  else paintIt()
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
@@ -98,26 +114,22 @@ export function createPipLaptopTexture(): AnimatedScreenTexture {
 
 export function createClockTexture() {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 112
+  // Drawn in 256 × 112 units, four pixels each way: the camera comes up close to it.
+  canvas.width = 1024
+  canvas.height = 448
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 2
+  tex.anisotropy = 4
 
-  const update = (use24h = true) => {
+  /** Shows a time, or a count: five characters. */
+  const show = (text: string) => {
     const ctx = canvas.getContext('2d')!
+    ctx.setTransform(4, 0, 0, 4, 0, 0)
     ctx.fillStyle = '#1b1612'
     ctx.fillRect(0, 0, 256, 112)
     ctx.strokeStyle = 'rgba(166, 138, 100, 0.35)'
     ctx.lineWidth = 3
     ctx.strokeRect(3, 3, 250, 106)
-
-    const now = new Date()
-    const timeStr = now.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: !use24h,
-    })
 
     // Split flip cards aesthetic
     ctx.fillStyle = '#28211b'
@@ -129,12 +141,12 @@ export function createClockTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = '700 44px ui-monospace, Menlo, monospace'
-    ctx.fillText(timeStr, 128, 57)
+    ctx.fillText(text, 128, 57)
     tex.needsUpdate = true
   }
 
-  update(true)
-  return { texture: tex, update }
+  show('00:00')
+  return { texture: tex, show }
 }
 
 export function floorboards(rows = 12) {

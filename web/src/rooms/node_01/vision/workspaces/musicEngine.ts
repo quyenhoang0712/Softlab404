@@ -79,7 +79,8 @@ function stopActivePlayback() {
   }
 }
 
-function startActivePlayback() {
+/** `leadIn`: seconds of silence first, while the needle is on its way to the record. */
+function startActivePlayback(leadIn = 0) {
   stopActivePlayback()
   const token = playbackToken
   const track = state.tracks[state.index] ?? state.tracks[0]
@@ -87,7 +88,7 @@ function startActivePlayback() {
 
   if (track.kind === 'local' && track.url) {
     const audio = new Audio(track.url)
-    audio.volume = state.muted ? 0 : state.volume
+    audio.volume = state.muted || leadIn > 0 ? 0 : state.volume
     audio.loop = state.repeat
     audioEl = audio
 
@@ -131,7 +132,14 @@ function startActivePlayback() {
       state.playing = false
       emit()
     })
+    // It starts at once, unheard, as browsers let sound start only in the click itself; then from the top.
+    const from = state.elapsed
+    const landing = leadIn > 0 ? window.setTimeout(() => {
+      audio.currentTime = from
+      audio.volume = state.muted ? 0 : state.volume
+    }, leadIn * 1000) : 0
     cleanupSynth = () => {
+      if (landing) window.clearTimeout(landing)
       audio.removeEventListener('loadedmetadata', syncDuration)
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('ended', onEnded)
@@ -158,7 +166,16 @@ function startActivePlayback() {
 
   const masterGain = ctx.createGain()
   masterGain.gain.value = state.muted ? 0 : state.volume * 0.24
-  masterGain.connect(ctx.destination)
+  // The silence is apart from the volume, which can change meanwhile.
+  let needle: GainNode | null = null
+  if (leadIn > 0) {
+    needle = ctx.createGain()
+    needle.gain.setValueAtTime(0, ctx.currentTime)
+    needle.gain.setValueAtTime(0, ctx.currentTime + leadIn)
+    needle.gain.linearRampToValueAtTime(1, ctx.currentTime + leadIn + 0.25)
+  }
+  needle?.connect(ctx.destination)
+  masterGain.connect(needle ?? ctx.destination)
   master = masterGain
 
   const filter = ctx.createBiquadFilter()
@@ -229,6 +246,7 @@ function startActivePlayback() {
     }
     filter.disconnect()
     masterGain.disconnect()
+    needle?.disconnect()
     if (master === masterGain) master = null
   }
 }
@@ -241,10 +259,10 @@ export const musicEngine = {
   getSnapshot(): MusicSnapshot {
     return state
   },
-  togglePlay() {
+  togglePlay(leadIn = 0) {
     state.playing = !state.playing
     emit()
-    if (state.playing) startActivePlayback()
+    if (state.playing) startActivePlayback(leadIn)
     else stopActivePlayback()
   },
   selectTrack(nextIndex: number, autoPlay = true) {

@@ -8,11 +8,13 @@ import * as T from 'three'
 import { useI18n } from '../i18n'
 import { lampLightWorldPosition, barWorldPosition } from './room'
 import { buddyStopNear } from './buddyMap'
+import { skipLampsOutOfReach } from './cheaperLights'
+import { useSteadyFrames } from './useSteadyFrames'
 import { takeRoom } from './roomPrebuild'
 import type { GlbProgress } from './hybridProps'
 import { MonitorOS } from '../rooms/node_01/vision/MonitorOS'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
-import type { InteractiveId } from '../rooms/node_01/vision/interactions'
+import { ZOOM_TO, type InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
@@ -24,6 +26,8 @@ import {
   type FrameInsets, type PipScreenMeta, type ReconstructionProgressState, type RoomCommand, type SceneReact, type View,
 } from './roomView'
 import { useRoomAmbient } from './useRoomAmbient'
+import type { PartName } from './explode'
+import { useHeldObject } from './useHeldObject'
 import { useRoomCamera } from './useRoomCamera'
 import { useRoomLighting } from './useRoomLighting'
 import { useRoomPicking } from './useRoomPicking'
@@ -33,6 +37,8 @@ import { useRoomWarmup } from './useRoomWarmup'
 import { useLabMischief, type FallenItem } from './useLabMischief'
 
 export type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from './roomView'
+skipLampsOutOfReach()
+
 export { prepareRoom, primeRoom } from './roomPrebuild'
 
 interface SceneProps {
@@ -41,6 +47,12 @@ interface SceneProps {
   revealStage?: ReconstructionStage
   reconstructionRef?: RefObject<ReconstructionProgressState>
   view: View
+  /** What `view` focuses on: the main display, which the camera goes up to, or an object, which comes out of the room. And the pixels a panel covers at the stage's bottom then. */
+  lookAt: InteractiveId
+  covered: number
+  /** The held object is taken apart; the piece the pointer is on then. */
+  apart: boolean
+  onPart: (name: PartName | null) => void
   vision: VisionContextValue
   commandRef: RefObject<((command: RoomCommand) => void) | null>
   activeHotspotId?: InteractiveId | null
@@ -72,20 +84,36 @@ interface SceneProps {
   reactRef?: RefObject<SceneReact | null>
 }
 
+/** Whether what the view is about is held out of the room; the camera goes up to the display and the guitar instead. */
+function isHeld(view: View, lookAt: InteractiveId) {
+  return view !== 'room' && lookAt !== 'main_computer' && !ZOOM_TO.has(lookAt)
+}
+
 /**
  * The room inside the canvas. Each concern is a hook (lighting, models and disposal, pointer and PIP,
  * ambient life, reconstruction, camera); the frame loop below runs their per-frame steps in order.
  */
+/** How far into its song the music is, 0 to 1. */
+function played() {
+  const { tracks, index, elapsed } = musicEngine.getSnapshot()
+  return elapsed / Math.max(1, tracks[index]?.durationSec ?? 1)
+}
+
 function SceneContent({
   visible = true,
   paused = false,
   revealStage = 'active',
   reconstructionRef,
   view,
+  lookAt,
+  covered,
+  apart,
+  onPart,
   vision,
   commandRef,
   activeHotspotId = null,
   screenRef,
+  behindRef,
   domHoverSetterRef,
   pipMetaRef,
   pointerMissedRef,
@@ -109,6 +137,7 @@ function SceneContent({
   reactRef,
 }: SceneProps & {
   screenRef: RefObject<HTMLDivElement | null>
+  behindRef: RefObject<HTMLCanvasElement | null>
   domHoverSetterRef: RefObject<((hovered: boolean) => void) | null>
   pipMetaRef: RefObject<PipScreenMeta>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
@@ -117,9 +146,14 @@ function SceneContent({
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl, events } = useThree()
   const camera = rawCamera as T.OrthographicCamera
+  const drawSoon = useSteadyFrames(invalidate)
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
   // PIP moves only while the ambient loop runs (not hidden, paused or reduced motion) and the room is live.
   const buddyLiveRef = useRef(false)
+  const holding = isHeld(view, lookAt)
+  /** The sun's baked shadows: whether they are out of date, and when they were last baked. */
+  const bakeRef = useRef({ due: false, at: 0 })
+  const drawHeldRef = useRef<((now: number) => boolean) | null>(null)
   const reconControllerRef = useRef<SpatialReconstructionController | null>(null)
   const hoverHighlightRef = useRef<HoverHighlightController | null>(null)
 
@@ -161,11 +195,12 @@ function SceneContent({
   } = useRoomLighting({ vision, motion, parts, lightBarStrip, gl, invalidate })
   const { hemiLightRef, keyLightRef, fillLightRef, lampLightRef, barLightRef } = lights
   // Shaders compile in the background before the first frame and as each model lands; it also draws each frame.
-  const warmup = useRoomWarmup({ gl, scene, camera, revealStage, reconControllerRef, invalidate })
-  useRoomResources({ scene, parts, monitor: monitorParts, lights, hoverHighlightRef, reconControllerRef, onModelsProgress, warm: warmup.warm, gl, invalidate })
+  const warmup = useRoomWarmup({ gl, scene, camera, revealStage, reconControllerRef, invalidate, drawHeld: drawHeldRef })
+  useRoomResources({ scene, parts, monitor: monitorParts, lights, hoverHighlightRef, reconControllerRef, onModelsProgress, revealed: revealStage === 'active', warm: warmup.warm, gl, invalidate })
   const picking = useRoomPicking({
-    visible, paused, revealStage, view, activeHotspotId, parts, motion, motionQuery, hoverHighlightRef, buddyLiveRef,
-    controls, camera, size, gl, events, invalidate, domHoverSetterRef, pointerMissedRef, reactRef,
+    // With an object held or up close nothing else takes the pointer; up close to the monitor, the monitor does.
+    visible, paused, revealStage, view: view !== 'room' && lookAt !== 'main_computer' ? 'returning' : view, activeHotspotId, parts, motion, motionQuery, hoverHighlightRef, buddyLiveRef,
+    controls, camera, size, gl, events, invalidate, drawSoon, domHoverSetterRef, pointerMissedRef, reactRef,
     onMonitorHover, onHoverInteractive, onSelectInteractive, onPetPip, onHoverAnchor, trackPipBubble, onPipScreenPos,
   })
   useEffect(() => {
@@ -208,17 +243,21 @@ function SceneContent({
       onPipNear(null)
     }
   }, [visible, paused, revealStage, parts, onPipNear])
-  useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate })
+  useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate, drawSoon })
   // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
-  const mischief = useLabMischief({ parts, pipNow: picking.pipNow, invalidate })
+  const mischief = useLabMischief({ parts, pipNow: picking.pipNow, taken: holding && lookAt === 'coffee' ? 'mug' : null, invalidate })
   const lastFallenRef = useRef('')
   const { stepReconstruction } = useRoomReconstruction({
     revealStage, reconstructionRef, reconControllerRef, scene, parts, monitor: monitorParts, lights, mood, brightness,
     deskLampOn, benchLampOn, lightBarOn, applyLights, screenRef, gl, invalidate,
   })
   const { zoom, stepCamera, reportZoom } = useRoomCamera({
-    camera, controls, size, frameInsets, view, paused, revealStage, commandRef, invalidate, onArrive, onZoom,
+    camera, controls, size, frameInsets, view, lookAt, holding, paused, revealStage, commandRef, invalidate, onArrive, onZoom,
   })
+  const { drawHeld } = useHeldObject({
+    holding, view, id: lookAt, apart, covered, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart,
+  })
+  drawHeldRef.current = drawHeld
 
   useFrame((_, delta) => {
     if (!warmup.ready()) return
@@ -247,14 +286,21 @@ function SceneContent({
         live: buddyLiveRef.current && !document.hidden,
         still: motionQuery.matches,
         music: musicPlaying,
+        played: played(),
         armHeld: picking.hoveredId() === 'robot-arm',
       })
       applyLights(1, true)
-      if (busy || knocking) {
-        invalidate()
-        // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
-        // door or a knocked mug moves.
-        if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
+      // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time.
+      if (holding && lookAt === 'turntable' && musicPlaying && !motionQuery.matches) invalidate()
+      if (busy || knocking) invalidate()
+      // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
+      // door or a knocked mug moves, and only then: it draws the room a second time.
+      // Every third frame or so is enough for a soft shadow to follow, and the last pose is always baked.
+      const bake = bakeRef.current
+      bake.due ||= motion.shadowsMoved() || knocking
+      if (bake.due && keyLightRef.current && (now - bake.at > 45 || !(busy || knocking))) {
+        keyLightRef.current.shadow.needsUpdate = true
+        bakeRef.current = { due: false, at: now }
       }
     } else if (knocking) {
       invalidate()
@@ -365,6 +411,7 @@ function SceneContent({
 
 export default function RoomScene(props: SceneProps) {
   const screenRef = useRef<HTMLDivElement>(null)
+  const behindRef = useRef<HTMLCanvasElement>(null)
   const domHoverSetterRef = useRef<((hovered: boolean) => void) | null>(null)
   const pointerMissedRef = useRef<((event: MouseEvent) => void) | null>(null)
   const { lang } = useI18n()
@@ -390,6 +437,7 @@ export default function RoomScene(props: SceneProps) {
   const coarse = typeof window !== 'undefined' && coarsePointer()
 
   return (<>
+    {isHeld(props.view, props.lookAt) && <canvas ref={behindRef} className="room-behind" aria-hidden="true" />}
     <Canvas
       orthographic
       frameloop={active ? 'demand' : 'never'}
@@ -401,13 +449,15 @@ export default function RoomScene(props: SceneProps) {
         gl.setClearColor(0x000000, 0)
         gl.toneMapping = T.ACESFilmicToneMapping
         gl.toneMappingExposure = 1.04
+        // Asking the driver about each new shader stops everything until it has answered: only of use while writing them.
+        gl.debug.checkShaderErrors = import.meta.env.DEV
       }}
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} onTickEnergy={pip.tickEnergy} screenRef={screenRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
-    <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || props.revealStage !== 'active'}>
+    <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || (props.view !== 'room' && props.lookAt !== 'main_computer') || props.revealStage !== 'active'}>
       <MonitorOS
         vision={props.vision}
         onHoverChange={hovered => {

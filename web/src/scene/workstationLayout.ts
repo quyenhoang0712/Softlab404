@@ -52,6 +52,10 @@ export const riserRight = monitorPosition[0] + halfScreen + 0.05
 /** Keyboard and chair sit square to the display. */
 export const pairCenterX = monitorPosition[0]
 export const keyboardPosition: V3 = [pairCenterX, deskHeight, deskFront - 0.2]
+/** The desk pad's top: the keyboard and the mouse stand on it. */
+export const deskPadTop = deskHeight + 0.018 * deskPieceScale
+export const mousePosition: V3 = [keyboardPosition[0] + 0.62 * deskPieceScale, deskPadTop, keyboardPosition[2]]
+export const mouseYaw = -0.035
 export const chairPosition: V3 = [pairCenterX, 0.0025, deskFront + 0.4]
 // Back-left corner, by the bookcase: a 0.48 m architect lamp leaning over the notebook and laptop.
 export const lampPosition: V3 = [deskLeft + 0.12, deskHeight, deskBack + 0.16]

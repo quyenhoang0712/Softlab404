@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { build } from 'esbuild'
 
@@ -9,7 +10,8 @@ const { outputFiles } = await build({
       export { createDeskBuddy } from './src/scene/deskBuddy';
       export { findInteractiveTarget, shown, targetAlong } from './src/scene/hitbox';
       export { mountGlbProps, PROP_SPECS } from './src/scene/hybridProps';
-      export { glbSource } from './src/scene/loadGlbProp';
+      export { glbSource, loadGlbProp } from './src/scene/loadGlbProp';
+      export { pluck } from './src/rooms/node_01/vision/strum';
       export * as layout from './src/scene/workstationLayout';
       export * as map from './src/scene/buddyMap';
       export { INTERACTIVE_REGISTRY, objectOfWorkspace } from './src/rooms/node_01/vision/interactions';
@@ -23,7 +25,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  makeRoom, createDeskBuddy, findInteractiveTarget, shown, targetAlong, mountGlbProps, PROP_SPECS, glbSource, layout, map,
+  makeRoom, createDeskBuddy, findInteractiveTarget, shown, targetAlong, mountGlbProps, PROP_SPECS, glbSource, loadGlbProp, pluck, layout, map,
   INTERACTIVE_REGISTRY, objectOfWorkspace, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -131,20 +133,20 @@ test('the new lab objects are registered with bilingual names, descriptions and 
   assert.equal(objectOfWorkspace('jersey_display'), null)
 })
 
-test('objects are named for what they are; the description and tooltip name the app they open', () => {
+test('objects are named for what they are; the description and tooltip say what they open', () => {
   const renamed = {
-    main_computer: [{ en: 'Main Display', vi: 'Màn hình chính' }, 'Vision Studio', 'Vision Studio'],
-    macbook: [{ en: 'MacBook & PIP', vi: 'MacBook & PIP' }, 'PIP Terminal', 'PIP Terminal'],
-    bookshelf: [{ en: 'Bookshelf', vi: 'Kệ sách' }, 'Vision Library', 'Thư viện thị giác'],
-    compute_node: [{ en: 'Mac Studio', vi: 'Mac Studio' }, 'Vehicle Vision', 'Thị giác xe'],
+    main_computer: [{ en: 'Main Display', vi: 'Màn hình chính' }, 'Main Display', 'Màn hình chính', 'Coming soon', 'Sắp có'],
+    macbook: [{ en: 'MacBook & PIP', vi: 'MacBook & PIP' }, 'PIP', 'PIP'],
+    bookshelf: [{ en: 'Bookshelf', vi: 'Kệ sách' }, 'Library', 'Thư viện'],
+    compute_node: [{ en: 'Mac Studio', vi: 'Mac Studio' }, 'Mac Studio', 'Mac Studio', 'Coming soon', 'Sắp có'],
   }
-  for (const [id, [name, appEn, appVi]] of Object.entries(renamed)) {
+  for (const [id, [name, appEn, appVi, soonEn = appEn, soonVi = appVi]] of Object.entries(renamed)) {
     const meta = INTERACTIVE_REGISTRY[id]
     assert.deepEqual(meta.name, name, id)
-    assert.ok(meta.description.en.includes(appEn) && meta.tooltip.en.includes(appEn), `${id}: en text does not name ${appEn}`)
-    assert.ok(meta.description.vi.includes(appVi) && meta.tooltip.vi.includes(appVi), `${id}: vi text does not name ${appVi}`)
+    assert.ok(meta.description.en.includes(soonEn) && meta.tooltip.en.includes(appEn), `${id}: en text does not name ${appEn}`)
+    assert.ok(meta.description.vi.includes(soonVi) && meta.tooltip.vi.includes(appVi), `${id}: vi text does not name ${appVi}`)
   }
-  // What they open is unchanged; the archive keeps its name.
+  // The tools they stand for are unchanged; the archive keeps its name.
   assert.equal(INTERACTIVE_REGISTRY.main_computer.workspace, 'vision_workspace')
   assert.equal(INTERACTIVE_REGISTRY.macbook.workspace, 'dev_terminal')
   assert.equal(INTERACTIVE_REGISTRY.bookshelf.workspace, 'cv_library')
@@ -456,4 +458,79 @@ test('a desk stand-in hidden behind its model takes no hover or click: the point
     standIns.forEach(o => { o.visible = true })
     room.room.updateMatrixWorld(true)
   }
+})
+
+/** A model file as the room fits it, its textures left out (there is no image decoder here). */
+async function realProp(id) {
+  const file = await readFile(new URL(`../public${PROP_SPECS[id].url}`, import.meta.url))
+  const length = file.readUInt32LE(12)
+  const json = JSON.parse(file.subarray(20, 20 + length).toString())
+  for (const material of json.materials) for (const key of ['normalTexture', 'occlusionTexture', 'emissiveTexture']) delete material[key]
+  for (const { pbrMetallicRoughness: pbr = {} } of json.materials) {
+    delete pbr.baseColorTexture
+    delete pbr.metallicRoughnessTexture
+  }
+  delete json.textures
+  delete json.images
+  const text = Buffer.from(JSON.stringify(json).padEnd(length, ' '))
+  const bare = Buffer.concat([file.subarray(0, 20), text, file.subarray(20 + length)])
+  return loadGlbProp(PROP_SPECS[id], glbSource(async () => new Response(bare)))
+}
+
+test('the bought keyboard and mouse stand on the desk pad, square where the drawn ones were', async () => {
+  for (const id of ['keyboard', 'mouse']) {
+    const slot = room.propSlots.find(s => s.id === id)
+    const drawn = new T.Box3().setFromObject(slot.fallback[0])
+    const prop = await realProp(id)
+    prop.object.position.set(...slot.at)
+    prop.object.rotation.y = slot.yaw
+    const box = new T.Box3().setFromObject(prop.object)
+    assert.ok(Math.abs(box.min.y - layout.deskPadTop) < 1e-4, `${id} sinks or floats: ${box.min.y - layout.deskPadTop}`)
+    assert.ok(Math.abs(drawn.min.y - layout.deskPadTop) < 2e-3, id)
+    const a = box.getCenter(new T.Vector3()), b = drawn.getCenter(new T.Vector3())
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.01, `${id} moved`)
+    const size = box.getSize(new T.Vector3()), was = drawn.getSize(new T.Vector3())
+    assert.ok(size.x <= was.x + 0.01 && size.z <= was.z + 0.01 && size.z > was.z * 0.9, `${id}: ${size.toArray()} for ${was.toArray()}`)
+  }
+})
+
+test('the guitar stands on the floor clear of the desk, the shelf and PIP’s ways, and is no part of what the room waits for', async () => {
+  assert.ok(!room.propSlots.some(slot => slot.id === 'guitar'))
+  const [slot] = room.lateSlots
+  assert.equal(slot.interactiveId, 'electric-guitar')
+  const prop = await realProp('guitar')
+  prop.object.position.set(...slot.at)
+  prop.object.rotation.y = slot.yaw
+  const box = new T.Box3().setFromObject(prop.object)
+  assert.ok(Math.abs(box.min.y - 0.006) < 1e-4)
+  const desk = map.floorObstacles.find(f => f.name === 'cv-desk').rect, shelf = map.floorObstacles.find(f => f.name === 'left-bookcase').rect
+  assert.ok(box.min.z > desk.z1, 'in the desk')
+  // Its feet and body, point by point: it reaches beside the shelf, not into it.
+  const point = new T.Vector3()
+  prop.object.updateMatrixWorld(true)
+  prop.object.traverse(o => {
+    if (!o.isMesh) return
+    const at = o.geometry.attributes.position
+    for (let i = 0; i < at.count; i += 7) {
+      point.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld)
+      assert.ok(point.x > shelf.x1 || point.z < shelf.z0, `in the shelf at ${point.toArray()}`)
+    }
+  })
+  const own = map.floorObstacles.find(f => f.name === 'guitar').rect
+  assert.ok(own.x0 <= box.min.x + 0.01 && own.x1 >= box.max.x - 0.01 && own.z0 <= box.min.z + 0.01 && own.z1 >= box.max.z - 0.01, 'PIP does not see all of it')
+})
+
+test('a plucked string starts loud, rings at its pitch and ends in silence', () => {
+  const rate = 44100, string = pluck(110, rate)
+  const loud = (from, to) => Math.sqrt(string.slice(from, to).reduce((sum, v) => sum + v * v, 0) / (to - from))
+  assert.ok(loud(0, 4000) > 4 * loud(string.length - 8000, string.length))
+  assert.equal(Math.abs(string.at(-1)), 0)
+  // It repeats each period.
+  const period = Math.round(rate / 110) + 0
+  let same = 0, power = 0
+  for (let i = 5000; i < 9000; i++) {
+    same += string[i] * string[i + period]
+    power += string[i] ** 2
+  }
+  assert.ok(same / power > 0.8, `${same / power}`)
 })

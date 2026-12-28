@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { softlabCore } from '../../../core'
 import { track } from '../../../analytics/events'
-import { followDaypart, localDaypart, type Daypart, type LightingMode } from '../../../scene/lighting'
+import { localDaypart, type LightingMode } from '../../../scene/lighting'
 import { PIP_LIGHTING_EVENT } from '../../../pip/PipContext'
-import { DEFAULT_LIGHTING, type LightingState } from './visionModel'
+import { changeLighting, getRoomState, resetTimer, settleLamps, tickTimer, updateRoomState, watchRoomState } from './roomState'
+import type { LightingState } from './visionModel'
 
 // A minute-aligned check also picks up local clock and time-zone adjustments.
 // Resume events catch up immediately after the browser or device was sleeping.
@@ -27,53 +28,52 @@ function watchLocalClock(notify: () => void) {
 }
 const manualClock = () => () => {}
 
-/** The room's preferences: the clock format, the lighting and the daypart it follows, and the decorative motion. */
-export function useRoomPreferences() {
-  const [clock24h, setClock24hState] = useState(true)
-  const setClock24h = useCallback((use24h: boolean) => {
-    setClock24hState(use24h)
-    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'clock24h', value: use24h })
-  }, [])
-  const [lighting, setLightingState] = useState<LightingState>(DEFAULT_LIGHTING)
-  const daypart = useSyncExternalStore(
-    lighting.preset === 'auto' ? watchLocalClock : manualClock,
-    () => lighting.preset === 'auto' ? localDaypart(new Date()) : lighting.preset,
-  )
-  // The lamps follow the time of day: off by day, on from sunset, set as the daypart changes (and
-  // on the first render, so the room opens lit right); in between, each is the user's to switch.
-  const [lampsDaypart, setLampsDaypart] = useState<Daypart | null>(null)
-  if (lampsDaypart !== daypart) {
-    setLampsDaypart(daypart)
-    setLightingState(prev => followDaypart(prev, lampsDaypart, daypart))
+function setLighting(patch: Partial<LightingState>): void {
+  if ('deskLampOn' in patch) {
+    track('lighting_changed','lamp')
+    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'desk_lamp', value: Boolean(patch.deskLampOn) })
   }
+  if ('lightBarOn' in patch) {
+    track('lighting_changed','bar')
+    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'light_bar', value: Boolean(patch.lightBarOn) })
+  }
+  changeLighting(patch)
+}
+
+function applyLightingPreset(preset: LightingMode): void {
+  track('lighting_changed',preset)
+  softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'lighting_preset', value: preset })
+  changeLighting({ preset })
+}
+
+/** The room's preferences: the lighting and the daypart it follows, the desk clock's timer, and the decorative motion. */
+export function useRoomPreferences() {
+  const { lighting, timer, focusMoment } = useSyncExternalStore(watchRoomState, getRoomState)
+  const { preset } = lighting
+  const daypart = useSyncExternalStore(
+    preset === 'auto' ? watchLocalClock : manualClock,
+    () => preset === 'auto' ? localDaypart(new Date()) : preset,
+  )
+  // Before paint, so the room opens lit right.
+  useLayoutEffect(() => settleLamps(daypart), [daypart])
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(PIP_LIGHTING_EVENT, { detail: daypart }))
   }, [daypart])
-  const [decorativePaused, setDecorativePausedState] = useState(false)
-  const setDecorativePaused = useCallback((paused: boolean) => {
-    setDecorativePausedState(paused)
-    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'decorative_paused', value: paused })
-  }, [])
 
-  const setLighting = useCallback((patch: Partial<LightingState>) => {
-    if ('deskLampOn' in patch) {
-      track('lighting_changed','lamp')
-      softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'desk_lamp', value: Boolean(patch.deskLampOn) })
-    }
-    if ('lightBarOn' in patch) {
-      track('lighting_changed','bar')
-      softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'light_bar', value: Boolean(patch.lightBarOn) })
-    }
-    setLightingState(prev => ({ ...prev, ...patch }))
-  }, [])
-
-  const applyLightingPreset = useCallback((preset: LightingMode) => {
-    track('lighting_changed',preset)
-    softlabCore.events.emit('room.preference.changed', 'room', { roomId: 'node_01', key: 'lighting_preset', value: preset })
-    setLightingState(prev => ({ ...prev, preset }))
+  // By the clock, not one long timer: a laptop that slept through the end rings as soon as it wakes.
+  const running = timer.endsAt !== null
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => tickTimer(), 250)
+    return () => window.clearInterval(id)
+  }, [running])
+  // Leaving for the Terminal ends it: nothing would be left to keep its time.
+  useEffect(() => () => {
+    resetTimer()
+    updateRoomState({ focusMoment: null })
   }, [])
 
   return {
-    clock24h, setClock24h, lighting, daypart, setLighting, applyLightingPreset, decorativePaused, setDecorativePaused,
+    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment,
   }
 }

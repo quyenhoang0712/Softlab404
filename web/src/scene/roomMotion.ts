@@ -12,7 +12,7 @@
  *  - transitions the visitor sets off (a click): they ask for every frame while they run;
  *  - the background (the arm's idle sway, the trace, the record, the cones, smoke, blinking LEDs):
  *    it runs on the room's ambient tick, about 15 frames a second, and only while the room is live.
- *    When it is not (paused, coffee break, reduced motion) it eases to a stop instead of freezing.
+ *    When it is not (paused, reduced motion) it eases to a stop instead of freezing.
  * Under reduced motion every transition jumps to its end and the one-shot effects keep still.
  */
 
@@ -41,6 +41,10 @@ export const DOOR_OPEN = (35 * Math.PI) / 180
 export const DOOR_OPEN_MS = 300
 /** 33⅓ rpm, in radians a second. */
 export const RECORD_SPEED = 3.49
+/** Seconds for the arm to rise off its rest, swing over and set the needle down. */
+export const NEEDLE_S = 1.5
+/** How fast the needle may cross the record to catch up with the music (another song, a seek), per second. */
+const GROOVE_RATE = 0.6
 
 export interface LampLevels { lamp: number; bar: number; bench: number }
 
@@ -69,6 +73,11 @@ export interface RoomRig {
   pcb?: (levels: readonly number[]) => void
   /** The record's angle (radians). */
   record?: (angle: number) => void
+  /**
+   * The record player's arm: `over` 0 on its rest … 1 over the record, `played` 0 first groove … 1 last,
+   * `up` 0 down (on the rest, or on the record) … 1 raised.
+   */
+  needle?: (over: number, played: number, up: number) => void
   /** Speaker cones: 1 at rest. */
   cones?: (scale: number) => void
   /** The scope trace's phase (radians). */
@@ -82,6 +91,8 @@ export interface MotionEnv {
   still?: boolean
   /** Music is playing. */
   music?: boolean
+  /** How far into its song it is, 0 … 1. */
+  played?: number
   /** The pointer is on the robot arm: it holds still for the outline. */
   armHeld?: boolean
 }
@@ -149,6 +160,11 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   let musicMix = 0
   let recordSpeed = 0
   let recordAngle = 0
+  let cue = 0
+  let groove = 0
+  /** Something that throws a shadow moved in the last update, or in the one before (its last pose has to be baked too). */
+  let casting = false
+  let shadowsMoved = false
   let lastScope = -Infinity
   const lamps: LampLevels = { lamp: 1, bar: 1, bench: 1 }
   const lampTarget: LampLevels = { lamp: 1, bar: 1, bench: 1 }
@@ -273,6 +289,9 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     const o = tweenAt(door, nowSec, doorState === 'open' ? easeOut : smooth)
     rig.door?.(o.value)
     busy ||= !o.done || doorState === 'open'
+    // So far all of it throws shadows; of the rest, only the plant and the arm do.
+    const wasCasting = casting
+    casting = busy
 
     // Plant: drops fall one after another, the leaves shiver and bounce as they land.
     const w = nowSec - waterAt
@@ -289,7 +308,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
       const s = Math.max(0, w - 0.3)
       const decay = Math.exp(-s * 2.4) * (w > 0.3 ? 1 : w / 0.3)
       rig.plant?.(0.035 * Math.sin(s * 17) * decay, 0.022 * Math.sin(s * 13 + 1) * decay, 1 + 0.03 * Math.sin(s * 9) * decay)
-      busy = true
+      busy = casting = true
     } else if (waterAt > -Infinity) {
       rig.drops?.(new Array(rig.dropCount ?? 0).fill(null))
       rig.plant?.(0, 0, 1)
@@ -333,7 +352,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
       look = a < 0.7 ? smooth(a / 0.7) : a < 1.7 ? 1 : 1 - smooth((a - 1.7) / 0.9)
       turn = sway * (1 - look)
       nod = nod * (1 - look) + (a >= 0.7 && a < 1.7 ? 0.07 * Math.sin(((a - 0.7) / 1.0) * 2 * Math.PI) ** 2 : 0)
-      busy = true
+      busy = casting = true
     } else if (armAt > -Infinity && a >= ARM_SEQUENCE) {
       armAt = -Infinity
       busy = true
@@ -365,6 +384,14 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     recordSpeed = RECORD_SPEED * musicMix * (still ? 0 : liveMix)
     recordAngle = (recordAngle + recordSpeed * dt) % (2 * Math.PI)
     rig.record?.(-recordAngle)
+    // Its arm: one course from the rest to the groove, run backwards when the music stops, wherever it had got to.
+    if (cue !== musicTarget) {
+      cue = still ? musicTarget : musicTarget > cue ? Math.min(1, cue + dt / NEEDLE_S) : Math.max(0, cue - dt / NEEDLE_S)
+      busy = true
+    }
+    const heading = clamp01(env.played ?? 0)
+    groove = still || cue < 0.25 ? heading : groove + Math.min(GROOVE_RATE * dt, Math.max(-GROOVE_RATE * dt, heading - groove))
+    rig.needle?.(smooth(clamp01((cue - 0.2) / 0.55)), groove, smooth(clamp01(cue / 0.2)) * (1 - smooth(clamp01((cue - 0.75) / 0.25))))
     // A soft kick at 120 bpm.
     const kick = Math.max(0, Math.sin(clock * 2 * Math.PI * 2)) ** 6
     rig.cones?.(1 + 0.022 * kick * musicMix * liveMix)
@@ -388,6 +415,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     }
     lampsSnap = false
 
+    shadowsMoved = casting || wasCasting
     return busy
   }
 
@@ -409,6 +437,8 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   return {
     cycleBlind, cycleChair, toggleDrawer, water, flashCar, armSequence, toggleSolder, togglePcb,
     hoverDoor, openDoor, setLamps, update, state, lightLevels,
+    /** The last update moved something that throws a shadow: the sun's baked shadows are out of date. */
+    shadowsMoved: () => shadowsMoved,
   }
 }
 

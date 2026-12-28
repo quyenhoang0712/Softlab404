@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { INTERACTIVE_LIST } from '../src/rooms/node_01/vision/interactions'
+import { COMES_APART, INTERACTIVE_LIST, LOOK_AT, NO_POPUP, OBJECT_PANELS, ZOOM_TO } from '../src/rooms/node_01/vision/interactions'
+import { MODEL_CREDITS } from '../src/scene/modelCredits'
 import { openTerminal, run, watch } from './helpers'
 
 // One pass through the product: the Terminal and PIP, 'join lab', the 3D room and objects whose model replaced their
-// stand-in, and Vision Studio with a camera. Positions are screen points at 1440×900 found by scanning the room once;
+// stand-in, the popups, and Vision Studio with a camera. Positions are screen points at 1440×900 found by scanning the room once;
 // the camera's home view is fixed.
 const SNAKE_PLANT = { x: 880, y: 420 }
 const BENCH_LAMP = { x: 752, y: 480 }
@@ -13,12 +14,12 @@ const MAIN_DISPLAY = { x: 592, y: 360 }
 /** Presses an object's keyboard button, which does what a click on it in the room does. */
 const press = (page: Page, object: string) => page.getByRole('button', { name: new RegExp(`^${object} —`) }).dispatchEvent('click')
 
-/** The popup of an object: its name and the close button, nothing else. */
-async function expectEmptyPopup(page: Page, object: string) {
+/** The popup of an object: one tab, named after it. */
+async function expectPopup(page: Page, object: string) {
   const popup = page.getByRole('dialog', { name: object, exact: true })
   await expect(popup).toBeVisible()
-  await expect(popup.locator('.ws-body')).toBeEmpty()
-  await expect(popup.getByRole('button')).toHaveCount(1)
+  await expect(popup.locator('.popup-tab')).toHaveCount(1)
+  await expect(popup.locator('.popup-tab')).toHaveText(object)
   return popup
 }
 
@@ -96,34 +97,220 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   const problems = await watch(page)
   await joinLab(page)
 
+  // A pinch (a wheel with ctrlKey) zooms the room and never the page, over the canvas and over a button.
+  const pinch = (selector: string) => page.locator(selector).evaluate(el => {
+    const event = new WheelEvent('wheel', { deltaY: -12, ctrlKey: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(event)
+    return event.defaultPrevented
+  })
+  const zoomed = page.locator('.zoom-readout')
+  await expect(zoomed).toHaveText('100%')
+  expect(await pinch('.scene-viewport canvas')).toBe(true)
+  await expect(zoomed).toHaveText('113%')
+  expect(await pinch('.hud-terminal-btn')).toBe(true)
+  await expect(zoomed).toHaveText('127%')
+  await page.getByRole('button', { name: 'Reset camera' }).click()
+  await expect(zoomed).toHaveText('100%')
+
   // Both stand-ins are hidden once their .glb loads; the pointer must find the model, not a hidden box.
   await hover(page, SNAKE_PLANT, 'Snake Plant')
   await hover(page, BENCH_LAMP, 'Bench Lamp')
   await hover(page, ROBOT_ARM, 'Robotic Arm')
-  // A click moves the arm and opens its popup.
+  // A click takes the arm out of the room; Escape puts it back.
+  const dialogs = page.getByRole('dialog')
+  await page.locator('.scene-viewport canvas').evaluate(canvas => { canvas.dataset.kept = 'yes' })
   await page.mouse.click(ROBOT_ARM.x, ROBOT_ARM.y)
-  await expect(page.getByRole('status').filter({ hasText: 'Robot arm · Checking the board' })).toBeVisible()
-  await (await expectEmptyPopup(page, 'Robotic Arm')).getByRole('button').click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Robotic Arm', exact: true })).toBeVisible()
+  await expect(dialogs).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  // The objects are where they were. The display's popup is still empty; its tab's button closes it, and so does a click outside.
   await hover(page, MAIN_DISPLAY, 'Main Display')
   await page.mouse.click(MAIN_DISPLAY.x, MAIN_DISPLAY.y)
-  await expectEmptyPopup(page, 'Main Display')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const display = await expectPopup(page, 'Main Display')
+  await expect(display.locator('.popup-page')).toBeEmpty()
+  expect((await display.boundingBox())!.width).toBe(900)
+  await display.getByRole('button', { name: 'Close' }).click()
+  await expect(dialogs).toHaveCount(0)
+  await press(page, 'Main Display')
+  await expectPopup(page, 'Main Display')
+  await page.mouse.click(8, 450)
+  await expect(dialogs).toHaveCount(0)
 
-  // So does every other object, but the door, which leads out. What a click switches still switches, and music plays on.
+  // Every other object opens its popup, but the door, which leads out, those that come out of the room, and those that act on the spot. Music plays on.
   const music = page.locator('.hud-music-btn')
   await music.dispatchEvent('click')
   await expect(music).toHaveAttribute('aria-pressed', 'true')
   for (const { id, name } of INTERACTIVE_LIST) {
-    if (id === 'lab-door') continue
+    if (id === 'lab-door' || LOOK_AT.has(id) || ZOOM_TO.has(id)) continue
     await press(page, name.en)
-    if (id === 'lighting_lamp') await expect(page.locator('.room-action-toast')).toHaveText(/^Desk lamp: (On|Off)$/)
-    await expectEmptyPopup(page, name.en)
+    if (NO_POPUP.has(id)) {
+      await expect(page.locator('.room-action-toast')).toContainText({ 'office-chair': 'Office chair', 'window-blind': 'Window blind', 'desk-drawer': 'Desk drawer' }[id as string]!)
+      await expect(dialogs).toHaveCount(0)
+      continue
+    }
+    const popup = await expectPopup(page, OBJECT_PANELS[id] === 'lights' ? 'Lights' : name.en)
+    if (OBJECT_PANELS[id] === 'lights') {
+      await expect(popup.getByRole('listitem')).toHaveCount(3)
+      await expect(popup.locator('li[aria-current]')).toHaveCount(1)
+      await expect(popup.locator('li[aria-current]')).toContainText(name.en)
+    }
+    if (OBJECT_PANELS[id]) await expect(popup.locator('.popup-page')).not.toBeEmpty()
+    else await expect(popup.locator('.popup-page')).toBeEmpty()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(dialogs).toHaveCount(0)
   }
   await expect(music).toHaveAttribute('aria-pressed', 'true')
+  await music.dispatchEvent('click')
+  await expect(music).toHaveAttribute('aria-pressed', 'false')
+
+  // The Porsche and the plant are just to look at: they come out of the room, with their name and a way back, and turn under the hand.
+  for (const [name, leave] of [['Porsche 911', 'button'], ['Robotic Arm', 'button'], ['Coffee', 'button'], ['Vinyl Turntable', 'button'], ['AI Research Whiteboard', 'button'], ['Snake Plant', 'Escape']] as const) {
+    await press(page, name)
+    await expect(page.locator('.lab.view-focused')).toBeVisible()
+    const label = page.getByRole('region', { name, exact: true })
+    await expect(label.getByRole('heading')).toHaveText(name)
+    const picture = () => page.locator('.scene-viewport canvas:not(.room-behind)').evaluate(c => (c as HTMLCanvasElement).toDataURL())
+    const before = await picture()
+    await page.mouse.move(600, 400)
+    await page.mouse.down()
+    await page.mouse.move(760, 430, { steps: 3 })
+    await page.mouse.up()
+    // The board only faces you: it is there to be read.
+    if (name === 'AI Research Whiteboard') expect(await picture()).toBe(before)
+    else await expect.poll(async () => (await picture()) === before).toBe(false)
+    await expect(dialogs).toHaveCount(0)
+    const { id } = INTERACTIVE_LIST.find(meta => meta.name.en === name)!
+    // The car and the arm come apart, say which piece is tapped, and go back together; the others stay whole.
+    await expect(label.getByRole('button', { name: 'Take apart' })).toHaveCount(COMES_APART.has(id) ? 1 : 0)
+    if (COMES_APART.has(id)) {
+      await label.getByRole('button', { name: 'Take apart' }).click()
+      await expect(label.getByRole('status')).toHaveText('Point at a piece')
+      await expect(async () => {
+        for (const [x, y] of [[720, 420], [650, 400], [790, 420], [720, 340], [600, 460], [720, 500]]) {
+          await page.mouse.click(x, y)
+          await page.waitForTimeout(400)
+          if ((await label.getByRole('status').textContent()) !== 'Point at a piece') return
+        }
+        throw new Error('no piece under the pointer')
+      }).toPass()
+      await label.getByRole('button', { name: 'Put together' }).click()
+      await expect(label.getByRole('status')).toHaveText('Drag to turn')
+    }
+    if (leave === 'button') await label.getByRole('button', { name: 'Close' }).click()
+    else await page.keyboard.press('Escape')
+    await expect(page.locator('.lab.view-room')).toBeVisible()
+    await expect(label).toHaveCount(0)
+  }
+
+  // The guitar comes after the room is open. A click brings the camera up to it: its name and a close button, no popup, nothing held.
+  await expect(page.getByRole('button', { name: /^Electric Guitar —/ })).toBeAttached({ timeout: 90_000 })
+  await press(page, 'Electric Guitar')
+  const guitar = page.getByRole('region', { name: 'Electric Guitar', exact: true })
+  await expect(guitar.getByRole('heading')).toHaveText('Electric Guitar')
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(page.locator('.room-behind')).toHaveCount(0)
+  await expect(guitar.getByRole('button')).toHaveCount(1)
+  await expect(dialogs).toHaveCount(0)
+  await guitar.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
+  // The clock: a small panel under it, no popup. Work puts music on and turns the bench lamp off, and runs on with the panel closed.
+  await page.getByLabel('Lighting mode').selectOption('day')
+  await page.getByLabel('Lighting mode').selectOption('night')
+  await press(page, 'Flip Clock')
+  const clock = page.getByRole('region', { name: 'Clock', exact: true })
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(dialogs).toHaveCount(0)
+  expect((await clock.boundingBox())!.width).toBeLessThanOrEqual(480)
+  const count = clock.getByRole('timer')
+  await clock.getByRole('button', { name: '50 min' }).click()
+  await expect(count).toHaveText('50:00')
+  await clock.getByRole('button', { name: '25 min' }).click()
+  await clock.getByRole('button', { name: 'Start' }).click()
+  await expect(count).toHaveText(/^24:\d\d$/)
+  await clock.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  await expect(music).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.pip-3d-bubble')).toContainText('I’ll watch the clock')
+  // It turned the bench lamp off.
+  await press(page, 'Bench Lamp')
+  const lights = await expectPopup(page, 'Lights')
+  const benchSwitch = lights.getByRole('switch', { name: 'Bench Lamp' })
+  await expect(benchSwitch).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  // Paused it stands still, and gives the room back; reset it is whole again.
+  await press(page, 'Flip Clock')
+  await clock.getByRole('button', { name: 'Pause' }).click()
+  const paused = await count.textContent()
+  expect(paused).toMatch(/^24:\d\d$/)
+  await expect(music).toHaveAttribute('aria-pressed', 'false')
+  await page.waitForTimeout(1500)
+  await expect(count).toHaveText(paused!)
+  await clock.getByRole('button', { name: 'Reset' }).click()
+  await expect(count).toHaveText('25:00')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
+  // Each lamp has its brightness, seen in the room at once and kept.
+  await press(page, 'Bench Lamp')
+  await expect(benchSwitch).toBeChecked()
+  const brightness = lights.getByRole('slider', { name: 'Bench Lamp brightness' })
+  // How light the canvas is around the lamp.
+  const glow = () => page.locator('.scene-viewport canvas').evaluate((source, { x, y }) => {
+    const canvas = source as HTMLCanvasElement
+    const { left, top, width } = canvas.getBoundingClientRect()
+    const scale = canvas.width / width
+    const copy = Object.assign(document.createElement('canvas'), { width: 60, height: 60 }).getContext('2d')!
+    copy.drawImage(canvas, (x - left - 60) * scale, (y - top - 60) * scale, 120 * scale, 120 * scale, 0, 0, 60, 60)
+    return copy.getImageData(0, 0, 60, 60).data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (60 * 60 * 3)
+  }, BENCH_LAMP)
+  // It fades: dark once two looks in a row agree.
+  await brightness.fill('0')
+  let dark = await glow()
+  await expect.poll(async () => {
+    const before = dark
+    dark = await glow()
+    return Math.abs(dark - before)
+  }, { intervals: [2000] }).toBeLessThan(0.2)
+  await brightness.fill('100')
+  await expect.poll(glow).toBeGreaterThan(dark + 3)
+  await brightness.fill('35')
+  await expect(lights.locator('li[aria-current]')).toContainText('35%')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('softlab.room.settings.v1')!).lighting.benchLampLevel)).toBe(0.35)
+  await page.keyboard.press('Escape')
+
+  // A task is added, ticked, and still there the next time.
+  await press(page, 'Notebook')
+  const notebook = await expectPopup(page, 'Notebook')
+  await notebook.getByLabel('New task').fill('Solder the servo board')
+  await page.keyboard.press('Enter')
+  await notebook.getByLabel('Solder the servo board').check()
+  await page.keyboard.press('Escape')
+  await press(page, 'Notebook')
+  await expect(notebook.getByLabel('Solder the servo board')).toBeChecked()
+  await page.keyboard.press('Escape')
+
+  // The bookshelf credits every model, as their licences ask.
+  await press(page, 'Bookshelf')
+  const bookshelf = await expectPopup(page, 'Bookshelf')
+  await bookshelf.getByText('3D model credits').click()
+  const credits = bookshelf.locator('.popup-credits').getByRole('listitem')
+  await expect(credits).toHaveCount(MODEL_CREDITS.length)
+  for (const { author, license, url } of MODEL_CREDITS) {
+    if (!author) continue
+    const credit = credits.filter({ has: page.locator(`a[href="${url}"]`) })
+    await expect(credit).toContainText(`by ${author}`)
+    await expect(credit).toContainText(license!)
+  }
+
+  // On a phone it takes the whole screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => bookshelf.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
+
+  // All in one browser tab, and in the canvas the room began with.
+  expect(page.context().pages()).toHaveLength(1)
+  await expect(page.locator('.scene-viewport canvas')).toHaveAttribute('data-kept', 'yes')
 
   expect(problems.console).toEqual([])
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
@@ -131,9 +318,15 @@ test('join lab opens the room, and objects drawn by their models take hover and 
 
 test('Vision Studio runs the camera, the hand-tracking worker and the draw loop', async ({ page }) => {
   const problems = await watch(page)
+  // Its way in is the button shown where the 3D room cannot be drawn.
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => RenderingContext | null
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type.includes('webgl') ? null : getContext.call(this, type, ...rest)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
   await joinLab(page)
-  // The Main Display opens an empty popup for now; the studio opens from the dock of small screens.
-  await page.locator('.dock-card.is-primary').dispatchEvent('click')
+  await page.getByRole('button', { name: 'open vision studio' }).first().click()
   // Chromium's fake camera stands in for a webcam (see playwright.config.ts).
   await page.getByRole('button', { name: 'Start camera' }).dispatchEvent('click')
   const camera = page.locator('.hand-camera')
@@ -166,7 +359,7 @@ test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmut
 
   const presence = () => page.evaluate(() => JSON.parse(localStorage.getItem('softlab.pip.presence.v1') ?? '{}'))
   const bubble = page.locator('.pip-3d-bubble')
-  // Its line comes once the dock's popup is closed.
+  // Its line comes once the popup is closed.
   const pressDock = async () => {
     await press(page, 'PIP Charging Dock')
     await page.keyboard.press('Escape')

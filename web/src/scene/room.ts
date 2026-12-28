@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {
   architecture, backBookcaseX, backBookcaseZ, bookcaseDepthScale, bookcaseDrawnWidth, bookcaseScale, floorPlantPosition,
+  guitarPosition, guitarYaw,
   wallRack as wallRackSpot,
   rugPosition, rugSize, shadows, sideBookcasePosition,
 } from './architecture'
@@ -12,6 +13,7 @@ import { benchToWorld, labBenchSize } from './architecture'
 import { seeded, texture } from './artwork'
 import type { PropSlot } from './hybridProps'
 import {
+  deskPadTop, keyboardPosition, mousePosition, mouseYaw,
   buddyDockReach, buddyHeight, chairWorldPosition, deskToWorld, deskYaw, lampLightWorldPosition, lampPosition, lampYaw, laptopFoot, laptopRise, laptopYaw, miniPosition, offset, speakerLeft, speakerRight,
 } from './workstationLayout'
 import { bookcase } from './library'
@@ -26,12 +28,15 @@ import { swingDoor } from './door'
 import { addHitbox, boundsIn, makeInteractive } from './hitbox'
 import { createMendFx } from './mendFx'
 import { carLamps, pcbLeds, plantDrops, pumpCones, releaseCones, solderRig, speakerCones, type CarLamps, type SolderRig, type SpeakerCone } from './roomEffects'
+import { disposeRecord, toneArm, vinylRecord, type ToneArm } from './recordPlayer'
 import { DRAWER_TRAVEL, type ChairPose, type RoomRig } from './roomMotion'
 
 export { makeMonitor } from './workstation'
 export { monitorWorldPosition, monitorWorldYaw, monitorScale, lampLightWorldPosition, barWorldPosition } from './workstationLayout'
 export { roomBounds, roomFloorCenter } from './architecture'
 
+/** The record on the turntable, metres: 1.6 mm, as they are. */
+const RECORD_THICK = 0.0016
 /** Metres of rug one weave tile covers: 128 threads each way, about 2.3 mm apart. */
 const weaveTile = 0.3
 
@@ -311,12 +316,13 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     },
     pcb: levels => boardLeds.set(levels),
     record: angle => { turntable.record.rotation.y = angle },
+    needle: (over, played, up) => turntable.arm?.set(over, played, up),
     cones: scale => pumpCones(cones, scale),
     scope: phase => rack.drawScope(phase),
   }
 
   // What turns while music plays: the built-in record, or the bought turntable's platter.
-  const turntable = { record: displays.record as T.Object3D }
+  const turntable = { record: displays.record as T.Object3D, arm: null as ToneArm | null }
   const platter = /^(plateau|tapis1|pointe)(_lambert1_0)?$/
   const { standIns } = equipment
   /** Where the desk lamp's light sits: in the bought lamp's shade once it is in, else the built-in one's. */
@@ -357,6 +363,20 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
         }
       },
     })),
+    {
+      id: 'keyboard',
+      parent: scene.root,
+      at: deskToWorld([keyboardPosition[0], deskPadTop, keyboardPosition[2]]),
+      yaw: deskYaw,
+      fallback: [scene.group('keyboard')],
+    },
+    {
+      id: 'mouse',
+      parent: scene.root,
+      at: deskToWorld(mousePosition),
+      yaw: deskYaw + mouseYaw,
+      fallback: [scene.group('mouse')],
+    },
     {
       id: 'laptop',
       parent: scene.root,
@@ -426,7 +446,23 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
         pivot.updateMatrixWorld(true)
         parts.forEach(part => pivot.attach(part))
         turntable.record = pivot
-        return () => { turntable.record = displays.record }
+        // A record on the mat, as wide as it is, and the arm that plays it.
+        const mat = parts.find(part => part.name.startsWith('tapis1')) ?? parts[0]
+        const bed = boundsIn(mat, prop.object)
+        const radius = (bed.max.x - bed.min.x) / 2 * 0.985
+        const centre = bed.getCenter(new T.Vector3()).setY(bed.max.y)
+        const vinyl = vinylRecord(radius, RECORD_THICK)
+        vinyl.position.copy(centre).sub(pivot.position)
+        pivot.add(vinyl)
+        const [needle, gimbal, tube] = ['arm-needle', 'arm-pivot', 'arm-tube'].map(name => prop.source.getObjectByName(name))
+        if (needle && gimbal && tube) {
+          turntable.arm = toneArm(prop.object, [needle, gimbal, tube], gimbal, needle, centre.setY(centre.y + RECORD_THICK), radius)
+        }
+        return () => {
+          disposeRecord(vinyl)
+          turntable.record = displays.record
+          turntable.arm = null
+        }
       },
     },
     {
@@ -532,6 +568,10 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       },
     },
   ]
+  /** Fetched only once the room is open: nothing the visitor waits for. */
+  const lateSlots: PropSlot[] = [
+    { id: 'guitar', parent: scene.root, at: guitarPosition, yaw: guitarYaw, fallback: [], interactiveId: 'electric-guitar' },
+  ]
   return {
     ...finished,
     ...equipment,
@@ -540,6 +580,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     turntable,
     accentLights: lights,
     propSlots,
+    lateSlots,
     monitorStand: scene.group('monitorStand'),
     deskLampHead,
     mendFx,

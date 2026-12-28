@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type * as T from 'three'
 import { disposeModel } from './geometry'
 import { HoverHighlightController } from './HoverHighlight'
@@ -24,6 +24,7 @@ export function useRoomResources({
   hoverHighlightRef,
   reconControllerRef,
   onModelsProgress,
+  revealed,
   warm,
   gl,
   invalidate,
@@ -35,12 +36,14 @@ export function useRoomResources({
   hoverHighlightRef: MutableRefObject<HoverHighlightController | null>
   reconControllerRef: MutableRefObject<SpatialReconstructionController | null>
   onModelsProgress?: (progress: GlbProgress) => void
+  /** The room is open: the late models may load. */
+  revealed: boolean
   /** Compiles a model's shaders in the background (useRoomWarmup). */
   warm: (root: T.Object3D) => Promise<unknown>
   gl: T.WebGLRenderer
   invalidate: () => void
 }) {
-  const { room, propSlots, monitorStand, deskLampHead, labMat } = parts
+  const { room, propSlots, lateSlots, monitorStand, deskLampHead, labMat } = parts
   const { monitor: monitorObject, housing } = monitor
   const { keyLightRef, lampLightRef } = lights
 
@@ -54,9 +57,21 @@ export function useRoomResources({
   modelsProgressRef.current = onModelsProgress
   const warmRef = useRef(warm)
   warmRef.current = warm
+  // The late models are not in the count the loading screen waits for; until each is in, its object is missing.
+  const progressRef = useRef<GlbProgress | null>(null)
+  const lateMissingRef = useRef(lateSlots.flatMap(slot => slot.interactiveId ?? []))
+  const report = () => {
+    const progress = progressRef.current
+    if (progress) modelsProgressRef.current?.({ ...progress, missing: [...progress.missing, ...lateMissingRef.current] })
+  }
+  const reportRef = useRef(report)
+  reportRef.current = report
   useEffect(() => mountGlbProps(glbSlots, {
     skipHeavy: coarsePointer(),
-    onProgress: progress => modelsProgressRef.current?.(progress),
+    onProgress: progress => {
+      progressRef.current = progress
+      reportRef.current()
+    },
     onChange: model => {
       // The sun's shadow map is baked once per period: bake it again with the new model in it.
       if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
@@ -69,6 +84,38 @@ export function useRoomResources({
       invalidate()
     },
   }), [glbSlots, deskLampHead, keyLightRef, lampLightRef, hoverHighlightRef, reconControllerRef, invalidate])
+
+  // Once open, for good: hiding the room again does not fetch them twice.
+  const [opened, setOpened] = useState(revealed)
+  if (revealed && !opened) setOpened(true)
+  useEffect(() => {
+    if (!opened) return
+    let gone = false
+    const unmount = mountGlbProps(lateSlots, {
+      skipHeavy: false,
+      onProgress: progress => {
+        if (progress.settled < progress.total) return
+        lateMissingRef.current = progress.missing
+        reportRef.current()
+      },
+      // The room is in use by now: the model shows once its shaders and textures are ready, so no frame waits for them.
+      onChange: model => {
+        model.visible = false
+        void warmRef.current(model).then(() => {
+          if (gone) return
+          model.visible = true
+          if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
+          hoverHighlightRef.current?.reset()
+          reconControllerRef.current?.rescan()
+          invalidate()
+        })
+      },
+    })
+    return () => {
+      gone = true
+      unmount()
+    }
+  }, [opened, lateSlots, keyLightRef, hoverHighlightRef, reconControllerRef, invalidate])
 
   useEffect(() => {
     const controller = new HoverHighlightController(scene, room, monitorObject)

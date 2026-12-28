@@ -128,16 +128,20 @@ function creaseEdges(geometry: T.BufferGeometry, threshold: number): Float32Arra
 
 /**
  * Works out, ahead, the crease edges the reconstruction will draft for `root` (a room built while the
- * Terminal was idle), so its first scan, as the room mounts, finds them ready.
+ * Terminal was idle), so its first scan, as the room mounts, finds them ready: one piece per step.
  */
-export function primeReconstructionEdges(root: T.Object3D, lowTier: boolean): void {
+export function* primeReconstructionEdges(root: T.Object3D, lowTier: boolean): Generator<void> {
   const { threshold, maxMeshVertices } = edgeRules(lowTier)
+  const meshes: T.Mesh[] = []
   root.traverse(object => {
     const mesh = object as T.Mesh
     if (!mesh.isMesh || object.userData.recon === 'skip') return
-    if ((mesh.geometry.attributes.position?.count ?? 0) > maxMeshVertices) return
-    creaseEdges(mesh.geometry, threshold)
+    if ((mesh.geometry.attributes.position?.count ?? 0) <= maxMeshVertices) meshes.push(mesh)
   })
+  for (const mesh of meshes) {
+    creaseEdges(mesh.geometry, threshold)
+    yield
+  }
 }
 
 /**

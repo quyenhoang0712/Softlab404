@@ -275,6 +275,12 @@ export function paintGlassBoard(ctx: Ctx) {
  * Brushed standoffs hold it proud of the plaster; an aluminium ledge carries markers and an eraser.
  */
 export function glassBoard(scene: Interior) {
+  // All of it in one group: it comes out of the room as one thing (heldObject).
+  scene.group('whiteboard').userData.interactiveId = 'whiteboard'
+  scene.layer('whiteboard', () => board(scene, scene.group('whiteboard')))
+}
+
+function board(scene: Interior, group: T.Group) {
   const wallFace = -2.82
   const { width: w, height: h } = glassBoardSize
   const cx = glassBoardX,
@@ -291,12 +297,11 @@ export function glassBoard(scene: Interior) {
     paintGlassBoard(ctx)
   })
   map.anisotropy = 8
-  const face = picture(scene.root, [w, h], [cx, cy, glassFront + 0.0008], [0, 0, 0],
+  const face = picture(group, [w, h], [cx, cy, glassFront + 0.0008], [0, 0, 0],
     new T.MeshStandardMaterial({ map, roughness: 0.2, metalness: 0.02 }))
   face.raycast = () => {}
-  // The board is the AI research station: its face outlines on hover, a thin box takes the pointer.
-  face.userData.interactiveId = 'whiteboard'
-  addHitbox(scene.root, new T.Box3(
+  // A thin box takes the pointer.
+  addHitbox(group, new T.Box3(
     new T.Vector3(cx - w / 2, cy - h / 2, glassBack),
     new T.Vector3(cx + w / 2, cy + h / 2, glassFront + 0.012),
   ), { id: 'whiteboard', pad: 0.008 })

@@ -15,6 +15,10 @@ export interface LightingState {
   deskLampOn: boolean
   /** The lamp on the lab bench, and the warm light pooled over the bench. */
   benchLampOn: boolean
+  /** How bright each lamp is while it is on, 0 to 1. */
+  deskLampLevel: number
+  lightBarLevel: number
+  benchLampLevel: number
   brightness: number
   warmth: number
   preset: LightingMode
@@ -24,6 +28,9 @@ export const DEFAULT_LIGHTING: LightingState = {
   lightBarOn: true,
   deskLampOn: true,
   benchLampOn: true,
+  deskLampLevel: 1,
+  lightBarLevel: 1,
+  benchLampLevel: 1,
   brightness: 1,
   warmth: 0.45,
   preset: 'auto',

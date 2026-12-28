@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { texture } from './artwork'
 import { Model, picture, type V3 } from './geometry'
 import { brass, halfPi, walnut } from './interior'
 import { buildPorscheGT3RS } from './porscheModel'
@@ -7,6 +6,7 @@ import { brunoJerseyPoster } from './archive/personalArtwork'
 import { shelfLevels } from './library'
 import type { PropSlot } from './hybridProps'
 import { makeInteractive } from './hitbox'
+import { vinylRecord } from './recordPlayer'
 
 /** A warm, shadowless fill light that brings a display compartment forward. */
 export interface AccentLight {
@@ -31,30 +31,6 @@ function cell(width: number, bays: number, bay: number, row: number, depth: numb
   return new T.Vector3(left + (span - 0.12) / 2, shelfLevels[row] + 0.032, depth)
 }
 
-function labelTexture() {
-  return texture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#101010'
-    ctx.fillRect(0, 0, w, h)
-    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2)
-    g.addColorStop(0, '#c4442f')
-    g.addColorStop(1, '#9b3324')
-    ctx.fillStyle = g
-    ctx.beginPath()
-    ctx.arc(w / 2, h / 2, w * 0.36, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#f1e4c8'
-    ctx.textAlign = 'center'
-    ctx.font = '600 26px Georgia, serif'
-    ctx.fillText('SOFTLAB', w / 2, h / 2 - 24)
-    ctx.font = '500 16px Georgia, serif'
-    ctx.fillText('side A · 33⅓', w / 2, h / 2 + 40)
-    ctx.fillStyle = '#101010'
-    ctx.beginPath()
-    ctx.arc(w / 2, h / 2, 5, 0, Math.PI * 2)
-    ctx.fill()
-  })
-}
-
 /** A walnut-plinth turntable; clicking it toggles the background music. */
 function turntable() {
   const m = new Model()
@@ -73,9 +49,10 @@ function turntable() {
   const record = new T.Group()
   const platter = new Model()
   platter.cylinder([0, 0.07, 0], 0.135, 0.135, 0.014, '#9f9c95', 'metal')
-  platter.cylinder([0, 0.0785, 0], 0.13, 0.13, 0.003, '#0f0f10')
   record.add(platter.finish())
-  picture(record, [0.09, 0.09], [0, 0.0805, 0], [-halfPi, 0, 0], new T.MeshStandardMaterial({ map: labelTexture(), roughness: 0.6 }))
+  const vinyl = vinylRecord(0.13, 0.003)
+  vinyl.position.y = 0.077
+  record.add(vinyl)
   record.position.set(-0.04, 0, 0)
 
   const group = new T.Group()
@@ -97,16 +74,10 @@ function compartment(base: T.Matrix4, width: number, bays: number, bay: number, 
   return box
 }
 
-/** The white 911 on a slim walnut plinth, angled three-quarters to the room. */
-function porscheOnPlinth() {
+/** The white 911 on the shelf itself, angled three-quarters to the room. */
+function porscheDisplay() {
   const group = new T.Group()
-  const plinth = new Model()
-  // 0.52 m once the bookcase scales it: a little longer than the 0.46 m car.
-  plinth.box([0, 0.008, 0], [0.82, 0.016, 0.34], walnut, 0.004)
-  plinth.box([0, 0.0165, 0.166], [0.1, 0.002, 0.006], brass, 0.001, undefined, 'metal')
-  group.add(plinth.finish())
   const car = buildPorscheGT3RS(0.92)
-  car.position.y = 0.017
   // Along the shelf, nose turned 0.3 rad out toward the room.
   car.rotation.y = halfPi - 0.3
   group.add(car)
@@ -155,8 +126,8 @@ export function shelfDisplays(
     lights.push(a)
   }
 
-  const { group: carDisplay, car } = porscheOnPlinth()
-  // The 911 on its plinth is a station: the built-in car and the bought one carry the same tag.
+  const { group: carDisplay, car } = porscheDisplay()
+  // The 911 is a station: the built-in car and the bought one carry the same tag.
   makeInteractive(carDisplay, 'porsche-911', 0.008)
   carDisplay.scale.setScalar(side.scale)
   const carAt = place(carDisplay, side, cell(side.width, 1, 0, 2, 0.1))
@@ -172,14 +143,14 @@ export function shelfDisplays(
   place(shirt, back, cell(back.width, 1, 0, 1, -0.02))
   lightAt(back, cell(back.width, 1, 0, 1, 0.32).setY(shelfLevels[2] - 0.1), 0.1)
 
-  // The bought 911 keeps the walnut plinth; the bought turntable brings its own base, and stands
+  // The bought turntable brings its own base, and stands
   // wholly on the shelf: between the back panel's face and the shelf's front edge, nothing proud.
   const turntableSpace = compartment(side.base, side.width, 1, 0, 0, 2, [-0.145, 0.32])
   const slots = {
     porsche: {
       id: 'porsche',
       parent: root,
-      at: [carAt.x, carAt.y + car.position.y * side.scale, carAt.z],
+      at: carAt.toArray() as V3,
       yaw: side.yaw + car.rotation.y,
       fallback: [car],
       interactiveId: 'porsche-911',

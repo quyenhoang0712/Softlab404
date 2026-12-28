@@ -708,6 +708,8 @@ export function buildPorscheGT3RS(scale = 1): T.Group {
     if (!merged) continue
     const mat = materials[key]
     const mesh = new T.Mesh(merged, mat)
+    // What it is made of, for taking the car apart (explode.ts).
+    mesh.name = key
     const emissiveBucket = key === 'headlight' || key === 'taillight'
     mesh.castShadow = !emissiveBucket
     mesh.receiveShadow = !emissiveBucket

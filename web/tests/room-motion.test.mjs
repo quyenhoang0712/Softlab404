@@ -12,6 +12,9 @@ const { outputFiles } = await build({
       export { findInteractiveTarget } from './src/scene/hitbox';
       export { mountGlbProps, PROP_SPECS } from './src/scene/hybridProps';
       export { glbSource, loadGlbProp } from './src/scene/loadGlbProp';
+      export { toneArm } from './src/scene/recordPlayer';
+      export { skipLampsOutOfReach } from './src/scene/cheaperLights';
+      export { deferPaintings } from './src/scene/artwork';
       export { HoverHighlightController } from './src/scene/HoverHighlight';
       export * as motionModule from './src/scene/roomMotion';
       export * as layout from './src/scene/workstationLayout';
@@ -28,9 +31,9 @@ const { outputFiles } = await build({
 })
 const {
   makeRoom, createDeskBuddy, createBuddyDriver, buddyMode, createPipDock, findInteractiveTarget, mountGlbProps, PROP_SPECS, glbSource, loadGlbProp, HoverHighlightController,
-  motionModule, layout, map, INTERACTIVE_REGISTRY, T,
+  motionModule, layout, map, INTERACTIVE_REGISTRY, T, toneArm, skipLampsOutOfReach, deferPaintings,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
-const { createRoomMotion, BLIND_STOPS, CHAIR_POSES, DRAWER_TRAVEL, DOOR_AJAR, DOOR_OPEN, DOOR_OPEN_MS } = motionModule
+const { createRoomMotion, BLIND_STOPS, CHAIR_POSES, DRAWER_TRAVEL, DOOR_AJAR, DOOR_OPEN, DOOR_OPEN_MS, NEEDLE_S } = motionModule
 
 const NEW_IDS = ['window-blind', 'snake-plant', 'desk-drawer', 'office-chair']
 
@@ -104,7 +107,7 @@ function run(motion, from, seconds, env = { live: true }, each) {
 
 // ------------------------------------------------------------------ registry and scene
 
-test('four new room objects: registered in both languages, 28 in all, none opening a panel of its own', () => {
+test('four new room objects: registered in both languages, 29 in all, none opening a panel of its own', () => {
   const names = Object.fromEntries(NEW_IDS.map(id => [id, INTERACTIVE_REGISTRY[id].name]))
   assert.deepEqual(names, {
     'window-blind': { en: 'Window Blind', vi: 'Rèm cửa sổ' },
@@ -117,7 +120,7 @@ test('four new room objects: registered in both languages, 28 in all, none openi
     assert.equal(meta.id, id)
     for (const field of ['description', 'tooltip']) assert.ok(meta[field].en && meta[field].vi, `${id}: ${field}`)
   }
-  assert.equal(Object.keys(INTERACTIVE_REGISTRY).length, 28)
+  assert.equal(Object.keys(INTERACTIVE_REGISTRY).length, 29)
   // The blind's panel is the lighting one; the plant, drawer and chair just move.
   assert.equal(INTERACTIVE_REGISTRY['window-blind'].workspace, 'lighting_panel')
   for (const id of ['snake-plant', 'desk-drawer', 'office-chair']) assert.equal(INTERACTIVE_REGISTRY[id].workspace, 'room_action')
@@ -866,4 +869,81 @@ test('PIP goes home to charge on its own every four to six strolls', () => {
     if (left && buddy.status() === 'docked') back = true
   }
   assert.ok(left && back, 'PIP never came home on its own')
+})
+
+test('the arm rises, swings over and sets the needle down, follows the song, and goes back to its rest', () => {
+  const at = {}
+  const motion = createRoomMotion({ needle: (over, played, up) => Object.assign(at, { over, played, up }) })
+  let t = 0
+  const go = (seconds, env, each) => { for (let i = 0; i < seconds * 60; i++) { motion.update(t += 1 / 60, { live: true, ...env }); each?.() } }
+  go(0.2, { music: false })
+  assert.deepEqual(at, { over: 0, played: 0, up: 0 })
+  go(NEEDLE_S + 0.1, { music: true }, () => assert.ok(at.over === 0 || at.over === 1 || at.up === 1, 'it swung with the needle down'))
+  assert.deepEqual(at, { over: 1, played: 0, up: 0 })
+  go(2, { music: true, played: 0.5 })
+  assert.ok(Math.abs(at.played - 0.5) < 1e-9)
+  go(NEEDLE_S + 0.1, { music: false, played: 0.5 }, () => assert.ok(at.over === 0 || at.over === 1 || at.up === 1))
+  assert.equal(at.over + at.up, 0)
+  motion.update(t += 1 / 60, { live: false, still: true, music: true })
+  assert.deepEqual([at.over, at.up], [1, 0], 'under reduced motion it is there at once')
+})
+
+test('the needle lands on the outer groove and ends by the label', () => {
+  const deck = new T.Group()
+  const box = (size, x, y, z) => {
+    const mesh = new T.Mesh(new T.BoxGeometry(size, size, size), new T.MeshBasicMaterial())
+    mesh.position.set(x, y, z)
+    deck.add(mesh)
+    return mesh
+  }
+  // The bought deck's own measures.
+  const gimbal = box(0.02, 0.281, 0.03, 0.569), needle = box(0.01, -0.369, 0.02, 0.493)
+  const centre = new T.Vector3(0, 0.008, 0), radius = 0.43
+  const arm = toneArm(deck, [needle, gimbal], gimbal, needle, centre, radius)
+  const tip = (...pose) => {
+    arm.set(...pose)
+    deck.updateMatrixWorld(true)
+    const p = needle.getWorldPosition(new T.Vector3())
+    return { r: Math.hypot(p.x, p.z) / radius, y: p.y - 0.005 }
+  }
+  assert.ok(tip(0, 0, 0).r > 1.3, 'on its rest it is clear of the record')
+  const first = tip(1, 0, 0), last = tip(1, 1, 0)
+  assert.ok(first.r > 0.93 && first.r < 0.98 && Math.abs(first.y - centre.y) < 0.002, JSON.stringify(first))
+  assert.ok(last.r > 0.38 && last.r < 0.45, JSON.stringify(last))
+  assert.ok(tip(1, 0, 1).y > centre.y + 0.04)
+})
+
+test('the sun’s shadows are baked again only while something that throws one moves, its last pose included', () => {
+  const motion = createRoomMotion({})
+  let t = 0
+  const step = env => { motion.update(t += 1 / 60, { live: true, ...env }); return motion.shadowsMoved() }
+  for (let i = 0; i < 90; i++) step({})
+  // Music (the record and its arm) and the lamps ask for frames, not for shadows.
+  motion.setLamps({ lamp: 0, bar: 0, bench: 0 })
+  assert.ok(motion.update(t += 1 / 60, { live: true, music: true }), 'it should ask for frames')
+  for (let i = 0; i < 60; i++) assert.equal(step({ music: true }), false)
+  motion.cycleChair(t)
+  let moved = 0
+  for (let i = 0; i < 90; i++) moved += step({})
+  // 0.9 s of rolling, and one more for where it stopped.
+  assert.ok(moved >= 54 && moved <= 57, `${moved}`)
+})
+
+test('three’s point and spot lamps are skipped where they do not reach, and the sun is not', () => {
+  const { ShaderChunk } = T
+  skipLampsOutOfReach()
+  const once = ShaderChunk.lights_fragment_begin
+  assert.equal(once.split('if ( directLight.visible ) RE_Direct(').length, 3, 'three changed its light loops: see cheaperLights.ts')
+  assert.equal(once.split('RE_Direct( directLight').length, 4)
+  skipLampsOutOfReach()
+  assert.equal(ShaderChunk.lights_fragment_begin, once)
+})
+
+test('a room built ahead leaves its textures to be painted after, and builds the same otherwise', () => {
+  withFakeCanvas(() => {
+    const { built, paintings } = deferPaintings(() => makeRoom())
+    assert.ok(built.room.children.length > 20 && paintings.length > 10)
+    paintings.forEach(paint => paint())
+    assert.equal(deferPaintings(() => 1).paintings.length, 0)
+  })
 })

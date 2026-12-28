@@ -103,24 +103,29 @@ export function workstation(scene: Interior) {
   const kb = placement(keyboardPosition).scale(new T.Vector3(K, K, K))
   const matTop = 0.018
   part('board', 'fabric', '#a99a80', [0.16, 0.009, 0], [1.82, 0.018, 0.56], undefined, kb)
-  part('pillow', 'matte', '#c4b6a0', [0, matTop + 0.033, 0], [0.87, 0.066, 0.311], undefined, kb)
-  const keyColors = ['#f2e6d1', '#e1d4be', '#ddd1ba', '#ad987a']
-  for (let row = 0; row < 4; row++)
-    for (let col = 0; col < 14; col++) {
-      if (row === 3 && col > 2 && col < 9) continue
-      const space = row === 3 && col === 2
-      part(
-        'board',
-        'matte',
-        keyColors[col === 0 || col === 13 ? 3 : (row + col) % 3],
-        [-0.39 + col * 0.06 + (space ? 0.18 : 0), matTop + 0.079, -0.099 + row * 0.066],
-        [space ? 0.414 : 0.052, 0.035, 0.052],
-        undefined,
-        kb,
-      )
-    }
-  part('pillow', 'matte', '#e8ddc9', [0.62, matTop + 0.054, 0], [0.157, 0.108, 0.235], [0, -0.035, 0], kb)
-  part('board', 'metal', '#938774', [0.62, matTop + 0.107, -0.026], [0.012, 0.009, 0.046], undefined, kb)
+  // The keyboard and the mouse are layers of their own: the .glb ones replace them.
+  scene.layer('keyboard', () => {
+    part('pillow', 'matte', '#c4b6a0', [0, matTop + 0.033, 0], [0.87, 0.066, 0.311], undefined, kb)
+    const keyColors = ['#f2e6d1', '#e1d4be', '#ddd1ba', '#ad987a']
+    for (let row = 0; row < 4; row++)
+      for (let col = 0; col < 14; col++) {
+        if (row === 3 && col > 2 && col < 9) continue
+        const space = row === 3 && col === 2
+        part(
+          'board',
+          'matte',
+          keyColors[col === 0 || col === 13 ? 3 : (row + col) % 3],
+          [-0.39 + col * 0.06 + (space ? 0.18 : 0), matTop + 0.079, -0.099 + row * 0.066],
+          [space ? 0.414 : 0.052, 0.035, 0.052],
+          undefined,
+          kb,
+        )
+      }
+  })
+  scene.layer('mouse', () => {
+    part('pillow', 'matte', '#e8ddc9', [0.62, matTop + 0.054, 0], [0.157, 0.108, 0.235], [0, -0.035, 0], kb)
+    part('board', 'metal', '#938774', [0.62, matTop + 0.107, -0.026], [0.012, 0.009, 0.046], undefined, kb)
+  })
 
   // The stand and the compute node are layers of their own: the .glb monitor and Mac Studio replace them.
   scene.layer('monitorStand', () => {

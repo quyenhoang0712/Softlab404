@@ -111,6 +111,8 @@ interface Options {
   }
   /** PIP's clock (stands still while PIP is frozen). */
   pipNow: () => number
+  /** What the visitor holds in their hand: PIP cannot knock it over. */
+  taken: KnockItem | null
   invalidate: () => void
 }
 
@@ -121,8 +123,11 @@ interface Options {
  * on PIP's clock, so a workspace or the monitor freezes it with PIP; the reconstruction and reduced
  * motion stand everything back up at once, and send PIP home.
  */
-export function useLabMischief({ parts, pipNow, invalidate }: Options) {
+export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
   const { buddy } = parts
+  // PIP's swipe lands a moment after it is planned: by then the mug may be gone.
+  const takenRef = useRef(taken)
+  takenRef.current = taken
   const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[]; antic: Omit<PendingAntic, 'until'>[]; wake: number }>({
     knock: [], right: [], antic: [], wake: 0,
   })
@@ -159,6 +164,8 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     return off
   }
 
+  const canFall = (item: KnockItem) => item !== taken && knocks.phase(item) === 'upright'
+
   /** One frame, with PIP's mode; true while something moves. */
   function step(mode: BuddyMode): boolean {
     const s = state.current
@@ -178,7 +185,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     }
     const now = pipNow()
     if (mode !== 'run') {
-      // PIP's clock stands still (ambient motion paused, say), and a tween on it would never end:
+      // PIP's clock stands still (the room paused, say), and a tween on it would never end:
       // what is asked for now stands up at once.
       const asked = outbox.current.right.splice(0)
       for (const one of asked) for (const item of one ? [one] : knocks.down()) knocks.right(item, now, true)
@@ -189,9 +196,9 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     }
     for (const asked of outbox.current.knock.splice(0)) {
       // A standing one: the one asked for, else either.
-      const standing = KNOCK_ITEMS.filter(i => knocks.phase(i) === 'upright')
+      const standing = KNOCK_ITEMS.filter(canFall)
       const item = asked ?? standing[Math.floor(Math.random() * standing.length)]
-      if (item && knocks.phase(item) === 'upright') s.pending = { item, until: null }
+      if (item && canFall(item)) s.pending = { item, until: null }
     }
     for (const asked of outbox.current.antic.splice(0)) s.antic = { ...asked, until: null }
     if (outbox.current.wake) {
@@ -205,7 +212,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
     const knockRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / (currentMood === 'bored' ? 1.45 : currentMood === 'tired' ? 0.65 : 1)))
     const next = planMischief({
       standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: knockRoll,
-      upright: item => knocks.phase(item) === 'upright',
+      upright: canFall,
     })
     const previous = s.previous
     s.previous = standing
@@ -219,7 +226,7 @@ export function useLabMischief({ parts, pipNow, invalidate }: Options) {
       if (source === 'command') s.pending = null
       else s.lastStroll = s.last.any = now
       const knock = (at: number) => {
-        if (knocks.knock(item, at)) reportMischief({ kind: 'knocked', item, source })
+        if (takenRef.current !== item && knocks.knock(item, at)) reportMischief({ kind: 'knocked', item, source })
       }
       // PIP steps up and swipes at it: it goes over at the touch. PIP on its way somewhere: at once.
       if (!buddy.mischief({ target: targetOf(item), radius: KNOCK_REACH[item], hide: KNOCK_HIDE, onBump: knock }, now)) knock(now)

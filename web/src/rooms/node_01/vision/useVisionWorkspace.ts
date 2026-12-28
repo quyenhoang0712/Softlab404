@@ -3,18 +3,19 @@ import { softlabCore } from '../../../core'
 import { track } from '../../../analytics/events'
 import { toolAvailable, type usePublicControls } from '../../../config/publicControls'
 import type { Webcam } from '../../../camera/useWebcam'
-import { INTERACTIVE_REGISTRY, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
 
 /**
- * What is open over the room: Vision Studio, which owns the camera, or the popup of a clicked object. Closing the
- * studio releases the camera and resumes it on reopen; opening and closing an object's workspace are reported.
+ * What is open over the room: the popup of the object that was clicked, or, where there is no 3D (WebGL is
+ * off), Vision Studio, which owns the camera. Closing the studio releases the camera and resumes it on reopen; opening and closing an object's workspace are reported.
  */
-export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
+export function useVisionWorkspace({ controls, studioEnabled, webcam, media, viewedObject }: {
   controls: ReturnType<typeof usePublicControls>['controls']
   studioEnabled: boolean
   webcam: Webcam
   media: Pick<VisionMedia, 'gestureRuntimeRef' | 'latestHands' | 'setCameraFps' | 'lastDrawnCanvasRef'>
+  viewedObject: InteractiveId | null
 }) {
   const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef } = media
   const [studioOpen, setStudioOpen] = useState(false)
@@ -53,8 +54,8 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
       void webcam.start()
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
-  // The chair, the drawer and the plant are no tools: their popups are not reported as one.
-  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace
+  // The clock is a tool too, in a panel under the clock itself instead of a popup.
+  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : null)
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()
@@ -88,7 +89,7 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media }: {
   },[displayedTool])
 
   const openObject = useCallback((id: InteractiveId) => {
-    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace)) return
+    if (NO_POPUP.has(id) || LOOK_AT.has(id) || !toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace)) return
     setExpanded(false)
     setRequestedObject(id)
   }, [controls, setExpanded])

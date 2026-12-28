@@ -11,6 +11,7 @@ import {
   Disc3,
   FileText,
   Focus,
+  Guitar,
   Lamp,
   Laptop,
   Lock,
@@ -56,6 +57,8 @@ function DockIcon({ name }: { name: InteractiveIconName }) {
       return <Coffee {...props} />
     case 'record':
       return <Disc3 {...props} />
+    case 'guitar':
+      return <Guitar {...props} />
   }
 }
 
@@ -63,6 +66,8 @@ interface MobileInteractionDockProps {
   ready: boolean
   failed: boolean
   isFocused: boolean
+  /** The object the camera is up close to. */
+  viewedObject: InteractiveId | null
   onOpenStudio: () => void
   onToggleMonitorFocus: () => void
   onSelectObject: (id: InteractiveId) => void
@@ -76,6 +81,7 @@ export function MobileInteractionDock({
   ready,
   failed,
   isFocused,
+  viewedObject,
   onOpenStudio,
   onToggleMonitorFocus,
   onSelectObject,
@@ -160,7 +166,7 @@ export function MobileInteractionDock({
             const active =
               (item.kind === 'studio' && vision.expanded) ||
               (item.kind === 'focus' && isFocused) ||
-              (item.kind === 'object' && vision.openedObject === item.objectId)
+              (item.kind === 'object' && (vision.openedObject ?? viewedObject) === item.objectId)
 
             const disabled = item.kind === 'focus' && (!ready || failed)
             const text = item.kind === 'focus' && isFocused

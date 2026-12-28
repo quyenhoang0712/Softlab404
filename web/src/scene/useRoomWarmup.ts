@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type * as T from 'three'
 import type { ReconstructionStage } from '../transition/types'
@@ -67,6 +67,7 @@ export function useRoomWarmup({
   revealStage,
   reconControllerRef,
   invalidate,
+  drawHeld,
 }: {
   gl: T.WebGLRenderer
   scene: T.Scene
@@ -74,6 +75,8 @@ export function useRoomWarmup({
   revealStage: ReconstructionStage
   reconControllerRef: MutableRefObject<SpatialReconstructionController | null>
   invalidate: () => void
+  /** Draws the frame itself while an object is held out of the room (useHeldObject); false otherwise. */
+  drawHeld: RefObject<((now: number) => boolean) | null>
 }) {
   const stateRef = useRef<'cold' | 'compiling' | 'ready'>('cold')
   const timerRef = useRef(0)
@@ -122,6 +125,7 @@ export function useRoomWarmup({
 
   useFrame(({ gl: renderer, scene: frameScene, camera: frameCamera }) => {
     if (stateRef.current !== 'ready') return
+    if (drawHeld.current?.(performance.now())) return
     const start = firstDrawRef.current ? perfNow() : 0
     renderer.render(frameScene, frameCamera)
     if (firstDrawRef.current) {

@@ -59,6 +59,12 @@ export const glassBoardSize = { width: 1.45, height: 1.0 } as const
 export const glassBoardCenterY = 1.5
 // The snake plant (about 0.5 m across at 1.05 m tall) stands between the board and the door casing.
 export const floorPlantPosition: V3 = [doorCasingLeft - 0.03 - 0.25, 0, wallB + 0.3]
+/**
+ * The guitar on its stand, by the record shelf: in front of the 0.27 m of wall left between the desk's end and
+ * the bookcase, its back to the desk's end. In that gap itself the bookcase would hide it from the room view.
+ */
+export const guitarPosition: V3 = [-3.1, FLOOR_Y, 1.06]
+export const guitarYaw = 0
 export const glassBoardX = floorPlantPosition[0] - 0.25 - glassBoardSize.width / 2
 /**
  * The wall rack (pegboard, shelf and oscilloscope) between the corner and the board: its middle's

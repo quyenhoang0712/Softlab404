@@ -14,6 +14,7 @@ import {
   DoorOpen,
   Gauge,
   FileText,
+  Guitar,
   Lamp,
   Laptop,
   Lock,
@@ -59,6 +60,8 @@ function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; size?: nu
       return <Coffee {...props} />
     case 'record':
       return <Disc3 {...props} />
+    case 'guitar':
+      return <Guitar {...props} />
     case 'robot':
       return <Bot {...props} />
     case 'circuit':
@@ -115,19 +118,14 @@ const MODAL_ARROW_IDS = new Set<InteractiveId>([
   'macbook',
   'compute_node',
   'speakers',
-  'clock',
   'notebook',
   'hidden_archive',
-  'turntable',
-  'robot-arm',
   'pcb-bench',
   'soldering-station',
   'multimeter',
   'oscilloscope',
-  'whiteboard',
   'pegboard',
   'pip-dock',
-  'porsche-911',
   'bench-notebook',
 ])
 

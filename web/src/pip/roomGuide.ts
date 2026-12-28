@@ -3,7 +3,7 @@
  * of everything that can be clicked (from the top bar), and the small
  * habits PIP draws on (which things the visitor never opened, which one they keep coming back to).
  */
-import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, type InteractiveId, type WorkspaceId } from '../rooms/node_01/vision/interactions'
+import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, NO_POPUP, type InteractiveId, type WorkspaceId } from '../rooms/node_01/vision/interactions'
 
 export interface RoomTourStop {
   /** The object the room highlights while PIP talks about it. */
@@ -19,14 +19,14 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'main_computer',
     covers: ['main_computer'],
-    vi: 'Màn hình bự này: bấm vô là mở Vision Studio đó.',
-    en: 'The big display: click it to open Vision Studio.',
+    vi: 'Màn hình bự này còn trống, sắp có đồ chơi đó.',
+    en: 'The big display is still empty. Something’s coming!',
   },
   {
     focus: 'macbook',
     covers: ['macbook'],
-    vi: 'MacBook là Terminal của tui nè, gõ lệnh trong đó được.',
-    en: 'The MacBook is my Terminal. Type commands in there.',
+    vi: 'MacBook là góc của tui: coi pin, bật tắt tiếng tui ở đó.',
+    en: 'The MacBook is my corner: my battery and my mute switch.',
   },
   {
     focus: 'bookshelf',
@@ -37,14 +37,14 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'compute_node',
     covers: ['compute_node'],
-    vi: 'Cái hộp Mac Studio này mở Thị giác xe, coi mô hình 3D.',
-    en: 'This Mac Studio opens Vehicle Vision, a 3D car study.',
+    vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.',
+    en: 'This Mac Studio is still being put together.',
   },
   {
     focus: 'turntable',
-    covers: ['turntable', 'speakers'],
-    vi: 'Mâm đĩa than với cặp loa: bật nhạc ở đây nha.',
-    en: 'Turntable and speakers: music lives here.',
+    covers: ['turntable', 'speakers', 'electric-guitar'],
+    vi: 'Mâm đĩa than với cặp loa: bật nhạc ở đây. Còn cây guitar xịn kia là của tui!',
+    en: 'Turntable and speakers: music lives here. That fine guitar? Mine!',
   },
   {
     focus: 'lighting_lamp',
@@ -55,8 +55,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'notebook',
     covers: ['notebook', 'coffee', 'clock'],
-    vi: 'Sổ tay là nhật ký dự án. Đồng hồ với ly cà phê cũng bấm được.',
-    en: 'The notebook is the changelog. Clock and coffee click too.',
+    vi: 'Sổ tay để ghi việc cần làm. Đồng hồ với ly cà phê cũng bấm được.',
+    en: 'The notebook keeps your tasks. Clock and coffee click too.',
   },
   {
     focus: 'robot-arm',
@@ -97,34 +97,59 @@ export interface ObjectIntro {
 
 /** What PIP says about each thing the first time it walks up to it. The hidden archive stays a secret. */
 export const OBJECT_INTROS: readonly ObjectIntro[] = [
-  { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này: bấm vô là mở Vision Studio đó.', en: 'The big display: click it to open Vision Studio.' },
-  { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để bật tắt nha.', en: 'The light bar up there: click to switch it.' },
-  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô là mở trình phát nhạc.', en: 'These speakers open the music player.' },
-  { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô coi giờ.', en: 'A flip clock. Click it for the time.' },
-  { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này mở Thị giác xe, coi mô hình 3D.', en: 'This Mac Studio opens Vehicle Vision, a 3D car study.' },
-  { id: 'macbook', near: ['macbook'], vi: 'MacBook là Terminal của tui nè, gõ lệnh trong đó được.', en: 'The MacBook is my Terminal. Type commands in there.' },
-  { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê: bấm để tạm dừng mấy hiệu ứng trong phòng.', en: 'The coffee: click to pause the room’s ambient motion.' },
+  { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này còn trống, sắp có đồ chơi đó.', en: 'The big display is still empty. Something’s coming!' },
+  { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
+  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô là bật nhạc được.', en: 'These speakers open the music player.' },
+  { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.', en: 'This Mac Studio is still being put together.' },
+  { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: coi pin, bật tắt tiếng tui ở đó.', en: 'The MacBook is my corner: my battery and my mute switch.' },
+  { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
   { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Bàn này có ngăn kéo mở được đó, bấm thử coi có gì.', en: 'This desk has a drawer that opens. Click to peek inside.' },
-  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Sổ tay trên bàn là nhật ký dự án đó.', en: 'The notebook on the desk is the project changelog.' },
-  { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Đèn bàn kìa: bấm là bật tắt.', en: 'The desk lamp: click to switch it.' },
+  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Sổ tay trên bàn: bấm vô ghi việc cần làm nha.', en: 'The notebook on the desk: click to jot down your tasks.' },
+  { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Đèn bàn kìa: bấm là chỉnh sáng tối được.', en: 'The desk lamp: click to set it.' },
   { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ sách này có 11 chuyên đề thị giác, bấm vô đọc nha.', en: 'This bookshelf holds 11 vision modules. Click to read.' },
-  { id: 'turntable', near: ['bookcase'], vi: 'Mâm đĩa than nè: bật nhạc ở đây nha.', en: 'The turntable: music lives here.' },
-  { id: 'porsche-911', near: ['bookcase'], vi: 'Con Porsche trên kệ bấm được đó, nó nháy đèn cho coi.', en: 'Click the Porsche on the shelf, it flashes its lights.' },
-  { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng trên kệ tường: bấm vô coi tín hiệu.', en: 'The oscilloscope on the wall shelf: click to see signals.' },
-  { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng treo dụng cụ của lab nè, bấm vô coi từng món.', en: 'The tool pegboard. Click to see what hangs there.' },
-  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng kính ghi chú nghiên cứu AI đó, bấm vô đọc thử.', en: 'The glass board has AI research notes. Click to read.' },
-  { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè: bấm để tưới nước cho nó.', en: 'The snake plant: click to water it.' },
+  { id: 'turntable', near: ['bookcase'], vi: 'Mâm đĩa than nè, bấm vô lấy ra coi đĩa quay.', en: 'The turntable: click to pick it up and watch it spin.' },
+  { id: 'electric-guitar', near: ['bookcase', 'aisle-north'], vi: 'Đàn guitar của tui đó, ngầu hông? Bấm vô nghe thử một phát!', en: 'My guitar. Cool, huh? Click it and hear it sing!' },
+  { id: 'porsche-911', near: ['bookcase'], vi: 'Con Porsche trên kệ kìa, bấm vô lấy ra xoay coi.', en: 'The Porsche on the shelf: click to pick it up and turn it.' },
+  { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng trên kệ tường kìa, sóng chạy hoài luôn.', en: 'The oscilloscope on the wall shelf. The wave never stops.' },
+  { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng treo dụng cụ của lab nè, món nào chỗ nấy.', en: 'The tool pegboard. Everything in its place.' },
+  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng nghiên cứu của tui đó, bấm vô lấy ra đọc cho đã!', en: 'My research board! Click to pull it out and read it.' },
+  { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè, bấm vô lấy ra xoay coi.', en: 'The snake plant: click to pick it up and turn it.' },
   { id: 'lab-door', near: ['door'], vi: 'Cửa này dẫn về Terminal đó.', en: 'This door leads back to the Terminal.' },
-  { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy 4 khớp nè, bấm là nó nhúc nhích.', en: 'A 4-joint robot arm. Click and it moves.' },
+  { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè, bấm vô lấy ra tháo tung coi.', en: 'A robot arm. Click to pick it up and take it apart.' },
   { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng: đo điện áp, dòng, điện trở.', en: 'The multimeter: volts, amps and ohms.' },
   { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch với breadboard nè, bấm để bật tắt nguồn.', en: 'The PCB and breadboard: click to switch the power.' },
-  { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab: bấm để bật tắt.', en: 'The bench lamp: click to switch it.' },
+  { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab: bấm để chỉnh sáng tối.', en: 'The bench lamp: click to set it.' },
   { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn nè: bấm để bật tắt mỏ hàn.', en: 'The soldering station: click to switch the iron.' },
-  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ ghi chép lab trên bàn: có sơ đồ servo với ghi chú mạch.', en: 'The lab notebook up here: servo sketches and PCB notes.' },
+  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ ghi chép lab trên bàn: bấm vô ghi việc cần làm.', en: 'The lab notebook up here: click to jot down your tasks.' },
   { id: 'office-chair', near: ['aisle-east', 'aisle-middle', 'aisle-desk'], vi: 'Ghế xoay nè: bấm vô là nó xoay, tui hay ngủ ké ở đây.', en: 'The swivel chair: click to turn it. I nap here sometimes.' },
   { id: 'pip-dock', near: ['home'], vi: 'Dock sạc của tui nè, bấm để gọi tui ra vô.', en: 'My charging dock. Click it to call me in or out.' },
 ]
+
+export interface Brag {
+  id: string
+  vi: string
+  en: string
+}
+
+/** New things on the desk that take no click: PIP shows them off, once a visit, from the stop right by them. */
+export const DESK_BRAGS: readonly (Brag & { near: readonly string[] })[] = [
+  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bàn phím mới trắng tinh nè! Tui gõ mười ngón, dù tui hổng có ngón.', en: 'New keyboard, snow white! I touch-type. No fingers needed.' },
+  { id: 'mouse', near: ['cv-screen', 'mac-studio'], vi: 'Chuột gaming đó nha! Trong phòng này chỉ có tui bấm nhanh hơn nó.', en: 'That’s a gaming mouse! Only I click faster around here.' },
+]
+
+/** What PIP says once the visitor is back from playing the guitar, one after another. */
+export const GUITAR_BRAGS: readonly Brag[] = [
+  { id: 'guitar_1', vi: 'Nghe đã hông? Đàn của tui chỉnh dây hết đó, khỏi khen!', en: 'Sweet, right? I tuned every string. Hold the applause!' },
+  { id: 'guitar_2', vi: 'Mi thứ bảy đó nha! Tui mà có thêm tay là thành rock star rồi.', en: 'E minor seven! With bigger hands I’d be a rock star.' },
+  { id: 'guitar_3', vi: 'Cây này màu sunburst, độc nhất lab luôn. Gảy nhẹ tay thôi nha!', en: 'Sunburst finish, the only one in the lab. Easy on the strings!' },
+]
+
+/** The next thing on the desk by `stop` that PIP has not shown off yet this visit. */
+export function pickDeskBrag(stop: string | null, said: ReadonlySet<string>): Brag | null {
+  return DESK_BRAGS.find(brag => stop !== null && brag.near.includes(stop) && !said.has(brag.id)) ?? null
+}
 
 /** Whether PIP, at `stop` on its stroll, is right by the object. */
 export function isPipNear(id: InteractiveId, stop: string | null): boolean {
@@ -160,7 +185,7 @@ export function saveIntroduced(introduced: ReadonlySet<InteractiveId>): void {
   }
 }
 
-/** A click on these switches something or lets PIP out instead of opening a panel to read. */
+/** A click on these sets a light, pauses the room or lets PIP out: no panel to read. */
 const SWITCHES: ReadonlySet<InteractiveId> = new Set(['lighting_lamp', 'lighting_bar', 'bench-lamp', 'coffee', 'pip-dock'])
 
 /** The first clickable thing this visitor has never opened and PIP hasn't pointed at yet. */
@@ -186,8 +211,8 @@ export function favoriteWorkspace(visits: Readonly<Record<string, number>>): Wor
   let bestCount = 2
   for (const meta of INTERACTIVE_LIST) {
     const { workspace } = meta
-    // Coffee has no panel to reopen.
-    if (workspace === 'room_action' || workspace === 'lab_exit' || workspace === 'coffee_break') continue
+    // No popup to reopen.
+    if (workspace === 'lab_exit' || NO_POPUP.has(meta.id)) continue
     const count = visits[workspace] ?? 0
     if (count > bestCount) {
       best = workspace

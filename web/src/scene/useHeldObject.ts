@@ -1,0 +1,307 @@
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import * as T from 'three'
+import { FACES_YOU, type InteractiveId } from '../rooms/node_01/vision/interactions'
+import { apartTurn, dragged, firstTurn, HELD_LAYER, heldTransform, takeOut, type HeldObject, type Turn } from './heldObject'
+import { explode, type Exploded, type PartName } from './explode'
+import { reducedMotion, type FrameInsets, type View } from './roomView'
+
+/** Seconds to come out and to go back. */
+const OUT_S = 0.75
+const BACK_S = 0.55
+/** Seconds to come apart, and to go back together. */
+const APART_S = 1
+const TOGETHER_S = 0.6
+/** A press that moves less than this many pixels is a tap on a piece, not a turn. */
+const TAP_PX = 6
+/** How far the room fades behind what is held. */
+const BLUR_PX = 9
+const FADED = 0.5
+/** Ms between two pictures of the room behind: it is blurred, so it need not keep up with the hand. */
+const ROOM_EVERY_MS = 110
+
+/**
+ * An object taken out of the room. While `holding`, each frame draws in two passes: the room, copied to the 2D canvas
+ * behind and blurred there by CSS, then the object alone on the now clear WebGL canvas. The main display's own DOM
+ * surface lies between the two and blurs with the room.
+ */
+export function useHeldObject({ holding, view, id, apart, covered, room, scene, gl, camera, size, insets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart }: {
+  holding: boolean
+  view: View
+  id: InteractiveId
+  /** Take it apart, or put it back together. */
+  apart: boolean
+  covered: number
+  room: T.Object3D
+  scene: T.Scene
+  gl: T.WebGLRenderer
+  camera: T.OrthographicCamera
+  size: { width: number; height: number }
+  insets: FrameInsets
+  behindRef: RefObject<HTMLCanvasElement | null>
+  screenRef: RefObject<HTMLDivElement | null>
+  keyLightRef: RefObject<T.DirectionalLight | null>
+  invalidate: () => void
+  onArrive: (view: 'focused' | 'room') => void
+  /** The piece under the pointer, or tapped, while it is apart. */
+  onPart: (name: PartName | null) => void
+}) {
+  const heldRef = useRef<HeldObject | null>(null)
+  const turnRef = useRef<Turn>({ yaw: 0, tip: 0 })
+  /** Radians per second it still turns by after the hand lets go. */
+  const spinRef = useRef(0)
+  const outRef = useRef(0)
+  const piecesRef = useRef<Exploded | null>(null)
+  const apartRef = useRef(0)
+  /** It turns by itself as it comes apart, until the hand takes over. */
+  const steerRef = useRef<{ from: Turn; to: Turn } | null>(null)
+  const partRef = useRef<PartName | null>(null)
+  /** Where the pointer asks which piece it is on, answered once in the next frame. */
+  const askRef = useRef<{ x: number; y: number } | null>(null)
+  const lastRef = useRef(0)
+  const roomDrawnRef = useRef(-Infinity)
+  const lightsRef = useRef<T.Light[]>([])
+  const ray = useMemo(() => new T.Raycaster(), [])
+  const eye = useMemo(() => new T.OrthographicCamera(), [])
+
+  useEffect(() => {
+    if (!holding) return
+    const held = takeOut(room, id)
+    if (!held) return
+    heldRef.current = held
+    turnRef.current = firstTurn(id)
+    spinRef.current = 0
+    outRef.current = 0
+    lastRef.current = 0
+    roomDrawnRef.current = -Infinity
+    // The same lights in both passes: the materials keep their programs.
+    const lights: T.Light[] = []
+    scene.traverse(o => { if ((o as T.Light).isLight) lights.push(o as T.Light) })
+    lights.forEach(light => light.layers.enable(HELD_LAYER))
+    lightsRef.current = lights
+    const canvas = gl.domElement
+    const screen = screenRef.current
+    const keyLight = keyLightRef.current
+    if (keyLight) keyLight.shadow.needsUpdate = true
+    invalidate()
+    return () => {
+      heldRef.current = null
+      piecesRef.current?.dispose()
+      piecesRef.current = null
+      apartRef.current = 0
+      partRef.current = null
+      steerRef.current = null
+      askRef.current = null
+      held.release()
+      lights.forEach(light => light.layers.disable(HELD_LAYER))
+      canvas.style.position = canvas.style.zIndex = ''
+      if (screen) screen.style.filter = ''
+      if (keyLight) keyLight.shadow.needsUpdate = true
+      invalidate()
+    }
+  }, [holding, id, room, scene, gl, screenRef, keyLightRef, invalidate])
+
+  // The hand: a drag anywhere on the canvas, or the arrow keys.
+  useEffect(() => {
+    if (!holding) return
+    const canvas = gl.domElement
+    if (FACES_YOU.has(id)) {
+      canvas.classList.add('is-fixed')
+      return () => canvas.classList.remove('is-fixed')
+    }
+    let hand: { pointer: number; x: number; y: number; time: number } | null = null
+    let moved = 0
+    const ask = (event: PointerEvent) => {
+      if (!piecesRef.current) return
+      askRef.current = { x: event.clientX, y: event.clientY }
+      invalidate()
+    }
+    const turn = (dx: number, dy: number) => {
+      steerRef.current = null
+      turnRef.current = dragged(turnRef.current, dx, dy)
+      invalidate()
+    }
+    const down = (event: PointerEvent) => {
+      if (hand || event.button !== 0) return
+      hand = { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+      spinRef.current = 0
+      moved = 0
+      canvas.setPointerCapture(event.pointerId)
+    }
+    const move = (event: PointerEvent) => {
+      if (!hand && event.pointerType === 'mouse') ask(event)
+      if (hand?.pointer !== event.pointerId) return
+      const dx = event.clientX - hand.x
+      moved += Math.hypot(dx, event.clientY - hand.y)
+      const before = turnRef.current.yaw
+      turn(dx, event.clientY - hand.y)
+      const seconds = Math.max(0.008, (event.timeStamp - hand.time) / 1000)
+      spinRef.current = T.MathUtils.clamp((turnRef.current.yaw - before) / seconds, -8, 8)
+      hand = { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+    }
+    const up = (event: PointerEvent) => {
+      if (hand?.pointer !== event.pointerId) return
+      // Held still before letting go: it stays as it is.
+      if (event.timeStamp - hand.time > 80 || reducedMotion()) spinRef.current = 0
+      hand = null
+      if (moved < TAP_PX && event.type === 'pointerup') {
+        spinRef.current = 0
+        ask(event)
+      }
+      invalidate()
+    }
+    const key = (event: KeyboardEvent) => {
+      const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key]
+      if (!step || (event.target instanceof Element && event.target.closest('input, select, textarea'))) return
+      event.preventDefault()
+      spinRef.current = 0
+      turn(step[0], step[1])
+    }
+    canvas.addEventListener('pointerdown', down)
+    canvas.addEventListener('pointermove', move)
+    canvas.addEventListener('pointerup', up)
+    canvas.addEventListener('pointercancel', up)
+    window.addEventListener('keydown', key)
+    return () => {
+      canvas.removeEventListener('pointerdown', down)
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerup', up)
+      canvas.removeEventListener('pointercancel', up)
+      window.removeEventListener('keydown', key)
+    }
+  }, [holding, id, gl, invalidate])
+
+  // Not in the room (its model failed): there is nothing to wait for.
+  useEffect(() => {
+    if (!holding || heldRef.current) return
+    if (view === 'focusing') onArrive('focused')
+    else if (view === 'returning') onArrive('room')
+  }, [holding, view, onArrive])
+  useEffect(() => { invalidate() }, [view, apart, covered, size, insets, invalidate])
+
+  /** One frame while something is held; false when nothing is, and the room draws as usual. */
+  function drawHeld(now: number): boolean {
+    const held = heldRef.current
+    const behind = behindRef.current
+    if (!holding || !held || !behind) return false
+    const still = reducedMotion()
+    const dt = lastRef.current ? Math.min(0.25, (now - lastRef.current) / 1000) : 0
+    lastRef.current = now
+
+    const goingBack = view === 'returning'
+    const before = outRef.current
+    const out = still ? (goingBack ? 0 : 1) : T.MathUtils.clamp(before + (goingBack ? -dt / BACK_S : dt / OUT_S), 0, 1)
+    outRef.current = out
+    // It goes back together on its way home.
+    const takeApart = apart && !goingBack
+    if (takeApart && !piecesRef.current) {
+      piecesRef.current = explode(held.id, held.roots, HELD_LAYER)
+      apartRef.current = 0
+      const to = apartTurn(held.id)
+      const from = { ...turnRef.current, yaw: Math.atan2(Math.sin(turnRef.current.yaw), Math.cos(turnRef.current.yaw)) }
+      steerRef.current = piecesRef.current && to ? { from, to } : null
+      if (steerRef.current) spinRef.current = 0
+    }
+    const pieces = piecesRef.current
+    if (pieces) {
+      apartRef.current = still ? Number(takeApart) : T.MathUtils.clamp(apartRef.current + (takeApart ? dt / APART_S : -dt / TOGETHER_S), 0, 1)
+      pieces.set(apartRef.current)
+      if (!takeApart) {
+        askRef.current = null
+        if (partRef.current) onPart(partRef.current = null)
+        pieces.highlight(null)
+      }
+      if (apartRef.current !== Number(takeApart)) invalidate()
+      else if (!takeApart) {
+        pieces.dispose()
+        piecesRef.current = null
+      }
+    }
+    if (goingBack && out === 0 && !piecesRef.current) {
+      // It is back where it stood: this frame draws the room whole again, over the blurred one.
+      heldRef.current = null
+      held.release()
+      if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
+      onArrive('room')
+      return false
+    }
+    if (view === 'focusing' && out === 1) onArrive('focused')
+
+    // Let go in the middle of a turn, it spins on and slows down.
+    if (Math.abs(spinRef.current) > 0.05 && !gl.domElement.matches(':active')) {
+      turnRef.current = { ...turnRef.current, yaw: turnRef.current.yaw + spinRef.current * dt }
+      spinRef.current *= Math.exp(-4 * dt)
+      invalidate()
+    }
+    if (out !== (goingBack ? 0 : 1)) invalidate()
+
+    const eased = out * out * (3 - 2 * out)
+    camera.updateMatrixWorld()
+    const apartEased = apartRef.current * apartRef.current * (3 - 2 * apartRef.current)
+    if (steerRef.current) {
+      const { from, to } = steerRef.current
+      turnRef.current = { yaw: T.MathUtils.lerp(from.yaw, to.yaw, apartEased), tip: T.MathUtils.lerp(from.tip, to.tip, apartEased) }
+      if (apartRef.current === 1) steerRef.current = null
+    }
+    held.place(heldTransform(held.box, camera, size, insets, covered, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn), eased)
+
+    const canvas = gl.domElement
+    if (still || now - roomDrawnRef.current >= ROOM_EVERY_MS) {
+      roomDrawnRef.current = now
+      gl.render(scene, camera)
+      // Once it is well blurred, a third of the pixels each way show the same, and blur nine times as fast.
+      const share = eased > 0.6 ? 1 / 3 : 1
+      const width = Math.round(canvas.width * share), height = Math.round(canvas.height * share)
+      if (behind.width !== width || behind.height !== height) {
+        behind.width = width
+        behind.height = height
+      }
+      const picture = behind.getContext('2d')!
+      picture.clearRect(0, 0, behind.width, behind.height)
+      picture.drawImage(canvas, 0, 0, width, height)
+    }
+    const fade = (blur: number) => `blur(${(blur * eased).toFixed(2)}px) opacity(${(1 - (1 - FADED) * eased).toFixed(3)})`
+    behind.style.filter = fade(BLUR_PX)
+    const screen = screenRef.current
+    if (screen) {
+      // Its blur shrinks with it: the surface is scaled down onto the display.
+      const { a, b } = new DOMMatrix(screen.style.transform)
+      screen.style.filter = fade(BLUR_PX / Math.max(0.05, Math.hypot(a, b)))
+    }
+    // Over the main display's surface (z-index 8).
+    canvas.style.position = 'relative'
+    canvas.style.zIndex = '9'
+
+    // It floats close to the eye, and may reach behind it: this pass has its own depth range.
+    eye.copy(camera, false)
+    eye.near = -60
+    eye.updateProjectionMatrix()
+    eye.layers.set(HELD_LAYER)
+    if (askRef.current && piecesRef.current) {
+      const { left, top, width, height } = canvas.getBoundingClientRect()
+      const { x, y } = askRef.current
+      askRef.current = null
+      ray.layers.set(HELD_LAYER)
+      ray.setFromCamera(new T.Vector2(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2), eye)
+      const part = piecesRef.current.pick(ray)
+      piecesRef.current.highlight(part)
+      if (part !== partRef.current) onPart(partRef.current = part)
+    }
+    // Lit well enough to look at whatever the hour, and by the room's own light as it goes home.
+    const lit = lightsRef.current.map(light => light.intensity)
+    const environment = scene.environmentIntensity
+    for (const light of lightsRef.current) {
+      const least = (light as T.HemisphereLight).isHemisphereLight ? 1.1 : (light as T.DirectionalLight).isDirectionalLight ? 1.3 : 0
+      light.intensity = T.MathUtils.lerp(light.intensity, Math.max(light.intensity, least), eased)
+    }
+    scene.environmentIntensity = T.MathUtils.lerp(environment, Math.max(environment, 0.7), eased)
+    const { autoUpdate } = gl.shadowMap
+    gl.shadowMap.autoUpdate = false
+    gl.render(scene, eye)
+    gl.shadowMap.autoUpdate = autoUpdate
+    scene.environmentIntensity = environment
+    lightsRef.current.forEach((light, i) => { light.intensity = lit[i] })
+    return true
+  }
+
+  return { drawHeld }
+}

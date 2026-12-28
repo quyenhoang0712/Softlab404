@@ -26,7 +26,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  ROOM_TOUR, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
+  ROOM_TOUR, DESK_BRAGS, GUITAR_BRAGS, pickDeskBrag, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
   pickUnvisitedObject, favoriteWorkspace, buddyStops, buddyStopNear,
   INTERACTIVE_LIST, INTERACTIVE_REGISTRY, PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
@@ -110,4 +110,15 @@ test('a reload does not open with the same line', () => {
   const first = say()
   const second = say()
   assert.notEqual(first, second)
+})
+
+test('PIP shows off the keyboard and the mouse from beside them, each once, in lines that fit its bubble', () => {
+  const names = new Set(buddyStops.map(stop => stop.name))
+  for (const brag of DESK_BRAGS) assert.ok(brag.near.every(name => names.has(name)), brag.id)
+  for (const brag of [...DESK_BRAGS, ...GUITAR_BRAGS]) assert.ok(brag.vi.length <= 80 && brag.en.length <= 80, `${brag.id} is too long for a bubble`)
+  assert.equal(pickDeskBrag(null, new Set()), null)
+  assert.equal(pickDeskBrag('door', new Set()), null)
+  assert.equal(pickDeskBrag('cv-screen', new Set()).id, 'keyboard')
+  assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard'])).id, 'mouse')
+  assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard', 'mouse'])), null)
 })

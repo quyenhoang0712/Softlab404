@@ -23,6 +23,7 @@ import {
   type VisionTelemetry,
   type WebGLStatus,
 } from './visionModel'
+import type { FocusMoment, Pomodoro } from './focusSession'
 import { useRoomPreferences } from './useRoomPreferences'
 import { useVisionMedia } from './useVisionMedia'
 import { useVisionPipeline } from './useVisionPipeline'
@@ -58,14 +59,14 @@ export interface VisionContextValue {
   activeWorkspace: WorkspaceId | null
   openObject: (id: InteractiveId) => void
   closeWorkspace: () => void
-  clock24h: boolean
-  setClock24h: (use24h: boolean) => void
   lighting: LightingState
   daypart: Daypart
   setLighting: (patch: Partial<LightingState>) => void
   applyLightingPreset: (preset: LightingMode) => void
-  decorativePaused: boolean
-  setDecorativePaused: (paused: boolean) => void
+  /** The desk clock's Pomodoro. */
+  timer: Pomodoro
+  /** The last thing that happened to it: PIP has a word for it. */
+  focusMoment: FocusMoment | null
   sceneMetrics: SceneMetrics
   setSceneMetrics: (metrics: SceneMetrics) => void
   cameraFps: number | null
@@ -88,11 +89,13 @@ export function useVision() {
 interface VisionProviderProps {
   children: ReactNode
   focused: boolean
+  /** The object the camera is up close to, the main display aside. */
+  viewedObject: InteractiveId | null
   focusMonitor: () => void
   unfocusMonitor: () => void
 }
 
-export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor }: VisionProviderProps) {
+export function VisionProvider({ children, focused, viewedObject, focusMonitor, unfocusMonitor }: VisionProviderProps) {
   const { lang, t } = useI18n()
   const { controls } = usePublicControls()
   const studioEnabled = toolAvailable(controls, 'vision_workspace')
@@ -103,10 +106,10 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
   // These run their effects in the order they had inline: the studio and workspace effects, the daypart
   // broadcast, then the camera pipeline.
   const { expanded, setExpanded, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
-    controls, studioEnabled, webcam, media,
+    controls, studioEnabled, webcam, media, viewedObject,
   })
   const {
-    clock24h, setClock24h, lighting, daypart, setLighting, applyLightingPreset, decorativePaused, setDecorativePaused,
+    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment,
   } = useRoomPreferences()
   const [sceneMetrics, setSceneMetrics] = useState<SceneMetrics>(INITIAL_SCENE_METRICS)
   const stream = webcam.state.status === 'live' ? webcam.state.stream : null
@@ -147,14 +150,12 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     activeWorkspace,
     openObject,
     closeWorkspace,
-    clock24h,
-    setClock24h,
     lighting,
     daypart,
     setLighting,
     applyLightingPreset,
-    decorativePaused,
-    setDecorativePaused,
+    timer,
+    focusMoment,
     sceneMetrics,
     setSceneMetrics,
     getGestureSnapshot,
@@ -184,14 +185,12 @@ export function VisionProvider({ children, focused, focusMonitor, unfocusMonitor
     activeWorkspace,
     openObject,
     closeWorkspace,
-    clock24h,
-    setClock24h,
     lighting,
     daypart,
     setLighting,
     applyLightingPreset,
-    decorativePaused,
-    setDecorativePaused,
+    timer,
+    focusMoment,
     sceneMetrics,
     getGestureSnapshot,
     cameraFps,

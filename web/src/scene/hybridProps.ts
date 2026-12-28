@@ -3,7 +3,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { V3 } from './geometry'
 import { perfMeasure, perfNow } from '../utils/perfMarks'
 import { fileName, glbSource, japandi, loadGlbProp, reportGlbError, type GlbProp, type GlbPropSpec, type GlbSource, type Paint } from './loadGlbProp'
-import { monitorScale } from './workstationLayout'
+import { deskPieceScale, monitorScale } from './workstationLayout'
 
 /*
  * Hybrid room: walls, floor, desk, bench, bookcases, glass board and hotspots stay procedural;
@@ -15,6 +15,7 @@ import { monitorScale } from './workstationLayout'
 export type PropId =
   | 'monitor' | 'chair' | 'speakerLeft' | 'speakerRight' | 'laptop' | 'macStudio' | 'turntable'
   | 'snakePlant' | 'robotArm' | 'solderingStation' | 'multimeter' | 'porsche' | 'deskLamp' | 'benchLamp'
+  | 'keyboard' | 'mouse' | 'guitar'
 
 const models = `${import.meta.env.BASE_URL}models/`
 const quarter = Math.PI / 2
@@ -77,6 +78,11 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     fitNode: /layar/,
     materials: [{ match: /^Material\.00[12]\b/, color: japandi.charcoal, roughness: 0.7, metalness: 0.1 }],
   },
+  // As wide and as deep, at most, as the drawn ones they replace.
+  keyboard: { url: `${models}keyboard.glb`, fit: { x: 0.87 * deskPieceScale, z: 0.311 * deskPieceScale }, maxTexture: 512 },
+  mouse: { url: `${models}computermouse.glb`, fit: { x: 0.157 * deskPieceScale, z: 0.235 * deskPieceScale }, merge: true },
+  // Life size: a guitar 0.98 m long, on the stand it comes with. Loaded once the room is open (room.ts, lateSlots).
+  guitar: { url: `${models}electricguitar.glb`, fit: { y: 1.16 }, merge: true },
   // One mesh, one material: cream above the seat, matte black base and gas lift below it.
   chair: {
     url: `${models}office_chair_gaming_chair.glb`,
@@ -102,8 +108,11 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     // 0.82 × the 0.48 m spec: 0.39 m across, so its ~0.36 m depth sits on the 0.35 m shelf
     // (the lid's hinge overhangs the back of the base). Pushed to the back of the compartment.
     fit: { x: 0.48 * 0.82, z: 0.48 * 0.82 },
-    // The platter stays its own mesh so it can turn.
-    merge: { except: /plateau|tapis|pointe/ },
+    // The platter stays its own meshes so it can turn; so does the arm, about its pivot (recordPlayer.ts).
+    merge: {
+      except: /^(plateau|tapis1|pointe)(_lambert1_0)?$/,
+      parts: { 'arm-needle': /^pointe1$/, 'arm-pivot': /^pivot_bras$/, 'arm-tube': /^bras(_1)?$/ },
+    },
   },
   // 1.05 m: half the 2.1 m door. Shown exactly as its author made it: the model is licensed
   // CC BY-NC-ND 4.0 (no derivatives), so it gets no material overrides, only its size.
@@ -159,8 +168,8 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
 
 /** Loading order: what the room is about first, the car (82k triangles) last. */
 const ORDER: PropId[] = [
-  'monitor', 'chair', 'speakerLeft', 'speakerRight', 'deskLamp', 'benchLamp', 'laptop', 'macStudio', 'turntable',
-  'snakePlant', 'robotArm', 'solderingStation', 'multimeter', 'porsche',
+  'monitor', 'keyboard', 'mouse', 'chair', 'speakerLeft', 'speakerRight', 'deskLamp', 'benchLamp', 'laptop', 'macStudio', 'turntable',
+  'snakePlant', 'robotArm', 'solderingStation', 'multimeter', 'porsche', 'guitar',
 ]
 
 /** Where a model goes and which procedural pieces it replaces. */

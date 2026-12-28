@@ -1,6 +1,6 @@
 import type { V3 } from './geometry'
 import {
-  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, labBenchMat, labBenchSize,
+  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
   doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
 import {
@@ -118,6 +118,7 @@ export const floorObstacles: readonly Footprint[] = [
   { name: 'snake-plant', circle: { x: floorPlantPosition[0], z: floorPlantPosition[2], r: PLANT_RADIUS } },
   { name: 'left-bookcase', rect: { x0: roomFloor.x0, x1: sideBookcasePosition[0] + 0.245, z0: sideBookcasePosition[2] - BOOKCASE.width / 2, z1: sideBookcasePosition[2] + BOOKCASE.width / 2 } },
   { name: 'back-bookcase', rect: { x0: backBookcaseX - BOOKCASE.width / 2, x1: backBookcaseX + BOOKCASE.width / 2, z0: roomFloor.z0, z1: backBookcaseZ + 0.245 } },
+  { name: 'guitar', rect: rectAround(guitarPosition, 0.22, 0.16) },
   { name: 'tool-cart', rect: rectAround([cartX, 0, cartZ], 0.24, 0.24) },
 ]
 

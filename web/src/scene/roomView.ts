@@ -4,12 +4,12 @@ import type { ReconstructionStage } from '../transition/types'
 import type { InteractiveTarget } from './hitbox'
 import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
 import { deskHeight } from './workstationLayout'
-import { WALL_H } from './architecture'
+import { guitarPosition, WALL_H } from './architecture'
 
 // The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
 
 export type View = 'room' | 'focusing' | 'focused' | 'returning'
-export type RoomCommand = 'closer' | 'farther' | 'reset'
+export type RoomCommand = 'closer' | 'farther' | 'reset' | { zoomBy: number }
 
 /** What a click did in the room, for the toast that says so. */
 export type SceneReaction =
@@ -50,6 +50,13 @@ export const homePosition = roomCenter.clone().add(new T.Vector3(8.8, 7.6, 10.8)
 export const entrancePosition = roomCenter.clone().add(new T.Vector3(10.1, 8.6, 12.2))
 export const displayCenter = new T.Vector3(...monitorPosition).add(new T.Vector3(Math.sin(monitorYaw) * .046 * monitorScale, 0, Math.cos(monitorYaw) * .046 * monitorScale))
 export const closePosition = displayCenter.clone().add(new T.Vector3(Math.sin(monitorYaw) * 1.12, .014, Math.cos(monitorYaw) * 1.12))
+/** Where the camera stands to look at something up close, and the size in metres it frames there. */
+export interface CloseUp { eye: T.Vector3; target: T.Vector3; width: number; height: number }
+const guitarMiddle = new T.Vector3(guitarPosition[0], 0.57, guitarPosition[2])
+export const closeUps: Partial<Record<InteractiveId, CloseUp>> = {
+  // From its front, a little to its left as one faces it: clear of the bookcase.
+  'electric-guitar': { target: guitarMiddle, eye: guitarMiddle.clone().add(new T.Vector3(2.6, 1.2, 4.2)), width: 0.62, height: 1.24 },
+}
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
 

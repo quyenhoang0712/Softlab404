@@ -8,17 +8,22 @@ import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
 import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../../../scene/RoomScene'
+import type { PartName } from '../../../scene/explode'
 import type { FallenItem } from '../../../scene/useLabMischief'
 import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
-import { INTERACTIVE_REGISTRY, objectOfWorkspace, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, LOOK_AT, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
 import { PipBattery } from './PipBattery'
 import { FixBoxes } from './FixBoxes'
+import { usePinchZoom } from './usePinchZoom'
 import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
-import { WorkspaceHost } from './WorkspaceHost'
+import { FOCUS_LINES } from './focusSession'
+import { strumGuitar } from './strum'
+import { ObjectPopup } from './popup/ObjectPopup'
+import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
@@ -31,8 +36,10 @@ import {
   getPipRoomVisits,
   getWorkspaceDisplayName,
   isLateNightHour,
+  GUITAR_BRAGS,
   isPipNear,
   loadIntroduced,
+  pickDeskBrag,
   pickNearbyIntro,
   pickUnvisitedObject,
   saveIntroduced,
@@ -110,6 +117,11 @@ interface VisionRoomShellProps {
   reconstructionRef?: RefObject<ReconstructionProgressState>
   view: View
   setView: (view: View) => void
+  /** What the camera is up close to while `view` focuses. */
+  lookAt: InteractiveId
+  setLookAt: (id: InteractiveId) => void
+  /** The same, unless it is the main display, or nothing. */
+  viewedObject: InteractiveId | null
   onSceneReady: () => void
   onSceneError: (msg: string) => void
   onAssetsProgress?: (progress: AssetProgress) => void
@@ -122,6 +134,9 @@ function VisionRoomShell({
   reconstructionRef,
   view,
   setView,
+  lookAt,
+  setLookAt,
+  viewedObject,
   onSceneReady,
   onSceneError,
   onAssetsProgress,
@@ -203,9 +218,30 @@ function VisionRoomShell({
     }
   }, [failed, onSceneReady, onAssetsProgress])
 
+  usePinchZoom(visible && revealStage === 'active', command)
+
+  const { controls } = usePublicControls()
   const focusMonitor = useCallback(() => {
+    setLookAt('main_computer')
     setView(failed ? 'room' : 'focusing')
-  }, [failed, setView])
+  }, [failed, setView, setLookAt])
+
+  /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D the clock still has its panel. */
+  const { openObject } = vision
+  const [covered, setCovered] = useState(0)
+  // The held object taken apart, and the piece pointed at. Each object comes out whole.
+  const [apart, setApart] = useState(false)
+  const [part, setPart] = useState<PartName | null>(null)
+  useEffect(() => () => {
+    setApart(false)
+    setPart(null)
+  }, [viewedObject])
+  const showObject = useCallback((id: InteractiveId) => {
+    if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock')) return
+    setLookAt(id)
+    setView(failed ? 'focused' : 'focusing')
+  }, [controls, failed, openObject, setLookAt, setView])
 
   const unfocusMonitor = useCallback(() => {
     setView(failed ? 'room' : 'returning')
@@ -231,7 +267,6 @@ function VisionRoomShell({
     return () => window.removeEventListener('keydown', escape)
   }, [vision.expanded, vision.activeWorkspace, view, unfocusMonitor])
 
-  const { controls } = usePublicControls()
   const controlsRef = useRef<PublicControls>(controls)
   controlsRef.current = controls
   const openStudio = () => {
@@ -281,18 +316,19 @@ function VisionRoomShell({
     if (!inRoom || !pipTalks) setPipSpeech(null)
   }, [inRoom, pipTalks])
 
-  // What PIP answers to a click on its dock: said once the dock's popup is closed, not behind it.
-  const heldDockLineRef = useRef<SpokenSequence | null>(null)
+  // What PIP answers to a click on its dock, or says of the clock's timer: said once the room is in view, not behind a popup.
+  const heldLineRef = useRef<SpokenSequence | null>(null)
+  const strumsRef = useRef(0)
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
-  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
     if (!pipMayTalk(getPipPresence())) return false
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
-    // Whatever the occasion, two lines at most to someone sitting still.
-    const lines = seq.lines.slice(0, idleBudgetRef.current.take(seq.lines.length, lastUserActionAtRef.current, now))
+    // Whatever the occasion, two lines at most to someone sitting still, but for what they asked to be told.
+    const lines = opts?.always ? seq.lines : seq.lines.slice(0, idleBudgetRef.current.take(seq.lines.length, lastUserActionAtRef.current, now))
     if (lines.length === 0) return false
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
@@ -300,12 +336,23 @@ function VisionRoomShell({
     return true
   }, [])
 
+  const { focusMoment } = vision
+  const saidFocusRef = useRef(focusMoment)
   useEffect(() => {
-    const line = heldDockLineRef.current
+    if (saidFocusRef.current === focusMoment) return
+    saidFocusRef.current = focusMoment
+    if (!focusMoment) return
+    // With the clock's panel open the line is in the panel, not said again once it closes.
+    const inPanel = viewedObject === 'clock' && (focusMoment === 'done' || focusMoment === 'breakOver')
+    heldLineRef.current = inPanel ? null : { lineId: `focus_${focusMoment}`, mood: 'happy', style: 'nosy', lines: [FOCUS_LINES[focusMoment][lang]] }
+  }, [focusMoment, lang, viewedObject])
+
+  useEffect(() => {
+    const line = heldLineRef.current
     if (!inRoom || !line) return
-    heldDockLineRef.current = null
-    emitPipSequence(line, { urgent: true })
-  }, [inRoom, emitPipSequence])
+    heldLineRef.current = null
+    emitPipSequence(line, { urgent: true, always: true })
+  }, [inRoom, focusMoment, emitPipSequence])
 
   const suggestedRef = useRef(new Set<InteractiveId>())
   const idleTurnRef = useRef(0)
@@ -320,11 +367,11 @@ function VisionRoomShell({
   tourActiveRef.current = tour.active
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
-  const openObjectRef = useRef(vision.openObject)
-  openObjectRef.current = vision.openObject
+  const showObjectRef = useRef(showObject)
+  showObjectRef.current = showObject
   const openFromPip = useCallback((id: InteractiveId) => {
     setPipSpeech(null)
-    openObjectRef.current(id)
+    showObjectRef.current(id)
   }, [])
 
   // Track stage size for responsive 3D bubble clamping (desktop & mobile)
@@ -348,13 +395,13 @@ function VisionRoomShell({
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.addEventListener('pointerdown', onPointer, { passive: true })
     window.addEventListener('pointermove', onPointer, { passive: true })
-    window.addEventListener('wheel', onPointer, { passive: true })
+    window.addEventListener('wheel', onPointer, { passive: true, capture: true })
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('pointermove', onPointer)
-      window.removeEventListener('wheel', onPointer)
+      window.removeEventListener('wheel', onPointer, { capture: true })
     }
   }, [])
 
@@ -411,6 +458,7 @@ function VisionRoomShell({
   // PIP introduces a thing once, when its stroll brings it up to it: never from across the room.
   const pipNearRef = useRef<string | null>(null)
   const introducedRef = useRef<Set<InteractiveId> | null>(null)
+  const braggedRef = useRef(new Set<string>())
   const handlePipNear = useCallback((stop: string | null) => {
     pipNearRef.current = stop
     if (stop === null || !canPipSpeakFreely()) return
@@ -420,7 +468,13 @@ function VisionRoomShell({
       // A click on a knocked-over mug mends it: no moment to say what the mug does.
       id => isShownRef.current(id) && !(id === 'coffee' && isKnocked('mug')),
     )
-    if (!intro) return
+    if (!intro) {
+      const brag = pickDeskBrag(stop, braggedRef.current)
+      if (brag && emitPipSequence({ lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }, { minGapMs: 12_000 })) {
+        braggedRef.current.add(brag.id)
+      }
+      return
+    }
     const said = emitPipSequence(
       { lineId: `intro_${intro.id}`, mood: 'curious', style: 'nosy', lines: [intro[lang]] },
       { minGapMs: 12_000, focus: intro.id },
@@ -671,7 +725,13 @@ function VisionRoomShell({
       requestRight('mug')
       return
     }
-    // What the click does in the room; every object then opens its popup, except the door, which leads out.
+    if (id === 'electric-guitar') {
+      strumGuitar()
+      // Said once the camera is back in the room.
+      const brag = GUITAR_BRAGS[strumsRef.current++ % GUITAR_BRAGS.length]
+      heldLineRef.current = { lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }
+    }
+    // What the click does in the room; most objects then open their popup, or bring the camera up to them; the door leads out.
     const reaction = sceneReact.current?.(id) ?? null
     if (id === 'lab-door') {
       // The door swings open, then leads out of 01 / lab, back to the Terminal.
@@ -687,43 +747,23 @@ function VisionRoomShell({
       }, delay + 40)
       return
     }
-    if (id === 'coffee') {
-      const nextPaused = !vision.decorativePaused
-      vision.setDecorativePaused(nextPaused)
-      showRoomToast(
-        vi
-          ? (nextPaused ? 'Cà phê · Đã tạm dừng hiệu ứng trang trí' : 'Cà phê · Đã bật lại hiệu ứng trang trí')
-          : (nextPaused ? 'Coffee break · Ambient motion paused' : 'Coffee break · Ambient motion resumed'),
-      )
-    } else if (id === 'lighting_lamp') {
-      const nextOn = !vision.lighting.deskLampOn
-      vision.setLighting({ deskLampOn: nextOn })
-      showRoomToast(vi ? `Đèn bàn: ${nextOn ? 'Bật' : 'Tắt'}` : `Desk lamp: ${nextOn ? 'On' : 'Off'}`)
-    } else if (id === 'lighting_bar') {
-      const nextOn = !vision.lighting.lightBarOn
-      vision.setLighting({ lightBarOn: nextOn })
-      showRoomToast(vi ? `Thanh đèn màn hình: ${nextOn ? 'Bật' : 'Tắt'}` : `Light bar: ${nextOn ? 'On' : 'Off'}`)
-    } else if (id === 'bench-lamp') {
-      const nextOn = !vision.lighting.benchLampOn
-      vision.setLighting({ benchLampOn: nextOn })
-      showRoomToast(vi ? `Đèn bàn lab: ${nextOn ? 'Bật' : 'Tắt'}` : `Bench lamp: ${nextOn ? 'On' : 'Off'}`)
-    } else if (reaction?.kind === 'pip') {
+    if (reaction?.kind === 'pip') {
       const line = reaction.status === 'leaving'
         ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
         : reaction.status === 'returning'
           ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
           : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
-      heldDockLineRef.current = {
+      heldLineRef.current = {
         lineId: `pip_dock_${reaction.status}`,
         mood: reaction.status === 'leaving' ? 'happy' : 'tired',
         style: reaction.status === 'leaving' ? 'brag' : 'blunt',
         lines: [line],
       }
-    } else if (reaction) {
+    } else if (reaction && !LOOK_AT.has(id)) {
       showRoomToast(reactionToast(reaction, vi))
     }
-    vision.openObject(id)
-  }, [lang, showRoomToast, vision])
+    showObject(id)
+  }, [lang, showRoomToast, showObject])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
@@ -739,7 +779,7 @@ function VisionRoomShell({
   }
 
   const exploring = view === 'room'
-  const isFocused = view === 'focused' || view === 'focusing'
+  const isFocused = !viewedObject && (view === 'focused' || view === 'focusing')
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
   const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace
   const pointedId = hotspotHoveredId ?? hoveredObject
@@ -956,6 +996,10 @@ function VisionRoomShell({
                   revealStage={revealStage}
                   reconstructionRef={reconstructionRef}
                   view={view}
+                  lookAt={lookAt}
+                  covered={covered}
+                  apart={apart}
+                  onPart={setPart}
                   vision={vision}
                   commandRef={command}
                   reactRef={sceneReact}
@@ -1037,13 +1081,17 @@ function VisionRoomShell({
             unavailable={missingObjects}
           />
         </div>
+        {viewedObject && (
+          <ObjectView key={viewedObject} object={viewedObject} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
+        )}
       </section>
 
       <MobileInteractionDock
         ready={ready}
         failed={failed}
         isFocused={isFocused}
-        onOpenStudio={openStudio}
+        viewedObject={viewedObject}
+        onOpenStudio={failed ? openStudio : () => handleSelectInteractive('main_computer')}
         onToggleMonitorFocus={isFocused ? unfocusMonitor : focusMonitor}
         onSelectObject={handleSelectInteractive}
         unavailable={missingObjects}
@@ -1090,7 +1138,7 @@ function VisionRoomShell({
       </footer>
 
       <WorkspaceModal />
-      <WorkspaceHost />
+      <ObjectPopup />
     </main>
   )
 }
@@ -1115,12 +1163,19 @@ export function VisionRoom({
   onExitToTerminal,
 }: VisionRoomProps) {
   const [view, setView] = useState<View>('room')
-  const focusMonitor = useCallback(() => setView('focusing'), [])
+  const [lookAt, setLookAt] = useState<InteractiveId>('main_computer')
+  const focused = view === 'focused' || view === 'focusing'
+  const viewedObject = focused && lookAt !== 'main_computer' ? lookAt : null
+  const focusMonitor = useCallback(() => {
+    setLookAt('main_computer')
+    setView('focusing')
+  }, [])
   const unfocusMonitor = useCallback(() => setView('returning'), [])
 
   return (
     <VisionProvider
-      focused={view === 'focused' || view === 'focusing'}
+      focused={focused && !viewedObject}
+      viewedObject={viewedObject}
       focusMonitor={focusMonitor}
       unfocusMonitor={unfocusMonitor}
     >
@@ -1130,6 +1185,9 @@ export function VisionRoom({
         reconstructionRef={reconstructionRef}
         view={view}
         setView={setView}
+        lookAt={lookAt}
+        setLookAt={setLookAt}
+        viewedObject={viewedObject}
         onSceneReady={onSceneReady}
         onSceneError={onSceneError}
         onAssetsProgress={onAssetsProgress}
