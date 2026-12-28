@@ -4,7 +4,9 @@ import {
   saveStoredTrack,
   updateStoredTrack,
 } from './musicDb.ts'
+import { audioContext } from '../chime.ts'
 import { readAudioTags } from './id3.ts'
+import { listenTo, type BeatMeter } from './musicBeat.ts'
 import { artistKey, buildPlaybackQueue, tagArtist, tidy, trackMeta, type PlaybackOrder } from './turntablePlaylist.ts'
 
 export interface TrackItem {
@@ -58,6 +60,7 @@ let state: MusicSnapshot = {
 
 let cleanupAudio: (() => void) | null = null
 let audioEl: HTMLAudioElement | null = null
+let meter: BeatMeter | null = null
 let inLeadIn = false
 let playbackToken = 0
 let sessionToken = 0
@@ -101,6 +104,8 @@ function stopActivePlayback() {
   inLeadIn = false
   cleanupAudio?.()
   cleanupAudio = null
+  meter?.stop()
+  meter = null
   if (audioEl) {
     audioEl.pause()
     audioEl = null
@@ -177,6 +182,15 @@ function startActivePlayback(leadIn = 0) {
     emit()
     startActivePlayback(0)
   }
+  // Its sound can be listened in on once it flows.
+  const onPlaying = () => {
+    if (token !== playbackToken) return
+    try {
+      meter ??= listenTo(audio, audioContext())
+    } catch {
+      meter = null
+    }
+  }
   const onError = () => {
     if (token !== playbackToken) return
     state.playing = false
@@ -187,6 +201,7 @@ function startActivePlayback(leadIn = 0) {
   audio.addEventListener('timeupdate', onTime)
   audio.addEventListener('ended', onEnded)
   audio.addEventListener('error', onError)
+  audio.addEventListener('playing', onPlaying)
 
   if (state.elapsed > 0 && track.durationSec > 0 && state.elapsed < track.durationSec) {
     audio.currentTime = state.elapsed
@@ -214,6 +229,7 @@ function startActivePlayback(leadIn = 0) {
     audio.removeEventListener('timeupdate', onTime)
     audio.removeEventListener('ended', onEnded)
     audio.removeEventListener('error', onError)
+    audio.removeEventListener('playing', onPlaying)
     audio.pause()
   }
 }
@@ -226,6 +242,12 @@ export const musicEngine = {
 
   getSnapshot(): MusicSnapshot {
     return state
+  },
+
+  /** How hard the music hits now, 0 to 1, less when it is turned down; null where the browser cannot tell. */
+  beat(): number | null {
+    if (!state.playing || state.muted || inLeadIn || state.volume === 0) return 0
+    return meter && meter.read() * (0.4 + 0.6 * state.volume)
   },
 
   /** Loads saved MP3 files from browser IndexedDB without auto-playing. */

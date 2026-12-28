@@ -276,6 +276,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   // Three SMD LEDs by the green board's corner: power, TX, RX.
   const boardLeds = pcbLeds(board, 0.0017, [[0.066, 0.04], [0.066, 0.026], [0.066, 0.012]])
   const cones: SpeakerCone[] = []
+  const cabinets: { object: T.Object3D; at: T.Vector3; roll: number; scale: T.Vector3 }[] = []
 
   const rig: RoomRig = {
     blind: closure => blind.set(closure),
@@ -317,7 +318,15 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     pcb: levels => boardLeds.set(levels),
     record: angle => { turntable.record.rotation.y = angle },
     needle: (over, played, up) => turntable.arm?.set(over, played, up),
-    cones: scale => pumpCones(cones, scale),
+    cones: (scale, hop, sway) => {
+      pumpCones(cones, scale)
+      // They hop and swell from the desk up, the two leaning opposite ways.
+      cabinets.forEach(({ object, at, roll, scale: size }, i) => {
+        object.position.set(at.x, at.y + 0.01 * hop, at.z)
+        object.rotation.z = roll + 0.022 * sway * (i % 2 ? -1 : 1)
+        object.scale.copy(size).multiplyScalar(1 + 0.04 * hop)
+      })
+    },
     scope: phase => rack.drawScope(phase),
   }
 
@@ -363,12 +372,16 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       yaw: deskYaw + turn,
       fallback: [standIns.speakers],
       interactiveId: 'speakers',
-      // Its drivers pump gently while music plays.
+      // Its drivers pump while music plays, and up close it shakes with them.
       onLoaded: prop => {
         const own = speakerCones(prop.object, /lambert2/)
         cones.push(...own)
+        const { object } = prop
+        const cabinet = { object, at: object.position.clone(), roll: object.rotation.z, scale: object.scale.clone() }
+        cabinets.push(cabinet)
         return () => {
           releaseCones(own)
+          cabinets.splice(cabinets.indexOf(cabinet), 1)
           for (const cone of own) cones.splice(cones.indexOf(cone), 1)
         }
       },

@@ -99,7 +99,7 @@ export interface ObjectIntro {
 export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này còn trống, sắp có đồ chơi đó.', en: 'The big display is still empty. Something’s coming!' },
   { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
-  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô là bật nhạc được.', en: 'These speakers open the music player.' },
+  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
   { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
   { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.', en: 'This Mac Studio is still being put together.' },
   { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: coi pin, bật tắt tiếng tui ở đó.', en: 'The MacBook is my corner: my battery and my mute switch.' },

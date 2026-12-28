@@ -947,3 +947,21 @@ test('a room built ahead leaves its textures to be painted after, and builds the
     assert.equal(deferPaintings(() => 1).paintings.length, 0)
   })
 })
+
+test('the speakers hit with the music, shake up close only, and keep a beat of their own when it cannot be heard', () => {
+  let at = { scale: 1, hop: 0, sway: 0 }
+  const motion = createRoomMotion({ cones: (scale, hop, sway) => { at = { scale, hop, sway } } })
+  let t = 0
+  const go = (seconds, env, look = () => {}) => { for (const end = t + seconds; t < end;) { motion.update(t += 1 / 60, { live: true, music: true, ...env }); look() } }
+  go(3, { beat: 1 })
+  assert.ok(at.scale > 1.02 && at.scale < 1.05 && at.hop < 1e-6)
+  go(3, { beat: 1, atSpeakers: true })
+  assert.ok(at.scale > 1.12 && at.hop > 0.95)
+  go(0.1, { beat: 0, atSpeakers: true })
+  assert.deepEqual([at.scale, at.hop], [1, 0])
+  let most = 0
+  go(2, { beat: null, atSpeakers: true }, () => { most = Math.max(most, at.hop) })
+  assert.ok(most > 0.9)
+  go(3, { music: false, beat: 0, atSpeakers: true })
+  assert.deepEqual([at.scale, at.hop], [1, 0])
+})

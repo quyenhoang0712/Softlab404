@@ -11,6 +11,7 @@ import {
 } from '../src/rooms/node_01/vision/workspaces/turntablePlaylist.ts'
 import { parseId3v1, readAudioTags } from '../src/rooms/node_01/vision/workspaces/id3.ts'
 import { isStoredTrack } from '../src/rooms/node_01/vision/workspaces/musicDb.ts'
+import { createBeat } from '../src/rooms/node_01/vision/workspaces/musicBeat.ts'
 import { musicEngine } from '../src/rooms/node_01/vision/workspaces/musicEngine.ts'
 
 const NONE = { artist: null, title: null }
@@ -309,4 +310,22 @@ test('a track renamed in the list changes group, plays on, and is known when its
 test('vinyl record label no longer embeds legacy sample tracks', async () => {
   const src = await readFile(new URL('../src/scene/recordPlayer.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /Ambient Focus|Rain on Glass|Espresso Late/)
+})
+
+test('the beat follows the bass, as strong for a quiet song as for a loud one, and silence has none', () => {
+  const play = (loudness, bassAt, seconds = 6) => {
+    const beat = createBeat(), seen = []
+    for (let i = 0; i < seconds * 60; i++) seen.push(beat(loudness * bassAt(i / 60), 1 / 60))
+    return seen.slice(-120)
+  }
+  // A kick every half second over a held bass.
+  const kicks = t => (t % 0.5 < 0.08 ? 1 : 0.25)
+  const loud = play(1, kicks), quiet = play(0.01, kicks)
+  assert.ok(Math.max(...loud) > 0.9 && Math.min(...loud) < 0.1, `${Math.min(...loud)} … ${Math.max(...loud)}`)
+  loud.forEach((hit, i) => assert.ok(Math.abs(hit - quiet[i]) < 1e-6))
+  // A bass that only hums does not thump.
+  const hum = play(1, () => 1)
+  assert.ok(Math.max(...hum) - Math.min(...hum) < 0.01)
+  assert.equal(Math.max(...play(1, () => 0)), 0)
+  assert.ok(play(0.001, t => (t < 1 ? 1 : 0), 60).every(hit => hit === 0))
 })

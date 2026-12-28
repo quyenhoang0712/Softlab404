@@ -9,16 +9,10 @@ import { FOCUS_LINES } from '../focusSession'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId, type PanelId } from '../interactions'
 import { PipBattery } from '../PipBattery'
 import { useVision } from '../VisionContext'
-import { musicEngine } from '../workspaces/musicEngine'
 import { ModelCredits } from './ModelCredits'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
-import { TurntablePanel } from './TurntablePanel'
-import { loadVolume } from './volume'
 
-const savedVolume = loadVolume()
-if (savedVolume !== null) musicEngine.setVolume(savedVolume)
-
-const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, music: Music, lights: Lights, pip: Pip, library: Library }
+const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip, library: Library }
 
 /** What is in an object's popup; nothing yet for some. */
 export function Panel({ object }: { object: InteractiveId }) {
@@ -73,10 +67,6 @@ function Tasks() {
       </form>
     </>
   )
-}
-
-function Music() {
-  return <TurntablePanel showVolume />
 }
 
 const LAMPS = [

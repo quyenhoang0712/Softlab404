@@ -3,7 +3,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { ReconstructionStage } from '../transition/types'
 import type { InteractiveTarget } from './hitbox'
 import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
-import { deskHeight } from './workstationLayout'
+import { deskHeight, deskToWorld, deskYaw, speakerLeft, speakerRight } from './workstationLayout'
 import { guitarPosition, WALL_H } from './architecture'
 
 // The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
@@ -53,9 +53,15 @@ export const closePosition = displayCenter.clone().add(new T.Vector3(Math.sin(mo
 /** Where the camera stands to look at something up close, and the size in metres it frames there. */
 export interface CloseUp { eye: T.Vector3; target: T.Vector3; width: number; height: number }
 const guitarMiddle = new T.Vector3(guitarPosition[0], 0.57, guitarPosition[2])
+const speakersMiddle = new T.Vector3(...deskToWorld(speakerLeft)).lerp(new T.Vector3(...deskToWorld(speakerRight)), 0.5).add(new T.Vector3(0, 0.2, 0))
 export const closeUps: Partial<Record<InteractiveId, CloseUp>> = {
   // From its front, a little to its left as one faces it: clear of the bookcase.
   'electric-guitar': { target: guitarMiddle, eye: guitarMiddle.clone().add(new T.Vector3(2.6, 1.2, 4.2)), width: 0.62, height: 1.24 },
+  // Both, with the monitor between them, from in front of the chair.
+  speakers: {
+    target: speakersMiddle, eye: speakersMiddle.clone().add(new T.Vector3(Math.sin(deskYaw) * 1.1, 0.22, Math.cos(deskYaw) * 1.1)),
+    width: speakerRight[0] - speakerLeft[0] + 0.4, height: 0.9,
+  },
 }
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches

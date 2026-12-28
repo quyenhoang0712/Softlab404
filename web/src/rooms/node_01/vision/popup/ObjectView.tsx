@@ -6,6 +6,7 @@ import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
 import { musicEngine } from '../workspaces/musicEngine'
+import { SpeakerVolume } from './SpeakerVolume'
 import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
 
@@ -19,7 +20,7 @@ const isRoomy = () => ROOMY.matches
 const trackCount = () => musicEngine.getSnapshot().tracks.length
 
 /**
- * What the screen shows while an object is held out of the room: a small panel (for the clock or turntable), or just
+ * What the screen shows while an object is held out of the room: a small panel (for the clock, the turntable or the speakers), or just
  * the object's name. `onCover` hears how much of the stage's bottom the panel takes, so the object floats above it.
  */
 export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart, onClose, onCover }: {
@@ -39,7 +40,8 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
   const { lang } = useVision()
   const clock = object === 'clock'
   const turntable = object === 'turntable'
-  const hasPanel = clock || turntable
+  const speakers = object === 'speakers'
+  const hasPanel = clock || turntable || speakers
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
   const roomy = useSyncExternalStore(onRoomyChange, isRoomy)
   const count = useSyncExternalStore(musicEngine.subscribe, trackCount)
@@ -123,16 +125,18 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
           <SpotifyArtist />
         </aside>
       )}
-      <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
+      <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (
           <>
             <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2>{close}</div>{turntable ? drawers : hint}</header>
             {clock ? (
               <Timer pipTalks={pipTalks} extra={takeApart} />
+            ) : speakers ? (
+              <div className="object-view-page"><SpeakerVolume /></div>
             ) : (
               <div className="object-view-page">
                 <div>
-                  <TurntablePanel compact small={!playlistOpen} useNeedleLeadIn />
+                  <TurntablePanel small={!playlistOpen} useNeedleLeadIn />
                   {!card && spotifyAsked && (
                     <div className={`turntable-fold${spotifyOpen ? '' : ' is-folded'}`} inert={!spotifyOpen}>
                       <div className="turntable-fold-clip">

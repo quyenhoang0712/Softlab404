@@ -30,7 +30,7 @@ function useStorage(t, storage) {
 }
 
 test('every panel is in the popup of some object', () => {
-  assert.deepEqual([...new Set(Object.values(OBJECT_PANELS))].sort(), ['library', 'lights', 'music', 'pip', 'tasks'])
+  assert.deepEqual([...new Set(Object.values(OBJECT_PANELS))].sort(), ['library', 'lights', 'pip', 'tasks'])
 })
 
 const MIN = 60_000

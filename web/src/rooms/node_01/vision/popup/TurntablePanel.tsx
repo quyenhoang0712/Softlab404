@@ -4,7 +4,6 @@ import { NEEDLE_S } from '../../../../scene/roomMotion'
 import { useVision } from '../VisionContext'
 import { musicEngine, type TrackItem } from '../workspaces/musicEngine'
 import { groupTracksByArtist } from '../workspaces/turntablePlaylist'
-import { saveVolume } from './volume'
 
 /** A row of the list while its title and artist are typed. Enter saves, Escape leaves it as it was. */
 function TrackEditor({ track, artists, vi, onDone }: {
@@ -64,17 +63,13 @@ function TrackEditor({ track, artists, vi, onDone }: {
   )
 }
 
-/** What plays, and the playlist under it. `small` folds the playlist away; `compact` leaves its heading to the panel round it. */
+/** What plays, and the playlist under it. `small` folds the playlist away. */
 export function TurntablePanel({
-  compact = false,
   small = false,
   useNeedleLeadIn = false,
-  showVolume = false,
 }: {
-  compact?: boolean
   small?: boolean
   useNeedleLeadIn?: boolean
-  showVolume?: boolean
 }) {
   const { lang } = useVision()
   const vi = lang === 'vi'
@@ -97,7 +92,7 @@ export function TurntablePanel({
   }, [edited])
 
   const snap = useSyncExternalStore(musicEngine.subscribe, musicEngine.getSnapshot)
-  const { tracks, index, playing, muted, volume, order } = snap
+  const { tracks, index, playing, muted, order } = snap
   const current = index >= 0 ? tracks[index] ?? null : null
   const groups = groupTracksByArtist(tracks)
   const artists = groups.filter(group => group.key).map(group => group.artist)
@@ -136,7 +131,7 @@ export function TurntablePanel({
   }
 
   return (
-    <div className={`turntable-panel${compact ? ' is-compact' : ''}`}>
+    <div className="turntable-panel">
       <div className="turntable-now">
         <div className="turntable-now-meta">
           {current ? (
@@ -190,25 +185,6 @@ export function TurntablePanel({
         </div>
       </div>
 
-      {showVolume && (
-        <div className="popup-row turntable-volume">
-          <Volume2 size={14} className="popup-muted" aria-hidden="true" />
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            value={muted ? 0 : volume}
-            onChange={e => {
-              const next = Number(e.target.value)
-              musicEngine.setVolume(next)
-              saveVolume(next)
-            }}
-            aria-label={vi ? 'Âm lượng' : 'Volume'}
-          />
-        </div>
-      )}
-
       <input
         ref={fileInputRef}
         type="file"
@@ -233,11 +209,6 @@ export function TurntablePanel({
           <div className="turntable-fold-page">
             <div className="turntable-playlist">
               <div className="turntable-playlist-head">
-                {!compact && (
-                  <h3 className="turntable-playlist-title">
-                    Playlist{hasTracks ? ` (${tracks.length})` : ''}
-                  </h3>
-                )}
                 <div className="popup-row turntable-playlist-actions">
                   {hasTracks && (
                     <button

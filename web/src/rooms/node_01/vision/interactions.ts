@@ -177,10 +177,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 65,
     name: { en: 'Speakers', vi: 'Loa bàn' },
     description: {
-      en: 'Ambient audio',
-      vi: 'Âm thanh ambient',
+      en: 'How loud the music is',
+      vi: 'Chỉnh nhạc to nhỏ',
     },
-    tooltip: { en: 'Ambient audio', vi: 'Âm thanh ambient' },
+    tooltip: { en: 'Set the volume', vi: 'Chỉnh âm lượng' },
   },
   clock: {
     id: 'clock',
@@ -496,8 +496,8 @@ export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['whiteboard'])
 /** Of these, what no hand turns: the board, and the turntable, seen from above while it plays. */
 export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['turntable', 'whiteboard'])
 
-/** What the camera moves up to when clicked: it stays where it stands, with only its name and a close button over it. */
-export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
+/** What the camera moves up to when clicked: it stays where it stands, with a close button over it and its name, or for the speakers their volume. */
+export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar', 'speakers'])
 
 /** What can be taken apart. The plant is one mesh, and its licence allows no derivatives. */
 export const COMES_APART: ReadonlySet<InteractiveId> = new Set(['clock', 'porsche-911', 'robot-arm'])
@@ -508,13 +508,12 @@ export const NO_POPUP: ReadonlySet<InteractiveId> = new Set([
 ])
 
 /** What a popup can hold. */
-export type PanelId = 'tasks' | 'music' | 'lights' | 'pip' | 'library'
+export type PanelId = 'tasks' | 'lights' | 'pip' | 'library'
 
 /** The objects whose popup has something in it; the popup of any other is still empty. */
 export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
   notebook: 'tasks',
   'bench-notebook': 'tasks',
-  speakers: 'music',
   lighting_lamp: 'lights',
   lighting_bar: 'lights',
   'bench-lamp': 'lights',

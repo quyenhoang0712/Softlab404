@@ -282,6 +282,18 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await guitar.getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
+  // So do the speakers, with the volume of the music and nothing else.
+  await press(page, 'Speakers')
+  const speakers = page.getByRole('region', { name: 'Speakers', exact: true })
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(dialogs).toHaveCount(0)
+  await expect(speakers.getByRole('button')).toHaveCount(1)
+  await speakers.getByRole('slider', { name: 'Volume' }).fill('0.3')
+  await expect(speakers.locator('output')).toHaveText('30%')
+  expect(await page.evaluate(() => localStorage.getItem('softlab.room.volume.v1'))).toBe('0.3')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
   // The clock: a small panel under it, no popup. Work puts music on and turns the bench lamp off, and runs on with the panel closed.
   await page.getByLabel('Lighting mode').selectOption('day')
   await page.getByLabel('Lighting mode').selectOption('night')

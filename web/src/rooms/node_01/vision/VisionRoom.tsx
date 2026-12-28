@@ -238,7 +238,7 @@ function VisionRoomShell({
   }, [viewedObject])
   const showObject = useCallback((id: InteractiveId) => {
     if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
-    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable')) return
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable' && id !== 'speakers')) return
     setLookAt(id)
     setView(failed ? 'focused' : 'focusing')
   }, [controls, failed, openObject, setLookAt, setView])

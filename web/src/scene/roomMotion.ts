@@ -78,8 +78,8 @@ export interface RoomRig {
    * `up` 0 down (on the rest, or on the record) … 1 raised.
    */
   needle?: (over: number, played: number, up: number) => void
-  /** Speaker cones: 1 at rest. */
-  cones?: (scale: number) => void
+  /** Speaker cones, 1 at rest, and how the cabinets shake with them: `hop` 0 … 1, `sway` -1 … 1. */
+  cones?: (scale: number, hop: number, sway: number) => void
   /** The scope trace's phase (radians). */
   scope?: (phase: number) => void
 }
@@ -91,6 +91,10 @@ export interface MotionEnv {
   still?: boolean
   /** Music is playing. */
   music?: boolean
+  /** How hard the music hits now, 0 … 1; unknown, the speakers keep a beat of their own. */
+  beat?: number | null
+  /** The camera is up close to the speakers: they play for it. */
+  atSpeakers?: boolean
   /** How far into its song it is, 0 … 1. */
   played?: number
   /** The pointer is on the robot arm: it holds still for the outline. */
@@ -158,6 +162,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   let clock = 0
   let armClock = 0
   let musicMix = 0
+  let speakerMix = 0
   let recordSpeed = 0
   let recordAngle = 0
   let cue = 0
@@ -392,9 +397,11 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     const heading = clamp01(env.played ?? 0)
     groove = still || cue < 0.25 ? heading : groove + Math.min(GROOVE_RATE * dt, Math.max(-GROOVE_RATE * dt, heading - groove))
     rig.needle?.(smooth(clamp01((cue - 0.2) / 0.55)), groove, smooth(clamp01(cue / 0.2)) * (1 - smooth(clamp01((cue - 0.75) / 0.25))))
-    // A soft kick at 120 bpm.
-    const kick = Math.max(0, Math.sin(clock * 2 * Math.PI * 2)) ** 6
-    rig.cones?.(1 + 0.022 * kick * musicMix * liveMix)
+    // The speakers: the music's own beat, or a soft kick at 120 bpm. From across the room only the cones stir.
+    const kick = (env.beat ?? Math.max(0, Math.sin(clock * 2 * Math.PI * 2)) ** 6) * musicMix * liveMix
+    speakerMix += ((env.atSpeakers ? 1 : 0) - speakerMix) * (1 - Math.exp(-dt * 6))
+    const shake = kick * speakerMix
+    rig.cones?.(1 + 0.03 * kick + 0.13 * shake, shake, Math.sin(clock * 58) * shake)
 
     // Scope: the trace runs at about 15 frames a second.
     if (clock - lastScope >= 1 / 15 || lastScope === -Infinity) {

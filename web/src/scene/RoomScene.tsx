@@ -302,12 +302,14 @@ function SceneContent({
         live: buddyLiveRef.current && !document.hidden,
         still: motionQuery.matches,
         music: musicPlaying,
+        beat: musicPlaying ? musicEngine.beat() : 0,
+        atSpeakers: view !== 'room' && view !== 'returning' && lookAt === 'speakers',
         played: played(),
         armHeld: picking.hoveredId() === 'robot-arm',
       })
       applyLights(1, true)
-      // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time.
-      if (holding && lookAt === 'turntable' && musicPlaying && !motionQuery.matches) invalidate()
+      // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time. So do the speakers, to keep the beat.
+      if (((holding && lookAt === 'turntable') || (view !== 'room' && lookAt === 'speakers')) && musicPlaying && !motionQuery.matches) invalidate()
       if (busy || knocking) invalidate()
       // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
       // door or a knocked mug moves, and only then: it draws the room a second time.

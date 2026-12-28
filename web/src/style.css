@@ -2419,6 +2419,33 @@ button:disabled {
   width: min(400px, calc(100% - 24px));
 }
 
+.object-view.is-speakers {
+  width: min(340px, calc(100% - 24px));
+}
+
+.speaker-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.speaker-volume svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.speaker-volume input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--popup-lit);
+}
+
+.speaker-volume output {
+  width: 4ch;
+  font: 500 var(--text-xs) var(--font-mono);
+  text-align: right;
+}
+
 .turntable-panel {
   display: grid;
 }
@@ -2452,18 +2479,6 @@ button:disabled {
 .turntable-transport {
   flex: none;
   flex-wrap: nowrap;
-}
-
-.turntable-volume {
-  margin-top: 10px;
-  flex-wrap: nowrap;
-  gap: 8px;
-}
-
-.turntable-volume input[type='range'] {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--popup-lit);
 }
 
 .turntable-fold {
@@ -2511,14 +2526,6 @@ button:disabled {
   gap: 8px;
 }
 
-.turntable-playlist-title {
-  margin: 0;
-  font: 600 var(--text-xs) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
 .turntable-playlist-actions {
   gap: 6px;
 }
@@ -2537,16 +2544,12 @@ button:disabled {
 .turntable-playlist-list {
   display: grid;
   gap: 10px;
-  max-height: min(260px, 34dvh);
+  max-height: min(172px, 24dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
   scrollbar-width: thin;
   scrollbar-color: var(--popup-line) transparent;
-}
-
-.turntable-panel.is-compact .turntable-playlist-list {
-  max-height: min(172px, 24dvh);
 }
 
 .turntable-group {
