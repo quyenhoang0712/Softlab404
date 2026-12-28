@@ -61,7 +61,7 @@ export interface PipContextValue {
   internalState: PipInternalState
   mood: PipMoodState
   charging: boolean
-  tickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number }) => void
+  tickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number; activityRate?: number }) => void
   lastDecision: AutonomousDecisionRecord | null
   decisionHistory: AutonomousDecisionRecord[]
   longTermMemory: PipLongTermMemoryState

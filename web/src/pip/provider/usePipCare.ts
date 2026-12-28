@@ -3,6 +3,7 @@ import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipSpeechBubble } from '../FloatingDialogue'
+import { requestHide } from '../labMischief'
 import { computeBoundedReward } from '../ml/reward'
 import { rousePip, updatePipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
@@ -227,6 +228,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     engines.emotion.recordActivity({ kind: 'hide_seek' }, next)
     setExpression('playful')
     navigateToAnchor('behind_edge', true, () => playAnimation('hiding'))
+    requestHide()
     syncSnapshot()
   }, [setExpression, navigateToAnchor, playAnimation, engines, syncSnapshot])
 

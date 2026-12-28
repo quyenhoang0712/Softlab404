@@ -375,3 +375,84 @@ export const POKE_STAGE_DIALOGUE: Record<PokeStage, readonly DialogueLine[]> = {
     line('pk4_5', 'sulky', 'Kệ bạn luôn, chừng nào dịu lại tui mới quay mặt sang!', 'Hmph, I’ll turn back around when I feel like it!'),
   ],
 }
+
+export type BatteryEventKind = 'low' | 'critical' | 'charging_grumble' | 'full'
+
+/** Bilingual non-repeating lines for PIP's battery lifecycle (<20% slow, <10% auto-dock, grumble while charging, full). */
+export const BATTERY_DIALOGUE: Record<BatteryEventKind, readonly DialogueLine[]> = {
+  low: [
+    line('bat_low_1', 'blunt', 'Pin dưới 20% rồi… chân tui nặng như đeo chì, đi chậm xíu nha!', 'Below 20% battery… legs feel heavy, slowing down!'),
+    line('bat_low_2', 'blunt', 'Ối sắp cạn pin rồi, tui bật chế độ đi rùa cho đỡ hao điện.', 'Running low on juice—switching to turtle mode to save power.'),
+    line('bat_low_3', 'blunt', 'Còn có một vạch pin thôi á, tui bước chậm lại thở chút nha!', 'Down to one bar—taking tiny slow steps for now!'),
+    line('bat_low_4', 'blunt', 'Hao pin quá trời… tui đi lững thững thôi chứ chạy hết nổi rồi.', 'Battery’s dipping low… shuffling slowly from here on out.'),
+  ],
+  critical: [
+    line('bat_crit_1', 'blunt', 'Pin tụt dưới 10% rồi! Tui tự lết về dock sạc đầy mới đi tiếp nha!', 'Under 10% battery! Heading back to my dock until I’m full!'),
+    line('bat_crit_2', 'blunt', 'Báo động đỏ, pin còn xíu xiu… về dock cắm sạc gấp thôi!', 'Red alert, running on fumes… back to the dock to recharge!'),
+    line('bat_crit_3', 'blunt', 'Hết chịu nổi rồi, dưới 10% pin—tui về dock nạp đầy rồi ra liền!', 'Below 10%—docking to recharge to 100%, back soon!'),
+  ],
+  charging_grumble: [
+    line('bat_grum_1', 'sulky', 'Hừm… đang sạc pin mà, để tui nạp đầy xíu coi!', 'Grumble… I’m charging! Let me fill up first!'),
+    line('bat_grum_2', 'blunt', 'Ơ kìa đang cắm sạc, đừng chọc tui nữa mà!', 'Hey, hands off—I’m on the charger right now!'),
+    line('bat_grum_3', 'sulky', 'Càu nhàu… cho tui sạc yên thân đi, gần đầy rồi đó!', 'Mumble… let me charge in peace, almost full!'),
+    line('bat_grum_4', 'blunt', 'Đang nạp năng lượng mà cứ khều hoài, mất tập trung sạc á!', 'Quit poking while I’m plugged in—you’re slowing my charge!'),
+  ],
+  full: [
+    line('bat_full_1', 'brag', 'Pin đầy 100% rồi! Tui tỉnh như sáo, lại đi quậy tiếp thôi!', '100% charged! Wide awake and ready to roam again!'),
+    line('bat_full_2', 'brag', 'Nạp đầy bình rồi nha! Bước ra khỏi dock làm vòng tuần tra thôi!', 'Full tank! Stepping off the dock for a fresh patrol!'),
+    line('bat_full_3', 'tease', 'Sạc xong căng đét luôn—bạn sẵn sàng chơi tiếp với tui chưa?', 'Topped all the way up—ready for round two?'),
+  ],
+}
+
+export type PipTeaseEventId = 'lights_off' | 'random_clicking' | 'long_idle' | 'rapid_toggling'
+
+/**
+ * 36 playful, non-offensive bilingual (VI/EN) teasing lines triggered by what the visitor just did:
+ * turning off the lights/blinds, clicking randomly around the room, sitting idle for long, or toggling switches rapidly.
+ */
+export const TEASE_DIALOGUE_BANK: Record<PipTeaseEventId, readonly DialogueLine[]> = {
+  lights_off: [
+    line('tz_lgt_01', 'tease', 'Ủa tắt đèn chi vậy, tính đóng phim kinh dị với tui hả?', 'Lights out already? Are we filming a spooky movie in here?'),
+    line('tz_lgt_02', 'tease', 'Tối thui luôn! May mà hai mắt tui tự phát sáng đó nha!', 'Pitch dark! Good thing my pixel eyes glow in the dark!'),
+    line('tz_lgt_03', 'tease', 'Bạn tiết kiệm tiền điện dữ vậy, bật lại cho tui thấy đường đi!', 'Saving on the power bill? Turn it on so I don’t trip!'),
+    line('tz_lgt_04', 'tease', 'Tắt đèn rồi là tui lăn ra ngủ thiệt đó, đừng có kêu nha!', 'Lights off means nap time—don’t blame me if I doze off!'),
+    line('tz_lgt_05', 'tease', 'Á tối quá! Tui vừa suýt vấp phải cái ly cà phê luôn á!', 'Whoa, dark! I nearly tripped over that coffee mug!'),
+    line('tz_lgt_06', 'tease', 'Chơi trốn tìm trong bóng tối hả? Tui chấp bạn tìm luôn!', 'Hide-and-seek in the dark? Challenge accepted!'),
+    line('tz_lgt_07', 'tease', 'Hừm, tắt đèn tạo không khí chill hay tính giấu bài gì đó?', 'Dimming the lights for vibes, or hiding a secret project?'),
+    line('tz_lgt_08', 'tease', 'Đèn tắt cái rụp, làm tui tưởng cúp điện toàn phòng lab!', 'Click—lights gone! Thought the whole lab lost power!'),
+    line('tz_lgt_09', 'tease', 'Bạn mê chế độ ninja trong bóng tối quá rồi đó nha!', 'Full ninja mode in the dark—I see how it is!'),
+    line('tz_lgt_10', 'care', 'Tối dịu dịu cũng êm mắt ha, nhưng đừng để tối quá nha bạn.', 'Cozy dim light is nice—just don’t strain your eyes!'),
+  ],
+  random_clicking: [
+    line('tz_clk_01', 'tease', 'Ủa bạn đang bấm lung tung test độ bền chuột hả?', 'Clicking everything in sight—stress-testing your mouse?'),
+    line('tz_clk_02', 'tease', 'Từ từ thôi bạn ơi, tui xoay đầu theo chuột muốn chóng mặt!', 'Slow down! My head’s spinning trying to track your clicks!'),
+    line('tz_clk_03', 'tease', 'Bấm món này qua món kia như đi siêu thị vậy ta!', 'Bouncing from item to item like a speed-shopping spree!'),
+    line('tz_clk_04', 'tease', 'Khoan đã, bạn đang tìm kho báu ẩn trong phòng hả?', 'Wait—are you hunting for secret treasure in the lab?'),
+    line('tz_clk_05', 'tease', 'Tay bạn nhanh hơn cả tốc độ khung hình của tui luôn á!', 'Your clicking hand is faster than my frame rate!'),
+    line('tz_clk_06', 'tease', 'Bấm tùm lum vậy có nhớ món nào ra món nào không đó?', 'Clicking everywhere—do you even remember what’s what?'),
+    line('tz_clk_07', 'tease', 'Mấy món trên bàn sắp chóng mặt tập thể vì bạn rồi kìa!', 'Every gadget on the desk is getting dizzy right now!'),
+    line('tz_clk_08', 'tease', 'Chạm hết cả phòng rồi mà quên vuốt đầu tui là sao ta?', 'Tapped the whole room and skipped my head pat? Rude!'),
+    line('tz_clk_09', 'tease', 'Bạn đang chơi minigame bấm nhanh kỷ lục thế giới hả?', 'Going for a world record in rapid-fire clicking?'),
+    line('tz_clk_10', 'care', 'Cứ khám phá thoải mái đi, nhưng nghỉ tay chút kẻo mỏi nha!', 'Explore away—just give your clicking finger a breather!'),
+  ],
+  long_idle: [
+    line('tz_idl_01', 'tease', 'Ngồi im lâu quá… bạn đang thi hóa tượng với bức tường hả?', 'So still… having a statue contest with the wall?'),
+    line('tz_idl_02', 'tease', 'Alo alo, trái đất gọi bạn—còn ngồi đó không hay đi ăn vặt rồi?', 'Earth to you—still there, or out grabbing snacks?'),
+    line('tz_idl_03', 'tease', 'Im ắng tới mức tui nghe tiếng ăng-ten tui kêu vo ve luôn á!', 'So quiet I can hear my own antenna humming!'),
+    line('tz_idl_04', 'tease', 'Bạn đứng hình lâu hơn cả chế độ tiết kiệm pin của tui nữa!', 'You froze longer than my power-saver mode!'),
+    line('tz_idl_05', 'tease', 'Ngồi im nữa là tui vẽ râu lên màn hình cho vui đó nha!', 'Sit still any longer and I’m doodling on the glass!'),
+    line('tz_idl_06', 'tease', 'Nãy giờ tui đi hết ba vòng lab mà chuột bạn chưa nhúc nhích!', 'Did three full laps and your cursor hasn’t budged!'),
+    line('tz_idl_07', 'tease', 'Đang suy nghĩ ý tưởng triệu đô hay ngủ gật mở mắt vậy bạn?', 'Brewing a million-dollar idea, or napping eyes-open?'),
+    line('tz_idl_08', 'tease', 'Chán ghê, không ai bấm gì chắc tui qua ghẹo cây đàn bây giờ!', 'Too quiet—might go poke the guitar for entertainment!'),
+    line('tz_idl_09', 'tease', 'Ê, nếu bạn đang uống cà phê thì cho tui ngửi ké mùi với!', 'Psst—if you’re sipping coffee, share the aroma!'),
+    line('tz_idl_10', 'care', 'Đang thả lỏng đầu óc hả? Cứ nghỉ đi, tui ngồi canh phòng cho.', 'Taking a quiet breather? Relax, I’ve got the lab covered.'),
+  ],
+  rapid_toggling: [
+    line('tz_tog_01', 'tease', 'Bật rồi tắt, tắt rồi bật—bạn mở tiệc disco trong lab hả?', 'On, off, on, off—throwing a disco party in here?'),
+    line('tz_tog_02', 'tease', 'Cái công tắc đó sắp xin nghỉ hưu sớm vì bạn luôn rồi!', 'That switch is about to file for early retirement!'),
+    line('tz_tog_03', 'tease', 'Nhấp nháy hoài làm ăng-ten tui bắt nhầm tín hiệu Morse luôn!', 'All that toggling has my antenna decoding Morse code!'),
+    line('tz_tog_04', 'tease', 'Ủa bạn đang kiểm tra xem nó có chịu nổi 100 lần bấm không hả?', 'Testing if it survives a hundred clicks in a row?'),
+    line('tz_tog_05', 'tease', 'Chốt một kiểu đi bạn ơi, xoay qua xoay lại tui hoa mắt quá!', 'Pick one setting—my little pixel eyes can’t keep up!'),
+    line('tz_tog_06', 'care', 'Nghịch vui ghê ha, nhưng nhẹ tay chút kẻo hư đồ lab tui đó!', 'Fun to fidget with, just go easy on my lab gear!'),
+  ],
+}

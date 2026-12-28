@@ -20,8 +20,8 @@ export { PipSpatialMovementEngine } from './spatial/movementEngine'
 export { PipLivingBehaviorPlanner } from './spatial/livingBehavior'
 export { findSpatialPath, measureTerminalEnvironment, SPATIAL_GRAPH } from './spatial/terminalEnvironment'
 export { PipAutonomousDecisionEngine, AUTONOMOUS_GOALS, GOAL_DEFINITIONS } from './autonomy/decisionEngine'
-export { PipEmotionEngine, PIP_MOOD_IDS, moodToDefaultExpression } from './autonomy/emotionEngine'
-export type { PipMoodId, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
+export { PipEmotionEngine, PIP_MOOD_IDS, PIP_3D_EMOTION_IDS, moodToDefaultExpression } from './autonomy/emotionEngine'
+export type { PipMoodId, Pip3DEmotionId, Pip3DEmotionState, PipMoodScores, PipMoodState, PipActivityKind, PipActivitySignal } from './autonomy/emotionEngine'
 export {
   PipDialogue,
   dialogueHistoryStore,
@@ -29,14 +29,18 @@ export {
   getWorkspaceDisplayName,
   isLateNightHour,
   workspaceToSituation,
+  BATTERY_DIALOGUE,
   MOOD_DIALOGUE_BANK,
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
+  TEASE_DIALOGUE_BANK,
 } from './autonomy/dialogue'
 export type {
+  BatteryEventKind,
   DialogueLine,
   DialogueStyle,
   PipSituationId,
+  PipTeaseEventId,
   PokeStage,
   SpeakContext,
   SpokenSequence,

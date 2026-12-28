@@ -25,11 +25,15 @@ let currentMood: PipMoodState = {
 const listeners = new Set<(state: PipMoodState, prevMood: PipMoodId) => void>()
 
 function cloneMood(state: PipMoodState): PipMoodState {
-  return {
+  const cloned: PipMoodState = {
     ...state,
     scores: { ...state.scores },
     reason: { ...state.reason },
   }
+  if (state.emotion3d) {
+    cloned.emotion3d = { ...state.emotion3d, reason: { ...state.emotion3d.reason } }
+  }
+  return cloned
 }
 
 /** Reads PIP's latest shared mood state (safe outside React). */
@@ -44,7 +48,9 @@ export function publishPipMood(next: PipMoodState): void {
     prevMood === next.mood &&
     currentMood.intensity === next.intensity &&
     currentMood.sinceMs === next.sinceMs &&
-    currentMood.reason.en === next.reason.en
+    currentMood.reason.en === next.reason.en &&
+    currentMood.emotion3d?.emotion === next.emotion3d?.emotion &&
+    currentMood.emotion3d?.sinceMs === next.emotion3d?.sinceMs
   currentMood = cloneMood(next)
   if (unchanged) return
   const snapshot = cloneMood(currentMood)
@@ -67,7 +73,10 @@ export interface PipBatterySnapshot {
   percent: number
   /** In the dock or asleep, and not full yet. */
   charging: boolean
+  /** Below 20%: PIP complains and slows down. */
   low: boolean
+  /** Below 10%: PIP heads back to the dock and stays until fully charged. */
+  critical: boolean
 }
 
 /** How many of the battery icon's three bars are lit; the last one stays until it is all but empty. */
@@ -80,6 +89,7 @@ let currentBattery: PipBatterySnapshot = {
   percent: 82,
   charging: false,
   low: false,
+  critical: false,
 }
 
 const batteryListeners = new Set<(state: PipBatterySnapshot) => void>()
@@ -92,15 +102,17 @@ export function publishPipBattery(energy: number, charging = false): void {
   const clamped = Math.max(0, Math.min(1, energy))
   const percent = Math.round(clamped * 100)
   const low = clamped < PIP_BATTERY.low
+  const critical = clamped < PIP_BATTERY.critical
   if (
     currentBattery.percent === percent &&
     currentBattery.charging === charging &&
-    currentBattery.low === low
+    currentBattery.low === low &&
+    currentBattery.critical === critical
   ) {
     currentBattery.energy = clamped
     return
   }
-  currentBattery = { energy: clamped, percent, charging, low }
+  currentBattery = { energy: clamped, percent, charging, low, critical }
   const snap = { ...currentBattery }
   for (const listener of [...batteryListeners]) listener(snap)
 }
@@ -115,7 +127,7 @@ export function watchPipBattery(listener: (state: PipBatterySnapshot) => void): 
 /** Resets the bridge to its default state (primarily for tests). */
 export function resetPipMoodBridge(): void {
   currentMood = cloneMood(DEFAULT_MOOD_STATE)
-  currentBattery = { energy: 0.82, percent: 82, charging: false, low: false }
+  currentBattery = { energy: 0.82, percent: 82, charging: false, low: false, critical: false }
 }
 
 // Which workspaces the visitor has opened, so the room can speak to their habits.

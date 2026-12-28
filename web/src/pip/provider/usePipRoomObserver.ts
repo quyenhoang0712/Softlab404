@@ -165,6 +165,14 @@ export function usePipRoomObserver(
         const next = engines.internal.onInteraction('nap_rest')
         engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, next)
         syncSnapshot()
+      } else if (event.kind === 'found') {
+        const next = engines.internal.onInteraction('click')
+        engines.emotion.recordActivity({ kind: 'found_hiding', detail: event.spot, nowMs: now }, next)
+        syncSnapshot()
+      } else if (event.kind === 'prop') {
+        const next = engines.internal.onInteraction(event.prop === 'lamp' ? 'nap_rest' : 'click')
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: event.prop, nowMs: now }, next)
+        syncSnapshot()
       }
     })
     return () => {

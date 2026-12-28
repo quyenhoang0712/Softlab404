@@ -4,17 +4,21 @@ import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
 import { INTERACTIVE_LIST } from '../../rooms/node_01/vision/interactions'
 import {
+  BATTERY_DIALOGUE,
   MOOD_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
   SITUATION_DIALOGUE_BANK,
+  TEASE_DIALOGUE_BANK,
+  type BatteryEventKind,
   type DialogueLine,
   type DialogueStyle,
   type PipSituationId,
+  type PipTeaseEventId,
   type PokeStage,
 } from './dialogueBank'
 
-export type { DialogueLine, DialogueStyle, PipSituationId, PokeStage } from './dialogueBank'
-export { MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK } from './dialogueBank'
+export type { BatteryEventKind, DialogueLine, DialogueStyle, PipSituationId, PipTeaseEventId, PokeStage } from './dialogueBank'
+export { BATTERY_DIALOGUE, MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK, TEASE_DIALOGUE_BANK } from './dialogueBank'
 
 // Tool names come straight from the shared registry so PIP says exactly what the room's labels say;
 // the lab stations aren't tools there, so they go by their object's name.
@@ -321,14 +325,34 @@ export class PipDialogue {
     return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
   }
 
+  speakBattery(kind: BatteryEventKind, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const pool = BATTERY_DIALOGUE[kind]
+    const chosen = this.pickFromPool(pool, false)
+    const mood: PipMoodId = kind === 'full' ? 'happy' : kind === 'charging_grumble' ? 'bored' : 'tired'
+    return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
+  }
+
+  speakTease(kind: PipTeaseEventId, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const gentle = (ctx.recentErrors ?? 0) >= 2 || (ctx.isLateNight ?? isLateNightHour(now))
+    const pool = TEASE_DIALOGUE_BANK[kind]
+    const chosen = this.pickFromPool(pool, gentle)
+    const mood: PipMoodId = kind === 'long_idle' ? 'bored' : kind === 'lights_off' ? 'curious' : 'happy'
+    return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
+  }
+
   private pickFromPool(pool: readonly DialogueLine[], gentle: boolean): DialogueLine {
     let basePool: readonly DialogueLine[] = pool
     if (gentle) {
       const gentleOnly = pool.filter(item => item.style === 'care' || item.style === 'blunt' || item.style === 'nosy')
       if (gentleOnly.length > 0) basePool = gentleOnly
     }
+    const lastId = this.recentIds[this.recentIds.length - 1]
     let candidates = basePool.filter(item => !this.recentIds.includes(item.id))
-    if (candidates.length === 0) candidates = [...basePool]
+    if (candidates.length === 0) {
+      candidates = basePool.length > 1 ? basePool.filter(item => item.id !== lastId) : [...basePool]
+    }
 
     // Score each candidate by learned style preference + deterministic rotating tie-breaker
     let totalWeight = 0

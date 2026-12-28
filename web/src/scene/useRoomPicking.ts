@@ -4,6 +4,7 @@ import type { ComponentRef } from 'react'
 import * as T from 'three'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { PokeStage } from '../pip'
+import { reportMischief } from '../pip/labMischief'
 import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../pip/presence'
 import type { ReconstructionStage } from '../transition/types'
 import { createBuddyDriver, type BuddyMode } from './deskBuddy'
@@ -196,18 +197,25 @@ export function useRoomPicking({
     invalidate()
   }
 
-  /** A click on PIP: escalating reaction (1: happy, 2: ticklish, 3: annoyed, 4: pouting away), never opening Terminal. */
+  /** A click on PIP: if hiding, pops out ("found me!"); otherwise escalating reaction (1..4), never opening Terminal. */
   function selectPip() {
     pipPressRef.current = 0
     updateHoveredObject(NO_TARGET)
     // Touched, it wakes.
     rousePip()
+    const live = buddyLiveRef.current
+    const hidSpot = buddy.hidingSpot()
+    if (live && hidSpot && (buddy.mood() === 'hiding' || buddy.mood() === 'fleeing')) {
+      buddy.unhide(pipNow())
+      reportMischief({ kind: 'found', spot: hidSpot })
+      invalidate()
+      return
+    }
     const now = performance.now()
     const poke = pipPokeRef.current
     const count = now - poke.lastAt > 12_000 ? 1 : poke.count + 1
     pipPokeRef.current = { count, lastAt: now }
     const stage: PokeStage = count <= 2 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : 4
-    const live = buddyLiveRef.current
     if (live) {
       const reaction = stage === 1 ? 'click' : stage === 2 ? 'tickle' : stage === 3 ? 'annoyed' : 'pout'
       buddy.react(reaction, pipNow(), cameraYaw())

@@ -22,12 +22,13 @@ import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
+import { playPipEmotionSound } from './pipVoice'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestAntic, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
   getPipPresence,
@@ -52,6 +53,7 @@ import {
   watchPipMood,
   watchPipPresence,
   workspaceToSituation,
+  type Pip3DEmotionId,
   type PipBatterySnapshot,
   type PipMoodId,
   type PokeStage,
@@ -159,7 +161,7 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId | Pip3DEmotionId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
@@ -167,8 +169,9 @@ function VisionRoomShell({
   const pipTalks = pipMayTalk(pipPresence)
   const showPipBattery = pipPresence.visible && (pipBatteryPeek || pipBattery.charging || pipBattery.low)
   const pipBatteryPeekTimerRef = useRef<number | null>(null)
-  const lastLowBatNapAtRef = useRef(0)
-  const autoNapChargingRef = useRef(false)
+  const lastLowBatWarnAtRef = useRef(0)
+  const lastCritBatAtRef = useRef(0)
+  const autoDockChargingRef = useRef(false)
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 960, height: 640 })
   const pipSpeechIdRef = useRef(0)
   const lastPipSpokeAtRef = useRef(0)
@@ -178,6 +181,7 @@ function VisionRoomShell({
   const lastKeyAtRef = useRef(0)
   const recentErrorsRef = useRef(0)
   const cmdStreakRef = useRef(0)
+  const recentRoomClicksRef = useRef<{ id: InteractiveId; at: number }[]>([])
   const greetedRoomRef = useRef(false)
   const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
@@ -414,44 +418,26 @@ function VisionRoomShell({
     }
   }, [])
 
-  // Subscribe to PIP's shared battery (internalState.energy): auto chair-nap when < 20%, wake when full.
+  // Subscribe to PIP's shared battery: <20% complains & slows down, <10% auto-docks until 100% full.
   useEffect(() => watchPipBattery(snap => {
     setPipBattery(snap)
     const now = Date.now()
-    if (snap.low && !snap.charging && canPipAct() && now - lastLowBatNapAtRef.current >= 180_000) {
-      lastLowBatNapAtRef.current = now
-      autoNapChargingRef.current = true
-      emitPipSequence(
-        {
-          lineId: 'battery_low_nap',
-          mood: 'tired',
-          style: 'blunt',
-          lines: [
-            lang === 'vi'
-              ? 'Pin còn có xíu xiu… tui lết về ghế ngủ sạc đây, đừng phá nha!'
-              : 'Down to fumes… dragging myself to the chair to charge, hands off!',
-          ],
-        },
-        { urgent: true },
-      )
-      requestAntic('nap', true)
-    } else if (autoNapChargingRef.current && snap.energy >= 1) {
-      autoNapChargingRef.current = false
-      requestWake()
-      if (canPipSpeakFreely()) {
-        emitPipSequence(
-          {
-            lineId: 'battery_full_wake',
-            mood: 'happy',
-            style: 'brag',
-            lines: [
-              lang === 'vi'
-                ? 'Pin đầy rồi! Tui tỉnh như sáo, lại quậy tiếp thôi!'
-                : 'Fully charged! Wide awake and ready to cause trouble again!',
-            ],
-          },
-          { urgent: true },
-        )
+    const dlg = pipDialogueRef.current
+    if (snap.critical && !snap.charging && canPipAct()) {
+      autoDockChargingRef.current = true
+      if (dlg && now - lastCritBatAtRef.current >= 60_000) {
+        lastCritBatAtRef.current = now
+        emitPipSequence(dlg.speakBattery('critical', lang, { nowMs: now }), { urgent: true })
+      }
+    } else if (snap.low && !snap.critical && !snap.charging && canPipSpeakFreely()) {
+      if (dlg && now - lastLowBatWarnAtRef.current >= 75_000) {
+        lastLowBatWarnAtRef.current = now
+        emitPipSequence(dlg.speakBattery('low', lang, { nowMs: now }), { urgent: true })
+      }
+    } else if (autoDockChargingRef.current && snap.energy >= 0.995) {
+      autoDockChargingRef.current = false
+      if (dlg && canPipSpeakFreely()) {
+        emitPipSequence(dlg.speakBattery('full', lang, { nowMs: now }), { urgent: true })
       }
     }
   }), [lang, canPipAct, canPipSpeakFreely, emitPipSequence])
@@ -516,8 +502,17 @@ function VisionRoomShell({
     return () => window.clearTimeout(timer)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
-  // Sync 3D PIP's speech bubble whenever PIP's shared mood changes while the room is live.
+  const lastEmotion3dRef = useRef<Pip3DEmotionId>('happy')
+
+  // Sync 3D PIP's speech bubble & voice chirp whenever PIP's shared mood / 6-emotion state changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
+    const next3d = state.emotion3d?.emotion
+    if (next3d && next3d !== lastEmotion3dRef.current) {
+      lastEmotion3dRef.current = next3d
+      if (speakGateRef.current && pipMayTalk(getPipPresence())) {
+        playPipEmotionSound(next3d)
+      }
+    }
     if (state.mood === prevMood) return
     if (!canPipSpeakFreely() || !pipDialogueRef.current) return
     const now = Date.now()
@@ -572,9 +567,13 @@ function VisionRoomShell({
     if (event.type === 'room.preference.changed') {
       const p = event.payload as CoreEventMap['room.preference.changed']
       if (p.key === 'lighting_preset' || p.key === 'desk_lamp' || p.key === 'light_bar') {
-        dlg.rememberEvent({ vi: 'đổi đèn phòng', en: 'changing the lights' }, now)
+        const turnedOff = p.value === false || p.value === 'night'
+        dlg.rememberEvent({ vi: turnedOff ? 'tắt đèn phòng' : 'đổi đèn phòng', en: turnedOff ? 'turning the lights down' : 'changing the lights' }, now)
         if (canPipSpeakFreely()) {
-          emitPipSequence(dlg.speakSituation('lighting_change', lang, { nowMs: now }), { minGapMs: 14_000 })
+          const seq = turnedOff
+            ? dlg.speakTease('lights_off', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+            : dlg.speakSituation('lighting_change', lang, { nowMs: now })
+          emitPipSequence(seq, { minGapMs: 11_000 })
         }
       }
     }
@@ -630,7 +629,10 @@ function VisionRoomShell({
           return
         }
       }
-      emitPipSequence(pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now }), { minGapMs: 42_000 })
+      const seq = sit === 'long_idle'
+        ? pipDialogueRef.current.speakTease('long_idle', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+        : pipDialogueRef.current.speakSituation(sit, lang, { nowMs: now })
+      emitPipSequence(seq, { minGapMs: 36_000 })
     }, 20_000)
     return () => window.clearInterval(id)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
@@ -671,6 +673,72 @@ function VisionRoomShell({
       )
       return
     }
+    if (event.kind === 'hide') {
+      const linesBySpot = {
+        shelf: vi ? 'Tui núp sau kệ sách đây, ló đầu nhìn trộm bạn chút thôi!' : 'Hiding behind the shelf—just peeking my head out!',
+        chair: vi ? 'Trốn sau cái ghế xoay nè, đố bạn tìm thấy tui!' : 'Ducked behind the chair—bet you can’t spot me!',
+        curtain: vi ? 'Núp sát rèm cửa sổ cho kín, chỉ ló mắt coi bạn làm gì thôi!' : 'Tucked behind the blind—just peeking out to watch!',
+        plant: vi ? 'Trốn sau chậu cây lưỡi hổ rồi, tui tàng hình luôn nha!' : 'Hiding behind the snake plant—totally invisible now!',
+      } as const
+      emitPipSequence(
+        { lineId: `hide_${event.spot}`, mood: 'curious', style: 'tease', lines: [linesBySpot[event.spot]] },
+        { urgent: true },
+      )
+      return
+    }
+    if (event.kind === 'prop') {
+      const propLines = {
+        turntable: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Ối trời ngồi lên đĩa than quay vòng vòng, chóng mặt mà đã ghê!',
+          en: 'Whoa, riding the spinning vinyl—dizzy but totally worth it!',
+        },
+        speakers: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Loa đập sung quá, để tui nhún theo nhịp cho nóng phòng!',
+          en: 'Speakers are pumping—bouncing right along to the beat!',
+        },
+        lamp: {
+          mood: 'tired' as PipMoodId,
+          vi: 'Đèn ấm quá… mắt tui cứ díp lại, ngủ gật cạnh đèn xíu nha…',
+          en: 'Warm lamp glow… nodding off right beside it for a sec…',
+        },
+        plant: {
+          mood: 'curious' as PipMoodId,
+          vi: 'Tui núp sau chậu cây lưỡi hổ đây, hóa trang thành lá luôn!',
+          en: 'Ducked behind the snake plant—leaf camouflage activated!',
+        },
+        porsche: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Vroom vroom! Tui lái thử con Porsche 911 xíu, bám chắc nha!',
+          en: 'Vroom vroom! Taking this Porsche 911 for a quick spin—hold tight!',
+        },
+        guitar: {
+          mood: 'curious' as PipMoodId,
+          vi: 'Á á giật cả mình! Bạn gảy đàn bất ngờ rung hết ăng-ten tui rồi!',
+          en: 'Whoa, you startled me! That guitar strum rattled my antenna!',
+        },
+      } as const
+      const entry = propLines[event.prop]
+      emitPipSequence(
+        { lineId: `prop_${event.prop}`, mood: entry.mood, style: 'tease', lines: [vi ? entry.vi : entry.en] },
+        { urgent: true },
+      )
+      return
+    }
+    if (event.kind === 'found') {
+      playPipEmotionSound('shy')
+      emitPipSequence(
+        {
+          lineId: `found_${event.spot}`,
+          mood: 'happy',
+          style: 'tease',
+          lines: [vi ? 'Á, bạn tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê á!' : 'Aha, you found me! Blushing over here—sharp eyes!'],
+        },
+        { urgent: true },
+      )
+      return
+    }
     if (event.kind === 'righted') {
       if (!canPipSpeakFreely()) return
       emitPipSequence(
@@ -707,6 +775,13 @@ function VisionRoomShell({
       setPipBatteryPeek(false)
       pipBatteryPeekTimerRef.current = null
     }, 4500)
+    // Disturbed while charging: PIP grumbles instead of playing.
+    if (getPipBattery().charging) {
+      playPipEmotionSound('sulky')
+      emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
+      return
+    }
+    playPipEmotionSound(stage <= 2 ? 'happy' : 'sulky')
     // Gentle tap right after PIP spoke counts as positive style preference feedback
     if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
       dlg.recordPreferenceFeedback(true)
@@ -728,12 +803,52 @@ function VisionRoomShell({
     }
     if (id === 'electric-guitar') {
       strumGuitar()
+      requestProp('guitar', 'trigger')
       // Said once the camera is back in the room.
       const brag = GUITAR_BRAGS[strumsRef.current++ % GUITAR_BRAGS.length]
       heldLineRef.current = { lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }
+    } else if (id === 'porsche-911' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('porsche', 'trigger')
+    } else if (id === 'speakers' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('speakers', 'trigger')
+    } else if (id === 'snake-plant' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('plant', 'trigger')
+    } else if ((id === 'bench-lamp' || id === 'lighting_lamp') && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('lamp', 'trigger')
+    } else if (id === 'turntable' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('turntable', 'trigger')
+    }
+    // Track rapid clicking around the room to tease random clicking or rapid toggling.
+    const clickNow = Date.now()
+    lastUserActionAtRef.current = clickNow
+    const recent = recentRoomClicksRef.current.filter(entry => clickNow - entry.at <= 7_000)
+    recent.push({ id, at: clickNow })
+    recentRoomClicksRef.current = recent
+    if (pipDialogueRef.current && canPipSpeakFreely()) {
+      const sameCount = recent.filter(entry => entry.id === id).length
+      const uniqueCount = new Set(recent.map(entry => entry.id)).size
+      if (sameCount >= 3) {
+        recentRoomClicksRef.current = []
+        emitPipSequence(
+          pipDialogueRef.current.speakTease('rapid_toggling', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          { minGapMs: 10_000 },
+        )
+      } else if (uniqueCount >= 4 || recent.length >= 5) {
+        recentRoomClicksRef.current = []
+        emitPipSequence(
+          pipDialogueRef.current.speakTease('random_clicking', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          { minGapMs: 10_000 },
+        )
+      }
     }
     // What the click does in the room; most objects then open their popup, or bring the camera up to them; the door leads out.
     const reaction = sceneReact.current?.(id) ?? null
+    if (reaction?.kind === 'blind' && reaction.closure >= 0.9 && pipDialogueRef.current && canPipSpeakFreely()) {
+      emitPipSequence(
+        pipDialogueRef.current.speakTease('lights_off', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+        { minGapMs: 10_000 },
+      )
+    }
     if (id === 'lab-door') {
       // The door swings open, then leads out of 01 / lab, back to the Terminal.
       if (leavingRef.current !== null) return
@@ -749,22 +864,27 @@ function VisionRoomShell({
       return
     }
     if (reaction?.kind === 'pip') {
-      const line = reaction.status === 'leaving'
-        ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
-        : reaction.status === 'returning'
-          ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
-          : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
-      heldLineRef.current = {
-        lineId: `pip_dock_${reaction.status}`,
-        mood: reaction.status === 'leaving' ? 'happy' : 'tired',
-        style: reaction.status === 'leaving' ? 'brag' : 'blunt',
-        lines: [line],
+      const bat = getPipBattery()
+      if (reaction.status === 'returning' && bat.charging && bat.energy < 0.995 && pipDialogueRef.current) {
+        heldLineRef.current = pipDialogueRef.current.speakBattery('charging_grumble', lang)
+      } else {
+        const line = reaction.status === 'leaving'
+          ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
+          : reaction.status === 'returning'
+            ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
+            : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
+        heldLineRef.current = {
+          lineId: `pip_dock_${reaction.status}`,
+          mood: reaction.status === 'leaving' ? 'happy' : 'tired',
+          style: reaction.status === 'leaving' ? 'brag' : 'blunt',
+          lines: [line],
+        }
       }
     } else if (reaction && !LOOK_AT.has(id)) {
       showRoomToast(reactionToast(reaction, vi))
     }
     showObject(id)
-  }, [lang, showRoomToast, showObject])
+  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)

@@ -59,11 +59,11 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   // The room reports what 3D PIP is up to every few seconds; while it does, the Terminal's clock below stands by.
   const roomTickAtRef = useRef(-Infinity)
   const tickEnergy = useCallback(
-    (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number }) => {
+    (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number; activityRate?: number }) => {
       const nextCharging = Boolean(params.isCharging || params.isSleeping)
       chargingRef.current = nextCharging
       roomTickAtRef.current = performance.now()
-      engines.internal.tickEnergy(dtSec, { isCharging: nextCharging, isMoving: params.isMoving })
+      engines.internal.tickEnergy(dtSec, { isCharging: nextCharging, isMoving: params.isMoving, activityRate: params.activityRate })
       const next = engines.internal.tick(dtSec, {
         isSleeping: params.isSleeping,
         isMoving: params.isMoving,

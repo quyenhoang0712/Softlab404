@@ -143,3 +143,28 @@ test('Mood shapes 3D PIP destinations: tired favors chair/home, bored wanders op
   assert.ok(curiousPoiCount >= 4, `curious PIP should inspect object POIs (count=${curiousPoiCount})`)
   assert.ok(new Set(boredVisits).size >= 6, 'bored PIP should visit diverse stops without repeating one track')
 })
+
+test('PIP walks and jumps across floor, desk, bench, and shelves without clipping or floating', () => {
+  const b = make(29, 'curious')
+  const shelfNames = ['shelf-turntable', 'shelf-porsche', 'wall-shelf-east', 'wall-shelf-mid', 'back-shelf-left', 'back-shelf-right']
+  let t = 0
+  for (const name of shelfNames) {
+    const idx = map.buddyStops.findIndex(s => s.name === name)
+    assert.ok(idx >= 0, `missing shelf stop ${name}`)
+    assert.equal(b.visit(idx, t), true, `could not route to ${name}`)
+    let reached = false
+    for (let s = 0; s < 90; s += 0.05) {
+      t += 0.05
+      b.update(t)
+      const p = b.object.position
+      if (b.standingAt() === idx) {
+        const ground = map.surfaceBelow(p.x, p.z, p.y)
+        assert.ok(Math.abs(p.y - ground) < 0.008, `${name} floating: y=${p.y.toFixed(4)} vs ground=${ground.toFixed(4)}`)
+        assert.equal(map.isWalkClear(p.x, p.z, 'shelf', p.y), true, `${name} not clear on shelf`)
+        reached = true
+        break
+      }
+    }
+    assert.equal(reached, true, `PIP never reached shelf stop ${name}`)
+  }
+})

@@ -879,6 +879,31 @@
   color: #f3d5a5;
 }
 
+.pip-3d-bubble.is-sad .pip-3d-bubble-tag {
+  background: rgba(152, 178, 212, 0.22);
+  color: #c5daf4;
+}
+
+.pip-3d-bubble.is-sulky .pip-3d-bubble-tag {
+  background: rgba(226, 146, 122, 0.24);
+  color: #f4c2b2;
+}
+
+.pip-3d-bubble.is-excited .pip-3d-bubble-tag {
+  background: rgba(244, 210, 114, 0.26);
+  color: #fae39c;
+}
+
+.pip-3d-bubble.is-shy .pip-3d-bubble-tag {
+  background: rgba(232, 166, 152, 0.24);
+  color: #f5cfc6;
+}
+
+.pip-3d-bubble.is-sleepy .pip-3d-bubble-tag {
+  background: rgba(176, 162, 210, 0.22);
+  color: #d8ccf0;
+}
+
 @media (max-width: 600px) {
   .pip-3d-bubble {
     max-width: calc(100vw - 24px);

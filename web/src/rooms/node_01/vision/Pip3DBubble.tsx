@@ -1,12 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '../../../i18n'
-import { computeBubbleDurationMs, type PipMoodId } from '../../../pip'
+import { computeBubbleDurationMs, type Pip3DEmotionId, type PipMoodId } from '../../../pip'
 
-const PIP_MOOD_TAG: Record<PipMoodId, { vi: string; en: string }> = {
+const PIP_MOOD_TAG: Record<PipMoodId | Pip3DEmotionId, { vi: string; en: string }> = {
   happy: { vi: 'Vui', en: 'Happy' },
-  bored: { vi: 'Chán', en: 'Bored' },
-  tired: { vi: 'Mệt', en: 'Tired' },
-  curious: { vi: 'Tò mò', en: 'Curious' },
+  sad: { vi: 'Buồn', en: 'Sad' },
+  sulky: { vi: 'Dỗi', en: 'Sulky' },
+  excited: { vi: 'Hào hứng', en: 'Excited' },
+  shy: { vi: 'Ngượng', en: 'Shy' },
+  sleepy: { vi: 'Buồn ngủ', en: 'Sleepy' },
+  bored: { vi: 'Buồn', en: 'Bored' },
+  tired: { vi: 'Buồn ngủ', en: 'Tired' },
+  curious: { vi: 'Hào hứng', en: 'Curious' },
 }
 
 export interface Pip3DBubbleAction {
@@ -15,7 +20,7 @@ export interface Pip3DBubbleAction {
 }
 
 export interface Pip3DBubbleProps {
-  mood: PipMoodId
+  mood: PipMoodId | Pip3DEmotionId
   lines: readonly string[]
   sequenceId: number
   action?: Pip3DBubbleAction

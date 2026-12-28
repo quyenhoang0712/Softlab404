@@ -84,8 +84,10 @@ export const PIP_BATTERY = {
   chargePerMin: 0.1,
   /** Away from the page: empty to full in 5 hours. */
   awayPerMin: 1 / 300,
-  /** Below this PIP is running low. */
+  /** Below this PIP is running low (complains & walks slower). */
   low: 0.2,
+  /** Below this PIP automatically returns to its dock and charges until full. */
+  critical: 0.1,
 } as const
 
 /** The energy after time away from the page (closed, or its tab hidden): it comes back over hours. */
@@ -107,9 +109,11 @@ export class PipInternalStateController {
 
   /**
    * Drains or charges the battery over `dtSec`: the only thing that moves it with time.
+   * `activityRate` scales active drain (e.g. 1 walking, 1.5 running/antics).
    */
-  tickEnergy(dtSec: number, { isCharging, isMoving }: { isCharging: boolean; isMoving: boolean }): number {
-    const perMin = isCharging ? PIP_BATTERY.chargePerMin : -(isMoving ? PIP_BATTERY.activePerMin : PIP_BATTERY.idlePerMin)
+  tickEnergy(dtSec: number, { isCharging, isMoving, activityRate = 1 }: { isCharging: boolean; isMoving: boolean; activityRate?: number }): number {
+    const rate = Math.max(0.5, Math.min(2.5, activityRate))
+    const perMin = isCharging ? PIP_BATTERY.chargePerMin : -(isMoving ? PIP_BATTERY.activePerMin * rate : PIP_BATTERY.idlePerMin)
     this.state.energy = clampEnergy(this.state.energy + (Math.max(0, dtSec) / 60) * perMin)
     return this.state.energy
   }

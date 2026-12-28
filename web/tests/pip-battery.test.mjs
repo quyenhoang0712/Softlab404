@@ -10,6 +10,9 @@ const { outputFiles } = await build({
       export * from './src/pip/autonomy/dialogue';
       export * from './src/pip/moodBridge';
       export { PipLongTermMemory } from './src/pip/autonomy/memory';
+      export { createDeskBuddy } from './src/scene/deskBuddy';
+      export * as map from './src/scene/buddyMap';
+      export * as layout from './src/scene/workstationLayout';
     `,
     resolveDir: process.cwd(),
   },
@@ -23,12 +26,16 @@ const {
   recoverOfflineEnergy,
   PipEmotionEngine,
   PipDialogue,
+  BATTERY_DIALOGUE,
   getPipBattery,
   publishPipBattery,
   watchPipBattery,
   resetPipMoodBridge,
   batteryBars,
   PipLongTermMemory,
+  createDeskBuddy,
+  map,
+  layout,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
 /** Runs the battery for `minutes`, in ticks of `step` seconds, as the room and the Terminal do. */
@@ -133,4 +140,101 @@ test('Zero battery never locks out interactions: clicking PIP at 0% still respon
   const mood = emotion.recordActivity({ kind: 'head_pat', nowMs: 12_000 }, next)
   const reply = dlg.speakPoke(1, 'vi')
   assert.ok(mood.mood && reply.lines[0].length > 0)
+})
+
+test('Activity-scaled battery drain: heavy activity drains faster than normal walking', () => {
+  const normal = new PipInternalStateController({ energy: 0.5 })
+  const heavy = new PipInternalStateController({ energy: 0.5 })
+  for (let i = 0; i < 20; i++) {
+    normal.tickEnergy(3, { isCharging: false, isMoving: true, activityRate: 1 })
+    heavy.tickEnergy(3, { isCharging: false, isMoving: true, activityRate: 1.6 })
+  }
+  assert.ok(heavy.getState().energy < normal.getState().energy)
+})
+
+test('Battery critical (<10%) flag, <20% slow walking, <10% auto-dock until 100% full, and grumble while charging', () => {
+  resetPipMoodBridge()
+  publishPipBattery(0.15, false)
+  assert.equal(getPipBattery().low, true)
+  assert.equal(getPipBattery().critical, false)
+  publishPipBattery(0.08, false)
+  assert.equal(getPipBattery().low, true)
+  assert.equal(getPipBattery().critical, true)
+  resetPipMoodBridge()
+
+  const makeBuddy = () => createDeskBuddy({
+    stops: map.buddyStops,
+    paths: map.buddyPaths,
+    surfaceBelow: map.surfaceBelow,
+    viewYaw: map.buddyViewYaw,
+    height: layout.buddyHeight,
+    dock: { reach: layout.buddyDockReach },
+    seed: 19,
+  })
+
+  // Below 20% walks slower than normal battery on the exact same stretch
+  const measureWalk = energy => {
+    const b = makeBuddy()
+    b.setBattery(energy, false)
+    b.visit(1, 0)
+    for (let t = 0; t <= 3; t += 0.05) b.update(t)
+    b.visit(3, 3.05)
+    let dist = 0
+    let prev = b.object.position.clone()
+    for (let t = 3.1; t <= 4.1; t += 0.05) {
+      b.update(t)
+      dist += b.object.position.distanceTo(prev)
+      prev = b.object.position.clone()
+    }
+    return dist
+  }
+  const dNormal = measureWalk(0.8)
+  const dLow = measureWalk(0.15)
+  assert.ok(dLow < dNormal * 0.8, `low battery (${dLow.toFixed(3)}) should walk slower than normal (${dNormal.toFixed(3)})`)
+
+  // Below 10%: PIP automatically returns to dock and stays docked until 100% full
+  const b = makeBuddy()
+  b.visit(5, 0)
+  for (let t = 0; t <= 35; t += 0.05) b.update(t)
+  assert.equal(b.docked(), false, 'PIP should be out in the room first')
+  b.setBattery(0.08, false)
+  let t = 35.05
+  for (; t <= 120 && !b.docked(); t += 0.05) b.update(t)
+  assert.equal(b.docked(), true, 'PIP should automatically return to dock below 10%')
+  assert.equal(b.battery().mustCharge, true)
+
+  // At 50% (still charging, not full): stays docked and grumbles if disturbed
+  b.setBattery(0.5, true)
+  b.react('click', t)
+  const eyeBefore = b.object.getObjectByName('pip-eye-l').scale.y
+  b.update(t + 0.1)
+  const eyeGrumble = b.object.getObjectByName('pip-eye-l').scale.y
+  assert.ok(eyeGrumble < 0.6 || eyeGrumble <= eyeBefore, 'grumbling while charging squints eyes')
+  assert.equal(b.toggleDock(t + 0.2), 'returning', 'refuses to leave dock until fully charged')
+  for (let s = 0; s < 30; s += 0.05) {
+    t += 0.05
+    b.update(t)
+    assert.equal(b.docked(), true, 'must stay docked until 100% charged')
+  }
+
+  // Reaches 100%: unlocks and resumes strolling
+  b.setBattery(1.0, false)
+  assert.equal(b.battery().mustCharge, false)
+  let leftDock = false
+  for (let s = 0; s < 25; s += 0.05) {
+    t += 0.05
+    b.update(t)
+    if (!b.docked()) { leftDock = true; break }
+  }
+  assert.equal(leftDock, true, 'PIP should resume strolling once fully charged')
+
+  // Bilingual battery dialogue (non-repeating)
+  const dlg = new PipDialogue()
+  for (const kind of ['low', 'critical', 'charging_grumble', 'full']) {
+    assert.ok(BATTERY_DIALOGUE[kind].length >= 3, `${kind} should have >=3 lines`)
+    const a = dlg.speakBattery(kind, 'vi')
+    const c = dlg.speakBattery(kind, 'vi')
+    assert.notEqual(a.lineId, c.lineId, `${kind} should not repeat consecutively`)
+    assert.ok(dlg.speakBattery(kind, 'en').lines[0].length > 0)
+  }
 })
