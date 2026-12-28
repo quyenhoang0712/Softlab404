@@ -1,5 +1,8 @@
+import { useId } from 'react'
+import { blendFeelings, TO_3D_EMOTION } from '../../scene/buddyFeelings'
 import type { PipExpressionId } from '../animation/expressions'
-import type { PipMoodId } from '../autonomy/emotionEngine'
+import type { Pip3DEmotionId, PipMoodId } from '../autonomy/emotionEngine'
+import type { Feelings } from '../feelings/feelingsModel'
 import type { PipPose, PipThemeMode } from '../types'
 import { PipMlOverlay } from './PipMlOverlay'
 import { PIP_COLORS } from '../palette'
@@ -7,6 +10,8 @@ import { PIP_COLORS } from '../palette'
 export interface PipCharacterSvgProps {
   expression?: PipExpressionId
   mood?: PipMoodId
+  feelings?: Feelings
+  emotion3d?: Pip3DEmotionId
   pose: PipPose
   timeSec: number
   theme: PipThemeMode
@@ -14,6 +19,111 @@ export interface PipCharacterSvgProps {
   size?: number
   className?: string
   label?: string
+}
+
+export interface Pip2DFaceState {
+  transient: boolean
+  feeling: Pip3DEmotionId | null
+  lid: number
+  browDeg: number
+  cheek: number
+  smile: number
+  smirk: number
+  blush: number
+  mouthScaleX: number
+  mouthScaleY: number
+}
+
+const RAD_TO_DEG = 180 / Math.PI
+
+/**
+ * Resolves the 2D face parameters from transient expressions first, then the 6-feeling
+ * distribution/label (sharing the same lid, brow, cheek, smile, smirk and blush language as 3D PIP).
+ */
+export function resolvePip2DFace({
+  expression = 'neutral',
+  mood,
+  feelings,
+  emotion3d,
+}: Pick<PipCharacterSvgProps, 'expression' | 'mood' | 'feelings' | 'emotion3d'>): Pip2DFaceState {
+  const heated = expression === 'angry' || expression === 'rage'
+  const transient =
+    heated ||
+    expression === 'surprised' ||
+    expression === 'embarrassed' ||
+    expression === 'confused' ||
+    expression === 'annoyed' ||
+    expression === 'focused' ||
+    expression === 'smug' ||
+    expression === 'sleeping'
+
+  if (transient) {
+    return {
+      transient: true,
+      feeling: null,
+      lid: 0,
+      browDeg: 0,
+      cheek: 0,
+      smile: 0,
+      smirk: 0,
+      blush: expression === 'embarrassed' ? 1 : 0,
+      mouthScaleX: 1,
+      mouthScaleY: 1,
+    }
+  }
+
+  let profile = null
+  let feeling: Pip3DEmotionId | null = null
+  if (feelings) {
+    profile = blendFeelings(feelings)
+    feeling = feelings.top
+  } else if (emotion3d) {
+    profile = blendFeelings(emotion3d)
+    feeling = emotion3d
+  } else if (
+    expression === 'bored' ||
+    expression === 'sleepy' ||
+    expression === 'happy' ||
+    expression === 'excited' ||
+    expression === 'curious'
+  ) {
+    profile = blendFeelings(expression)
+    feeling = TO_3D_EMOTION[expression]
+  } else if (expression === 'proud' || expression === 'playful') {
+    profile = blendFeelings('happy')
+    feeling = 'happy'
+  } else if (mood) {
+    profile = blendFeelings(mood)
+    feeling = TO_3D_EMOTION[mood]
+  }
+
+  if (!profile) {
+    return {
+      transient: false,
+      feeling: null,
+      lid: 0,
+      browDeg: 0,
+      cheek: 0,
+      smile: 0,
+      smirk: 0,
+      blush: 0,
+      mouthScaleX: 1,
+      mouthScaleY: 1,
+    }
+  }
+
+  return {
+    transient: false,
+    feeling,
+    lid: profile.lid,
+    browDeg: profile.brow * RAD_TO_DEG,
+    cheek: profile.cheek,
+    smile: profile.smile,
+    smirk: profile.smirk,
+    blush: profile.blush,
+    mouthScaleX: Math.max(0.6, Math.min(1.4, profile.mouth[0])),
+    mouthScaleY: Math.max(0.55, Math.min(1.6, profile.mouth[1])),
+  }
 }
 
 interface PixelCell {
@@ -44,6 +154,8 @@ export function PipCharacterSvg({
   pose,
   expression = 'neutral',
   mood,
+  feelings,
+  emotion3d,
   timeSec,
   theme,
   reducedMotion,
@@ -51,16 +163,17 @@ export function PipCharacterSvg({
   className = '',
   label = 'PIP Machine Learning Companion',
 }: PipCharacterSvgProps) {
+  const screenClipId = useId()
   const bodyFill = PIP_COLORS.body
   const bodyStroke = PIP_COLORS.trim
   const eyeFill = PIP_COLORS.screen
   const heated = expression === 'angry' || expression === 'rage'
-  const transient = heated || expression === 'surprised' || expression === 'embarrassed' || expression === 'confused' || expression === 'annoyed' || expression === 'focused' || expression === 'smug'
-  const visualMood: PipMoodId | null = transient
+  const face = resolvePip2DFace({ expression, mood, feelings, emotion3d })
+  const visualMood: PipMoodId | null = face.transient
     ? null
     : expression === 'bored'
       ? 'bored'
-      : expression === 'sleepy' || expression === 'sleeping'
+      : expression === 'sleepy'
         ? 'tired'
         : expression === 'happy' || expression === 'excited' || expression === 'proud' || expression === 'playful'
           ? 'happy'
@@ -91,8 +204,24 @@ export function PipCharacterSvg({
   const leftFootTransform = `translate(${pose.leftFootX.toFixed(2)} ${pose.leftFootY.toFixed(2)}) translate(37 78) rotate(${pose.leftFootRotate.toFixed(2)}) translate(-37 -78)`
   const rightFootTransform = `translate(${pose.rightFootX.toFixed(2)} ${pose.rightFootY.toFixed(2)}) translate(63 78) rotate(${pose.rightFootRotate.toFixed(2)}) translate(-63 -78)`
 
-  const leftEyeTransform = `translate(${pose.leftEyeX.toFixed(2)} ${pose.leftEyeY.toFixed(2)}) translate(39 49) rotate(${pose.leftEyeRotate.toFixed(2)}) scale(${pose.leftEyeScaleX.toFixed(3)} ${pose.leftEyeScaleY.toFixed(3)}) translate(-39 -49)`
-  const rightEyeTransform = `translate(${pose.rightEyeX.toFixed(2)} ${pose.rightEyeY.toFixed(2)}) translate(61 49) rotate(${pose.rightEyeRotate.toFixed(2)}) scale(${pose.rightEyeScaleX.toFixed(3)} ${pose.rightEyeScaleY.toFixed(3)}) translate(-61 -49)`
+  const leftEyeTransform = `translate(${pose.leftEyeX.toFixed(2)} ${pose.leftEyeY.toFixed(2)}) translate(39 46) rotate(${pose.leftEyeRotate.toFixed(2)}) scale(${pose.leftEyeScaleX.toFixed(3)} ${pose.leftEyeScaleY.toFixed(3)}) translate(-39 -46)`
+  const rightEyeTransform = `translate(${pose.rightEyeX.toFixed(2)} ${pose.rightEyeY.toFixed(2)}) translate(61 46) rotate(${pose.rightEyeRotate.toFixed(2)}) scale(${pose.rightEyeScaleX.toFixed(3)} ${pose.rightEyeScaleY.toFixed(3)}) translate(-61 -46)`
+
+  const eyeHL = face.transient ? Math.max(2, 14 - pose.leftEyeSquint * 10) : Math.max(2, 12 - pose.leftEyeSquint * 8)
+  const eyeHR = face.transient ? Math.max(2, 14 - pose.rightEyeSquint * 10) : Math.max(2, 12 - pose.rightEyeSquint * 8)
+  const eyeTopY = face.transient ? 42 : 40
+  const showLid = !face.transient && (face.lid > 0.015 || Math.abs(face.browDeg) > 0.5)
+  const lidDropL = face.lid * eyeHL
+  const lidDropR = face.lid * eyeHR
+  // Keep cheek bar below the lid cut in mixed blends (e.g. happy + sleepy) so both stay readable.
+  const cheekScaleL = !face.transient && face.cheek > 0.02 ? Math.min(face.cheek, Math.max(0, 0.72 - face.lid * 0.6)) : 0
+  const cheekScaleR = cheekScaleL
+  const mouthHalfW = 4 * face.mouthScaleX
+  const leftCornerDir = Math.max(-1, Math.min(1, face.smile - face.smirk * 0.5))
+  const rightCornerDir = Math.max(-1, Math.min(1, face.smile + face.smirk * 0.5))
+  const leftCornerY = -leftCornerDir * 2.1
+  const rightCornerY = -rightCornerDir * 2.1
+  const blushOpacity = face.transient ? (expression === 'embarrassed' ? 0.78 : 0) : Math.min(0.78, face.blush * 0.78)
 
   return (
     <svg
@@ -100,11 +229,18 @@ export function PipCharacterSvg({
       height={size}
       viewBox="0 0 100 100"
       fill="none"
-      className={`pip-svg ${className}`.trim()}
+      className={`pip-svg ${reducedMotion ? 'is-reduced-motion' : ''} ${className}`.trim()}
       data-expression={expression}
+      data-feeling={face.feeling ?? undefined}
       role="img"
       aria-label={label}
     >
+      <defs>
+        <clipPath id={screenClipId}>
+          <path d="M29 33h42v3h4v25h-4v4H29v-4h-4V36h4z" />
+        </clipPath>
+      </defs>
+
       {/* Ground contact shadow */}
       <ellipse
         cx="50"
@@ -125,31 +261,98 @@ export function PipCharacterSvg({
           <g className="pip-part-body"><path fill={bodyFill} stroke={bodyStroke} strokeWidth="2" d="M28 25h44v4h6v6h3v31h-4v7h-6v3H29v-3h-6v-7h-4V35h3v-6h6z" /></g>
           <g className="pip-part-face-screen" transform={`translate(${heated ? pulse : 0} 0)`}>
             <path fill={eyeFill} d="M29 33h42v3h4v25h-4v4H29v-4h-4V36h4z" />
-            <g className="pip-part-left-eye" transform={leftEyeTransform}>
-              <rect x="35" y="42" width="8" height={14 - pose.leftEyeSquint * 10} fill={bodyFill}/>
-              {visualMood === 'bored' && <rect x="34" y="41" width="10" height="5" fill={eyeFill}/>}
-            </g>
-            <g className="pip-part-right-eye" transform={rightEyeTransform}>
-              <rect x="57" y="42" width="8" height={14 - pose.rightEyeSquint * 10} fill={bodyFill}/>
-              {visualMood === 'bored' && <rect x="56" y="41" width="10" height="5" fill={eyeFill}/>}
-            </g>
-            <g className="pip-part-mouth" fill={bodyFill}>
-              {visualMood === 'bored' ? (
-                <rect x="43" y="58" width="14" height="2" />
-              ) : visualMood === 'tired' ? (
-                <rect x="47" y="56" width="6" height="5" />
-              ) : visualMood === 'happy' ? (
-                <>
-                  <rect x="45" y="57" width="10" height="3" />
-                  <rect x="43" y="55" width="3" height="3" />
-                  <rect x="54" y="55" width="3" height="3" />
-                </>
-              ) : (
-                <>
-                  <rect x="46" y="57" width="8" height={mouthHeight}/>
-                  {expression === 'smug' && <rect x="54" y="55" width="3" height="4"/>}
-                </>
-              )}
+            <g clipPath={`url(#${screenClipId})`}>
+              <g className="pip-part-left-eye" transform={leftEyeTransform}>
+                <rect x="35" y={eyeTopY} width="8" height={eyeHL} fill={bodyFill} />
+                {!face.transient && (
+                  <>
+                    <g transform={`translate(39 ${eyeTopY})`}>
+                      <g
+                        className="pip-part-lid-l pip-face-eased"
+                        style={{
+                          transform: `translateY(${lidDropL.toFixed(2)}px) rotate(${face.browDeg.toFixed(2)}deg)`,
+                          opacity: showLid ? 1 : 0,
+                        }}
+                      >
+                        <rect x="-6.5" y="-11" width="13" height="11" fill={eyeFill} />
+                      </g>
+                    </g>
+                    <g transform={`translate(39 ${(eyeTopY + eyeHL).toFixed(2)})`}>
+                      <g
+                        className="pip-part-cheek-l pip-face-eased"
+                        style={{
+                          transform: `scaleY(${cheekScaleL.toFixed(3)})`,
+                          opacity: cheekScaleL > 0.02 ? 1 : 0,
+                        }}
+                      >
+                        <rect x="-2.1" y="-8" width="4.2" height="8" fill={eyeFill} />
+                      </g>
+                    </g>
+                  </>
+                )}
+              </g>
+              <g className="pip-part-right-eye" transform={rightEyeTransform}>
+                <rect x="57" y={eyeTopY} width="8" height={eyeHR} fill={bodyFill} />
+                {!face.transient && (
+                  <>
+                    <g transform={`translate(61 ${eyeTopY})`}>
+                      <g
+                        className="pip-part-lid-r pip-face-eased"
+                        style={{
+                          transform: `translateY(${lidDropR.toFixed(2)}px) rotate(${(-face.browDeg).toFixed(2)}deg)`,
+                          opacity: showLid ? 1 : 0,
+                        }}
+                      >
+                        <rect x="-6.5" y="-11" width="13" height="11" fill={eyeFill} />
+                      </g>
+                    </g>
+                    <g transform={`translate(61 ${(eyeTopY + eyeHR).toFixed(2)})`}>
+                      <g
+                        className="pip-part-cheek-r pip-face-eased"
+                        style={{
+                          transform: `scaleY(${cheekScaleR.toFixed(3)})`,
+                          opacity: cheekScaleR > 0.02 ? 1 : 0,
+                        }}
+                      >
+                        <rect x="-2.1" y="-8" width="4.2" height="8" fill={eyeFill} />
+                      </g>
+                    </g>
+                  </>
+                )}
+              </g>
+              <g className="pip-part-blush pip-face-eased" fill={PIP_COLORS.heat} style={{ opacity: blushOpacity.toFixed(3) }}>
+                <rect x="28.5" y="54" width="5.5" height="2.6" />
+                <rect x="66" y="54" width="5.5" height="2.6" />
+              </g>
+              <g className="pip-part-mouth" fill={bodyFill}>
+                {face.transient ? (
+                  <>
+                    <rect x="46" y="57" width="8" height={mouthHeight} />
+                    {expression === 'smug' && <rect x="54" y="55" width="3" height="4" />}
+                  </>
+                ) : (
+                  <g transform="translate(50 59)">
+                    <g
+                      className="pip-part-mouth-bar pip-face-eased"
+                      style={{ transform: `scale(${face.mouthScaleX.toFixed(3)}, ${face.mouthScaleY.toFixed(3)})` }}
+                    >
+                      <rect x="-4" y="-1.4" width="8" height="2.8" />
+                    </g>
+                    <g
+                      className="pip-part-mouth-l pip-face-eased"
+                      style={{ transform: `translate(${(-mouthHalfW - 1.2).toFixed(2)}px, ${leftCornerY.toFixed(2)}px)` }}
+                    >
+                      <rect x="-1.2" y="-1.2" width="2.4" height="2.4" />
+                    </g>
+                    <g
+                      className="pip-part-mouth-r pip-face-eased"
+                      style={{ transform: `translate(${(mouthHalfW + 1.2).toFixed(2)}px, ${rightCornerY.toFixed(2)}px)` }}
+                    >
+                      <rect x="-1.2" y="-1.2" width="2.4" height="2.4" />
+                    </g>
+                  </g>
+                )}
+              </g>
             </g>
           </g>
           <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? PIP_COLORS.heat : bodyStroke}/></g>
@@ -158,7 +361,6 @@ export function PipCharacterSvg({
           <g className="pip-part-emotion-effects" transform={`translate(0 ${(-pulse * 0.6 + moodFloat * 1.4).toFixed(2)})`}>
             {heated && <path fill={PIP_COLORS.heat} d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
             {expression === 'surprised' && <path fill={bodyFill} d="M25 42h12v2H25zM65 54h11v2H65z"/>}
-            {expression === 'embarrassed' && <path fill={PIP_COLORS.heat} d="M29 54h6v3h-6zM66 54h6v3h-6z"/>}
             {visualMood === 'happy' && (
               <path fill={PIP_COLORS.heat} d="M78 14h2v6h-2zM76 16h6v2h-6zM86 22h2v4h-2zM85 23h4v2h-4z"/>
             )}

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { build } from 'esbuild'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const { outputFiles } = await build({
   stdin: {
@@ -15,6 +18,7 @@ const { outputFiles } = await build({
       export * from './src/pip/animation/expressions';
       export * from './src/pip/animation/pose';
       export * from './src/pip/ml/banditModel';
+      export { PipCharacterSvg, resolvePip2DFace } from './src/pip/svg/PipCharacterSvg';
       export { createDeskBuddy } from './src/scene/deskBuddy';
       export { PIP_EMOTION_SOUNDS, playPipEmotionSound } from './src/rooms/node_01/vision/pipVoice';
       export * as buddyMap from './src/scene/buddyMap';
@@ -23,6 +27,17 @@ const { outputFiles } = await build({
     resolveDir: process.cwd(),
   },
   bundle: true,
+  platform: 'node',
+  plugins: [
+    {
+      name: 'react-file-urls',
+      setup(b) {
+        for (const id of ['react', 'react/jsx-runtime']) {
+          b.onResolve({ filter: new RegExp(`^${id}$`) }, () => ({ path: import.meta.resolve(id), external: true }))
+        }
+      },
+    },
+  ],
   write: false,
   format: 'esm',
 })
@@ -47,6 +62,8 @@ const {
   applyExpressionOverlay,
   createNeutralPose,
   PipBanditModel,
+  PipCharacterSvg,
+  resolvePip2DFace,
   createDeskBuddy,
   PIP_EMOTION_SOUNDS,
   playPipEmotionSound,
@@ -455,4 +472,98 @@ test('All 6 3D emotions (happy, sad, sulky, excited, shy, sleepy) have distinct 
   updatePipPresence({ muted: false, visible: false })
   assert.equal(playPipEmotionSound('excited', 999_999), false, 'hidden PIP must never play sound')
   updatePipPresence({ muted: false, visible: true, asleep: false })
+})
+
+test('2D PipCharacterSvg shows all 6 feelings with distinct lids, cheeks, smile and blush, lets transient expressions win, and honours reduced motion', async () => {
+  const pose = createNeutralPose()
+  const makePure = em => {
+    const p = { happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0, [em]: 1 }
+    const second = PIP_3D_EMOTION_IDS.find(id => id !== em)
+    return { p, valence: 0, arousal: 0.5, top: em, second }
+  }
+
+  const faceSigs = new Set()
+  const renderedFaces = new Set()
+
+  for (const em of PIP_3D_EMOTION_IDS) {
+    const feelings = makePure(em)
+    const face = resolvePip2DFace({ expression: 'neutral', mood: 'curious', feelings, emotion3d: em })
+    assert.equal(face.transient, false)
+    assert.equal(face.feeling, em)
+    faceSigs.add(
+      `${face.lid.toFixed(2)}:${face.browDeg.toFixed(1)}:${face.cheek.toFixed(2)}:${face.smile.toFixed(2)}:${face.smirk.toFixed(2)}:${face.blush.toFixed(2)}`,
+    )
+
+    const svg = renderToStaticMarkup(
+      createElement(PipCharacterSvg, {
+        expression: 'neutral',
+        mood: 'curious',
+        feelings,
+        emotion3d: em,
+        pose,
+        timeSec: 0,
+        theme: 'night',
+        reducedMotion: false,
+      }),
+    )
+    assert.ok(svg.includes(`data-feeling="${em}"`), `${em}: missing data-feeling attribute`)
+    assert.ok(svg.includes('pip-part-lid-l') && svg.includes('pip-part-mouth-l') && svg.includes('pip-part-blush'))
+    assert.equal(svg.includes('is-reduced-motion'), false)
+    // Strip React useId clipPath IDs before checking that every feeling renders distinct face markup.
+    const normalized = svg.replace(/clip-path="url\(#[^"]+\)"/g, '').replace(/id="[^"]+"/g, '')
+    renderedFaces.add(normalized)
+  }
+
+  assert.equal(faceSigs.size, 6, '2D PIP must have 6 distinct feeling face parameter sets')
+  assert.equal(renderedFaces.size, 6, '2D PIP must render 6 distinct SVG faces')
+
+  // Spot-check the shared language: sulky inner-low, sad outer-low, happy cheek, shy smirk + blush, sleepy heavy lid
+  const sulky = resolvePip2DFace({ feelings: makePure('sulky') })
+  const sad = resolvePip2DFace({ feelings: makePure('sad') })
+  const happy = resolvePip2DFace({ feelings: makePure('happy') })
+  const excited = resolvePip2DFace({ feelings: makePure('excited') })
+  const shy = resolvePip2DFace({ feelings: makePure('shy') })
+  const sleepy = resolvePip2DFace({ feelings: makePure('sleepy') })
+  assert.ok(sulky.lid > 0.35 && sulky.browDeg > 10 && sulky.smile < -0.5)
+  assert.ok(sad.lid > 0.2 && sad.browDeg < -10 && sad.smile < -0.5)
+  assert.ok(happy.lid === 0 && happy.cheek > 0.5 && happy.smile > 0.5)
+  assert.ok(excited.lid === 0 && excited.cheek === 0 && excited.smile > 0.7 && excited.mouthScaleY > happy.mouthScaleY)
+  assert.ok(shy.blush === 1 && shy.smirk > 0.3 && shy.browDeg < 0)
+  assert.ok(sleepy.lid > 0.6 && sleepy.browDeg === 0 && sleepy.smile === 0)
+
+  // Transient expressions (angry, surprised, annoyed, smug, sleeping, …) win over feelings while they last.
+  for (const expr of ['angry', 'rage', 'surprised', 'annoyed', 'embarrassed', 'confused', 'focused', 'smug', 'sleeping']) {
+    const f = resolvePip2DFace({ expression: expr, mood: 'happy', feelings: makePure('happy'), emotion3d: 'happy' })
+    assert.equal(f.transient, true, `${expr} must win over feelings`)
+    assert.equal(f.feeling, null)
+    const svg = renderToStaticMarkup(
+      createElement(PipCharacterSvg, {
+        expression: expr,
+        mood: 'happy',
+        feelings: makePure('happy'),
+        pose,
+        timeSec: 0,
+        theme: 'night',
+        reducedMotion: false,
+      }),
+    )
+    assert.equal(svg.includes('data-feeling='), false, `${expr}: data-feeling should be absent during transient override`)
+    assert.equal(svg.includes('pip-part-lid-l'), false, `${expr}: feeling lids must not override transient expression`)
+  }
+
+  // Reduced motion disables face CSS transitions both via class and media query.
+  const reducedSvg = renderToStaticMarkup(
+    createElement(PipCharacterSvg, {
+      expression: 'neutral',
+      feelings: makePure('shy'),
+      pose,
+      timeSec: 0,
+      theme: 'night',
+      reducedMotion: true,
+    }),
+  )
+  assert.ok(reducedSvg.includes('is-reduced-motion'), 'reducedMotion must mark SVG so face transitions stay off')
+  const css = await readFile(new URL('../src/pip/pip.css', import.meta.url), 'utf8')
+  assert.match(css, /\.pip-svg:not\(\.is-reduced-motion\)\s+\.pip-face-eased/)
+  assert.match(css, /prefers-reduced-motion:\s*no-preference/)
 })

@@ -476,20 +476,34 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     m.box([0, 27, 21.6], [50, 32, 1.6], screen, 0.6, [0, 0, 0], 'metal')
     m.box([15, 6.5, 22.4], [8, 3, 1], trim, 0.3)
   }, [0, 8, 0])
-  const mouth = piece(m => m.box([0, 0, 0], [8, 3, 0.8], body, 0, [0, 0, 0], 'light'), [0, 17.5, 22.6])
-  const eye = (x: number) => piece(m => m.box([0, 0, 0], [8, 14, 0.8], body, 0, [0, 0, 0], 'light'), [x, 27, 22.6])
+  const mouth = piece(m => m.box([0, 0, 0], [8, 3, 0.8], body, 0, [0, 0, 0], 'light'), [0, 16.8, 22.6])
+  const mouthCorner = () => piece(m => m.box([0, 0, 0], [2.4, 2.4, 0.8], body, 0, [0, 0, 0], 'light'), [0, 16.8, 22.6])
+  const mouthL = mouthCorner()
+  const mouthR = mouthCorner()
+  const eye = (x: number) => piece(m => m.box([0, 0, 0], [8, 14, 0.8], body, 0, [0, 0, 0], 'light'), [x, 29, 22.6])
   const eyeL = eye(-11)
   const eyeR = eye(11)
+  // Screen-coloured bars sit 0.06 units past the eyes so eyelids and smiling cheeks stay flush with
+  // the dark screen and never float over the bright shell at steep angles.
+  const screenBar = (x: number) => piece(m => m.box([0, 0, 0], [1, 1, 0.8], screen, 0, [0, 0, 0], 'metal'), [x, 29, 22.66])
+  const lidL = screenBar(-11)
+  const lidR = screenBar(11)
+  lidL.visible = false
+  lidR.visible = false
+  const cheekL = screenBar(-11)
+  const cheekR = screenBar(11)
+  cheekL.visible = false
+  cheekR.visible = false
   // Soft cheek blush bars shown only when PIP feels shy (uses PIP_COLORS.heat, no vertex color attr).
   const blushMat = new T.MeshBasicMaterial({ color: PIP_COLORS.heat, transparent: true, opacity: 0.72, toneMapped: false })
   blushMat.userData.recon = 'skip'
-  const blushGeo = new T.BoxGeometry(7, 3.2, 0.6)
+  const blushGeo = new T.BoxGeometry(5.6, 2.4, 0.6)
   const blushL = new T.Mesh(blushGeo, blushMat)
-  blushL.position.set(-16, 20.2, 22.65)
+  blushL.position.set(-17.5, 19.4, 22.65)
   blushL.visible = false
   blushL.raycast = () => {}
   const blushR = new T.Mesh(blushGeo, blushMat)
-  blushR.position.set(16, 20.2, 22.65)
+  blushR.position.set(17.5, 19.4, 22.65)
   blushR.visible = false
   blushR.raycast = () => {}
   const antenna = piece(m => {
@@ -510,13 +524,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   glow.position.set(0, 27.25, 0)
   glow.visible = false
   glow.raycast = () => {}
-  torso.add(eyeL, eyeR, blushL, blushR, mouth, antenna, armL, armR, glow)
+  torso.add(eyeL, eyeR, lidL, lidR, cheekL, cheekR, blushL, blushR, mouth, mouthL, mouthR, antenna, armL, armR, glow)
   // The feet and everything above them: it lies down (on its side, or its back) as one.
   const frame = new T.Group()
   frame.add(footL, footR, torso)
   root.add(frame)
   const named: [T.Object3D, string][] = [
-    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'], [blushL, 'blush-l'], [blushR, 'blush-r'], [mouth, 'mouth'],
+    [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'],
+    [lidL, 'lid-l'], [lidR, 'lid-r'], [cheekL, 'cheek-l'], [cheekR, 'cheek-r'],
+    [blushL, 'blush-l'], [blushR, 'blush-r'], [mouth, 'mouth'], [mouthL, 'mouth-l'], [mouthR, 'mouth-r'],
     [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
@@ -1055,6 +1071,76 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let mustChargeFull = false
   const isChargingDocked = () => at === 0 && !leg && !antic && (batteryCharging || mustChargeFull) && batteryEnergy < FULL_BATTERY
 
+  /** Positions one eye's upper eyelid and lower smiling-cheek bar without allocating or leaving the screen. */
+  function placeEyeOverlays(
+    ex: number,
+    ey: number,
+    ew: number,
+    eh: number,
+    lidFrac: number,
+    browRad: number,
+    cheekFrac: number,
+    lidObj: T.Group,
+    cheekObj: T.Group,
+    side: -1 | 1,
+  ) {
+    const eyeTop = ey + eh * 0.5
+    const eyeBot = ey - eh * 0.5
+    const theta = side * browRad
+    const cosT = Math.cos(theta)
+    const sinT = Math.sin(theta)
+    const absSinT = Math.abs(sinT)
+
+    let lidLowest = eyeTop
+    if (eh >= 2.2 && (lidFrac > 0.015 || Math.abs(browRad) > 0.015)) {
+      const safeCos = Math.max(0.7, cosT)
+      const effCut = Math.max(0, Math.min(0.95, lidFrac)) * eh
+      // A tilted bar slides sideways as it rises: wide enough that no corner of the eye shows above it.
+      let lidW = Math.min(ew * cosT + 2 * (effCut + ew * 0.5 * absSinT) * absSinT + 0.6, 16)
+      const minCutY = Math.max(eyeBot, 21.2) + lidW * 0.5 * absSinT
+      const cutY = Math.max(minCutY, eyeTop - effCut)
+      const needH = Math.max(0.4, (eyeTop - cutY) * cosT + ew * 0.5 * absSinT + 0.25)
+      const maxH = Math.max(0.2, (42.4 - cutY - lidW * 0.5 * absSinT) / safeCos)
+      const lidH = Math.min(needH, maxH)
+      let lidX = ex - sinT * (lidH * 0.5)
+      const lidY = cutY + cosT * (lidH * 0.5)
+
+      // Clamp width if an extreme tilt + gaze would push a corner past the screen bezel or across x = 0.
+      const maxRoom = side < 0 ? Math.min(lidX + 24.4, -0.8 - lidX) : Math.min(24.4 - lidX, lidX - 0.8)
+      const maxHalfW = (maxRoom - lidH * 0.5 * absSinT) / safeCos
+      if (maxHalfW < lidW * 0.5) {
+        lidW = Math.max(0.5, maxHalfW * 2)
+        lidX = Math.max(-24.4 + lidW * 0.5 * cosT + lidH * 0.5 * absSinT, Math.min(24.4 - lidW * 0.5 * cosT - lidH * 0.5 * absSinT, lidX))
+      }
+
+      lidObj.visible = true
+      lidObj.position.set(lidX, lidY, 22.66)
+      lidObj.scale.set(lidW, lidH, 1)
+      lidObj.rotation.set(0, 0, theta)
+      lidLowest = cutY - lidW * 0.5 * absSinT
+    } else {
+      lidObj.visible = false
+    }
+
+    if (eh >= 3.2 && cheekFrac > 0.02) {
+      const cheekW = ew * 0.52
+      const rawCut = Math.min(1, cheekFrac) * 0.64 * eh
+      const minBridge = Math.min(2.2, eh * 0.26)
+      const maxTop = Math.min(eyeTop - minBridge, lidObj.visible ? lidLowest - 0.35 : eyeTop - minBridge)
+      const cheekCut = Math.max(0, Math.min(rawCut, maxTop - eyeBot))
+      if (cheekCut >= 0.45) {
+        cheekObj.visible = true
+        cheekObj.position.set(ex, eyeBot + cheekCut * 0.5, 22.66)
+        cheekObj.scale.set(cheekW, cheekCut, 1)
+        cheekObj.rotation.set(0, 0, 0)
+      } else {
+        cheekObj.visible = false
+      }
+    } else {
+      cheekObj.visible = false
+    }
+  }
+
   function pose({
     nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true, still = false,
   }: Pose & { applyEmotion?: boolean; still?: boolean }) {
@@ -1112,9 +1198,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const give = crouch * 0.13 + squash * 0.16
     const grumbleHead = isGrumbling ? Math.sin(nowSec * 18) * 0.12 : 0
     const safeHeadYaw = (headYaw + grumbleHead) * (1 - tuck * 0.55)
-    torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
-    torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, safeHeadYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
-    torso.scale.set(1 + give * 0.4, (1 + breathe * 0.012) * (1 - give), 1 + give * 0.4)
+    const rx = crouch * 0.18 - air * 0.08 + p.pitch + emPitch
+    const rz = Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll
+    const sx = 1 + give * 0.4
+    const sy = (1 + breathe * 0.012) * (1 - give)
+    const sz = 1 + give * 0.4
+    let torsoY = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
+    // Keep the lower edge of the shell at or above the feet whenever PIP leans in a feeling or gesture.
+    if (!hiding && !propPlay && p.side === 0 && p.back === 0 && crouch === 0 && squash === 0) {
+      const sinX = Math.sin(rx), cosX = Math.cos(rx)
+      const sinY = Math.sin(safeHeadYaw), cosY = Math.cos(safeHeadYaw)
+      const sinZ = Math.sin(rz), cosZ = Math.cos(rz)
+      const mYx = cosX * sinZ + sinX * sinY * cosZ
+      const mYz = -sinX * cosY
+      const shellFloorY = 31 * sx * Math.abs(mYx) + 22 * sz * Math.abs(mYz)
+      if (torsoY < shellFloorY) torsoY = shellFloorY
+    }
+    torso.position.y = torsoY
+    torso.rotation.set(rx, safeHeadYaw, rz)
+    torso.scale.set(sx, sy, sz)
     const idleAntennaSway = still ? 0 : Math.sin(nowSec * 1.7) * 0.06
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
@@ -1130,28 +1232,103 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // A negative x turn swings an arm forward.
     armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
     armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
-    const gaze = headYaw * 5
+
+    const gaze = Math.max(-3.0, Math.min(3.0, headYaw * 5))
     const wideMult = isStartled ? 1.55 : 1
-    const eyeScaleYMult = isStartled ? 1.25 : isTickled ? 0.55 : isGrumbling ? 0.42 : isAnnoyed ? 0.48 : isPouting ? 0.42 : isLowBat ? 0.72 : 1
-    eyeL.position.set(-11 + gaze, em ? em.eyeY : 27, 22.6)
-    eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
-    eyeL.scale.set(p.wide * wideMult * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
-    eyeR.scale.set(p.wide * wideMult * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
-    const showBlush = Boolean(em) && blushOn
+    const eyeScaleYMult = isStartled ? 1.25 : isTickled ? 0.72 : isGrumbling ? 0.76 : isAnnoyed || isPouting ? 0.78 : isLowBat ? 0.78 : 1
+    const eyeY = em ? em.eyeY : 29
+    const maxEyeScaleY = Math.max(0.1, Math.min(eyeY - 21.4, 41.8 - eyeY) / 7)
+    const eyeLSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeL[0] : 1))
+    const eyeRSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeR[0] : 1))
+    const eyeLSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult)
+    const eyeRSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult)
+    const eyeLX = -11 + gaze
+    const eyeRX = 11 + gaze
+    eyeL.position.set(eyeLX, eyeY, 22.6)
+    eyeR.position.set(eyeRX, eyeY, 22.6)
+    eyeL.scale.set(eyeLSx, eyeLSy, 1)
+    eyeR.scale.set(eyeRSx, eyeRSy, 1)
+
+    const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : routine === 'sleep' ? 1 : 0
+    let effLid = em ? em.lid : 0
+    let effBrow = em ? em.brow : 0
+    let effCheek = em ? em.cheek : 0
+    let effSmile = em ? em.smile : 0
+    let effSmirk = em ? em.smirk : 0
+
+    if (isStartled) {
+      effLid = 0
+      effBrow = 0
+      effCheek = 0
+      effSmile = 0
+      effSmirk = 0
+    } else if (isTickled) {
+      effLid = 0
+      effBrow = 0
+      effCheek = 0.92
+      effSmile = 1.0
+      effSmirk = 0
+    } else if (isAnnoyed) {
+      effLid = Math.max(effLid, 0.48)
+      effBrow = Math.max(effBrow, 0.34)
+      effCheek = 0
+      effSmile = Math.min(effSmile, -0.65)
+      effSmirk = 0
+    } else if (isPouting) {
+      effLid = Math.max(effLid, 0.42)
+      effBrow = Math.max(effBrow, 0.22)
+      effCheek = 0
+      effSmile = -0.95
+      effSmirk = 0
+    } else if (isGrumbling) {
+      effLid = Math.max(effLid, 0.46)
+      effBrow = Math.max(effBrow, 0.28)
+      effCheek = 0
+      effSmile = -0.75
+      effSmirk = 0
+    }
+
+    if (sleepFade > 0) {
+      effLid = Math.max(effLid, 0.7 * sleepFade)
+      effBrow *= 1 - sleepFade
+      effCheek *= 1 - sleepFade
+      effSmile *= 1 - sleepFade
+      effSmirk *= 1 - sleepFade
+    }
+
+    placeEyeOverlays(eyeLX, eyeY, 8 * eyeLSx, 14 * eyeLSy, effLid, effBrow, effCheek, lidL, cheekL, -1)
+    placeEyeOverlays(eyeRX, eyeY, 8 * eyeRSx, 14 * eyeRSy, effLid, effBrow, effCheek, lidR, cheekR, 1)
+
+    const showBlush = Boolean(em) && blushOn && sleepFade < 0.8
     blushL.visible = showBlush
     blushR.visible = showBlush
     if (showBlush) {
       const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost) / 0.5)
-      blushMat.opacity = 0.72 * Math.max(0.35, blushStrength)
-      blushL.position.set(-16 + gaze * 0.6, 20.2, 22.65)
-      blushR.position.set(16 + gaze * 0.6, 20.2, 22.65)
+      blushMat.opacity = 0.72 * Math.max(0.35, blushStrength) * (1 - sleepFade)
+      blushL.position.set(-17.5 + gaze * 0.5, 19.4, 22.65)
+      blushR.position.set(17.5 + gaze * 0.5, 19.4, 22.65)
     }
-    mouth.position.set(gaze * 0.5, isAnnoyed || isPouting || isGrumbling ? 16.8 : em ? em.mouthY : 17.5, 22.6)
-    mouth.scale.set(
-      isStartled ? 0.75 : isGrumbling ? 1.35 : isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
-      isStartled ? 1.65 : isGrumbling ? 0.58 : isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
-      1,
-    )
+
+    const mouthSx = Math.max(0.5, Math.min(1.5, isStartled ? 0.75 : isGrumbling ? 1.32 : isAnnoyed ? 1.25 : isPouting ? 0.85 : em ? em.mouth[0] : 1))
+    const mouthSy = Math.max(0.4, Math.min(1.75, isStartled ? 1.65 : isGrumbling ? 0.62 : isAnnoyed || isPouting ? 0.68 : isTickled ? 1.45 : em ? em.mouth[1] : 1))
+    const mw = 8 * mouthSx
+    const mh = 3 * mouthSy
+    const cornerW = 2.4
+    const cornerH = 2.4
+    const leftDir = Math.max(-1, Math.min(1, effSmile - effSmirk * 0.5))
+    const rightDir = Math.max(-1, Math.min(1, effSmile + effSmirk * 0.5))
+    const leftOffY = leftDir * 2.2
+    const rightOffY = rightDir * 2.2
+    const maxAbove = Math.max(mh * 0.5, Math.max(leftOffY, rightOffY) + cornerH * 0.5)
+    const maxBelow = Math.max(mh * 0.5, Math.max(-leftOffY, -rightOffY) + cornerH * 0.5)
+    const rawMy = isAnnoyed || isPouting || isGrumbling ? 17.2 : em ? em.mouthY : 16.8
+    const my = Math.max(12.0 + maxBelow, Math.min(20.5 - maxAbove, rawMy))
+    const mx = gaze * 0.5
+    mouth.position.set(mx, my, 22.6)
+    mouth.scale.set(mouthSx, mouthSy, 1)
+    // Corner blocks sit flush against the bar ends so there is no coplanar z-fighting.
+    mouthL.position.set(mx - mw * 0.5 - cornerW * 0.5, my + leftOffY, 22.6)
+    mouthR.position.set(mx + mw * 0.5 + cornerW * 0.5, my + rightOffY, 22.6)
     lie(p.side, p.back)
     // The shadow lies on the surface straight below, smaller and fainter the higher PIP is above it.
     const ground = on ?? groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, pos.y)

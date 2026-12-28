@@ -17,8 +17,18 @@ export interface BuddyEmotionProfile {
   eyeL: [number, number]
   eyeR: [number, number]
   eyeY: number
+  /** 0 open .. 1 shut upper eyelid coverage. */
+  lid: number
+  /** Lid tilt in rad, mirrored left/right: positive lowers the inner ends. */
+  brow: number
+  /** 0..1 smiling-eye cheek cut from below. */
+  cheek: number
   mouth: [number, number]
   mouthY: number
+  /** -1 frown .. +1 smile corner height. */
+  smile: number
+  /** 0..1 one-sided smile lift (shy smirk). */
+  smirk: number
   /** 0..1 blush strength (1 for shy). */
   blush: number
   /** 0..1 upbeat bounce share (1 for happy and excited). */
@@ -39,11 +49,16 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: -0.06,
     antennaFreq: 7.0,
     antennaAmp: 0.2,
-    eyeL: [1.12, 0.72],
-    eyeR: [1.12, 0.72],
-    eyeY: 27.6,
-    mouth: [1.38, 1.15],
-    mouthY: 18.2,
+    eyeL: [1.1, 0.9],
+    eyeR: [1.1, 0.9],
+    eyeY: 29.5,
+    lid: 0,
+    brow: 0,
+    cheek: 0.68,
+    mouth: [1.28, 0.92],
+    mouthY: 16.5,
+    smile: 0.9,
+    smirk: 0,
     blush: 0,
     upbeat: 1,
   },
@@ -51,7 +66,7 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     speedScale: 0.78,
     stepScale: 0.8,
     pitch: 0.08,
-    roll: -0.1,
+    roll: -0.09,
     bob: -0.5,
     bobFreq: 1.1,
     bobAmp: 0.25,
@@ -60,20 +75,25 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: 0.18,
     antennaFreq: 1.1,
     antennaAmp: 0.05,
-    eyeL: [1.05, 0.46],
-    eyeR: [1.05, 0.46],
-    eyeY: 25.8,
-    mouth: [1.45, 0.65],
-    mouthY: 17.0,
+    eyeL: [1.05, 0.8],
+    eyeR: [1.05, 0.8],
+    eyeY: 28.4,
+    lid: 0.44,
+    brow: 0,
+    cheek: 0,
+    mouth: [1.32, 0.65],
+    mouthY: 16.8,
+    smile: -0.25,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
   tired: {
     speedScale: 0.62,
     stepScale: 0.65,
-    pitch: 0.16,
+    pitch: 0.15,
     roll: 0.03,
-    bob: -1.4,
+    bob: -1.1,
     bobFreq: 1.2,
     bobAmp: 0.3,
     arms: 0.3,
@@ -81,11 +101,16 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: 0.32,
     antennaFreq: 1.0,
     antennaAmp: 0.03,
-    eyeL: [1.0, 0.34],
-    eyeR: [1.0, 0.34],
-    eyeY: 25.0,
-    mouth: [0.75, 1.45],
-    mouthY: 16.8,
+    eyeL: [1.0, 0.72],
+    eyeR: [1.0, 0.72],
+    eyeY: 27.8,
+    lid: 0.64,
+    brow: 0,
+    cheek: 0,
+    mouth: [0.75, 1.32],
+    mouthY: 16.4,
+    smile: 0,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
@@ -102,20 +127,25 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: -0.04,
     antennaFreq: 4.2,
     antennaAmp: 0.16,
-    eyeL: [1.08, 1.12],
-    eyeR: [0.95, 0.86],
-    eyeY: 27.2,
-    mouth: [0.85, 1.0],
-    mouthY: 17.6,
+    eyeL: [1.06, 1.04],
+    eyeR: [0.96, 0.88],
+    eyeY: 29.4,
+    lid: 0,
+    brow: 0,
+    cheek: 0,
+    mouth: [0.85, 0.92],
+    mouthY: 16.8,
+    smile: 0.1,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
   sad: {
     speedScale: 0.74,
     stepScale: 0.76,
-    pitch: 0.18,
-    roll: -0.09,
-    bob: -1.1,
+    pitch: 0.15,
+    roll: -0.07,
+    bob: -0.9,
     bobFreq: 1.0,
     bobAmp: 0.2,
     arms: 0.28,
@@ -123,19 +153,24 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: 0.34,
     antennaFreq: 0.9,
     antennaAmp: 0.03,
-    eyeL: [0.92, 0.52],
-    eyeR: [0.92, 0.52],
-    eyeY: 24.8,
-    mouth: [0.72, 0.75],
-    mouthY: 16.2,
+    eyeL: [0.94, 0.76],
+    eyeR: [0.94, 0.76],
+    eyeY: 28.2,
+    lid: 0.3,
+    brow: -0.26,
+    cheek: 0,
+    mouth: [0.76, 0.75],
+    mouthY: 17.2,
+    smile: -0.8,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
   sulky: {
     speedScale: 0.92,
     stepScale: 1.04,
-    pitch: 0.11,
-    roll: -0.17,
+    pitch: 0.1,
+    roll: -0.13,
     bob: -0.35,
     bobFreq: 2.0,
     bobAmp: 0.2,
@@ -144,11 +179,16 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: -0.24,
     antennaFreq: 2.4,
     antennaAmp: 0.06,
-    eyeL: [1.14, 0.38],
-    eyeR: [1.14, 0.38],
-    eyeY: 26.2,
-    mouth: [1.28, 0.56],
-    mouthY: 16.6,
+    eyeL: [1.12, 0.84],
+    eyeR: [1.12, 0.84],
+    eyeY: 29.0,
+    lid: 0.45,
+    brow: 0.28,
+    cheek: 0,
+    mouth: [1.16, 0.72],
+    mouthY: 17.3,
+    smile: -0.9,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
@@ -165,20 +205,25 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: -0.14,
     antennaFreq: 11.5,
     antennaAmp: 0.32,
-    eyeL: [1.24, 1.24],
-    eyeR: [1.24, 1.24],
-    eyeY: 28.2,
-    mouth: [1.52, 1.42],
-    mouthY: 18.6,
+    eyeL: [1.18, 1.06],
+    eyeR: [1.18, 1.06],
+    eyeY: 30.8,
+    lid: 0,
+    brow: 0,
+    cheek: 0,
+    mouth: [1.34, 1.5],
+    mouthY: 16.4,
+    smile: 1.0,
+    smirk: 0,
     blush: 0,
     upbeat: 1,
   },
   shy: {
     speedScale: 0.84,
     stepScale: 0.88,
-    pitch: 0.12,
-    roll: 0.22,
-    bob: -0.6,
+    pitch: 0.07,
+    roll: 0.09,
+    bob: -0.5,
     bobFreq: 3.0,
     bobAmp: 0.3,
     arms: -0.44,
@@ -186,20 +231,25 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: 0.12,
     antennaFreq: 3.4,
     antennaAmp: 0.1,
-    eyeL: [0.88, 0.84],
-    eyeR: [0.88, 0.84],
-    eyeY: 26.0,
-    mouth: [0.68, 0.82],
-    mouthY: 17.0,
+    eyeL: [0.9, 0.86],
+    eyeR: [0.9, 0.86],
+    eyeY: 29.0,
+    lid: 0.14,
+    brow: -0.12,
+    cheek: 0,
+    mouth: [0.74, 0.8],
+    mouthY: 16.5,
+    smile: 0.25,
+    smirk: 0.55,
     blush: 1,
     upbeat: 0,
   },
   sleepy: {
     speedScale: 0.58,
     stepScale: 0.62,
-    pitch: 0.21,
-    roll: 0.04,
-    bob: -1.6,
+    pitch: 0.18,
+    roll: 0.03,
+    bob: -1.2,
     bobFreq: 1.0,
     bobAmp: 0.28,
     arms: 0.34,
@@ -207,11 +257,16 @@ export const EMOTION_PROFILES: Record<PipMoodId | Pip3DEmotionId, BuddyEmotionPr
     antennaBase: 0.42,
     antennaFreq: 0.8,
     antennaAmp: 0.025,
-    eyeL: [1.0, 0.28],
-    eyeR: [1.0, 0.28],
-    eyeY: 24.6,
-    mouth: [0.72, 1.48],
-    mouthY: 16.6,
+    eyeL: [1.02, 0.78],
+    eyeR: [1.02, 0.78],
+    eyeY: 28.0,
+    lid: 0.7,
+    brow: 0,
+    cheek: 0,
+    mouth: [0.74, 1.28],
+    mouthY: 16.4,
+    smile: 0,
+    smirk: 0,
     blush: 0,
     upbeat: 0,
   },
@@ -286,8 +341,13 @@ export function cloneProfile(src: BuddyEmotionProfile): BuddyEmotionProfile {
     eyeL: [src.eyeL[0], src.eyeL[1]],
     eyeR: [src.eyeR[0], src.eyeR[1]],
     eyeY: src.eyeY,
+    lid: src.lid,
+    brow: src.brow,
+    cheek: src.cheek,
     mouth: [src.mouth[0], src.mouth[1]],
     mouthY: src.mouthY,
+    smile: src.smile,
+    smirk: src.smirk,
     blush: src.blush,
     upbeat: src.upbeat,
   }
@@ -311,9 +371,14 @@ export function copyProfile(dst: BuddyEmotionProfile, src: BuddyEmotionProfile):
   dst.eyeR[0] = src.eyeR[0]
   dst.eyeR[1] = src.eyeR[1]
   dst.eyeY = src.eyeY
+  dst.lid = src.lid
+  dst.brow = src.brow
+  dst.cheek = src.cheek
   dst.mouth[0] = src.mouth[0]
   dst.mouth[1] = src.mouth[1]
   dst.mouthY = src.mouthY
+  dst.smile = src.smile
+  dst.smirk = src.smirk
   dst.blush = src.blush
   dst.upbeat = src.upbeat
   return dst
@@ -370,9 +435,14 @@ export function blendFeelings(
   let eyeRX = 0
   let eyeRY = 0
   let eyeY = 0
+  let lid = 0
+  let brow = 0
+  let cheek = 0
   let mouthX = 0
   let mouthYScale = 0
   let mouthY = 0
+  let smile = 0
+  let smirk = 0
   let blush = 0
   let upbeat = 0
 
@@ -397,9 +467,14 @@ export function blendFeelings(
     eyeRX += p.eyeR[0] * w
     eyeRY += p.eyeR[1] * w
     eyeY += p.eyeY * w
+    lid += p.lid * w
+    brow += p.brow * w
+    cheek += p.cheek * w
     mouthX += p.mouth[0] * w
     mouthYScale += p.mouth[1] * w
     mouthY += p.mouthY * w
+    smile += p.smile * w
+    smirk += p.smirk * w
     blush += p.blush * w
     upbeat += p.upbeat * w
   }
@@ -417,6 +492,7 @@ export function blendFeelings(
   mouthX = clamp(mouthX + v * 0.08, 0.4, 2.0)
   mouthYScale = clamp(mouthYScale + v * 0.08, 0.35, 2.0)
   mouthY += v * 0.35
+  smile = clamp(smile + v * 0.2, -1, 1)
   antennaBase -= v * 0.06
 
   dst.speedScale = speedScale
@@ -436,9 +512,14 @@ export function blendFeelings(
   dst.eyeR[0] = eyeRX
   dst.eyeR[1] = eyeRY
   dst.eyeY = eyeY
+  dst.lid = lid
+  dst.brow = brow
+  dst.cheek = cheek
   dst.mouth[0] = mouthX
   dst.mouth[1] = mouthYScale
   dst.mouthY = mouthY
+  dst.smile = smile
+  dst.smirk = smirk
   dst.blush = blush
   dst.upbeat = upbeat
   return dst
@@ -516,6 +597,15 @@ export function easeProfile(
   d = target.eyeY - current.eyeY
   if (Math.abs(d) > SETTLE_EPS) { current.eyeY += d * faceAlpha; moving = true } else { current.eyeY = target.eyeY }
 
+  d = target.lid - current.lid
+  if (Math.abs(d) > SETTLE_EPS) { current.lid += d * faceAlpha; moving = true } else { current.lid = target.lid }
+
+  d = target.brow - current.brow
+  if (Math.abs(d) > SETTLE_EPS) { current.brow += d * faceAlpha; moving = true } else { current.brow = target.brow }
+
+  d = target.cheek - current.cheek
+  if (Math.abs(d) > SETTLE_EPS) { current.cheek += d * faceAlpha; moving = true } else { current.cheek = target.cheek }
+
   d = target.mouth[0] - current.mouth[0]
   if (Math.abs(d) > SETTLE_EPS) { current.mouth[0] += d * faceAlpha; moving = true } else { current.mouth[0] = target.mouth[0] }
 
@@ -524,6 +614,12 @@ export function easeProfile(
 
   d = target.mouthY - current.mouthY
   if (Math.abs(d) > SETTLE_EPS) { current.mouthY += d * faceAlpha; moving = true } else { current.mouthY = target.mouthY }
+
+  d = target.smile - current.smile
+  if (Math.abs(d) > SETTLE_EPS) { current.smile += d * faceAlpha; moving = true } else { current.smile = target.smile }
+
+  d = target.smirk - current.smirk
+  if (Math.abs(d) > SETTLE_EPS) { current.smirk += d * faceAlpha; moving = true } else { current.smirk = target.smirk }
 
   d = target.blush - current.blush
   if (Math.abs(d) > SETTLE_EPS) { current.blush += d * faceAlpha; moving = true } else { current.blush = target.blush }
@@ -706,17 +802,17 @@ export function evaluateGesturePose(
       const env = smoothstep(elapsed / 0.5) * smoothstep((duration - elapsed) / 0.6)
       out.turnAway = carry > 0.5 ? side * 2.2 * env : 0
       out.headYaw = side * (carry > 0.5 ? 0.35 : 0.65) * env
-      out.roll = -0.1 * side * env * carry
-      out.pitch = 0.06 * env * carry
+      out.roll = -0.06 * side * env * carry
+      out.pitch = 0.05 * env * carry
       out.arms = 0.14 * env * carry
       out.antenna = -0.16 * env
       break
     }
     case 'shy': {
-      // Looks down and sideways with a warm blush.
+      // Looks down and sideways with a warm blush; total lean stays well within 0.28 rad with resting shy.
       const env = smoothstep(elapsed / 0.45) * smoothstep((duration - elapsed) / 0.55)
-      out.pitch = 0.22 * env * carry
-      out.roll = 0.15 * side * env * carry
+      out.pitch = 0.06 * env * carry
+      out.roll = 0.05 * side * env * carry
       out.headYaw = 0.52 * side * env
       out.arms = -0.22 * env * carry
       out.antenna = 0.1 * env
@@ -732,8 +828,8 @@ export function evaluateGesturePose(
           : elapsed < 1.85
             ? smoothstep((elapsed - 0.45) / 1.4)
             : 1 - smoothstep((elapsed - 1.85) / (duration - 1.85))
-      out.bob = (0.45 * inhale - 2.2 * exhale) * carry
-      out.pitch = (-0.04 * inhale + 0.18 * exhale) * carry
+      out.bob = (0.4 * inhale - 1.4 * exhale) * carry
+      out.pitch = (-0.04 * inhale + 0.14 * exhale) * carry
       out.arms = 0.2 * exhale * carry
       out.antenna = 0.24 * exhale
       out.eyes = 1 - 0.55 * exhale
@@ -750,20 +846,20 @@ export function evaluateGesturePose(
       // Same droop-and-catch shape as the lamp doze: heavy nod forward, then a quick jolt awake.
       if (elapsed < 1.75) {
         const droop = smoothstep(elapsed / 1.75)
-        out.pitch = 0.32 * droop * carry
-        out.roll = 0.09 * side * droop * carry
-        out.bob = -1.5 * droop * carry
+        out.pitch = 0.26 * droop * carry
+        out.roll = 0.06 * side * droop * carry
+        out.bob = -1.1 * droop * carry
         out.eyes = 1 - 0.88 * droop
         out.antenna = 0.32 * droop
         out.calm = droop
       } else if (elapsed < 2.15) {
         const catchK = smoothstep((elapsed - 1.75) / 0.4)
         const jolt = Math.sin(Math.PI * catchK)
-        out.pitch = (0.32 * (1 - catchK) - 0.1 * jolt) * carry
-        out.roll = 0.09 * side * (1 - catchK) * carry
-        out.bob = -1.5 * (1 - catchK) * carry
+        out.pitch = (0.26 * (1 - catchK) - 0.08 * jolt) * carry
+        out.roll = 0.06 * side * (1 - catchK) * carry
+        out.bob = -1.1 * (1 - catchK) * carry
         out.eyes = 0.12 + 0.88 * catchK
-        out.wide = 1 + 0.26 * jolt
+        out.wide = 1 + 0.24 * jolt
         out.antenna = 0.32 * (1 - catchK) - 0.2 * jolt
       }
       break

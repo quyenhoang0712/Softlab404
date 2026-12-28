@@ -351,6 +351,8 @@ export function PipCompanion() {
             <PipCharacterSvg
               expression={currentAnimation === 'sleep' ? 'sleeping' : currentExpression}
               mood={mood.mood}
+              feelings={mood.feelings}
+              emotion3d={mood.emotion3d?.emotion}
               pose={frame.pose}
               timeSec={frame.timeSec}
               theme={theme}

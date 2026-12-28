@@ -65,6 +65,16 @@
   overflow: visible;
 }
 
+.pip-face-eased {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pip-svg:not(.is-reduced-motion) .pip-face-eased {
+    transition: transform 320ms ease-out, opacity 320ms ease-out;
+  }
+}
+
 /* Minimal Floating Speech Bubble near PIP */
 .pip-speech {
   position: absolute;

@@ -18,6 +18,7 @@ const { outputFiles } = await build({
       export { FEELING_EMOTIONS } from './src/pip/feelings/feelingsModel';
       export * as map from './src/scene/buddyMap';
       export * as layout from './src/scene/workstationLayout';
+      export { Box3, Matrix4, Vector3 } from 'three';
     `,
     resolveDir: process.cwd(),
   },
@@ -52,6 +53,9 @@ const {
   FEELING_EMOTIONS,
   map,
   layout,
+  Box3,
+  Matrix4,
+  Vector3,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 /** Builds a valid Feelings object from partial emotion probabilities. */
@@ -78,7 +82,8 @@ const part = (buddy, name) => buddy.object.getObjectByName(`pip-${name}`)
 
 const NUMERIC_SCALARS = [
   'speedScale', 'stepScale', 'pitch', 'roll', 'bob', 'bobFreq', 'bobAmp',
-  'arms', 'calm', 'antennaBase', 'antennaFreq', 'antennaAmp', 'eyeY', 'mouthY', 'blush', 'upbeat',
+  'arms', 'calm', 'antennaBase', 'antennaFreq', 'antennaAmp',
+  'eyeY', 'lid', 'brow', 'cheek', 'mouthY', 'smile', 'smirk', 'blush', 'upbeat',
 ]
 
 function assertProfilesClose(actual, expected, eps = 1e-9, label = '') {
@@ -153,6 +158,12 @@ test('halfway mixtures lie strictly between their parents, 45/35 sulky+happy dif
   const negV = blendFeelings(makeFeelings({ sad: 1 }, { arousal: 0.5, valence: -1 }))
   const posV = blendFeelings(makeFeelings({ sad: 1 }, { arousal: 0.5, valence: 1 }))
   assert.ok(posV.mouthY > negV.mouthY && posV.mouth[0] > negV.mouth[0])
+  assert.ok(posV.smile > negV.smile, 'positive valence should lift smile')
+  assert.ok(Math.abs(posV.smile - EMOTION_PROFILES.sad.smile) <= 0.2 + 1e-9, 'valence must nudge smile by at most 0.2')
+  assert.ok(Math.abs(negV.smile - EMOTION_PROFILES.sad.smile) <= 0.2 + 1e-9, 'valence must nudge smile by at most 0.2')
+  assert.equal(posV.lid, negV.lid, 'valence must not alter lid')
+  assert.equal(posV.brow, negV.brow, 'valence must not alter brow')
+  assert.equal(posV.cheek, negV.cheek, 'valence must not alter cheek')
   assert.ok(posV.antennaBase < negV.antennaBase, 'positive valence perks antenna slightly')
   assert.equal(posV.pitch, negV.pitch, 'valence must not alter torso pitch')
   assert.equal(posV.speedScale, negV.speedScale, 'valence must not alter walk speed')
@@ -628,4 +639,385 @@ test('a gesture broken off by speech lets go in a few frames, and the head comes
   }
   assert.ok(before - prev > 0.15, 'expected PIP to straighten up')
   assert.ok(jump < 0.05, `posture jumped by ${jump.toFixed(3)} rad in one frame`)
+})
+
+/** Computes every visible face part's exact 3D bounding box in the torso's local frame. */
+function faceBoxesInTorso(buddy) {
+  const torso = part(buddy, 'torso')
+  buddy.object.updateMatrixWorld(true)
+  const invTorso = new Matrix4().copy(torso.matrixWorld).invert()
+  const names = ['eye-l', 'eye-r', 'lid-l', 'lid-r', 'cheek-l', 'cheek-r', 'blush-l', 'blush-r', 'mouth', 'mouth-l', 'mouth-r']
+  const out = {}
+  const rel = new Matrix4()
+  const v = new Vector3()
+  for (const name of names) {
+    const obj = part(buddy, name)
+    if (!obj || !obj.visible) continue
+    const box = new Box3()
+    obj.traverse(child => {
+      if (!child.isMesh || !child.visible) return
+      child.geometry.computeBoundingBox()
+      const { min, max } = child.geometry.boundingBox
+      rel.multiplyMatrices(invTorso, child.matrixWorld)
+      for (const x of [min.x, max.x]) {
+        for (const y of [min.y, max.y]) {
+          for (const z of [min.z, max.z]) {
+            box.expandByPoint(v.set(x, y, z).applyMatrix4(rel))
+          }
+        }
+      }
+    })
+    if (!box.isEmpty()) out[name] = box
+  }
+  return out
+}
+
+function boxesOverlap2D(a, b, eps = 1e-4) {
+  return a.max.x > b.min.x + eps && a.min.x < b.max.x - eps && a.max.y > b.min.y + eps && a.min.y < b.max.y - eps
+}
+
+function assertFaceClean(buddy, context) {
+  const boxes = faceBoxesInTorso(buddy)
+  for (const [name, b] of Object.entries(boxes)) {
+    assert.ok(
+      b.min.x >= -25 - 1e-4 && b.max.x <= 25 + 1e-4 && b.min.y >= 11 - 1e-4 && b.max.y <= 43 + 1e-4,
+      `${context}: ${name} outside screen [-25..25, 11..43]: x=[${b.min.x.toFixed(2)}, ${b.max.x.toFixed(2)}], y=[${b.min.y.toFixed(2)}, ${b.max.y.toFixed(2)}]`,
+    )
+    assert.ok(
+      b.max.z <= 23.15 && b.min.z >= 22.0,
+      `${context}: ${name} depth z=[${b.min.z.toFixed(2)}, ${b.max.z.toFixed(2)}] sticks out from screen`,
+    )
+  }
+
+  // Distinct face features that must never overlap in XY.
+  const disallowedPairs = [
+    ['eye-l', 'eye-r'], ['eye-l', 'lid-r'], ['eye-l', 'cheek-r'],
+    ['lid-l', 'eye-r'], ['lid-l', 'lid-r'], ['lid-l', 'cheek-r'],
+    ['cheek-l', 'eye-r'], ['cheek-l', 'lid-r'], ['cheek-l', 'cheek-r'],
+    ['lid-l', 'cheek-l'], ['lid-r', 'cheek-r'],
+    ['blush-l', 'blush-r'],
+    ['mouth', 'mouth-l'], ['mouth', 'mouth-r'], ['mouth-l', 'mouth-r'],
+  ]
+  const upper = ['eye-l', 'eye-r', 'lid-l', 'lid-r', 'cheek-l', 'cheek-r']
+  const lowerMouth = ['mouth', 'mouth-l', 'mouth-r']
+  const lowerBlush = ['blush-l', 'blush-r']
+  for (const u of upper) {
+    for (const m of lowerMouth) disallowedPairs.push([u, m])
+    for (const bl of lowerBlush) disallowedPairs.push([u, bl])
+  }
+  for (const m of lowerMouth) {
+    for (const bl of lowerBlush) disallowedPairs.push([m, bl])
+  }
+
+  for (const [aName, bName] of disallowedPairs) {
+    const a = boxes[aName]
+    const b = boxes[bName]
+    if (!a || !b) continue
+    assert.equal(
+      boxesOverlap2D(a, b),
+      false,
+      `${context}: ${aName} x=[${a.min.x.toFixed(2)},${a.max.x.toFixed(2)}] y=[${a.min.y.toFixed(2)},${a.max.y.toFixed(2)}] overlaps ${bName} x=[${b.min.x.toFixed(2)},${b.max.x.toFixed(2)}] y=[${b.min.y.toFixed(2)},${b.max.y.toFixed(2)}]`,
+    )
+  }
+}
+
+/** Lowest Y of the shell's bottom edge in PIP's standing frame (feet sit at y = 0). */
+function minShellYInFrame(buddy) {
+  const torso = part(buddy, 'torso')
+  torso.updateMatrix()
+  const v = new Vector3()
+  let minY = Infinity
+  for (const x of [-31, 31]) {
+    for (const z of [-22, 22]) {
+      v.set(x, 0, z).applyMatrix4(torso.matrix)
+      if (v.y < minY) minY = v.y
+    }
+  }
+  return minY
+}
+
+test('each of the 6 feelings has its own distinct face (lid, brow, cheek, smile) and reactions use the new parts', () => {
+  const sigs = new Set()
+  for (const em of FEELING_EMOTIONS) {
+    const p = EMOTION_PROFILES[em]
+    sigs.add(`${p.lid.toFixed(2)}:${p.brow.toFixed(2)}:${p.cheek.toFixed(2)}:${p.smile.toFixed(2)}:${p.smirk.toFixed(2)}`)
+  }
+  assert.equal(sigs.size, 6, 'all 6 feelings must have distinct (lid, brow, cheek, smile, smirk) signatures')
+
+  // Verify the exact visual grammar per feeling.
+  assert.ok(EMOTION_PROFILES.sulky.lid >= 0.4 && EMOTION_PROFILES.sulky.lid <= 0.5 && EMOTION_PROFILES.sulky.brow > 0.2 && EMOTION_PROFILES.sulky.smile < -0.5)
+  assert.ok(EMOTION_PROFILES.sad.lid >= 0.25 && EMOTION_PROFILES.sad.lid <= 0.35 && EMOTION_PROFILES.sad.brow < -0.2 && EMOTION_PROFILES.sad.smile < -0.5)
+  assert.ok(EMOTION_PROFILES.sleepy.lid >= 0.65 && EMOTION_PROFILES.sleepy.lid <= 0.75 && EMOTION_PROFILES.sleepy.brow === 0 && EMOTION_PROFILES.sleepy.smile === 0)
+  assert.ok(EMOTION_PROFILES.shy.lid > 0 && EMOTION_PROFILES.shy.lid < 0.22 && EMOTION_PROFILES.shy.brow < 0 && EMOTION_PROFILES.shy.smirk > 0.3 && EMOTION_PROFILES.shy.blush === 1)
+  assert.ok(EMOTION_PROFILES.happy.lid === 0 && EMOTION_PROFILES.happy.cheek > 0.5 && EMOTION_PROFILES.happy.smile > 0.5)
+  assert.ok(EMOTION_PROFILES.excited.lid === 0 && EMOTION_PROFILES.excited.cheek === 0 && EMOTION_PROFILES.excited.smile > 0.7 && EMOTION_PROFILES.excited.mouth[1] > EMOTION_PROFILES.happy.mouth[1])
+
+  // Verify rendered 3D parts for pure feelings + reactions out of dock.
+  const b = makeBuddy(91)
+  b.setReducedMotion(true)
+  b.setFeelings(makeFeelings({ sulky: 1 }))
+  assert.equal(part(b, 'lid-l').visible, true)
+  assert.ok(part(b, 'lid-l').rotation.z < -0.2 && part(b, 'lid-r').rotation.z > 0.2, 'sulky inner lid ends must be lower')
+  assert.ok(part(b, 'mouth-l').position.y < part(b, 'mouth').position.y - 1 && part(b, 'mouth-r').position.y < part(b, 'mouth').position.y - 1)
+
+  b.setFeelings(makeFeelings({ sad: 1 }))
+  assert.ok(part(b, 'lid-l').rotation.z > 0.2 && part(b, 'lid-r').rotation.z < -0.2, 'sad outer lid ends must be lower')
+
+  b.setFeelings(makeFeelings({ happy: 1 }))
+  assert.equal(part(b, 'lid-l').visible, false)
+  assert.equal(part(b, 'cheek-l').visible, true, 'happy must show smiling-eye cheek bars')
+  assert.ok(part(b, 'mouth-l').position.y > part(b, 'mouth').position.y + 1 && part(b, 'mouth-r').position.y > part(b, 'mouth').position.y + 1)
+
+  b.setFeelings(makeFeelings({ excited: 1 }))
+  assert.equal(part(b, 'lid-l').visible, false)
+  assert.equal(part(b, 'cheek-l').visible, false, 'excited must keep big open eyes')
+
+  b.setFeelings(makeFeelings({ shy: 1 }))
+  assert.ok(part(b, 'mouth-r').position.y > part(b, 'mouth-l').position.y + 0.5, 'shy must show a one-sided smile')
+
+  // Reactions use the new parts clearly.
+  const rb = makeBuddy(92)
+  rb.visit(2, 0)
+  let t = 0
+  for (; t <= 8; t += 1 / 30) {
+    if (rb.standingAt() === 2) rb.attend(t)
+    rb.update(t)
+  }
+  rb.setFeelings(makeFeelings({ happy: 1 }))
+  for (let i = 0; i < 60; i++) { t += 1 / 30; rb.attend(t); rb.update(t) }
+
+  rb.react('annoyed', t)
+  rb.update(t + 0.2)
+  assert.equal(part(rb, 'lid-l').visible, true, 'annoyed must show angled eyelids')
+  assert.ok(part(rb, 'lid-l').rotation.z < -0.25 && part(rb, 'lid-r').rotation.z > 0.25, 'annoyed must lower inner lid ends')
+
+  t += 3
+  rb.react('pout', t)
+  rb.update(t + 0.2)
+  assert.ok(part(rb, 'mouth-l').position.y < part(rb, 'mouth').position.y - 1.2, 'pout must turn mouth corners down')
+
+  t += 6
+  rb.setFeelings(makeFeelings({ sad: 1 }))
+  for (let i = 0; i < 60; i++) { t += 1 / 30; rb.attend(t); rb.update(t) }
+  rb.react('tickle', t)
+  rb.update(t + 0.2)
+  assert.equal(part(rb, 'cheek-l').visible, true, 'tickle must shut eyes into smiling ones')
+  assert.equal(part(rb, 'lid-l').visible, false)
+  assert.ok(part(rb, 'mouth-l').position.y > part(rb, 'mouth').position.y + 1.2)
+})
+
+test('no face overlaps and nothing outside the screen for pure feelings, 200 random blends, every reaction, blink, sleep and gesture', () => {
+  const b = makeBuddy(105)
+  b.setReducedMotion(true)
+
+  // 1. All pure feelings + legacy moods
+  for (const em of [...FEELING_EMOTIONS, 'bored', 'tired', 'curious']) {
+    b.setEmotion(em)
+    assertFaceClean(b, `pure ${em}`)
+  }
+  b.setEmotion(null)
+
+  // 2. 200 deterministic random blends across all 6 feelings, valence and arousal
+  let s = 0x51a7c0de
+  const nextRand = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 4294967296
+  }
+  for (let i = 0; i < 200; i++) {
+    const raw = FEELING_EMOTIONS.map(() => nextRand() * nextRand())
+    const sum = raw.reduce((a, c) => a + c, 0) || 1
+    const probs = {}
+    FEELING_EMOTIONS.forEach((em, idx) => { probs[em] = raw[idx] / sum })
+    const valence = nextRand() * 2 - 1
+    const arousal = nextRand()
+    b.setFeelings(makeFeelings(probs, { valence, arousal }))
+    assertFaceClean(b, `random blend #${i}`)
+  }
+
+  // 3. Every reaction across contrasting base feelings (excited, shy, sulky), plus blinks
+  const reactions = ['tickle', 'annoyed', 'pout', 'startle', 'grumble', 'hover', 'click']
+  for (const base of ['excited', 'shy', 'sulky']) {
+    const rb = makeBuddy(106)
+    rb.visit(2, 0)
+    let t = 0
+    for (; t <= 8; t += 1 / 30) {
+      if (rb.standingAt() === 2) rb.attend(t)
+      rb.update(t)
+    }
+    rb.setFeelings(makeFeelings({ [base]: 1 }, { valence: base === 'excited' ? 1 : -1, arousal: 1 }))
+    for (let i = 0; i < 90; i++) {
+      t += 1 / 30
+      rb.attend(t)
+      rb.update(t)
+      assertFaceClean(rb, `${base} settle/blink t=${t.toFixed(2)}`)
+    }
+    for (const kind of reactions) {
+      rb.react(kind, t)
+      for (let i = 0; i < 18; i++) {
+        t += 1 / 30
+        rb.update(t)
+        assertFaceClean(rb, `${base} + ${kind} step ${i}`)
+      }
+      t += 6
+      rb.attend(t)
+      rb.update(t)
+    }
+  }
+
+  // 4. Sleeping in the dock (falling asleep and fast asleep)
+  const sleeper = makeBuddy(107)
+  sleeper.setFeelings(makeFeelings({ happy: 1 }))
+  sleeper.setRoutine('sleep')
+  for (let t = 0; t <= 4; t += 0.05) {
+    sleeper.update(t)
+    assertFaceClean(sleeper, `sleep dock t=${t.toFixed(2)}`)
+  }
+
+  // 5. Every feeling gesture out in the room
+  for (const kind of BUDDY_GESTURE_KINDS) {
+    const gb = makeBuddy(108)
+    gb.setFeelings(makeFeelings({ [kind]: 0.92, shy: kind === 'shy' ? 0.92 : 0.08 }))
+    gb.visit(2, 0)
+    let t = 0
+    let sawGesture = false
+    for (; t <= 45; t += 0.05) {
+      gb.update(t)
+      if (gb.gesture() === kind) {
+        sawGesture = true
+        assertFaceClean(gb, `gesture ${kind} t=${t.toFixed(2)}`)
+      }
+    }
+    assert.equal(sawGesture, true, `expected gesture ${kind} to run`)
+  }
+})
+
+test('shy gesture leans at most 0.28 rad in total and the lower edge of the shell never goes below the feet', () => {
+  // 1. Shy gesture total lean <= 0.28 rad with resting shy posture out in the room
+  const shyBuddy = makeBuddy(112)
+  shyBuddy.setFeelings(makeFeelings({ shy: 1 }))
+  shyBuddy.visit(2, 0)
+  const shyTorso = part(shyBuddy, 'torso')
+  let t = 0
+  let maxShyLean = 0
+  let sawShyGesture = false
+  for (; t <= 45; t += 0.025) {
+    shyBuddy.update(t)
+    if (shyBuddy.standingAt() === 2 && shyBuddy.gesture() === 'shy') {
+      sawShyGesture = true
+      const lean = Math.acos(Math.cos(shyTorso.rotation.x) * Math.cos(shyTorso.rotation.z))
+      maxShyLean = Math.max(maxShyLean, lean)
+      assert.ok(lean <= 0.28 + 1e-9, `shy gesture total lean ${lean.toFixed(3)} rad exceeded 0.28`)
+      assert.ok(minShellYInFrame(shyBuddy) >= -1e-6, `shy shell went below feet: ${minShellYInFrame(shyBuddy).toFixed(3)}`)
+    }
+  }
+  assert.equal(sawShyGesture, true, 'expected shy gesture to trigger out of dock')
+  assert.ok(maxShyLean > 0.08 && maxShyLean <= 0.28, `unexpected shy lean ${maxShyLean.toFixed(3)}`)
+
+  // 2. Shell lower edge >= 0 for every feeling gesture out in the room
+  for (const kind of BUDDY_GESTURE_KINDS) {
+    const gb = makeBuddy(113)
+    gb.setFeelings(makeFeelings({ [kind]: 1 }))
+    gb.visit(2, 0)
+    let saw = false
+    for (let s = 0; s <= 45; s += 0.05) {
+      gb.update(s)
+      if (gb.standingAt() !== null && gb.gesture() === kind) {
+        saw = true
+        const minY = minShellYInFrame(gb)
+        assert.ok(minY >= -1e-6, `gesture ${kind}: shell lower edge ${minY.toFixed(3)} went below feet`)
+      }
+    }
+    assert.equal(saw, true, `expected ${kind} gesture to run`)
+  }
+
+  // 3. Shell lower edge >= 0 for every pure feeling and 50 random blends out in the room
+  const blendBuddy = makeBuddy(114)
+  blendBuddy.visit(2, 0)
+  let bt = 0
+  for (; bt <= 8; bt += 0.05) {
+    if (blendBuddy.standingAt() === 2) blendBuddy.attend(bt)
+    blendBuddy.update(bt)
+  }
+  blendBuddy.setReducedMotion(true)
+  for (const em of FEELING_EMOTIONS) {
+    blendBuddy.setFeelings(makeFeelings({ [em]: 1 }))
+    assert.ok(minShellYInFrame(blendBuddy) >= -1e-6, `pure ${em}: shell below feet`)
+  }
+  let seed = 424242
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+  for (let i = 0; i < 50; i++) {
+    const raw = FEELING_EMOTIONS.map(() => rnd())
+    const sum = raw.reduce((a, c) => a + c, 0)
+    const probs = {}
+    FEELING_EMOTIONS.forEach((em, idx) => { probs[em] = raw[idx] / sum })
+    blendBuddy.setFeelings(makeFeelings(probs, { valence: rnd() * 2 - 1, arousal: rnd() }))
+    assert.ok(minShellYInFrame(blendBuddy) >= -1e-6, `random blend #${i}: shell below feet`)
+  }
+})
+
+test('in the dock PIP’s body stays still while its face differs clearly for every feeling', () => {
+  const b = makeBuddy(120)
+  b.setRoutine('stay')
+  const torso = part(b, 'torso')
+  const faceSignatures = new Set()
+  let t = 0
+  for (const em of FEELING_EMOTIONS) {
+    b.setFeelings(makeFeelings({ [em]: 1 }))
+    // Let face settle completely in the dock while staying attentive so gestures/blinks don't mask the face.
+    for (let i = 0; i < 120; i++) {
+      t += 1 / 30
+      b.attend(t)
+      b.update(t)
+    }
+    assert.equal(b.docked(), true)
+    assert.ok(Math.abs(torso.rotation.x) < 1e-6 && Math.abs(torso.rotation.z) < 1e-6, `${em}: body tilted in dock`)
+    assert.ok(Math.abs(torso.position.y - 8) < 1e-6, `${em}: body bobbed in dock`)
+    assertFaceClean(b, `dock ${em}`)
+
+    const lidL = part(b, 'lid-l')
+    const cheekL = part(b, 'cheek-l')
+    const blushL = part(b, 'blush-l')
+    const mouth = part(b, 'mouth')
+    const mouthL = part(b, 'mouth-l')
+    const mouthR = part(b, 'mouth-r')
+    const sig = [
+      lidL.visible ? lidL.rotation.z.toFixed(2) : 'off',
+      lidL.visible ? lidL.scale.y.toFixed(1) : '0',
+      cheekL.visible ? '1' : '0',
+      blushL.visible ? '1' : '0',
+      (mouthL.position.y - mouth.position.y).toFixed(1),
+      (mouthR.position.y - mouth.position.y).toFixed(1),
+      mouth.scale.y.toFixed(2),
+    ].join('|')
+    faceSignatures.add(sig)
+  }
+  assert.equal(faceSignatures.size, 6, `all 6 feelings must look distinct in the dock: ${[...faceSignatures]}`)
+})
+
+test('a tilted eyelid leaves no corner of the eye showing above it', () => {
+  for (const kind of ['sulky', 'sad', 'shy']) {
+    const b = makeBuddy(77)
+    b.setFeelings(makeFeelings({ [kind]: 1 }))
+    b.visit(2, 0)
+    for (let t = 0; t < 14; t += 1 / 60) {
+      if (b.standingAt() === 2) b.attend(t)
+      b.update(t)
+    }
+    for (const side of ['l', 'r']) {
+      const eye = part(b, `eye-${side}`)
+      const lid = part(b, `lid-${side}`)
+      const cos = Math.cos(lid.rotation.z)
+      const sin = Math.sin(lid.rotation.z)
+      for (const end of [-1, 1]) {
+        const dx = eye.position.x + end * 4 * eye.scale.x - lid.position.x
+        const dy = eye.position.y + 7 * eye.scale.y - lid.position.y
+        // Seen from the lid's own axes, a top corner is either under the bar or below the line it cuts.
+        const along = dx * cos + dy * sin
+        const up = dy * cos - dx * sin
+        const covered = Math.abs(along) <= lid.scale.x / 2 + 1e-6 && up <= lid.scale.y / 2 + 1e-6
+        const cut = up < -lid.scale.y / 2
+        assert.ok(covered || cut, `${kind} ${side}: corner sticks out (along ${along.toFixed(2)} of ${(lid.scale.x / 2).toFixed(2)}, up ${up.toFixed(2)} of ${(lid.scale.y / 2).toFixed(2)})`)
+      }
+    }
+  }
 })
