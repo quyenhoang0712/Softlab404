@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const root = new URL('../', import.meta.url)
 const { outputFiles } = await build({
-  stdin: { contents: `export * from './src/pip/feelings/feelingsModel'`, resolveDir: root.pathname },
+  stdin: { contents: `export * from './src/pip/feelings/feelingsModel'`, resolveDir: fileURLToPath(root) },
   bundle: true, write: false, format: 'esm', platform: 'node',
 })
 const { createFeelings, FEELING_EMOTIONS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
