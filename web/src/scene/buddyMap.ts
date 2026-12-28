@@ -621,3 +621,65 @@ export function pickHideSpot(
   const kind = pool[Math.floor(rand() * pool.length)] ?? 'plant'
   return hideSpotFor(kind, chairSeat)
 }
+
+// ------------------------------------------------------------------ interactive room props
+
+/** The six room props with dedicated PIP reactions. */
+export type BuddyPropKind = 'turntable' | 'speakers' | 'lamp' | 'plant' | 'porsche' | 'guitar'
+export const BUDDY_PROP_KINDS: readonly BuddyPropKind[] = ['turntable', 'speakers', 'lamp', 'plant', 'porsche', 'guitar']
+
+export interface BuddyPropSpec {
+  kind: BuddyPropKind
+  /** Graph stop PIP approaches before starting the prop interaction. */
+  stop: number
+  /** Optional perch position on the prop itself (e.g. vinyl platter or Porsche roof). */
+  perch?: V3
+  /** World point PIP faces during the interaction. */
+  lookAt: V3
+  /** Duration of the reaction in seconds. */
+  duration: number
+}
+
+const speakerRightWorld = deskToWorld(speakerRight)
+const benchLampWorld = benchToWorld(-0.1, 0.22)
+
+export const BUDDY_PROPS: Record<BuddyPropKind, BuddyPropSpec> = {
+  turntable: {
+    kind: 'turntable',
+    stop: at('shelf-turntable'),
+    perch: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideLower + 0.052, sideBookcasePosition[2]],
+    lookAt: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideLower + 0.05, sideBookcasePosition[2]],
+    duration: 5.2,
+  },
+  speakers: {
+    kind: 'speakers',
+    stop: at('cv-screen'),
+    lookAt: [speakerRightWorld[0], deskHeight + 0.14, speakerRightWorld[2]],
+    duration: 4.8,
+  },
+  lamp: {
+    kind: 'lamp',
+    stop: at('bench-middle'),
+    lookAt: [benchLampWorld[0], bench + 0.22, benchLampWorld[1]],
+    duration: 5.5,
+  },
+  plant: {
+    kind: 'plant',
+    stop: at('plant-west'),
+    lookAt: [floorPlantPosition[0], 0.45, floorPlantPosition[2]],
+    duration: 8.0,
+  },
+  porsche: {
+    kind: 'porsche',
+    stop: at('shelf-porsche'),
+    perch: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideUpper + 0.125, sideBookcasePosition[2]],
+    lookAt: [sideBookcasePosition[0] + 0.6, SHELF_HEIGHTS.sideUpper + 0.12, sideBookcasePosition[2] - 0.1],
+    duration: 5.0,
+  },
+  guitar: {
+    kind: 'guitar',
+    stop: at('bookcase'),
+    lookAt: [guitarPosition[0], 0.55, guitarPosition[2]],
+    duration: 1.5,
+  },
+}

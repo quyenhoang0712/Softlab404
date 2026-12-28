@@ -243,15 +243,18 @@ function SceneContent({
     const id = window.setInterval(() => {
       if (document.hidden) return
       const mood = buddy.mood()
+      const prop = buddy.propActivity()
       const isSleeping = buddy.asleep()
       const isCharging = isSleeping || buddy.docked()
       const act = buddy.activity()
-      const busy = (mood !== null && mood !== 'hiding') || buddy.standingAt() === null || (act !== null && act !== 'dock')
+      const busy = (mood !== null && mood !== 'hiding') || (prop !== null && prop !== 'plant' && prop !== 'lamp') || buddy.standingAt() === null || (act !== null && act !== 'dock')
       const activityRate = mood === 'fleeing' || mood === 'oops' || mood === 'zapped'
         ? 1.6
-        : buddy.standingAt() === null
-          ? 1.15
-          : 1
+        : prop === 'turntable' || prop === 'speakers' || prop === 'porsche'
+          ? 1.35
+          : buddy.standingAt() === null
+            ? 1.15
+            : 1
       onTickEnergy(3, { isSleeping, isCharging, isMoving: buddyLiveRef.current && !isCharging && busy, activityRate })
     }, 3000)
     return () => window.clearInterval(id)
@@ -274,8 +277,15 @@ function SceneContent({
     }
   }, [visible, paused, revealStage, parts, onPipNear])
   useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate, drawSoon })
-  // PIP's mischief: 'pip knock', and now and then on a stroll, the mug or the tape goes over.
-  const mischief = useLabMischief({ parts, pipNow: picking.pipNow, taken: holding && lookAt === 'coffee' ? 'mug' : null, invalidate })
+  // PIP's mischief & prop interactions: knocks, antics, hiding, and per-object reactions.
+  const mischief = useLabMischief({
+    parts,
+    pipNow: picking.pipNow,
+    taken: holding && lookAt === 'coffee' ? 'mug' : null,
+    musicPlaying,
+    onPorscheDrive: () => motion.flashCar(performance.now() / 1000, motionQuery.matches),
+    invalidate,
+  })
   const lastFallenRef = useRef('')
   const { stepReconstruction } = useRoomReconstruction({
     revealStage, reconstructionRef, reconControllerRef, scene, parts, monitor: monitorParts, lights, mood, brightness,

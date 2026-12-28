@@ -3,7 +3,10 @@ import { Model, type V3 } from './geometry'
 import type { PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
-import type { BuddyActivity, BuddyHideKind, BuddyHideSpot, BuddyPath, BuddyPathKind, BuddyStop, BuddyZone } from './buddyMap'
+import {
+  BUDDY_PROPS, hideSpotFor, type BuddyActivity, type BuddyHideKind, type BuddyHideSpot, type BuddyPath, type BuddyPathKind,
+  type BuddyPropKind, type BuddyStop, type BuddyZone,
+} from './buddyMap'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
 
@@ -22,7 +25,7 @@ import { createBuddyFx, type SparkBurst } from './buddyFx'
  */
 const DRAWN_HEIGHT = 74
 
-export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout' | 'grumble'
+export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout' | 'grumble' | 'startle'
 
 export interface DeskBuddy {
   object: T.Group
@@ -77,6 +80,14 @@ export interface DeskBuddy {
   hideBehind(spot: BuddyHideSpot, nowSec: number): boolean
   /** Which object PIP is running behind or hiding behind, or null. */
   hidingSpot(): BuddyHideKind | null
+  /**
+   * Interacts with a specific room prop: sits & spins on the turntable, bounces to the speakers,
+   * nods off beside the lamp, hides behind the plant, test-drives the Porsche, or startles at a
+   * guitar strum.
+   */
+  interactProp(kind: BuddyPropKind, nowSec: number, opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void }): boolean
+  /** The room prop PIP is currently interacting with (or heading to), or null. */
+  propActivity(): BuddyPropKind | null
   /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
   unhide(nowSec: number): void
   /**
@@ -663,6 +674,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let hurry = false
   /** A nap or a shock under way. */
   let antic: Antic | null = null
+  /** A dedicated room-prop interaction (turntable spin, speaker groove, lamp doze, Porsche drive). */
+  let propPlay: {
+    kind: Exclude<BuddyPropKind, 'plant' | 'guitar'>
+    stop: number
+    phase: 'travel' | 'mount' | 'active' | 'dismount'
+    t0: number
+    duration: number
+    from: T.Vector3
+    perch: T.Vector3 | null
+    lookAt: V3
+    spinYaw: number
+    onStart?: (kind: BuddyPropKind, nowSec: number) => void
+  } | null = null
+  let startleUntil = -Infinity
+  let startleYaw: number | null = null
   /** The last few points of interest visited, latest last. */
   let recent: number[] = []
   let strolls = 0
@@ -814,6 +840,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
     if (trip.length) return
+    if (propPlay && propPlay.phase === 'travel' && at === propPlay.stop) {
+      if (propPlay.perch) {
+        propPlay.phase = 'mount'
+        propPlay.t0 = nowSec
+        propPlay.from.copy(pos)
+      } else {
+        propPlay.phase = 'active'
+        propPlay.t0 = nowSec
+        propPlay.spinYaw = heading
+        propPlay.onStart?.(propPlay.kind, nowSec)
+      }
+      play = null
+      nextAction = Infinity
+      return
+    }
     if (hiding && hiding.arrived === null && at === hiding.stop) {
       // In its hiding place (or stepping right behind the cover object): stay peeking until safe.
       if (hiding.spot) {
@@ -963,28 +1004,33 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const isAnnoyed = applyEmotion && !antic && !oops && nowSec < annoyedUntil
     const isPouting = applyEmotion && !antic && !oops && nowSec < poutUntil
     const isGrumbling = applyEmotion && !antic && !oops && nowSec < grumbleUntil
+    const isStartled = applyEmotion && !antic && !oops && nowSec < startleUntil
     const isLowBat = applyEmotion && !antic && !oops && batteryEnergy < LOW_BATTERY && tuck === 0
-    const reactRoll = isTickled
-      ? Math.sin(nowSec * 28) * 0.16 * (1 - tuck)
-      : isGrumbling
-        ? Math.sin(nowSec * 24) * 0.09 * (1 - tuck)
-        : isAnnoyed
-          ? Math.sin(nowSec * 22) * 0.08 * (1 - tuck)
-          : isPouting
-            ? -0.12 * (1 - tuck)
-            : 0
-    const reactPitch = (isAnnoyed || isGrumbling ? 0.11 * (1 - tuck) : isPouting ? 0.1 * (1 - tuck) : 0) + (isLowBat ? 0.07 : 0)
-    const reactAntenna = isTickled
-      ? Math.sin(nowSec * 30) * 0.35
-      : isGrumbling
-        ? -0.22 + Math.sin(nowSec * 26) * 0.14
-        : isAnnoyed
-          ? -0.22
-          : isPouting
-            ? 0.28
-            : isLowBat
-              ? 0.16
+    const reactRoll = isStartled
+      ? Math.sin(nowSec * 42) * 0.12 * (1 - tuck)
+      : isTickled
+        ? Math.sin(nowSec * 28) * 0.16 * (1 - tuck)
+        : isGrumbling
+          ? Math.sin(nowSec * 24) * 0.09 * (1 - tuck)
+          : isAnnoyed
+            ? Math.sin(nowSec * 22) * 0.08 * (1 - tuck)
+            : isPouting
+              ? -0.12 * (1 - tuck)
               : 0
+    const reactPitch = (isStartled ? -0.18 * (1 - tuck) : isAnnoyed || isGrumbling ? 0.11 * (1 - tuck) : isPouting ? 0.1 * (1 - tuck) : 0) + (isLowBat ? 0.07 : 0)
+    const reactAntenna = isStartled
+      ? Math.sin(nowSec * 50) * 0.52
+      : isTickled
+        ? Math.sin(nowSec * 30) * 0.35
+        : isGrumbling
+          ? -0.22 + Math.sin(nowSec * 26) * 0.14
+          : isAnnoyed
+            ? -0.22
+            : isPouting
+              ? 0.28
+              : isLowBat
+                ? 0.16
+                : 0
     const emBob = em
       ? (em.bob + (currentEmotion === 'happy' ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
       : 0
@@ -1024,15 +1070,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
     armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
     const gaze = headYaw * 5
-    const eyeScaleYMult = isTickled ? 0.55 : isGrumbling ? 0.42 : isAnnoyed ? 0.48 : isPouting ? 0.42 : isLowBat ? 0.72 : 1
+    const wideMult = isStartled ? 1.55 : 1
+    const eyeScaleYMult = isStartled ? 1.25 : isTickled ? 0.55 : isGrumbling ? 0.42 : isAnnoyed ? 0.48 : isPouting ? 0.42 : isLowBat ? 0.72 : 1
     eyeL.position.set(-11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
-    eyeL.scale.set(p.wide * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
-    eyeR.scale.set(p.wide * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
+    eyeL.scale.set(p.wide * wideMult * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
+    eyeR.scale.set(p.wide * wideMult * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
     mouth.position.set(gaze * 0.5, isAnnoyed || isPouting || isGrumbling ? 16.8 : em ? em.mouthY : 17.5, 22.6)
     mouth.scale.set(
-      isGrumbling ? 1.35 : isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
-      isGrumbling ? 0.58 : isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
+      isStartled ? 0.75 : isGrumbling ? 1.35 : isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
+      isStartled ? 1.65 : isGrumbling ? 0.58 : isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
       1,
     )
     lie(p.side, p.back)
@@ -1106,7 +1153,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         }
       }
     }
-    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && nowSec >= attentionUntil
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && nowSec >= attentionUntil
     if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
@@ -1130,6 +1177,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
     // At a stop PIP faces the user; on the way it faces where it is going.
     let facing = at === 0 ? homeYaw : at !== null ? (stops[at].yaw ?? viewYaw) : viewYaw
+    if (startleYaw !== null) {
+      if (nowSec >= startleUntil) startleYaw = null
+      else if (!leg && at !== 0) facing = startleYaw
+    }
     if (attentionYaw !== null) {
       // Out of the dock, PIP looks at whoever is pointing at it.
       if (nowSec >= attentionUntil) attentionYaw = null
@@ -1248,6 +1299,113 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       rise = step.rise ?? 0
       perched = step.ground
       mischiefPose = step.pose
+      active = true
+    } else if (propPlay && propPlay.phase !== 'travel' && !leg) {
+      const pp = propPlay
+      const s = nowSec - pp.t0
+      if (pp.phase === 'mount' && pp.perch) {
+        const k = Math.min(1, s / 0.42)
+        pos.lerpVectors(pp.from, pp.perch, k)
+        pos.y += 4 * 0.08 * k * (1 - k)
+        air = Math.sin(Math.PI * k)
+        facing = Math.atan2(pp.perch.x - pp.from.x, pp.perch.z - pp.from.z)
+        perched = pp.perch.y
+        if (k >= 1) {
+          pos.copy(pp.perch)
+          pp.phase = 'active'
+          pp.t0 = nowSec
+          pp.spinYaw = heading
+          pp.onStart?.(pp.kind, nowSec)
+        }
+      } else if (pp.phase === 'active') {
+        const k = Math.max(0, Math.min(1, s / 0.35, (pp.duration - s) / 0.35))
+        if (pp.kind === 'turntable' && pp.perch) {
+          // Sitting on the spinning vinyl platter: rotates smoothly with the record, arms balancing.
+          pos.copy(pp.perch)
+          perched = pp.perch.y
+          pp.spinYaw = (pp.spinYaw - dt * 3.49) % (Math.PI * 2)
+          heading = pp.spinYaw
+          facing = pp.spinYaw
+          crouch = 0.46 * k
+          mischiefPose = {
+            ...STILL,
+            roll: Math.sin(s * 5.2) * 0.14 * k,
+            pitch: -0.06 * k,
+            arms: Math.sin(s * 6.5) * 0.38 * k,
+            antenna: Math.sin(s * 12) * 0.32 * k,
+            wide: 1.15,
+          }
+        } else if (pp.kind === 'speakers') {
+          // Grooving enthusiastically beside the speakers: lively beat bounce, swinging arms, happy head nod.
+          const beat = Math.abs(Math.sin(Math.PI * s * 2.4))
+          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
+          mischiefPose = {
+            ...STILL,
+            lift: 0.016 * beat * k,
+            bob: -1.8 * (1 - beat) * k,
+            roll: Math.sin(Math.PI * s * 1.2) * 0.2 * k,
+            pitch: -0.08 * beat * k,
+            arms: Math.sin(Math.PI * s * 2.4) * 0.72 * k,
+            antenna: Math.sin(Math.PI * s * 2.4) * 0.36 * k,
+          }
+        } else if (pp.kind === 'lamp') {
+          // Nodding off under the warm lamp: slow heavy droop followed by sleepy head-bob recovery.
+          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
+          const cycle = (s % 2.2) / 2.2
+          const droop = cycle < 0.78 ? smoothstep(cycle / 0.78) : 1 - smoothstep((cycle - 0.78) / 0.22)
+          crouch = 0.32 * k
+          mischiefPose = {
+            ...STILL,
+            pitch: (0.1 + 0.34 * droop) * k,
+            roll: 0.09 * droop * k,
+            bob: (-1.4 - 1.2 * droop) * k,
+            eyes: Math.max(0.06, 0.55 - 0.49 * droop),
+            calm: k,
+            antenna: (0.28 + 0.25 * droop) * k,
+          }
+        } else if (pp.kind === 'porsche' && pp.perch) {
+          // Test-driving the Porsche 911: seated racing lean, steering wheel grip, steering side-to-side, engine rev bob.
+          pos.copy(pp.perch)
+          perched = pp.perch.y
+          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
+          const steer = Math.sin(s * 5.6)
+          crouch = 0.42 * k
+          mischiefPose = {
+            ...STILL,
+            pitch: 0.22 * k,
+            roll: steer * 0.22 * k,
+            bob: Math.sin(s * 34) * 0.45 * k,
+            reach: 1.45 * k,
+            arms: steer * 0.28 * k,
+            antenna: -0.25 * k + Math.sin(s * 24) * 0.14 * k,
+            wide: 1.18,
+          }
+        }
+        if (s >= pp.duration) {
+          if (pp.perch) {
+            pp.phase = 'dismount'
+            pp.t0 = nowSec
+            pp.from.copy(pos)
+          } else {
+            propPlay = null
+            nextAction = nowSec + 1.2
+          }
+        }
+      } else if (pp.phase === 'dismount') {
+        const back = new T.Vector3(...stops[pp.stop].at)
+        const k = Math.min(1, s / 0.42)
+        pos.lerpVectors(pp.from, back, k)
+        pos.y += 4 * 0.08 * k * (1 - k)
+        air = Math.sin(Math.PI * k)
+        facing = Math.atan2(back.x - pp.from.x, back.z - pp.from.z)
+        if (k >= 1) {
+          pos.copy(back)
+          at = pp.stop
+          stranded = null
+          propPlay = null
+          nextAction = nowSec + 1.2
+        }
+      }
       active = true
     } else if (oops && !leg) {
       const step = mischiefStep(nowSec, dt)
@@ -1375,7 +1533,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       active = true
     }
 
-    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil) active = true
+    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil || nowSec < startleUntil) active = true
     eyeOpen = Math.min(eyeOpen, played.eyes)
     pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played, ground: perched })
     drawFx(nowSec)
@@ -1446,6 +1604,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     if (routine === 'sleep' || routine === 'away') return
+    if (kind === 'startle') {
+      startleUntil = nowSec + 1.45
+      startleYaw = faceYaw ?? Math.atan2(BUDDY_PROPS.guitar.lookAt[0] - pos.x, BUDDY_PROPS.guitar.lookAt[2] - pos.z)
+      if (leg?.phase !== 'air' && leg?.phase !== 'land') hopStart = nowSec
+      return
+    }
     if (kind === 'grumble' || (isChargingDocked() && kind !== 'hover')) {
       grumbleUntil = nowSec + 1.6
       attentionUntil = Math.max(attentionUntil, nowSec + 1.8)
@@ -1491,7 +1655,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function rest() {
-    tickleUntil = annoyedUntil = poutUntil = grumbleUntil = -Infinity
+    tickleUntil = annoyedUntil = poutUntil = grumbleUntil = startleUntil = -Infinity
+    startleYaw = null
     dropMischief()
     antic = null
     fx.hide()
@@ -1686,17 +1851,83 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (hid) hopStart = nowSec
   }
 
+  function interactProp(kind: BuddyPropKind, nowSec: number, opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void }) {
+    if (routine === 'sleep' || routine === 'away') return false
+    if (kind === 'guitar') {
+      react('startle', nowSec)
+      opts?.onStart?.('guitar', nowSec)
+      return true
+    }
+    if (kind === 'plant') {
+      const ok = hideBehind(hideSpotFor('plant'), nowSec)
+      if (ok) opts?.onStart?.('plant', nowSec)
+      return ok
+    }
+    if (antic || (leg && (leg.phase === 'air' || leg.phase === 'land'))) return false
+    const spec = BUDDY_PROPS[kind]
+    if (!spec || spec.stop < 0 || spec.stop >= stops.length) return false
+    dropMischief()
+    if (leg) {
+      stranded = leg.path
+      leg = null
+      at = null
+    }
+    play = null
+    trip = []
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    nextAction = Infinity
+    propPlay = {
+      kind,
+      stop: spec.stop,
+      phase: 'travel',
+      t0: nowSec,
+      duration: spec.duration,
+      from: pos.clone(),
+      perch: spec.perch ? new T.Vector3(...spec.perch) : null,
+      lookAt: spec.lookAt,
+      spinYaw: heading,
+      onStart: opts?.onStart,
+    }
+    if (at === spec.stop) {
+      if (propPlay.perch) {
+        propPlay.phase = 'mount'
+        propPlay.from.copy(pos)
+      } else {
+        propPlay.phase = 'active'
+        propPlay.onStart?.(kind, nowSec)
+      }
+    } else {
+      if (at === 0) hopStart = nowSec
+      planTrip(spec.stop)
+      if (!trip.length) {
+        propPlay.phase = propPlay.perch ? 'mount' : 'active'
+        propPlay.from.copy(pos)
+        if (!propPlay.perch) propPlay.onStart?.(kind, nowSec)
+      }
+    }
+    return true
+  }
+
   /** Whatever the user, the dock or a visit asks of PIP, mischief stops for it. */
   function dropMischief() {
-    if (oops || hiding) nextAction = 0
+    if (oops || hiding || propPlay) nextAction = 0
     if (hiding?.spot && (hiding.tuckPhase === 'in' || hiding.tuckPhase === 'peek' || hiding.tuckPhase === 'out')) {
       // Return cleanly to the nearest stop so PIP never strands behind an obstacle.
       pos.set(...stops[hiding.stop].at)
       at = hiding.stop
       stranded = null
     }
+    if (propPlay && propPlay.phase !== 'travel') {
+      pos.set(...stops[propPlay.stop].at)
+      at = propPlay.stop
+      stranded = null
+    }
     oops = null
     hiding = null
+    propPlay = null
     hurry = false
   }
 
@@ -2095,6 +2326,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
   function drawFx(nowSec: number) {
     const a = antic
+    if (!a && propPlay?.kind === 'lamp' && propPlay.phase === 'active') {
+      fxShown = true
+      root.updateWorldMatrix(true, true)
+      fx.zzz(inParent(torso, [0, 62, 0], fxAt.head), nowSec - propPlay.t0)
+      return
+    }
     if (!a && dozing !== null) {
       fxShown = true
       root.updateWorldMatrix(true, true)
@@ -2209,11 +2446,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
   }
 
+  const nowSecStartled = () => last >= 0 && last < startleUntil
+
   rest()
   return {
-    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, unhide, nap, zap, wake,
+    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, interactProp, unhide, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
     hidingSpot: () => hiding?.spot?.kind ?? null,
+    propActivity: () => (propPlay ? propPlay.kind : nowSecStartled() ? 'guitar' : hiding?.spot?.kind === 'plant' ? 'plant' : null),
     asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
     setRoutine,
     routine: () => routine,

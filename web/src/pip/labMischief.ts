@@ -13,6 +13,8 @@ export type MischiefItem = 'mug' | 'tape'
 export type PipAntic = 'nap' | 'zap'
 /** Room objects PIP can run behind and peek out from. */
 export type PipHideKind = 'shelf' | 'chair' | 'curtain' | 'plant'
+/** Room props with dedicated PIP reactions. */
+export type PipPropKind = 'turntable' | 'speakers' | 'lamp' | 'plant' | 'porsche' | 'guitar'
 
 export type KnockAnswer =
   /** The room took it: PIP heads over (the room may be paused: it goes once the room is live). */
@@ -31,6 +33,8 @@ export type MischiefEvent =
   | { kind: 'hide'; spot: PipHideKind; source: 'command' | 'stroll' }
   /** Discovered while hiding behind an object. */
   | { kind: 'found'; spot: PipHideKind }
+  /** Dedicated interaction with a room prop (turntable, speakers, lamp, plant, porsche, guitar). */
+  | { kind: 'prop'; prop: PipPropKind; source: 'command' | 'stroll' | 'trigger' }
 
 interface RoomEnd {
   knock: (item?: MischiefItem) => void
@@ -38,6 +42,7 @@ interface RoomEnd {
   antic: (kind: PipAntic, untilWoken?: boolean) => void
   wake: () => void
   hide?: (spot?: PipHideKind) => void
+  prop?: (kind: PipPropKind, source?: 'command' | 'stroll' | 'trigger') => void
 }
 
 let room: RoomEnd | null = null
@@ -71,6 +76,14 @@ export function requestHide(spot?: PipHideKind): KnockAnswer {
   if (prefersStill()) return 'still'
   if (!room?.hide) return 'away'
   room.hide(spot)
+  return 'queued'
+}
+
+/** Asks 3D PIP to interact with a room prop (turntable, speakers, lamp, plant, porsche, guitar). */
+export function requestProp(kind: PipPropKind, source: 'command' | 'stroll' | 'trigger' = 'trigger'): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room?.prop) return 'away'
+  room.prop(kind, source)
   return 'queued'
 }
 

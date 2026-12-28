@@ -27,7 +27,7 @@ import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
   getPipPresence,
@@ -667,6 +667,46 @@ function VisionRoomShell({
       )
       return
     }
+    if (event.kind === 'prop') {
+      const propLines = {
+        turntable: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Ối trời ngồi lên đĩa than quay vòng vòng, chóng mặt mà đã ghê!',
+          en: 'Whoa, riding the spinning vinyl—dizzy but totally worth it!',
+        },
+        speakers: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Loa đập sung quá, để tui nhún theo nhịp cho nóng phòng!',
+          en: 'Speakers are pumping—bouncing right along to the beat!',
+        },
+        lamp: {
+          mood: 'tired' as PipMoodId,
+          vi: 'Đèn ấm quá… mắt tui cứ díp lại, ngủ gật cạnh đèn xíu nha…',
+          en: 'Warm lamp glow… nodding off right beside it for a sec…',
+        },
+        plant: {
+          mood: 'curious' as PipMoodId,
+          vi: 'Tui núp sau chậu cây lưỡi hổ đây, hóa trang thành lá luôn!',
+          en: 'Ducked behind the snake plant—leaf camouflage activated!',
+        },
+        porsche: {
+          mood: 'happy' as PipMoodId,
+          vi: 'Vroom vroom! Tui lái thử con Porsche 911 xíu, bám chắc nha!',
+          en: 'Vroom vroom! Taking this Porsche 911 for a quick spin—hold tight!',
+        },
+        guitar: {
+          mood: 'curious' as PipMoodId,
+          vi: 'Á á giật cả mình! Bạn gảy đàn bất ngờ rung hết ăng-ten tui rồi!',
+          en: 'Whoa, you startled me! That guitar strum rattled my antenna!',
+        },
+      } as const
+      const entry = propLines[event.prop]
+      emitPipSequence(
+        { lineId: `prop_${event.prop}`, mood: entry.mood, style: 'tease', lines: [vi ? entry.vi : entry.en] },
+        { urgent: true },
+      )
+      return
+    }
     if (event.kind === 'found') {
       emitPipSequence(
         {
@@ -741,9 +781,20 @@ function VisionRoomShell({
     }
     if (id === 'electric-guitar') {
       strumGuitar()
+      requestProp('guitar', 'trigger')
       // Said once the camera is back in the room.
       const brag = GUITAR_BRAGS[strumsRef.current++ % GUITAR_BRAGS.length]
       heldLineRef.current = { lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }
+    } else if (id === 'porsche-911' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('porsche', 'trigger')
+    } else if (id === 'speakers' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('speakers', 'trigger')
+    } else if (id === 'snake-plant' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('plant', 'trigger')
+    } else if ((id === 'bench-lamp' || id === 'lighting_lamp') && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('lamp', 'trigger')
+    } else if (id === 'turntable' && !reducedMotion && pipActsAlone(getPipPresence())) {
+      requestProp('turntable', 'trigger')
     }
     // What the click does in the room; most objects then open their popup, or bring the camera up to them; the door leads out.
     const reaction = sceneReact.current?.(id) ?? null
@@ -782,7 +833,7 @@ function VisionRoomShell({
       showRoomToast(reactionToast(reaction, vi))
     }
     showObject(id)
-  }, [lang, showRoomToast, showObject])
+  }, [lang, reducedMotion, showRoomToast, showObject])
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)

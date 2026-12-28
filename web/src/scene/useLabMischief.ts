@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, type MischiefItem, type PipAntic, type PipHideKind } from '../pip/labMischief'
+import { attachRoom, reportMischief, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
 import { getPipMood } from '../pip/moodBridge'
-import { BUDDY_ZAP, hideSpotFor, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
+import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import type { createMendFx } from './mendFx'
@@ -24,6 +24,7 @@ export const COMMAND_KNOCK_WITHIN = 90
 export const NAP_CHANCE = 0.35
 export const ZAP_CHANCE = 0.3
 export const HIDE_CHANCE = 0.14
+export const PROP_CHANCE = 0.25
 export const ANTIC_COOLDOWN = 150
 export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
@@ -114,6 +115,10 @@ interface Options {
   pipNow: () => number
   /** What the visitor holds in their hand: PIP cannot knock it over. */
   taken: KnockItem | null
+  /** Whether music is currently playing (boosts turntable/speakers prop reactions). */
+  musicPlaying?: boolean
+  /** Optional room callback when PIP test-drives the Porsche (flashes headlights). */
+  onPorscheDrive?: () => void
   invalidate: () => void
 }
 
@@ -124,19 +129,24 @@ interface Options {
  * on PIP's clock, so a workspace or the monitor freezes it with PIP; the reconstruction and reduced
  * motion stand everything back up at once, and send PIP home.
  */
-export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
+export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onPorscheDrive, invalidate }: Options) {
   const { buddy } = parts
   // PIP's swipe lands a moment after it is planned: by then the mug may be gone.
   const takenRef = useRef(taken)
   takenRef.current = taken
+  const musicRef = useRef(musicPlaying)
+  musicRef.current = musicPlaying
+  const porscheRef = useRef(onPorscheDrive)
+  porscheRef.current = onPorscheDrive
   const outbox = useRef<{
     knock: (KnockItem | undefined)[]
     right: (KnockItem | undefined)[]
     antic: Omit<PendingAntic, 'until'>[]
     wake: number
     hide: (PipHideKind | undefined)[]
+    prop: { kind: PipPropKind; source: 'command' | 'stroll' | 'trigger' }[]
   }>({
-    knock: [], right: [], antic: [], wake: 0, hide: [],
+    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [],
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
@@ -149,8 +159,9 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
     antic: null as PendingAntic | null,
     previous: buddy.standingAt(),
     lastStroll: -Infinity,
-    last: { nap: -Infinity, zap: -Infinity, hide: -Infinity, any: -Infinity },
+    last: { nap: -Infinity, zap: -Infinity, hide: -Infinity, prop: -Infinity, any: -Infinity },
     lastHideSpot: null as PipHideKind | null,
+    lastProp: null as PipPropKind | null,
   })
 
   useEffect(() => attachRoom({
@@ -159,6 +170,7 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
     antic: (kind, untilWoken = false) => { outbox.current.antic.push({ kind, untilWoken }); invalidate() },
     wake: () => { outbox.current.wake++; invalidate() },
     hide: (spot?: PipHideKind) => { outbox.current.hide.push(spot); invalidate() },
+    prop: (kind, source = 'trigger') => { outbox.current.prop.push({ kind, source }); invalidate() },
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
@@ -187,6 +199,7 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
       outbox.current.antic.length = 0
       outbox.current.wake = 0
       outbox.current.hide.length = 0
+      outbox.current.prop.length = 0
       s.previous = buddy.standingAt()
       if (knocks.down().length === 0) return false
       knocks.update(pipNow(), true)
@@ -218,6 +231,18 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
         s.last.hide = s.last.any = now
         s.lastHideSpot = spot.kind
         reportMischief({ kind: 'hide', spot: spot.kind, source: 'command' })
+      }
+    }
+    for (const asked of outbox.current.prop.splice(0)) {
+      const ok = buddy.interactProp(asked.kind, now, {
+        onStart: kind => {
+          if (kind === 'porsche') porscheRef.current?.()
+          reportMischief({ kind: 'prop', prop: kind, source: asked.source })
+        },
+      })
+      if (ok) {
+        s.last.prop = s.last.any = now
+        s.lastProp = asked.kind
       }
     }
     if (outbox.current.wake) {
@@ -270,16 +295,34 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
           standing !== previous &&
           standing !== 0 &&
           !buddy.battery().mustCharge &&
-          now - s.last.any >= MISCHIEF_GAP &&
-          now - s.last.hide >= ANTIC_COOLDOWN &&
-          Math.random() < HIDE_CHANCE
+          now - s.last.any >= MISCHIEF_GAP
         ) {
-          const seat = parts.chairSeat?.() ?? null
-          const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
-          if (buddy.hideBehind(spot, now)) {
-            s.last.hide = s.last.any = now
-            s.lastHideSpot = spot.kind
-            reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' })
+          // Spontaneous per-object prop interactions when PIP strolls up to a prop's stop.
+          const propAtStop: PipPropKind | null =
+            standing === BUDDY_PROPS.turntable.stop && musicRef.current ? 'turntable'
+              : standing === BUDDY_PROPS.speakers.stop && musicRef.current ? 'speakers'
+                : standing === BUDDY_PROPS.porsche.stop ? 'porsche'
+                  : standing === BUDDY_PROPS.lamp.stop ? 'lamp'
+                    : standing === BUDDY_PROPS.plant.stop ? 'plant'
+                      : null
+          if (propAtStop && propAtStop !== s.lastProp && now - s.last.prop >= ANTIC_COOLDOWN * 0.6 && Math.random() < PROP_CHANCE) {
+            if (buddy.interactProp(propAtStop, now, {
+              onStart: k => {
+                if (k === 'porsche') porscheRef.current?.()
+                reportMischief({ kind: 'prop', prop: k, source: 'stroll' })
+              },
+            })) {
+              s.last.prop = s.last.any = now
+              s.lastProp = propAtStop
+            }
+          } else if (now - s.last.hide >= ANTIC_COOLDOWN && Math.random() < HIDE_CHANCE) {
+            const seat = parts.chairSeat?.() ?? null
+            const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
+            if (buddy.hideBehind(spot, now)) {
+              s.last.hide = s.last.any = now
+              s.lastHideSpot = spot.kind
+              reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' })
+            }
           }
         }
       }
