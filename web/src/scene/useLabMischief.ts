@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, type MischiefItem, type PipAntic } from '../pip/labMischief'
+import { attachRoom, reportMischief, type MischiefItem, type PipAntic, type PipHideKind } from '../pip/labMischief'
 import { getPipMood } from '../pip/moodBridge'
-import { BUDDY_ZAP, NAP_STOP, NAP_STOPS, napSpot } from './buddyMap'
+import { BUDDY_ZAP, hideSpotFor, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import type { createMendFx } from './mendFx'
@@ -23,6 +23,7 @@ export const COMMAND_KNOCK_WITHIN = 90
  */
 export const NAP_CHANCE = 0.35
 export const ZAP_CHANCE = 0.3
+export const HIDE_CHANCE = 0.14
 export const ANTIC_COOLDOWN = 150
 export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
@@ -128,8 +129,14 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
   // PIP's swipe lands a moment after it is planned: by then the mug may be gone.
   const takenRef = useRef(taken)
   takenRef.current = taken
-  const outbox = useRef<{ knock: (KnockItem | undefined)[]; right: (KnockItem | undefined)[]; antic: Omit<PendingAntic, 'until'>[]; wake: number }>({
-    knock: [], right: [], antic: [], wake: 0,
+  const outbox = useRef<{
+    knock: (KnockItem | undefined)[]
+    right: (KnockItem | undefined)[]
+    antic: Omit<PendingAntic, 'until'>[]
+    wake: number
+    hide: (PipHideKind | undefined)[]
+  }>({
+    knock: [], right: [], antic: [], wake: 0, hide: [],
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
@@ -142,7 +149,8 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
     antic: null as PendingAntic | null,
     previous: buddy.standingAt(),
     lastStroll: -Infinity,
-    last: { nap: -Infinity, zap: -Infinity, any: -Infinity },
+    last: { nap: -Infinity, zap: -Infinity, hide: -Infinity, any: -Infinity },
+    lastHideSpot: null as PipHideKind | null,
   })
 
   useEffect(() => attachRoom({
@@ -150,6 +158,7 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
     right: (item?: MischiefItem) => { outbox.current.right.push(item); invalidate() },
     antic: (kind, untilWoken = false) => { outbox.current.antic.push({ kind, untilWoken }); invalidate() },
     wake: () => { outbox.current.wake++; invalidate() },
+    hide: (spot?: PipHideKind) => { outbox.current.hide.push(spot); invalidate() },
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
@@ -177,6 +186,7 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
       outbox.current.right.length = 0
       outbox.current.antic.length = 0
       outbox.current.wake = 0
+      outbox.current.hide.length = 0
       s.previous = buddy.standingAt()
       if (knocks.down().length === 0) return false
       knocks.update(pipNow(), true)
@@ -201,6 +211,15 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
       if (item && canFall(item)) s.pending = { item, until: null }
     }
     for (const asked of outbox.current.antic.splice(0)) s.antic = { ...asked, until: null }
+    for (const asked of outbox.current.hide.splice(0)) {
+      const seat = parts.chairSeat?.() ?? null
+      const spot = asked ? hideSpotFor(asked, seat) : pickHideSpot(Math.random, seat, s.lastHideSpot)
+      if (buddy.hideBehind(spot, now)) {
+        s.last.hide = s.last.any = now
+        s.lastHideSpot = spot.kind
+        reportMischief({ kind: 'hide', spot: spot.kind, source: 'command' })
+      }
+    }
     if (outbox.current.wake) {
       outbox.current.wake = 0
       buddy.wake(now)
@@ -245,13 +264,31 @@ export function useLabMischief({ parts, pipNow, taken, invalidate }: Options) {
         const anticRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / anticBoost))
         const kind = planAntic({ standing, previous, now, last: s.last, roll: anticRoll })
         if (kind) runAntic(kind, 'stroll', now)
+        else if (
+          strolling &&
+          standing !== null &&
+          standing !== previous &&
+          standing !== 0 &&
+          !buddy.battery().mustCharge &&
+          now - s.last.any >= MISCHIEF_GAP &&
+          now - s.last.hide >= ANTIC_COOLDOWN &&
+          Math.random() < HIDE_CHANCE
+        ) {
+          const seat = parts.chairSeat?.() ?? null
+          const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
+          if (buddy.hideBehind(spot, now)) {
+            s.last.hide = s.last.any = now
+            s.lastHideSpot = spot.kind
+            reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' })
+          }
+        }
       }
     }
     const busy = knocks.update(now)
     showMending(now)
-    // All stood back up: PIP can come out of hiding.
+    // All stood back up: PIP can come out of knock-over hiding (not object hide-and-peek).
     const mood = buddy.mood()
-    if ((mood === 'fleeing' || mood === 'hiding') && knocks.down().length === 0) buddy.unhide(now)
+    if ((mood === 'fleeing' || mood === 'hiding') && !buddy.hidingSpot() && knocks.down().length === 0) buddy.unhide(now)
     return busy
   }
 

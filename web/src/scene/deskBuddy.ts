@@ -3,7 +3,7 @@ import { Model, type V3 } from './geometry'
 import type { PipMoodId } from '../pip/autonomy/emotionEngine'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
-import type { BuddyActivity, BuddyPath, BuddyPathKind, BuddyStop, BuddyZone } from './buddyMap'
+import type { BuddyActivity, BuddyHideKind, BuddyHideSpot, BuddyPath, BuddyPathKind, BuddyStop, BuddyZone } from './buddyMap'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
 
@@ -69,6 +69,14 @@ export interface DeskBuddy {
    * way somewhere, or for no such stop.
    */
   mischief(plan: BuddyMischief, nowSec: number): boolean
+  /**
+   * Runs behind a room object (shelf, chair, curtain, or plant), tucks its body down behind cover,
+   * and peeks only its head out to watch the visitor until `unhide` (or timeout). Never hides in
+   * the centre of the screen.
+   */
+  hideBehind(spot: BuddyHideSpot, nowSec: number): boolean
+  /** Which object PIP is running behind or hiding behind, or null. */
+  hidingSpot(): BuddyHideKind | null
   /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
   unhide(nowSec: number): void
   /**
@@ -641,8 +649,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     plan: BuddyMischief; phase: 'approach' | 'swipe' | 'startle' | 'cover' | 'glance'; t0: number
     bumped: boolean; travelled: number; from: T.Vector3; away: T.Vector3
   } | null = null
-  /** Off to hide, or hiding (since `arrived`), from the thing at `target`. */
-  let hiding: { stop: number; target: V3; arrived: number | null; until: number } | null = null
+  /** Off to hide, or hiding (since `arrived`), from `target` or tucked behind a `spot` object. */
+  let hiding: {
+    stop: number
+    target: V3
+    arrived: number | null
+    until: number
+    spot?: BuddyHideSpot
+    tuckPhase?: 'in' | 'peek' | 'out'
+    tuckBase?: T.Vector3
+  } | null = null
   /** Running, not walking. */
   let hurry = false
   /** A nap or a shock under way. */
@@ -795,8 +811,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     if (trip.length) return
     if (hiding && hiding.arrived === null && at === hiding.stop) {
-      // In its hiding place: it stays, peeking out, until it is safe.
-      hiding.arrived = nowSec
+      // In its hiding place (or stepping right behind the cover object): stay peeking until safe.
+      if (hiding.spot) {
+        hiding.tuckPhase = 'in'
+        hiding.tuckBase = new T.Vector3(...hiding.spot.at)
+      } else {
+        hiding.arrived = nowSec
+      }
       hurry = false
       play = null
       nextAction = Infinity
@@ -1041,10 +1062,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // Hidden long enough with nobody making it safe: out it comes.
     if (hiding && !antic && nowSec >= hiding.until) unhide(nowSec)
     // Stopped on its way to hide (the user had its attention): off again, running.
-    if (hiding && hiding.arrived === null && !oops && !leg && !trip.length && nowSec >= attentionUntil) {
+    if (hiding && hiding.arrived === null && hiding.tuckPhase !== 'in' && hiding.tuckPhase !== 'out' && !oops && !leg && !trip.length && nowSec >= attentionUntil) {
       hurry = true
       planTrip(hiding.stop)
-      if (!trip.length) hiding.arrived = nowSec
+      if (!trip.length) {
+        if (hiding.spot) {
+          hiding.tuckPhase = 'in'
+          hiding.tuckBase = new T.Vector3(...hiding.spot.at)
+        } else {
+          hiding.arrived = nowSec
+        }
+      }
     }
     // Critically low battery (<10%): automatically return to dock and stay charging until 100% full.
     if (mustChargeFull && routine === 'free') {
@@ -1220,15 +1248,68 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       stepping = step.stepping
       mischiefPose = step.pose
       active = true
+    } else if (hiding && hiding.tuckPhase === 'in' && hiding.tuckBase && !leg) {
+      // Stepping snugly behind the cover object (shelf, chair, curtain, or plant).
+      const w = walkToward(hiding.tuckBase, dt)
+      facing = w.facing
+      stepping = w.stepping
+      crouch = 0.28
+      if (w.there) {
+        pos.copy(hiding.tuckBase)
+        hiding.tuckPhase = 'peek'
+        hiding.arrived = nowSec
+      }
+      active = true
+    } else if (hiding && hiding.tuckPhase === 'out' && !leg) {
+      // Stepping back out from behind the cover object to its graph stop.
+      const backTo = new T.Vector3(...stops[hiding.stop].at)
+      const w = walkToward(backTo, dt)
+      facing = w.facing
+      stepping = w.stepping
+      if (w.there) {
+        pos.copy(backTo)
+        at = hiding.stop
+        stranded = null
+        hiding = null
+        hurry = false
+        headTarget = 0
+        nextAction = nowSec + 1.0
+      }
+      active = true
     } else if (hiding && hiding.arrived !== null && !leg) {
-      // Crouched in its hiding place, hands up by its face, peeking out at what it did, trembling.
       const t = nowSec - hiding.arrived
       const k = Math.min(1, t / 0.4)
-      const [tx, , tz] = hiding.target
-      facing = Math.atan2(tx - pos.x, tz - pos.z)
-      crouch = Math.max(crouch, 0.55 * k)
-      headTarget = Math.sin(t * 1.3) * 0.45
-      mischiefPose = { ...STILL, reach: 1.1 * k, eyes: 0.5 + 0.15 * Math.max(0, Math.sin(t * 1.3)), roll: Math.sin(t * 31) * 0.025 * k, pitch: -0.05 * k }
+      if (hiding.spot && hiding.tuckBase) {
+        // Tucked behind the object, crouched low so its body stays hidden, periodically leaning
+        // just its head & wide eyes out past the edge to peek at the visitor.
+        const peekWave = smoothstep(Math.max(0, Math.sin(t * 1.45 - 0.35)))
+        const peek = peekWave * k
+        const [ox, , oz] = hiding.spot.peekOffset
+        pos.x = hiding.tuckBase.x + ox * peek
+        pos.z = hiding.tuckBase.z + oz * peek
+        pos.y = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, hiding.tuckBase.y + 0.02)
+        facing = attentionYaw ?? hiding.spot.peekYaw
+        // Deep crouch when ducked behind cover, slight rise so only the head peeks past the edge.
+        crouch = Math.max(crouch, (0.85 - 0.32 * peek) * k)
+        headTarget = Math.sin(t * 1.6) * 0.35 * peek
+        mischiefPose = {
+          ...STILL,
+          bob: (-4.5 + 2.2 * peek) * k,
+          roll: 0.24 * peek + Math.sin(t * 24) * 0.015 * k,
+          pitch: (-0.08 + 0.14 * (1 - peek)) * k,
+          reach: (0.95 - 0.35 * peek) * k,
+          eyes: 0.55 + 0.45 * peek,
+          wide: 1 + 0.22 * peek,
+          antenna: Math.sin(t * 7) * 0.16 * peek,
+        }
+      } else {
+        // Crouched in its hiding place, hands up by its face, peeking out at what it did, trembling.
+        const [tx, , tz] = hiding.target
+        facing = Math.atan2(tx - pos.x, tz - pos.z)
+        crouch = Math.max(crouch, 0.55 * k)
+        headTarget = Math.sin(t * 1.3) * 0.45
+        mischiefPose = { ...STILL, reach: 1.1 * k, eyes: 0.5 + 0.15 * Math.max(0, Math.sin(t * 1.3)), roll: Math.sin(t * 31) * 0.025 * k, pitch: -0.05 * k }
+      }
       active = true
     }
 
@@ -1537,9 +1618,58 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return true
   }
 
+  function hideBehind(spot: BuddyHideSpot, nowSec: number) {
+    if (antic || routine === 'sleep' || routine === 'away') return false
+    if (!Number.isInteger(spot.stop) || spot.stop < 0 || spot.stop >= stops.length) return false
+    if (leg && (leg.phase === 'air' || leg.phase === 'land')) return false
+    if (leg) {
+      stranded = leg.path
+      leg = null
+      at = null
+    }
+    oops = null
+    play = null
+    trip = []
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    nextAction = Infinity
+    hiding = {
+      stop: spot.stop,
+      target: spot.cover,
+      arrived: null,
+      until: nowSec + HIDE_MAX,
+      spot,
+    }
+    hurry = true
+    if (at === spot.stop) {
+      hiding.tuckPhase = 'in'
+      hiding.tuckBase = new T.Vector3(...spot.at)
+      hurry = false
+    } else {
+      planTrip(spot.stop)
+      if (!trip.length) {
+        hiding.tuckPhase = 'in'
+        hiding.tuckBase = new T.Vector3(...spot.at)
+        hurry = false
+      }
+    }
+    return true
+  }
+
   function unhide(nowSec: number) {
     if (!hiding) return
     const hid = hiding.arrived !== null
+    if (hiding.spot && (hiding.tuckPhase === 'in' || hiding.tuckPhase === 'peek')) {
+      // Step cleanly back out from behind the furniture to the graph stop.
+      hiding.tuckPhase = 'out'
+      hiding.arrived = null
+      hurry = false
+      headTarget = 0
+      if (hid) hopStart = nowSec
+      return
+    }
     hiding = null
     hurry = false
     headTarget = 0
@@ -1552,6 +1682,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   /** Whatever the user, the dock or a visit asks of PIP, mischief stops for it. */
   function dropMischief() {
     if (oops || hiding) nextAction = 0
+    if (hiding?.spot && (hiding.tuckPhase === 'in' || hiding.tuckPhase === 'peek' || hiding.tuckPhase === 'out')) {
+      // Return cleanly to the nearest stop so PIP never strands behind an obstacle.
+      pos.set(...stops[hiding.stop].at)
+      at = hiding.stop
+      stranded = null
+    }
     oops = null
     hiding = null
     hurry = false
@@ -2068,8 +2204,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   rest()
   return {
-    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
+    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, unhide, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
+    hidingSpot: () => hiding?.spot?.kind ?? null,
     asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
     setRoutine,
     routine: () => routine,

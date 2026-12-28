@@ -654,6 +654,31 @@ function VisionRoomShell({
       )
       return
     }
+    if (event.kind === 'hide') {
+      const linesBySpot = {
+        shelf: vi ? 'Tui núp sau kệ sách đây, ló đầu nhìn trộm bạn chút thôi!' : 'Hiding behind the shelf—just peeking my head out!',
+        chair: vi ? 'Trốn sau cái ghế xoay nè, đố bạn tìm thấy tui!' : 'Ducked behind the chair—bet you can’t spot me!',
+        curtain: vi ? 'Núp sát rèm cửa sổ cho kín, chỉ ló mắt coi bạn làm gì thôi!' : 'Tucked behind the blind—just peeking out to watch!',
+        plant: vi ? 'Trốn sau chậu cây lưỡi hổ rồi, tui tàng hình luôn nha!' : 'Hiding behind the snake plant—totally invisible now!',
+      } as const
+      emitPipSequence(
+        { lineId: `hide_${event.spot}`, mood: 'curious', style: 'tease', lines: [linesBySpot[event.spot]] },
+        { urgent: true },
+      )
+      return
+    }
+    if (event.kind === 'found') {
+      emitPipSequence(
+        {
+          lineId: `found_${event.spot}`,
+          mood: 'happy',
+          style: 'tease',
+          lines: [vi ? 'Á, bạn tìm ra tui rồi! Mắt tinh ghê á!' : 'Aha, you found me! Sharp eyes!'],
+        },
+        { urgent: true },
+      )
+      return
+    }
     if (event.kind === 'righted') {
       if (!canPipSpeakFreely()) return
       emitPipSequence(

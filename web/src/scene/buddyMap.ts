@@ -1,7 +1,7 @@
 import type { V3 } from './geometry'
 import {
   BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
-  doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, rugPosition, rugSize, sideBookcasePosition, wallRack,
+  doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, roomFloorCenter, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
 import {
   PIP_DOCK, PIP_DOCK_TIERS, buddyDeskStops, buddyYaw, chairWorldPosition, deskBack, deskFront, deskHeight, deskLeft, deskPieceScale, deskRight,
@@ -439,3 +439,119 @@ export const BUDDY_ZAP = {
   contact: [jackX, wallRack.shelf.top + wallRack.scope.jackY, wallRack.face + wallRack.scope.jackZ] as V3,
   land: [-3.04, deskHeight, -2.3] as V3,
 } as const
+
+// ------------------------------------------------------------------ hiding behind furniture
+
+/** The four room objects PIP can run behind and peek out from: shelf, chair, curtain/blind, plant. */
+export type BuddyHideKind = 'shelf' | 'chair' | 'curtain' | 'plant'
+export const HIDE_KINDS: readonly BuddyHideKind[] = ['shelf', 'chair', 'curtain', 'plant']
+
+export interface BuddyHideSpot {
+  kind: BuddyHideKind
+  /** Nearest graph stop PIP runs to before tucking behind the object. */
+  stop: number
+  /** Where PIP crouches behind the object (clear of solid furniture cores, on a real surface). */
+  at: V3
+  /** Small lateral offset (world metres) PIP leans toward when peeking its head out. */
+  peekOffset: V3
+  /** The object hiding PIP (in world space). */
+  cover: V3
+  /** Direction PIP faces while peeking out toward the visitor. */
+  peekYaw: number
+}
+
+/**
+ * True when (x, z) is in the open centre of the room/screen (around the middle rug & central bench
+ * area). PIP must never pick a hiding spot here.
+ */
+export function isInRoomCenter(atPos: V3): boolean {
+  const dx = atPos[0] - roomFloorCenter[0]
+  const dz = atPos[2] - roomFloorCenter[2]
+  return Math.hypot(dx, dz) < 0.9
+}
+
+const STATIC_HIDE_SPOTS: Record<Exclude<BuddyHideKind, 'chair'>, BuddyHideSpot> = {
+  // Behind the left bookcase's far north-west corner, away from screen centre.
+  shelf: {
+    kind: 'shelf',
+    stop: at('bookcase'),
+    at: [-3.09, surfaceBelow(-3.09, 1.73, FLOOR_Y), 1.73],
+    peekOffset: [0.065, 0, -0.055],
+    cover: [sideBookcasePosition[0], 0.5, sideBookcasePosition[2]],
+    peekYaw: buddyViewYaw,
+  },
+  // Tucked right against the window blind on wall A along the back edge of the CV desk.
+  curtain: {
+    kind: 'curtain',
+    stop: at('macbook'),
+    at: [-3.52, surfaceBelow(-3.52, -0.45, deskHeight), -0.45],
+    peekOffset: [0.065, 0, 0.04],
+    cover: [-3.655, 1.1, -0.45],
+    peekYaw: buddyViewYaw,
+  },
+  // Tucked behind the snake plant's leafy canopy on the back wall.
+  plant: {
+    kind: 'plant',
+    stop: at('plant-west'),
+    at: [-1.29, surfaceBelow(-1.29, -2.56, FLOOR_Y), -2.56],
+    peekOffset: [0.045, 0, 0.065],
+    cover: [floorPlantPosition[0], 0.45, floorPlantPosition[2]],
+    peekYaw: buddyViewYaw,
+  },
+}
+
+/** Computes a safe hiding spot directly behind the office chair relative to the default camera. */
+export function hideSpotBehindChair(chairSeat?: { at: V3; yaw: number } | null): BuddyHideSpot {
+  const cx = chairSeat ? chairSeat.at[0] - Math.sin(chairSeat.yaw) * CHAIR_SEAT.forward : chairWorldPosition[0]
+  const cz = chairSeat ? chairSeat.at[2] - Math.cos(chairSeat.yaw) * CHAIR_SEAT.forward : chairWorldPosition[2]
+  // Camera looks from (+8.8, +10.8): hide on the (-x, -z) far side of the chair, clamped clear of desk & bench.
+  const camLen = Math.hypot(8.8, 10.8)
+  const bx = -8.8 / camLen, bz = -10.8 / camLen
+  const candidates: [number, number][] = [
+    [cx + bx * 0.52, cz + bz * 0.52],
+    [cx - 0.16, cz - 0.49],
+    [cx + 0.14, cz - 0.50],
+    [-2.50, -1.45],
+  ]
+  const others = floorObstacles.filter(f => f.name !== 'chair')
+  let chosen: [number, number] = [-2.50, -1.45]
+  for (const [x, z] of candidates) {
+    const ok =
+      x >= roomFloor.x0 + PIP_RADIUS + PIP_CLEARANCE &&
+      x <= roomFloor.x1 - PIP_RADIUS - PIP_CLEARANCE &&
+      z >= roomFloor.z0 + PIP_RADIUS + PIP_CLEARANCE &&
+      z <= roomFloor.z1 - PIP_RADIUS - PIP_CLEARANCE &&
+      surfaceBelow(x, z) < 0.3 &&
+      Math.hypot(x - cx, z - cz) >= CHAIR_RADIUS + PIP_RADIUS - 0.01 &&
+      others.every(f => gapTo(f, x, z) >= PIP_RADIUS + PIP_CLEARANCE) &&
+      !isInRoomCenter([x, FLOOR_Y, z])
+    if (ok) {
+      chosen = [x, z]
+      break
+    }
+  }
+  return {
+    kind: 'chair',
+    stop: at('aisle-desk'),
+    at: [chosen[0], surfaceBelow(chosen[0], chosen[1], FLOOR_Y), chosen[1]],
+    peekOffset: [0.06, 0, 0.055],
+    cover: [cx, 0.45, cz],
+    peekYaw: buddyViewYaw,
+  }
+}
+
+/** Returns the hiding spot behind `kind` (shelf, chair, curtain, or plant). */
+export function hideSpotFor(kind: BuddyHideKind, chairSeat?: { at: V3; yaw: number } | null): BuddyHideSpot {
+  return kind === 'chair' ? hideSpotBehindChair(chairSeat) : STATIC_HIDE_SPOTS[kind]
+}
+
+/** Picks a hiding spot behind an object, avoiding `avoid` and never choosing the centre of the room. */
+export function pickHideSpot(
+  rand: () => number,
+  chairSeat?: { at: V3; yaw: number } | null,
+  avoid?: BuddyHideKind | null,
+): BuddyHideSpot {
+  const pool = HIDE_KINDS.filter(k => k !== avoid)
+  const kind = pool[Math.floor(rand() * pool.length)] ?? 'plant'
+  return hideSpotFor(kind, chairSeat)
+}

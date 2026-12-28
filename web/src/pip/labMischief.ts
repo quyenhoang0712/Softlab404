@@ -11,6 +11,8 @@ export type MischiefItem = 'mug' | 'tape'
 
 /** PIP's antics: a nap on the desk chair, a shock off the oscilloscope's probe. */
 export type PipAntic = 'nap' | 'zap'
+/** Room objects PIP can run behind and peek out from. */
+export type PipHideKind = 'shelf' | 'chair' | 'curtain' | 'plant'
 
 export type KnockAnswer =
   /** The room took it: PIP heads over (the room may be paused: it goes once the room is live). */
@@ -25,12 +27,17 @@ export type MischiefEvent =
   | { kind: 'righted'; item: MischiefItem }
   /** Fallen asleep on the chair, or just got the shock. */
   | { kind: 'antic'; antic: PipAntic; source: 'command' | 'stroll' }
+  /** Ran behind an object (shelf, chair, curtain, or plant) to peek out. */
+  | { kind: 'hide'; spot: PipHideKind; source: 'command' | 'stroll' }
+  /** Discovered while hiding behind an object. */
+  | { kind: 'found'; spot: PipHideKind }
 
 interface RoomEnd {
   knock: (item?: MischiefItem) => void
   right: (item?: MischiefItem) => void
   antic: (kind: PipAntic, untilWoken?: boolean) => void
   wake: () => void
+  hide?: (spot?: PipHideKind) => void
 }
 
 let room: RoomEnd | null = null
@@ -56,6 +63,14 @@ export function requestAntic(kind: PipAntic, untilWoken = false): KnockAnswer {
   if (prefersStill()) return 'still'
   if (!room) return 'away'
   room.antic(kind, untilWoken)
+  return 'queued'
+}
+
+/** Asks 3D PIP to run behind an object (shelf, chair, curtain, or plant) and peek out. */
+export function requestHide(spot?: PipHideKind): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room?.hide) return 'away'
+  room.hide(spot)
   return 'queued'
 }
 
