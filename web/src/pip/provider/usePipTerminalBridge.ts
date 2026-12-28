@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue } from '../autonomy/dialogue'
+import { isUnfeltPipCommand } from '../commands/registry'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { CommandOutcome } from '../intro/pipIntro'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
@@ -94,7 +95,6 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (!kind) return null
       const now = Date.now()
       refs.lastActivityMs.current = now
-      refs.handledSmallTalk.current = true
       const nextMood = engines.emotion.recordActivity(
         { kind, detail: rawInput ?? topic, nowMs: now },
         engines.internal.getState(),
@@ -116,8 +116,16 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       const smallTalkTopic = wasError ? obs.correction?.smallTalkTopic : undefined
       const smallTalkKind = smallTalkToActivityKind(smallTalkTopic)
       let currentMood = engines.emotion.getState()
-      if (refs.handledSmallTalk.current) {
-        refs.handledSmallTalk.current = false
+      const toPip = /^pip\b/i.test(rawCmd.trim())
+      // One command is one event: "pip ask sorry" was already felt as an apology, "pip interact sleep" as a rest.
+      const alreadyFelt = toPip && engines.emotion.feltCount !== refs.feltBeforeCommand.current
+      if (alreadyFelt || (toPip && isUnfeltPipCommand(rawCmd))) {
+        // nothing more to feel
+      } else if (toPip && !wasError) {
+        currentMood = engines.emotion.recordActivity(
+          { kind: 'pip_command', detail: rawCmd, nowMs: now },
+          engines.internal.getState(),
+        )
       } else if (smallTalkKind) {
         currentMood = engines.emotion.recordActivity(
           { kind: smallTalkKind, detail: rawCmd, nowMs: now },
@@ -234,8 +242,9 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       const model = engines.model
       const verb = model.recordCommand(rawCmd, now)
       if (verb === 'pip') {
-        const next = engines.internal.onInteraction('pip_command')
-        engines.emotion.recordActivity({ kind: 'pip_command', detail: rawCmd, nowMs: now }, next)
+        // Felt once its answer is known, in observeTerminalResult.
+        refs.feltBeforeCommand.current = engines.emotion.feltCount
+        if (!isUnfeltPipCommand(rawCmd)) engines.internal.onInteraction('pip_command')
       } else if (visible && autoMode && !paused && !refs.introActive.current) {
         if (verb === 'joinroom' || verb === 'enterroom' || verb === 'enter') {
           playAnimation('scanning')

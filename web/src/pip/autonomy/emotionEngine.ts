@@ -191,6 +191,7 @@ export class PipEmotionEngine {
   private visitStartMs: number | null = null
   private lastHoverStepMs: number | null = null
   private hasEvaluated = false
+  private felt = 0
 
   constructor(nowMs = Date.now(), options?: PipEmotionEngineOptions) {
     this.feelings = createFeelings(MODEL_WEIGHTS)
@@ -228,6 +229,11 @@ export class PipEmotionEngine {
         feelings: cloneFeelings(f),
       },
     }
+  }
+
+  /** How many events have reached the network since the page loaded. */
+  get feltCount(): number {
+    return this.felt
   }
 
   getState(): PipMoodState {
@@ -350,6 +356,7 @@ export class PipEmotionEngine {
       }
       const stepCtx = this.buildFeelingContext(internal, isSleeping, now, signal.hour)
       this.feelings.step(event, stepCtx)
+      this.felt += 1
     }
 
     return this.evaluateInternal(

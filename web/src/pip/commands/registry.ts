@@ -87,6 +87,14 @@ export function resolvePipPath(words: readonly string[]) {
   return null
 }
 
+/** Looking at PIP's data or changing a setting is not something done to PIP: it feels nothing about it. */
+const UNFELT_GROUPS = new Set(['settings', 'ml', 'dev'])
+
+export function isUnfeltPipCommand(rawCommand: string): boolean {
+  const [name, ...words] = rawCommand.trim().toLowerCase().split(/\s+/)
+  return name === 'pip' && UNFELT_GROUPS.has(resolvePipPath(words)?.command.group ?? words[0])
+}
+
 export const PIP_SUBCOMMANDS = [...new Set(['help', ...groups.map(g => g.name), ...paths.keys(), 'auto on', 'auto off'])]
 export const pipCompletions = ['help', 'status', 'help all', ...groups.map(g => 'help ' + g.name), ...PIP_SUBCOMMANDS, ...groups.flatMap(g => Object.values(g.example)), ...groups.map(g => 'ask pip ' + g.name)]
 for (const [path, cmd] of paths) pipCompletions.push(...cmd.options.map(opt => path + ' ' + opt))

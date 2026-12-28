@@ -82,16 +82,28 @@ def plain_wait(rng: random.Random) -> dict[str, Any]:
     return {"start": _start(rng, (0.05, 1.0), 0.35), "steps": steps, "ask": _after(rng, steps, [(2, 20), (40, 110), (300, 1700)])}
 
 
+def small_things_after(rng: random.Random) -> dict[str, Any]:
+    """Something that matters, then trifles: hovering, clicking or working commands are no apology and no insult."""
+    pool = HURTS[:4] if rng.random() < 0.7 else ("say_love", "say_praise", "music_play", "lesson_pass", "mischief_zap")
+    big = rng.choice(pool)
+    trifles = rng.choice((("command_ok", "pip_command"), ("hover", "click"), ("workspace_open", "command_ok", "hover")))
+    steps = _steps(rng, [rng.choice(HARMLESS[:3]), big] + [rng.choice(trifles) for _ in range(rng.randint(1, 6))], 1.5, 14)
+    since = steps[-1]["t"]
+    asks = {round(steps[1]["t"] + 1.0, 1), round(since + log_uniform(rng, 1.5, 8), 1), round(since + log_uniform(rng, 60, 300), 1)}
+    return {"start": _start(rng), "steps": steps, "ask": sorted(asks)}
+
+
 FAMILIES = ((slow_fade, 0.40), (low_energy, 0.25), (shy_moment, 0.20), (plain_wait, 0.15))
+MORE_FAMILIES = ((small_things_after, 1.0),)
 
 
-def generate_focus(n: int, seed: int) -> list[dict[str, Any]]:
+def generate_focus(n: int, seed: int, families=FAMILIES, prefix: str = "f") -> list[dict[str, Any]]:
     rng = random.Random(seed)
-    makers, weights = zip(*FAMILIES)
+    makers, weights = zip(*families)
     out: list[dict[str, Any]] = []
     while len(out) < n:
         make = rng.choices(makers, weights)[0]
-        scenario = {"id": f"f{len(out) + 1:06d}", "family": f"focus_{make.__name__}", **make(rng)}
+        scenario = {"id": f"{prefix}{len(out) + 1:06d}", "family": f"focus_{make.__name__}", **make(rng)}
         try:
             validate(scenario)
         except ValueError:
@@ -106,6 +118,6 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=11)
     parser.add_argument("--out", type=Path, default=Path("data/focus.jsonl"))
     args = parser.parse_args()
-    rows = generate_focus(args.n, args.seed)
+    rows = generate_focus(args.n, args.seed) + generate_focus(args.n // 2, args.seed + 1, MORE_FAMILIES, "g")
     args.out.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
     print(f"{len(rows)} scenarios")

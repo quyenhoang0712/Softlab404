@@ -16,6 +16,7 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/errorCorrector';
       export * from './src/pip/tutor/tutorEngine';
       export * from './src/pip/commands/pipCommands';
+      export { isUnfeltPipCommand } from './src/pip/commands/registry';
       export * from './src/pip/animation/stateMachine';
       export { IGNORED_INTERVAL_MS, shouldRecordIgnored } from './src/pip/provider/usePipAutonomy';
       export { softlabCore } from './src/core/index';
@@ -47,6 +48,7 @@ const {
   alignReplyAnimation,
   smallTalkToActivityKind,
   executePipCommand,
+  isUnfeltPipCommand,
   PipAnimationStateMachine,
   IGNORED_INTERVAL_MS,
   shouldRecordIgnored,
@@ -524,4 +526,13 @@ test('a pat right after pokes does not make PIP plainly happy (history matters)'
     `p(happy) after poke+pat (${afterPat.feelings.p.happy}) should be well below calm pat (${calmPat.feelings.p.happy})`,
   )
   assertCoherentState(afterPat, 'pat after pokes')
+})
+
+test('looking at data and changing settings leave PIP cold; asking and playing do not', () => {
+  for (const cold of ['pip dev status', 'pip status', 'pip ml stats', 'pip settings mute', 'pip mute', 'PIP  dev', 'pip auto off']) {
+    assert.equal(isUnfeltPipCommand(cold), true, cold)
+  }
+  for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip interact play dance', 'pip tutor lesson 2', 'ls', 'dev status']) {
+    assert.equal(isUnfeltPipCommand(warm), false, warm)
+  }
 })
