@@ -682,7 +682,7 @@ function VisionRoomShell({
       } as const
       emitPipSequence(
         { lineId: `hide_${event.spot}`, mood: 'curious', style: 'tease', lines: [linesBySpot[event.spot]] },
-        { urgent: true },
+        event.source === 'command' ? { urgent: true } : { minGapMs: 9_000 },
       )
       return
     }
@@ -722,7 +722,8 @@ function VisionRoomShell({
       const entry = propLines[event.prop]
       emitPipSequence(
         { lineId: `prop_${event.prop}`, mood: entry.mood, style: 'tease', lines: [vi ? entry.vi : entry.en] },
-        { urgent: true },
+        // Asked for, it is an answer; on its own, it does not talk over the one just given.
+        event.source === 'command' ? { urgent: true } : { minGapMs: 9_000 },
       )
       return
     }

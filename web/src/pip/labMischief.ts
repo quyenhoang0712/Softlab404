@@ -29,7 +29,7 @@ export type MischiefEvent =
   | { kind: 'righted'; item: MischiefItem }
   /** Fallen asleep on the chair, or just got the shock. */
   | { kind: 'antic'; antic: PipAntic; source: 'command' | 'stroll' }
-  /** Ran behind an object (shelf, chair, curtain, or plant) to peek out. */
+  /** Now behind an object (shelf, chair, curtain, or plant), peeking out. */
   | { kind: 'hide'; spot: PipHideKind; source: 'command' | 'stroll' }
   /** Discovered while hiding behind an object. */
   | { kind: 'found'; spot: PipHideKind }

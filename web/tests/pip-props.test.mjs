@@ -9,6 +9,7 @@ const { outputFiles } = await build({
       export * as map from './src/scene/buddyMap';
       export * as layout from './src/scene/workstationLayout';
       export * as channel from './src/pip/labMischief';
+      export { propsToPlay } from './src/scene/useLabMischief';
     `,
     resolveDir: process.cwd(),
   },
@@ -17,7 +18,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 
-const { createDeskBuddy, map, layout, channel } = await import(
+const { createDeskBuddy, map, layout, channel, propsToPlay } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 )
 
@@ -196,4 +197,12 @@ test('requestProp honours prefers-reduced-motion', () => {
     delete globalThis.window
     detach()
   }
+})
+
+test('of the clicks that waited, PIP reacts to the latest only, and to no music that is not playing', () => {
+  const click = kind => ({ kind, source: 'trigger' }), command = { kind: 'lamp', source: 'command' }
+  assert.deepEqual(propsToPlay([click('porsche'), command, click('speakers')], true), [command, click('speakers')])
+  assert.deepEqual(propsToPlay([click('speakers')], false), [])
+  assert.deepEqual(propsToPlay([click('turntable')], false), [])
+  assert.deepEqual(propsToPlay([click('porsche')], false), [click('porsche')])
 })

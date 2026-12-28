@@ -99,6 +99,17 @@ export function planMischief({ standing, previous, pending, now, lastStroll, rol
   return { kind: 'knock', item, source: 'stroll' }
 }
 
+export interface PropRequest { kind: PipPropKind; source: 'command' | 'stroll' | 'trigger' }
+
+/**
+ * Which reactions to play of those asked for since PIP last moved: of the clicks, only the latest, as several may have
+ * waited for the visitor to put things back. Nothing spins or thumps for PIP without music.
+ */
+export function propsToPlay(asked: readonly PropRequest[], music: boolean): PropRequest[] {
+  const latest = asked.filter(one => one.source === 'trigger').at(-1)
+  return asked.filter(one => (one.source !== 'trigger' || one === latest) && (music || (one.kind !== 'speakers' && one.kind !== 'turntable')))
+}
+
 /** Something lying knocked over (or being mended), and where on the canvas its box goes, CSS pixels. */
 export interface FallenItem { item: KnockItem; mending: boolean; x: number; y: number }
 
@@ -144,7 +155,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     antic: Omit<PendingAntic, 'until'>[]
     wake: number
     hide: (PipHideKind | undefined)[]
-    prop: { kind: PipPropKind; source: 'command' | 'stroll' | 'trigger' }[]
+    prop: PropRequest[]
   }>({
     knock: [], right: [], antic: [], wake: 0, hide: [], prop: [],
   })
@@ -227,13 +238,12 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     for (const asked of outbox.current.hide.splice(0)) {
       const seat = parts.chairSeat?.() ?? null
       const spot = asked ? hideSpotFor(asked, seat) : pickHideSpot(Math.random, seat, s.lastHideSpot)
-      if (buddy.hideBehind(spot, now)) {
+      if (buddy.hideBehind(spot, now, () => reportMischief({ kind: 'hide', spot: spot.kind, source: 'command' }))) {
         s.last.hide = s.last.any = now
         s.lastHideSpot = spot.kind
-        reportMischief({ kind: 'hide', spot: spot.kind, source: 'command' })
       }
     }
-    for (const asked of outbox.current.prop.splice(0)) {
+    for (const asked of propsToPlay(outbox.current.prop.splice(0), musicRef.current)) {
       const ok = buddy.interactProp(asked.kind, now, {
         onStart: kind => {
           if (kind === 'porsche') porscheRef.current?.()
@@ -318,10 +328,9 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
           } else if (now - s.last.hide >= ANTIC_COOLDOWN && Math.random() < HIDE_CHANCE) {
             const seat = parts.chairSeat?.() ?? null
             const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
-            if (buddy.hideBehind(spot, now)) {
+            if (buddy.hideBehind(spot, now, () => reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' }))) {
               s.last.hide = s.last.any = now
               s.lastHideSpot = spot.kind
-              reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' })
             }
           }
         }

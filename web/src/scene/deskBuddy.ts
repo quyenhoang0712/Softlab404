@@ -77,7 +77,7 @@ export interface DeskBuddy {
    * and peeks only its head out to watch the visitor until `unhide` (or timeout). Never hides in
    * the centre of the screen.
    */
-  hideBehind(spot: BuddyHideSpot, nowSec: number): boolean
+  hideBehind(spot: BuddyHideSpot, nowSec: number, onHidden?: () => void): boolean
   /** Which object PIP is running behind or hiding behind, or null. */
   hidingSpot(): BuddyHideKind | null
   /**
@@ -478,6 +478,8 @@ const FRONT_GAP = 0.085
 /** Running off to hide: this many times its walking pace. Hiding: out again on its own after this long. */
 const RUN = 2.4
 const HIDE_MAX = 30
+/** And the least it peeks out from behind something in the room. */
+const HIDE_LEAST = 8
 
 /** A nap, seconds: settling on the seat (a yawn), lying down, waking (with a start: quicker), a stretch. */
 const NAP_SETTLE = 1.2
@@ -804,6 +806,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     spot?: BuddyHideSpot
     tuckPhase?: 'in' | 'peek' | 'out'
     tuckBase?: T.Vector3
+    /** Told once it is behind its cover. */
+    onHidden?: () => void
   } | null = null
   /** Running, not walking. */
   let hurry = false
@@ -1567,6 +1571,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         pos.copy(hiding.tuckBase)
         hiding.tuckPhase = 'peek'
         hiding.arrived = nowSec
+        // However long the way there took, it stays a while.
+        hiding.until = Math.max(hiding.until, nowSec + HIDE_LEAST)
+        hiding.onHidden?.()
       }
       active = true
     } else if (hiding && hiding.tuckPhase === 'out' && !leg) {
@@ -1934,7 +1941,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return true
   }
 
-  function hideBehind(spot: BuddyHideSpot, nowSec: number) {
+  function hideBehind(spot: BuddyHideSpot, nowSec: number, onHidden?: () => void) {
     if (antic || routine === 'sleep' || routine === 'away') return false
     if (!Number.isInteger(spot.stop) || spot.stop < 0 || spot.stop >= stops.length) return false
     if (leg && (leg.phase === 'air' || leg.phase === 'land')) return false
@@ -1957,6 +1964,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       arrived: null,
       until: nowSec + HIDE_MAX,
       spot,
+      onHidden,
     }
     hurry = true
     if (at === spot.stop) {
@@ -2003,9 +2011,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return true
     }
     if (kind === 'plant') {
-      const ok = hideBehind(hideSpotFor('plant'), nowSec)
-      if (ok) opts?.onStart?.('plant', nowSec)
-      return ok
+      return hideBehind(hideSpotFor('plant'), nowSec, () => opts?.onStart?.('plant', nowSec))
     }
     if (antic || (leg && (leg.phase === 'air' || leg.phase === 'land'))) return false
     const spec = BUDDY_PROPS[kind]

@@ -62,13 +62,16 @@ test('PIP runs behind each object (shelf, chair, curtain, plant), crouches low, 
     const buddy = make(31)
     const seat = map.chairSeatAt(CHAIR_POSES[0].x, CHAIR_POSES[0].z, CHAIR_POSES[0].yaw)
     const spot = map.hideSpotFor(kind, seat)
-    assert.equal(buddy.hideBehind(spot, 0), true, `hideBehind(${kind}) should start`)
+    let hidden = 0
+    assert.equal(buddy.hideBehind(spot, 0, () => { hidden++ }), true, `hideBehind(${kind}) should start`)
     assert.equal(buddy.hidingSpot(), kind)
     assert.equal(buddy.mood(), 'fleeing')
+    assert.equal(hidden, 0, 'it does not claim to hide while it still walks')
 
     let t = 0
     for (; t < 60 && buddy.mood() !== 'hiding'; t += 1 / 30) buddy.update(t)
     assert.equal(buddy.mood(), 'hiding', `PIP should arrive and hide behind ${kind}`)
+    assert.equal(hidden, 1)
 
     const torso = buddy.object.getObjectByName('pip-torso')
     const eyeL = buddy.object.getObjectByName('pip-eye-l')
