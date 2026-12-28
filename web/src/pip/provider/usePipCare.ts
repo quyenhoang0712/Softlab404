@@ -133,8 +133,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     // Hide-and-seek discovery!
     if (engines.movement.getCurrentAnchor() === 'behind_edge' && !refs.introActive.current) {
       engines.memory.recordPattern('hideAndSeekFinds', now)
-      const afterFind = engines.internal.onInteraction('lesson_pass')
-      engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterFind)
+      const afterFind = engines.internal.onInteraction('click')
+      engines.emotion.recordActivity({ kind: 'found_hiding', nowMs: now }, afterFind)
       const entry = model.recordFeedback(0.75, 'interaction_click')
       engines.decision.attachActualReward(entry.reward)
       setExpression('excited')
@@ -185,7 +185,8 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     if (cur === 'idle' || cur === 'sitting' || cur === 'breathing') {
       setExpression('curious')
     }
-  }, [setExpression, engines, refs])
+    syncSnapshot()
+  }, [setExpression, engines, refs, syncSnapshot])
 
   const handleHeadPat = useCallback(
     (lang: Lang = 'en') => {

@@ -351,3 +351,30 @@ test("'pip nap' and 'pip zap' are hidden: they ask the room, which may be away; 
     detach()
   }
 })
+
+test('Finding 5: BuddyNap fires onWake exactly once on natural nap end and on explicit wake(), and never if woken before sleeping', () => {
+  // 1) Natural end
+  const { buddy: b1, run: run1 } = pipAt(map.NAP_STOP)
+  const c1 = chair()
+  let slept1 = 0
+  let woke1 = 0
+  assert.ok(b1.nap({ seat: c1.seat, spot: map.napSpot, length: 3, onSleep: () => { slept1 += 1 }, onWake: () => { woke1 += 1 } }, run1(0)))
+  run1(30, () => b1.mood() === 'napping')
+  assert.equal(slept1, 1)
+  assert.equal(woke1, 1, 'onWake must fire once when nap ends by itself')
+
+  // 2) Explicit Wake button (indefinite nap)
+  const { buddy: b2, run: run2 } = pipAt(map.NAP_STOP)
+  const c2 = chair()
+  let slept2 = 0
+  let woke2 = 0
+  assert.ok(b2.nap({ seat: c2.seat, spot: map.napSpot, length: Infinity, onSleep: () => { slept2 += 1 }, onWake: () => { woke2 += 1 } }, run2(0)))
+  run2(15, () => slept2 === 0)
+  assert.equal(slept2, 1)
+  assert.equal(woke2, 0)
+  const wakeAt = run2(0)
+  b2.wake(wakeAt)
+  b2.wake(wakeAt + 0.1)
+  run2(20, () => b2.mood() === 'napping')
+  assert.equal(woke2, 1, 'onWake must fire exactly once when woken by Wake')
+})

@@ -3,7 +3,7 @@ import * as T from 'three'
 import { STAYS_PUT, type InteractiveId } from '../rooms/node_01/vision/interactions'
 import { apartTurn, dragged, firstTurn, HELD_LAYER, heldTransform, takeOut, type HeldObject, type Turn } from './heldObject'
 import { explode, type Exploded, type PartName } from './explode'
-import { reducedMotion, type FrameInsets, type View } from './roomView'
+import type { FrameInsets, View } from './roomView'
 
 /** Seconds to come out and to go back. */
 const OUT_S = 0.75
@@ -24,13 +24,14 @@ const ROOM_EVERY_MS = 110
  * behind and blurred there by CSS, then the object alone on the now clear WebGL canvas. The main display's own DOM
  * surface lies between the two and blurs with the room.
  */
-export function useHeldObject({ holding, view, id, apart, covered, room, scene, gl, camera, size, insets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart }: {
+export function useHeldObject({ holding, view, id, apart, covered, reducedMotion, room, scene, gl, camera, size, insets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart }: {
   holding: boolean
   view: View
   id: InteractiveId
   /** Take it apart, or put it back together. */
   apart: boolean
   covered: number
+  reducedMotion: boolean
   room: T.Object3D
   scene: T.Scene
   gl: T.WebGLRenderer
@@ -46,6 +47,8 @@ export function useHeldObject({ holding, view, id, apart, covered, room, scene, 
   onPart: (name: PartName | null) => void
 }) {
   const heldRef = useRef<HeldObject | null>(null)
+  const reducedMotionRef = useRef(reducedMotion)
+  reducedMotionRef.current = reducedMotion
   const turnRef = useRef<Turn>({ yaw: 0, tip: 0 })
   /** Radians per second it still turns by after the hand lets go. */
   const spinRef = useRef(0)
@@ -141,7 +144,7 @@ export function useHeldObject({ holding, view, id, apart, covered, room, scene, 
     const up = (event: PointerEvent) => {
       if (hand?.pointer !== event.pointerId) return
       // Held still before letting go: it stays as it is.
-      if (event.timeStamp - hand.time > 80 || reducedMotion()) spinRef.current = 0
+      if (event.timeStamp - hand.time > 80 || reducedMotionRef.current) spinRef.current = 0
       hand = null
       if (moved < TAP_PX && event.type === 'pointerup') {
         spinRef.current = 0
@@ -183,7 +186,7 @@ export function useHeldObject({ holding, view, id, apart, covered, room, scene, 
     const held = heldRef.current
     const behind = behindRef.current
     if (!holding || !held || !behind) return false
-    const still = reducedMotion()
+    const still = reducedMotionRef.current
     const dt = lastRef.current ? Math.min(0.25, (now - lastRef.current) / 1000) : 0
     lastRef.current = now
 

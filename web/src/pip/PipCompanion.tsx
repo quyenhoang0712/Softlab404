@@ -344,8 +344,8 @@ export function PipCompanion() {
             }}
             aria-label={
               lang === 'vi'
-                ? 'PIP đang sống trong Terminal. Nhấn để tương tác, chuột phải để mở menu.'
-                : 'PIP living in Terminal. Click to interact, right-click for menu.'
+                ? `PIP, trợ lý trong Terminal. ${mood.reason.vi} Nhấn để tương tác, chuột phải để mở menu.`
+                : `PIP, Terminal companion. ${mood.reason.en} Click to interact, right-click for menu.`
             }
           >
             <PipCharacterSvg
@@ -358,6 +358,7 @@ export function PipCompanion() {
               theme={theme}
               reducedMotion={reducedMotion}
               size={spriteSize}
+              decorative
             />
           </button>
 

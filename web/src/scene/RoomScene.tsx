@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Environment } from '@react-three/drei/core/Environment.js'
 import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
-import { useI18n } from '../i18n'
 import { lampLightWorldPosition, barWorldPosition } from './room'
 import { buddyStopNear } from './buddyMap'
 import { skipLampsOutOfReach } from './cheaperLights'
@@ -132,6 +131,7 @@ function SceneContent({
   pipFallbackEmotion,
   pipBatteryEnergy,
   pipCharging,
+  reducedMotion,
   onTickEnergy,
   onHoverAnchor,
   onFocusMonitor: _onFocusMonitor,
@@ -152,6 +152,7 @@ function SceneContent({
   pipFallbackEmotion: PipMoodId | Pip3DEmotionId
   pipBatteryEnergy: number
   pipCharging: boolean
+  reducedMotion: boolean
   onTickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; activityRate?: number }) => void
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl, events } = useThree()
@@ -173,7 +174,6 @@ function SceneContent({
   const { room, rig } = parts
   // The blind, the chair, the drawer, the door, the lamps' fades and the rest of what moves.
   const motion = useMemo(() => createRoomMotion(rig, performance.now() / 1000), [rig])
-  const motionQuery = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
   const currentTrack = useSyncExternalStore(musicEngine.subscribe, () => {
     const snap = musicEngine.getSnapshot()
@@ -213,7 +213,7 @@ function SceneContent({
   useRoomResources({ scene, parts, monitor: monitorParts, lights, hoverHighlightRef, reconControllerRef, onModelsProgress, revealed: revealStage === 'active', warm: warmup.warm, gl, invalidate })
   const picking = useRoomPicking({
     // With an object held or up close nothing else takes the pointer; up close to the monitor, the monitor does.
-    visible, paused, revealStage, view: view !== 'room' && lookAt !== 'main_computer' ? 'returning' : view, activeHotspotId, parts, motion, motionQuery, hoverHighlightRef, buddyLiveRef,
+    visible, paused, revealStage, view: view !== 'room' && lookAt !== 'main_computer' ? 'returning' : view, activeHotspotId, parts, motion, reducedMotion, hoverHighlightRef, buddyLiveRef,
     controls, camera, size, gl, events, invalidate, drawSoon, domHoverSetterRef, pointerMissedRef, reactRef,
     onMonitorHover, onHoverInteractive, onSelectInteractive, onPetPip, onHoverAnchor, trackPipBubble, onPipScreenPos,
   })
@@ -291,14 +291,17 @@ function SceneContent({
       onPipNear(null)
     }
   }, [visible, paused, revealStage, parts, onPipNear])
-  useRoomAmbient({ visible, paused, vision, parts, pipMetaRef, buddyLiveRef, invalidate, drawSoon })
+  useEffect(() => {
+    invalidate()
+  }, [reducedMotion, invalidate])
+  useRoomAmbient({ visible, paused, reducedMotion, vision, parts, pipMetaRef, buddyLiveRef, invalidate, drawSoon })
   // PIP's mischief & prop interactions: knocks, antics, hiding, and per-object reactions.
   const mischief = useLabMischief({
     parts,
     pipNow: picking.pipNow,
     taken: holding && lookAt === 'coffee' ? 'mug' : null,
     musicPlaying,
-    onPorscheDrive: () => motion.flashCar(performance.now() / 1000, motionQuery.matches),
+    onPorscheDrive: () => motion.flashCar(performance.now() / 1000, reducedMotion),
     invalidate,
   })
   const lastFallenRef = useRef('')
@@ -307,10 +310,10 @@ function SceneContent({
     deskLampOn, benchLampOn, lightBarOn, applyLights, screenRef, gl, invalidate,
   })
   const { zoom, stepCamera, reportZoom } = useRoomCamera({
-    camera, controls, size, frameInsets, view, lookAt, holding, paused, revealStage, commandRef, invalidate, onArrive, onZoom,
+    camera, controls, size, frameInsets, view, lookAt, holding, paused, revealStage, reducedMotion, commandRef, invalidate, onArrive, onZoom,
   })
   const { drawHeld } = useHeldObject({
-    holding, view, id: lookAt, apart, covered, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart,
+    holding, view, id: lookAt, apart, covered, reducedMotion, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart,
   })
   drawHeldRef.current = drawHeld
 
@@ -339,7 +342,7 @@ function SceneContent({
     if (revealStage === 'active') {
       const busy = motion.update(now / 1000, {
         live: buddyLiveRef.current && !document.hidden,
-        still: motionQuery.matches,
+        still: reducedMotion,
         music: musicPlaying,
         beat: musicPlaying ? musicEngine.beat() : 0,
         atSpeakers: holding && view !== 'returning' && lookAt === 'speakers',
@@ -348,7 +351,7 @@ function SceneContent({
       })
       applyLights(1, true)
       // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time. So do the speakers, to keep the beat.
-      if (holding && (lookAt === 'turntable' || lookAt === 'speakers') && musicPlaying && !motionQuery.matches) invalidate()
+      if (holding && (lookAt === 'turntable' || lookAt === 'speakers') && musicPlaying && !reducedMotion) invalidate()
       if (busy || knocking) invalidate()
       // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
       // door or a knocked mug moves, and only then: it draws the room a second time.
@@ -471,14 +474,7 @@ export default function RoomScene(props: SceneProps) {
   const behindRef = useRef<HTMLCanvasElement>(null)
   const domHoverSetterRef = useRef<((hovered: boolean) => void) | null>(null)
   const pointerMissedRef = useRef<((event: MouseEvent) => void) | null>(null)
-  const { lang } = useI18n()
   const pip = usePip()
-  const { onPetPip } = props
-  const handlePetPip = useCallback((stage: PokeStage) => {
-    if (stage === 1 || stage === 2) pip.handleHeadPat(lang)
-    else pip.handlePokeAnnoy(stage)
-    onPetPip?.(stage)
-  }, [pip, lang, onPetPip])
   const pipMetaRef = useRef<PipScreenMeta>({
     obs: pip.longTermMemory.room01.totalObservations,
     rewards: pip.snapshot.sampleCount,
@@ -512,7 +508,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipFeelings={pip.mood.feelings ?? null} pipMood={pip.mood.mood} pipFallbackEmotion={pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} pipFeelings={pip.mood.feelings ?? null} pipMood={pip.mood.mood} pipFallbackEmotion={pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} reducedMotion={pip.reducedMotion} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || (props.view !== 'room' && props.lookAt !== 'main_computer') || props.revealStage !== 'active'}>
       <MonitorOS

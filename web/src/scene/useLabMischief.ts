@@ -173,7 +173,16 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     last: { nap: -Infinity, zap: -Infinity, hide: -Infinity, prop: -Infinity, any: -Infinity },
     lastHideSpot: null as PipHideKind | null,
     lastProp: null as PipPropKind | null,
+    napAsleep: false,
   })
+
+  useEffect(() => () => {
+    // A nap broken off by leaving the room must not leave PIP asleep in the emotion engine.
+    if (state.current.napAsleep) {
+      state.current.napAsleep = false
+      reportMischief({ kind: 'woke' })
+    }
+  }, [])
 
   useEffect(() => attachRoom({
     knock: (item?: MischiefItem) => { outbox.current.knock.push(item); invalidate() },
@@ -187,10 +196,18 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
   function runAntic(kind: PipAntic, source: 'command' | 'stroll', now: number, untilWoken = false) {
     const s = state.current
-    const said = () => reportMischief({ kind: 'antic', antic: kind, source })
+    const said = () => {
+      if (kind === 'nap') s.napAsleep = true
+      reportMischief({ kind: 'antic', antic: kind, source })
+    }
+    const woke = () => {
+      if (!s.napAsleep) return
+      s.napAsleep = false
+      reportMischief({ kind: 'woke' })
+    }
     const seat = parts.chairSeat
     const off = kind === 'nap'
-      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: untilWoken ? Infinity : NAP_LENGTH, onSleep: said }, now)
+      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: untilWoken ? Infinity : NAP_LENGTH, onSleep: said, onWake: woke }, now)
       : buddy.zap({ ...BUDDY_ZAP, onZap: said }, now)
     if (off) s.last[kind] = s.last.any = now
     return off

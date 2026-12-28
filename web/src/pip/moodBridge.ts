@@ -60,6 +60,21 @@ let currentMood: PipMoodState = {
 let lastPublishedMood: PipMoodState = cloneMood(currentMood)
 
 const listeners = new Set<(state: PipMoodState, prevMood: PipMoodId) => void>()
+let moodRefreshHook: ((nowMs?: number) => void) | null = null
+
+/** Registers PipProvider's refresh callback so callers like tab-return greetings evaluate feelings before reading. */
+export function registerPipMoodRefresh(fn: ((nowMs?: number) => void) | null): () => void {
+  moodRefreshHook = fn
+  return () => {
+    if (moodRefreshHook === fn) moodRefreshHook = null
+  }
+}
+
+/** Evaluates feelings at `nowMs` (including offline energy recovery) before returning the shared mood snapshot. */
+export function refreshPipMood(nowMs = Date.now()): PipMoodState {
+  moodRefreshHook?.(nowMs)
+  return getPipMood()
+}
 
 function cloneMood(state: PipMoodState): PipMoodState {
   const cloned: PipMoodState = {

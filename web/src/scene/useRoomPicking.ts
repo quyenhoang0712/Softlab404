@@ -31,7 +31,7 @@ export function useRoomPicking({
   activeHotspotId,
   parts,
   motion,
-  motionQuery,
+  reducedMotion,
   hoverHighlightRef,
   buddyLiveRef,
   controls,
@@ -59,7 +59,7 @@ export function useRoomPicking({
   activeHotspotId: InteractiveId | null
   parts: Room
   motion: RoomMotion
-  motionQuery: MediaQueryList
+  reducedMotion: boolean
   hoverHighlightRef: MutableRefObject<HoverHighlightController | null>
   buddyLiveRef: MutableRefObject<boolean>
   controls: RefObject<ComponentRef<typeof OrbitControls> | null>
@@ -184,7 +184,7 @@ export function useRoomPicking({
     hoveredPipRef.current = pip
     const nowSec = performance.now() / 1000
     // The door stands ajar under the pointer, and shuts again when it leaves.
-    if ((was === 'lab-door') !== (id === 'lab-door')) motion.hoverDoor(id === 'lab-door', nowSec, motionQuery.matches)
+    if ((was === 'lab-door') !== (id === 'lab-door')) motion.hoverDoor(id === 'lab-door', nowSec, reducedMotion)
     // PIP stops (a jump lands first), turns to the camera and waves, whatever it was doing; the
     // MacBook still makes it wave from wherever it is.
     if (buddyLiveRef.current && pip && !wasPip) buddy.react('hover', pipNow(), cameraYaw())
@@ -229,7 +229,7 @@ export function useRoomPicking({
   // What a click does in the room itself (the hotspots and the keyboard come this way too).
   if (reactRef) reactRef.current = id => {
     const nowSec = performance.now() / 1000
-    const still = motionQuery.matches
+    const still = reducedMotion
     let reaction: SceneReaction | null = null
     switch (id) {
       case 'pip-dock':
@@ -272,7 +272,7 @@ export function useRoomPicking({
     const { mode, moving } = pipDriver.frame(now / 1000, {
       running: buddyLiveRef.current && !document.hidden,
       revealed: revealStage === 'active',
-      reducedMotion: motionQuery.matches,
+      reducedMotion,
     })
     if (mode === 'run') {
       if (moving) drawSoon()

@@ -15,6 +15,7 @@ const { outputFiles } = await build({
       export * from './src/pip/autonomy/idleBudget';
       export * from './src/pip/tutor/intentClassifier';
       export * from './src/pip/tutor/tutorEngine';
+      export { REPLIES } from './src/pip/tutor/replies';
       export * from './src/pip/commands/pipCommands';
       export * from './src/pip/ml/banditModel';
       export * from './src/pip/animation/stateMachine';
@@ -51,6 +52,7 @@ const {
   IDLE_LINES_MAX,
   loadIntentModel,
   PipTutorEngine,
+  REPLIES,
   smallTalkToActivityKind,
   executePipCommand,
   PipBanditModel,
@@ -243,22 +245,15 @@ test('a sulking PIP never says a warm, playful, or hyped line by itself and its 
     assert.equal(upbeatLines.has(seq.lines[0]), false)
   }
 
-  for (const sit of ['room_enter', 'return_away']) {
-    const seq = dlg.speakSituation(sit, 'vi', { nowMs: t0 + 35_000, feelings })
-    assert.equal(seq.tone, 'huffy')
-    assert.equal(seq.mood, 'sulky')
-    assert.ok(huffyGreetings.has(seq.lines[0]), `sulking PIP greeted cheerfully on ${sit}: ${seq.lines[0]}`)
-  }
+  const enterSeq = dlg.speakSituation('room_enter', 'vi', { nowMs: t0 + 35_000, feelings })
+  assert.equal(enterSeq.tone, 'huffy')
+  assert.equal(enterSeq.mood, 'sulky')
+  assert.ok(huffyGreetings.has(enterSeq.lines[0]), `sulking PIP greeted cheerfully on room_enter: ${enterSeq.lines[0]}`)
 
-  const idleSeq = dlg.speakSituation('long_idle', 'en', { nowMs: t0 + 40_000, feelings })
-  assert.equal(idleSeq.tone, 'huffy')
-  assert.equal(idleSeq.mood, 'sulky')
-  assert.ok(huffySpontaneous.has(idleSeq.lines[0]))
-
-  const moodSeq = dlg.speakMood('happy', 'en', { nowMs: t0 + 45_000, feelings })
-  assert.equal(moodSeq.tone, 'huffy')
-  assert.equal(moodSeq.mood, 'sulky')
-  assert.ok(huffySpontaneous.has(moodSeq.lines[0]))
+  const backSeq = dlg.speakGreeting(feelings, 'vi', { nowMs: t0 + 40_000 })
+  assert.equal(backSeq.tone, 'huffy')
+  assert.equal(backSeq.mood, 'sulky')
+  assert.ok(huffyGreetings.has(backSeq.lines[0]), `sulking PIP greeted cheerfully on return: ${backSeq.lines[0]}`)
 })
 
 test('an apology series softens step by step following the network state, not a counter', async () => {
@@ -281,7 +276,7 @@ test('an apology series softens step by step following the network state, not a 
       const f = net.peek(ctx(t + 1))
       const stage = apologyStageFor(f)
       stages.push(stage)
-      const seq = dlg.speakApology(f, 'vi', { nowMs: t * 1000 })
+      const seq = dlg.speakVoice('apology', f, 'vi', { nowMs: t * 1000 })
       assert.ok(seq.lines[0].length > 0 && seq.lines[0].length <= 90)
       if (stage === 'fine') assert.equal(seq.mood, 'happy')
       else assert.equal(seq.mood, faceForTone(seq.tone, f))
@@ -469,4 +464,82 @@ test('a sulking PIP names objects with its sulky face, and real reactions keep t
   assert.equal(faceWhileSaying('shy', huffy), 'shy')
   assert.equal(faceWhileSaying('curious', glad), 'curious')
   assert.equal(faceWhileSaying('curious', undefined), 'curious')
+})
+
+test('Finding 2: pip ask feels small talk first, picks once, uses topic reply when upbeat, and aligns face/expr/anim with forgiven apology', async () => {
+  await loadIntentModel()
+
+  // 1) Pre-event sulky -> post-event upbeat: must use topic reply (not stale sulky greeting) and pick once.
+  const sulkyFeelings = makeFeelings({ sulky: 0.85, sad: 0.08, happy: 0.03, shy: 0.02, sleepy: 0.01, excited: 0.01 }, { valence: -0.6, arousal: 0.5 })
+  const upbeatFeelings = makeFeelings({ happy: 0.78, excited: 0.1, shy: 0.05, sleepy: 0.03, sad: 0.02, sulky: 0.02 }, { valence: 0.65, arousal: 0.55 })
+
+  const tutor1 = new PipTutorEngine()
+  const bandit1 = new PipBanditModel()
+  const machine1 = new PipAnimationStateMachine()
+  const expressions1 = []
+  const anims1 = []
+  const spoken1 = []
+
+  const mockPip1 = {
+    visible: true, asleep: false, muted: false, autoMode: true, paused: false,
+    mood: { mood: 'bored', intensity: 0.85, scores: { happy: 0.1, bored: 0.85, tired: 0.02, curious: 0.03 }, reason: { vi: '', en: '' }, sinceMs: 0, emotion3d: { emotion: 'sulky', reason: { vi: '', en: '' }, sinceMs: 0 }, feelings: sulkyFeelings },
+    internalState: new PipInternalStateController().getState(),
+    snapshot: bandit1.getSnapshot(),
+    machine: machine1,
+    tutor: tutor1,
+    playAnimation: a => anims1.push(a),
+    setExpression: e => expressions1.push(e),
+    proposeSuggestion: () => {},
+    moveToAndSpeak: (_anchor, text) => spoken1.push(text),
+    recordSmallTalk: () => {
+      mockPip1.mood = { ...mockPip1.mood, mood: 'happy', emotion3d: { emotion: 'happy', reason: { vi: '', en: '' }, sinceMs: 1 }, feelings: upbeatFeelings }
+      return mockPip1.mood
+    },
+  }
+
+  const out1 = executePipCommand(['ask', 'hi', 'pip'], 'en', mockPip1)
+  const topicGreetings = new Set(REPLIES['say:greeting'].map(r => r.en))
+  assert.ok(topicGreetings.has(out1[0].text), `expected upbeat topic reply, got stale/voiced line: ${out1[0].text}`)
+  assert.equal(spoken1[0], out1[0].text)
+  assert.equal(expressions1.at(-1), 'happy')
+  assert.equal(anims1.at(-1), 'greeting')
+
+  // 2) Single pick: asking sorry while sulky must voice only once (not twice)
+  const tutor2 = new PipTutorEngine()
+  let voiceCalls = 0
+  const origVoice = tutor2.voiceSmallTalk.bind(tutor2)
+  tutor2.voiceSmallTalk = (...a) => {
+    voiceCalls += 1
+    return origVoice(...a)
+  }
+  const forgivenSulky = makeFeelings(
+    { sulky: 0.42, happy: 0.20, sad: 0.14, shy: 0.08, sleepy: 0.08, excited: 0.08 },
+    { valence: 0.12, arousal: 0.45 },
+  )
+  assert.equal(forgivenSulky.top, 'sulky')
+  assert.equal(apologyStageFor(forgivenSulky), 'fine')
+
+  const expressions2 = []
+  const anims2 = []
+  const mockPip2 = {
+    ...mockPip1,
+    mood: { ...mockPip1.mood, feelings: sulkyFeelings },
+    tutor: tutor2,
+    playAnimation: a => anims2.push(a),
+    setExpression: e => expressions2.push(e),
+    moveToAndSpeak: () => {},
+    recordSmallTalk: () => {
+      mockPip2.mood = { ...mockPip2.mood, mood: 'bored', emotion3d: { emotion: 'sulky', reason: { vi: '', en: '' }, sinceMs: 2 }, feelings: forgivenSulky }
+      return mockPip2.mood
+    },
+  }
+
+  executePipCommand(['ask', 'sorry'], 'en', mockPip2)
+  assert.equal(voiceCalls, 1, `pip ask small talk must voice once, called ${voiceCalls} times`)
+  assert.equal(expressions2.at(-1), 'happy', 'forgiven apology must set happy expression, not annoyed')
+  assert.equal(anims2.at(-1), 'head_tilt', 'forgiven apology must keep head_tilt animation, not angry')
+
+  // 3) ask() without feelings keeps answering
+  const plain = new PipTutorEngine().ask('hi pip', 'en')
+  assert.ok(topicGreetings.has(plain.spoken), `ask() without feelings must keep answering, got: ${plain.spoken}`)
 })

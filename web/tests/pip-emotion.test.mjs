@@ -169,7 +169,7 @@ test('Legacy persisted PIP snapshots migrate cleanly without losing saved data',
   assert.equal(ctrl.getState().boredom, DEFAULT_INTERNAL_STATE.boredom)
 })
 
-test('Bored expression deforms SVG pose and mood dialogue alternates in VI and EN', () => {
+test('Bored expression deforms SVG pose and spontaneous dialogue alternates in VI and EN', () => {
   assert.ok(PIP_EXPRESSION_IDS.includes('bored'))
   const neutral = createNeutralPose()
   const boredPose = applyExpressionOverlay(neutral, 'bored')
@@ -177,12 +177,15 @@ test('Bored expression deforms SVG pose and mood dialogue alternates in VI and E
   assert.ok(boredPose.leftEyeSquint > neutral.leftEyeSquint)
 
   const dlg = new PipDialogue()
-  for (const mood of PIP_MOOD_IDS) {
+  for (const em of PIP_3D_EMOTION_IDS) {
+    const p = { happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0, [em]: 1 }
+    const second = PIP_3D_EMOTION_IDS.find(id => id !== em)
+    const feelings = { p, valence: 0, arousal: 0.5, top: em, second }
     for (const lang of ['vi', 'en']) {
-      const a = dlg.nextForMood(mood, lang)
-      const b = dlg.nextForMood(mood, lang)
+      const a = dlg.speakSpontaneous(feelings, lang).lines[0]
+      const b = dlg.speakSpontaneous(feelings, lang).lines[0]
       assert.ok(a.length > 0 && b.length > 0)
-      assert.notEqual(a, b, `${mood}/${lang} should alternate dialogue lines`)
+      assert.notEqual(a, b, `${em}/${lang} should alternate dialogue lines`)
     }
   }
 })
@@ -566,4 +569,78 @@ test('2D PipCharacterSvg shows all 6 feelings with distinct lids, cheeks, smile 
   const css = await readFile(new URL('../src/pip/pip.css', import.meta.url), 'utf8')
   assert.match(css, /\.pip-svg:not\(\.is-reduced-motion\)\s+\.pip-face-eased/)
   assert.match(css, /prefers-reduced-motion:\s*no-preference/)
+})
+
+test('Finding 8 (2D body/props): sulky or sad PIP never hops or sparkles when non-transient expression lingers; transient expressions still win', () => {
+  const pose = createNeutralPose()
+  const makePure = em => {
+    const p = { happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0, [em]: 1 }
+    const second = PIP_3D_EMOTION_IDS.find(id => id !== em)
+    return { p, valence: -0.4, arousal: 0.4, top: em, second }
+  }
+  const SPARKLES_PATH = 'M78 14h2v6h-2z'
+  const QUESTION_PATH = 'M76 12h7v2h2v4'
+  const BORED_DOTS_PATH = 'M73 19h3v3h-3z'
+
+  for (const feeling of ['sulky', 'sad']) {
+    for (const staleExpr of ['proud', 'happy', 'playful', 'curious']) {
+      const svg = renderToStaticMarkup(
+        createElement(PipCharacterSvg, {
+          expression: staleExpr,
+          mood: 'bored',
+          feelings: makePure(feeling),
+          emotion3d: feeling,
+          pose,
+          timeSec: 0.3,
+          theme: 'night',
+          reducedMotion: false,
+        }),
+      )
+      assert.equal(svg.includes(SPARKLES_PATH), false, `${feeling} + ${staleExpr} must never render happy sparkles`)
+      assert.equal(svg.includes(QUESTION_PATH), false, `${feeling} + ${staleExpr} must not render curious ?`)
+      assert.ok(svg.includes(BORED_DOTS_PATH), `${feeling} + ${staleExpr} must show bored dots matching face`)
+      assert.ok(svg.includes('translate(0.00 0.00) translate(50 52) rotate(-3.00)'), `${feeling} + ${staleExpr} must not hop and must keep -3 deg tilt`)
+    }
+  }
+
+  // Transient expressions still win while they last
+  const smugSvg = renderToStaticMarkup(
+    createElement(PipCharacterSvg, {
+      expression: 'smug',
+      mood: 'bored',
+      feelings: makePure('sulky'),
+      emotion3d: 'sulky',
+      pose,
+      timeSec: 0.3,
+      theme: 'night',
+      reducedMotion: false,
+    }),
+  )
+  assert.equal(smugSvg.includes(BORED_DOTS_PATH), false, 'transient smug must suppress mood dots')
+  assert.equal(smugSvg.includes('data-feeling='), false, 'transient smug must win over feelings')
+})
+
+test('Finding 11 (2D a11y): decorative PipCharacterSvg is aria-hidden without role=img, and PipCompanion button exposes localized identity + feeling without aria-live', async () => {
+  const pose = createNeutralPose()
+  const hiddenSvg = renderToStaticMarkup(
+    createElement(PipCharacterSvg, {
+      expression: 'neutral',
+      mood: 'happy',
+      pose,
+      timeSec: 0,
+      theme: 'night',
+      reducedMotion: false,
+      decorative: true,
+    }),
+  )
+  assert.ok(hiddenSvg.includes('aria-hidden="true"'), 'decorative inner svg must be hidden from screen readers')
+  assert.equal(hiddenSvg.includes('role="img"'), false, 'decorative inner svg must not carry redundant role="img"')
+  assert.equal(hiddenSvg.includes('PIP Machine Learning Companion'), false, 'decorative inner svg must not expose hardcoded English label')
+
+  const compSrc = await readFile(new URL('../src/pip/PipCompanion.tsx', import.meta.url), 'utf8')
+  const btnMatch = compSrc.match(/<button[\s\S]*?className=\{`pip-creature[\s\S]*?<PipCharacterSvg[\s\S]*?\/>/)
+  assert.ok(btnMatch, 'expected pip-creature button wrapping PipCharacterSvg')
+  assert.doesNotMatch(btnMatch[0], /aria-live/, 'pip-creature button must not use aria-live (avoid repeated announcements)')
+  assert.match(btnMatch[0], /mood\.reason/, 'pip-creature button aria-label must include PIP feeling in visitor language')
+  assert.match(btnMatch[0], /decorative/, 'PipCompanion must mark inner PipCharacterSvg as decorative')
 })

@@ -1,7 +1,7 @@
 import { groups, buildPipHelpLines, resolvePipPath } from '../commands/registry'
 import type { Lang } from '../../i18n'
 import type { PipExpressionId } from '../animation/expressions'
-import { PipDialogue, type VoiceOccasion } from '../autonomy/dialogue'
+import { PipDialogue, type SpokenSequence, type VoiceOccasion } from '../autonomy/dialogue'
 import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
 import type { FeelingEvent, Feelings } from '../feelings/feelingsModel'
 import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/voice'
@@ -24,6 +24,8 @@ import type { PipAnimationId } from '../types'
 export interface TutorResponse {
   /** PIP's own words among `lines`, for its speech bubble. */
   spoken?: string
+  /** Face carried by a feeling-voiced small-talk sequence (e.g. happy on a forgiven apology). */
+  spokenFace?: Pip3DEmotionId
   lines: { text: string; tone?: 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error' }[]
   suggestedCommand: string | null
   /** Present when small-talk understanding recognised a `say:*` topic. */
@@ -223,11 +225,16 @@ export class PipTutorEngine {
   private tutorEnabled = true
   private recentOutcomes: boolean[] = []
 
-  /** Picks a feeling-matched small-talk reply, or null when the static topic reply already fits. */
-  voiceSmallTalk(topic: string, feelings: Feelings, lang: Lang, dialogue?: PipDialogue): string | null {
+  /** Picks a feeling-matched small-talk sequence, or null when the topic's own reply fits better. */
+  voiceSmallTalk(
+    topic: string,
+    feelings: Feelings,
+    lang: Lang,
+    dialogue?: PipDialogue,
+  ): (SpokenSequence & { mood: Pip3DEmotionId }) | null {
     const occasion = smallTalkOccasion(topic, feelings)
     if (!occasion) return null
-    return (dialogue ?? this.voiceDialogue).speakVoice(occasion, feelings, lang).lines[0] ?? null
+    return (dialogue ?? this.voiceDialogue).speakVoice(occasion, feelings, lang)
   }
 
   /** A few words on how PIP feels after an answer, now and then: after every answer they would grate. */
@@ -348,7 +355,14 @@ export class PipTutorEngine {
    * When `feelings` is supplied, small talk follows PIP's voice tone and direct answers keep
    * all commands/information intact with at most a short tone tail.
    */
-  ask(query: string, lang: Lang, interactionRate = 0.2, idleRatio = 0.1, feelings?: Feelings): TutorResponse {
+  ask(
+    query: string,
+    lang: Lang,
+    interactionRate = 0.2,
+    idleRatio = 0.1,
+    feelings?: Feelings,
+    onSmallTalk?: (topic: string) => Feelings | undefined,
+  ): TutorResponse {
     // Read the load state before classifying: classifying starts (or retries) the lazy load.
     const loadState = getIntentModelLoadState()
     const pred = classifyTutorIntent(query)
@@ -404,11 +418,14 @@ export class PipTutorEngine {
 
     if (pred.intent === 'small_talk' && !misspelled) {
       const topic = pred.command ?? 'say:greeting'
-      const voiced = feelings ? this.voiceSmallTalk(topic, feelings, lang) : null
-      const reply = voiced ?? pickReply(topic, 'say:greeting')![lang]
+      // Feel the small talk first so PIP speaks once from the post-event state rather than twice or from stale feelings.
+      const nextFeelings = onSmallTalk ? onSmallTalk(topic) : feelings
+      const seq = nextFeelings ? this.voiceSmallTalk(topic, nextFeelings, lang) : null
+      const reply = seq?.lines[0] ?? pickReply(topic, 'say:greeting')![lang]
       return {
         lines: [{ text: reply, tone: 'sand' }],
         spoken: reply,
+        ...(seq ? { spokenFace: seq.mood } : {}),
         suggestedCommand: null,
         smallTalkTopic: topic,
         tutorState: topic === 'say:insult' ? 'correcting' : 'encouraging',

@@ -92,8 +92,11 @@ export const PIP_BATTERY = {
 
 /** The energy after time away from the page (closed, or its tab hidden): it comes back over hours. */
 export function recoverOfflineEnergy(energy: number, leftAtMs: number, nowMs = Date.now()): number {
-  if (leftAtMs <= 0 || nowMs <= leftAtMs) return clampEnergy(energy)
-  return clampEnergy(energy + ((nowMs - leftAtMs) / 60_000) * PIP_BATTERY.awayPerMin)
+  const safeEnergy = Number.isFinite(energy) ? energy : DEFAULT_INTERNAL_STATE.energy
+  if (!Number.isFinite(leftAtMs) || !Number.isFinite(nowMs) || leftAtMs <= 0 || nowMs <= leftAtMs) {
+    return clampEnergy(safeEnergy)
+  }
+  return clampEnergy(safeEnergy + ((nowMs - leftAtMs) / 60_000) * PIP_BATTERY.awayPerMin)
 }
 
 export class PipInternalStateController {

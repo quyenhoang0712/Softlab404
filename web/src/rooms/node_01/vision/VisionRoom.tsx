@@ -52,8 +52,10 @@ import {
   PipDialogue,
   PipIdleBudget,
   pipMayTalk,
+  refreshPipMood,
   rousePip,
   toneFor,
+  usePip,
   watchPipBattery,
   watchPipMood,
   watchPipPresence,
@@ -193,7 +195,11 @@ function VisionRoomShell({
   const prevMusicPlayingRef = useRef(false)
   const pipDialogueRef = useRef<PipDialogue | null>(null)
   if (!pipDialogueRef.current) pipDialogueRef.current = new PipDialogue(dialogueHistoryStore('softlab.pip.said.room.v1'))
-  const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  const pip = usePip()
+  const { reducedMotion } = pip
+  // PIP's context changes with every feeling: a click reads the latest without making the handler anew.
+  const pipRef = useRef(pip)
+  pipRef.current = pip
   // Objects drawn by their model alone whose model did not load: their hotspots and dock cards go.
   const [missingObjects, setMissingObjects] = useState<readonly InteractiveId[]>([])
   const handleModelsProgress = useCallback((progress: GlbProgress) => {
@@ -334,7 +340,8 @@ function VisionRoomShell({
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
   const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
-    if (!pipMayTalk(getPipPresence())) return false
+    // Drop lines while the tour owns the bubble or the room is out of view; held lines wait in heldLineRef.
+    if (!speakGateRef.current || tourActiveRef.current || !pipMayTalk(getPipPresence())) return false
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
@@ -359,13 +366,6 @@ function VisionRoomShell({
     heldLineRef.current = inPanel ? null : { lineId: `focus_${focusMoment}`, mood: 'happy', style: 'nosy', lines: [FOCUS_LINES[focusMoment][lang]] }
   }, [focusMoment, lang, viewedObject])
 
-  useEffect(() => {
-    const line = heldLineRef.current
-    if (!inRoom || !line) return
-    heldLineRef.current = null
-    emitPipSequence(line, { urgent: true, always: true })
-  }, [inRoom, focusMoment, emitPipSequence])
-
   const suggestedRef = useRef(new Set<InteractiveId>())
   const idleTurnRef = useRef(0)
   const isShown = useCallback(
@@ -379,6 +379,13 @@ function VisionRoomShell({
   tourActiveRef.current = tour.active
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
+
+  useEffect(() => {
+    const line = heldLineRef.current
+    if (!inRoom || !ready || failed || tour.active || !line) return
+    heldLineRef.current = null
+    emitPipSequence(line, { urgent: true, always: true })
+  }, [inRoom, ready, failed, tour.active, focusMoment, emitPipSequence])
   const showObjectRef = useRef(showObject)
   showObjectRef.current = showObject
   const openFromPip = useCallback((id: InteractiveId) => {
@@ -518,10 +525,16 @@ function VisionRoomShell({
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
   const lastEmotion3dRef = useRef<Pip3DEmotionId>('happy')
+  const pettingPipRef = useRef(false)
 
   // Sync 3D PIP's speech bubble & voice chirp whenever PIP's shared mood / 6-emotion state changes while the room is live.
   useEffect(() => watchPipMood((state, prevMood) => {
     const next3d = state.emotion3d?.emotion
+    if (pettingPipRef.current) {
+      // handlePetPip speaks and chirps once for the click itself; skip the synchronous mood-bridge echo.
+      if (next3d) lastEmotion3dRef.current = next3d
+      return
+    }
     if (next3d && next3d !== lastEmotion3dRef.current) {
       lastEmotion3dRef.current = next3d
       if (speakGateRef.current && pipMayTalk(getPipPresence())) {
@@ -609,7 +622,7 @@ function VisionRoomShell({
       lastUserActionAtRef.current = Date.now()
       if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current) {
         const now = Date.now()
-        const feelings = getPipMood().feelings
+        const feelings = refreshPipMood(now).feelings
         const tone = feelings ? toneFor(feelings).tone : 'warm'
         const seq = isLateNightHour(now) && (isPositiveTone(tone) || tone === 'drowsy')
           ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
@@ -764,6 +777,7 @@ function VisionRoomShell({
       )
       return
     }
+    if (event.kind === 'woke') return
     if (event.kind === 'righted') {
       if (!canPipSpeakFreely()) return
       emitPipSequence(
@@ -800,11 +814,18 @@ function VisionRoomShell({
       setPipBatteryPeek(false)
       pipBatteryPeekTimerRef.current = null
     }, 4500)
-    // Disturbed while charging: PIP grumbles instead of playing.
-    if (getPipBattery().charging) {
+    // Disturbed while charging: PIP grumbles instead of playing (no pat for the network, no reward).
+    if (getPipBattery().charging || pipRef.current.charging) {
       playPipEmotionSound('sulky')
       emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
       return
+    }
+    pettingPipRef.current = true
+    try {
+      if (stage === 1 || stage === 2) pipRef.current.handleHeadPat(lang)
+      else pipRef.current.handlePokeAnnoy(stage)
+    } finally {
+      pettingPipRef.current = false
     }
     const feelings = getPipMood().feelings
     const tone = feelings ? toneFor(feelings).tone : 'warm'

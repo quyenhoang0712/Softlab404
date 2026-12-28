@@ -7,7 +7,7 @@ import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
 
 /** PIP's body: the animation and face it shows, and its walks between the Terminal's anchors. */
-export function usePipMotion(engines: PipEngines, refs: PipRefs) {
+export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false) {
   const [reducedMotion, setReducedMotion] = useState(engines.initialReducedMotion)
   const [followMode, setFollowMode] = useState(false)
   const [currentAnimation, setCurrentAnimation] = useState<PipAnimationId>('sitting')
@@ -50,10 +50,16 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs) {
   }, [engines])
 
   useEffect(() => {
-    if (!['angry', 'rage', 'annoyed', 'surprised', 'embarrassed', 'smug'].includes(currentExpression)) return
-    const timer = window.setTimeout(() => setExpression('neutral'), 3200)
+    // Nothing resets while PIP is asleep; every transient awake face clears back to neutral so feelings show through.
+    if (asleep || currentAnimation === 'sleep') return
+    if (!['angry', 'rage', 'annoyed', 'surprised', 'embarrassed', 'smug', 'focused', 'confused'].includes(currentExpression)) return
+    const timer = window.setTimeout(() => {
+      if (!getPipPresence().asleep && engines.machine.getCurrentAnimation() !== 'sleep') {
+        setExpression('neutral')
+      }
+    }, 3200)
     return () => window.clearTimeout(timer)
-  }, [currentExpression, setExpression])
+  }, [asleep, currentAnimation, currentExpression, engines, setExpression])
 
   const navigateToAnchor = useCallback(
     (anchor: SpatialAnchorId, urgent = false, onArrive?: () => void, withinSec?: number) => {

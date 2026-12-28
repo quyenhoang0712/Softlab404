@@ -107,21 +107,20 @@ function assertCoherentState(state, label) {
   assert.ok(state.emotion3d.reason.en.length > 0 && state.emotion3d.reason.en.length <= 90)
 }
 
-test('events reach the feelings network once each, prop_play lamp maps to prop_lamp, tick/mischief are no-ops, and hover is throttled to 20s', () => {
+test('events reach the feelings network once each, prop_play lamp maps to prop_lamp, tick is a no-op, and hover is throttled to 20s', () => {
   const t0 = 1_700_000_000_000
   const hour = 14
   const engine = new PipEmotionEngine(t0, { hourOf: () => hour })
   const ref = createFeelings(modelWeights)
   const internal = new PipInternalStateController({ energy: 0.8, familiarity: 0.4 }).getState()
 
-  // Step a sequence including prop_play (lamp vs car), tick, mischief, and hover bursts
+  // Step a sequence including prop_play (lamp vs car), tick, and hover bursts
   engine.recordActivity({ kind: 'room_enter', nowMs: t0 }, internal)
   ref.step('room_enter', { t: 0, energy: 0.8, asleep: false, familiarity: 0.4, hour })
 
-  // tick and legacy generic mischief must NOT step the network
+  // tick must NOT step the network
   const snapBeforeNoOps = engine.exportFeelingsSnapshot(t0 + 5_000).snapshot
   engine.recordActivity({ kind: 'tick', nowMs: t0 + 5_000, idleSec: 5 }, internal)
-  engine.recordActivity({ kind: 'mischief', nowMs: t0 + 6_000 }, internal)
   assert.deepEqual(engine.exportFeelingsSnapshot(t0 + 6_000).snapshot, snapBeforeNoOps)
 
   // hover counts once at t=10s, ignored at t=15s and t=29.9s, counted again at t=30s

@@ -21,23 +21,19 @@ const ask: PipCommandHandler = ({ args, lang, pip, snap }) => {
   if (!query) {
     return [say(lang, "cú pháp: 'pip ask <câu hỏi>' (vd: pip ask làm sao vào phòng 01)", "usage: 'pip ask <question>' (e.g. pip ask how do i enter room 01)", 'muted')]
   }
+  let nextMood = pip.mood
   const res = pip.tutor.ask(
     query,
     lang,
     snap.lastFeatureVector[0] ?? 0.2,
     snap.lastFeatureVector[2] ?? 0.1,
     pip.mood?.feelings,
+    topic => {
+      nextMood = pip.recordSmallTalk?.(topic, query) ?? pip.mood
+      return nextMood?.feelings
+    },
   )
-  const nextMood = res.smallTalkTopic ? pip.recordSmallTalk?.(res.smallTalkTopic, query) ?? pip.mood : pip.mood
-  // Step small talk into the feelings network first, then voice the reply from the updated state.
-  if (res.smallTalkTopic && nextMood?.feelings) {
-    const voiced = pip.tutor.voiceSmallTalk(res.smallTalkTopic, nextMood.feelings, lang)
-    if (voiced) {
-      res.spoken = voiced
-      res.lines = [{ text: voiced, tone: 'sand' }]
-    }
-  }
-  const feeling = nextMood?.emotion3d?.emotion ?? nextMood?.feelings?.top
+  const feeling = res.spokenFace ?? nextMood?.emotion3d?.emotion ?? nextMood?.feelings?.top
   const anim = alignReplyAnimation(res.animation, feeling)
   const expr = res.smallTalkTopic ? replyExpressionForFeeling(feeling) : null
   if (expr) pip.setExpression?.(expr)

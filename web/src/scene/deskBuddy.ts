@@ -174,6 +174,8 @@ export interface BuddyNap {
   length: number
   /** Fallen asleep, now (PIP's time). */
   onSleep?: (nowSec: number) => void
+  /** Woke up from a nap it fell asleep in (once, whether by itself, Wake, or interrupted). */
+  onWake?: (nowSec: number) => void
 }
 
 export interface BuddyZap {
@@ -348,6 +350,8 @@ interface Antic {
   side: number
   startled: boolean
   sleepUntil: number
+  slept: boolean
+  woken: boolean
   hopped: boolean
   /** The jolt and the landing, when (for sparks and smoke). */
   zappedAt: number | null
@@ -2035,6 +2039,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     for (const k of BUDDY_GESTURE_KINDS) lastGestureAt[k] = -Infinity
     nextGestureAt = 0
     dropMischief()
+    if (antic) notifyNapWake(antic, last >= 0 ? last : 0)
     antic = null
     fx.hide()
     glow.visible = false
@@ -2336,7 +2341,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return {
       nap: plan.nap ?? null, zap: plan.zap ?? null, phase: 'out', t0: nowSec, stop: at, spot: pos.clone(),
       jumpFrom: new T.Vector3(), jumpTo: new T.Vector3(), flight: 1, rise: 0,
-      seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, hopped: false,
+      seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, slept: false, woken: false, hopped: false,
       zappedAt: null, landedAt: null, queued: null,
     }
   }
@@ -2368,7 +2373,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     wakeUp(a, nowSec, true)
   }
 
+  function notifyNapWake(a: Antic, nowSec: number) {
+    if (!a.nap || !a.slept || a.woken) return
+    a.woken = true
+    a.nap.onWake?.(nowSec)
+  }
+
   function wakeUp(a: Antic, nowSec: number, startled: boolean) {
+    notifyNapWake(a, nowSec)
     a.startled = startled
     a.phase = 'wake'
     a.t0 = nowSec
@@ -2427,6 +2439,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   /** Back on its stop: the antic is over, and off it goes about its day (or where it was asked). */
   function endAntic(a: Antic, nowSec: number) {
+    notifyNapWake(a, nowSec)
     antic = null
     pos.set(...stops[a.stop].at)
     at = a.stop
@@ -2556,6 +2569,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (s >= NAP_LIE) {
           next('sleep')
           a.sleepUntil = nowSec + a.nap!.length
+          a.slept = true
           a.nap!.onSleep?.(nowSec)
         }
         return { facing: a.face, stepping: false, pose: p, crouch: 0.5 * (1 - k), ground: pos.y }

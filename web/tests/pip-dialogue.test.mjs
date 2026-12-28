@@ -20,48 +20,16 @@ const { outputFiles } = await build({
 
 const {
   PipDialogue,
-  MOOD_DIALOGUE_BANK,
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
   TEASE_DIALOGUE_BANK,
   computeBubbleDurationMs,
   isLateNightHour,
   workspaceToSituation,
-  PIP_MOOD_IDS,
   createDeskBuddy,
   buddyMap,
   layout,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
-
-test('Dialogue bank has >= 30 concise, clean, bilingual lines per emotion with tui/ban voice', () => {
-  const forbidden = /\b(ngu|đần|xấu|mập|béo|nghèo|đm|vcl|clm|stupid|ugly|fat|poor|idiot|dumb)\b/i
-  for (const mood of PIP_MOOD_IDS) {
-    const pool = MOOD_DIALOGUE_BANK[mood]
-    assert.ok(pool.length >= 30, `${mood} must have >= 30 lines, got ${pool.length}`)
-    const seenIds = new Set()
-    const seenVi = new Set()
-    for (const item of pool) {
-      assert.ok(!seenIds.has(item.id), `duplicate id ${item.id}`)
-      assert.ok(!seenVi.has(item.vi), `duplicate VI line ${item.id}`)
-      seenIds.add(item.id)
-      seenVi.add(item.vi)
-      assert.ok(item.vi.length > 0 && item.vi.length <= 65, `${item.id} VI too long (${item.vi.length})`)
-      assert.ok(item.en.length > 0 && item.en.length <= 65, `${item.id} EN too long (${item.en.length})`)
-      assert.equal(/\btôi\b/i.test(item.vi), false, `${item.id} should use "tui", not "tôi"`)
-      assert.equal(forbidden.test(item.vi + ' ' + item.en), false, `${item.id} hit forbidden term`)
-    }
-  }
-})
-
-test('Anti-repetition prevents repeating any of the last 14 spoken mood lines', () => {
-  const dlg = new PipDialogue()
-  const ids = []
-  for (let i = 0; i < 14; i++) {
-    const seq = dlg.speakMood('happy', 'vi', { nowMs: 10_000 + i * 1000, isLateNight: false })
-    assert.ok(!ids.includes(seq.lineId), `repeated ${seq.lineId} within 14 lines`)
-    ids.push(seq.lineId)
-  }
-})
 
 test('Gentle care guardrail activates on consecutive errors or late night', () => {
   const dlg = new PipDialogue()
@@ -75,16 +43,16 @@ test('Gentle care guardrail activates on consecutive errors or late night', () =
   assert.equal(errSeq.style, 'care')
   assert.ok(errSeq.lineId.startsWith('sit_errc_'))
 
-  // Late night mood avoids harsh tease/sulky styles
+  // Late night tease avoids harsh tease/sulky styles
   for (let i = 0; i < 6; i++) {
-    const seq = dlg.speakMood('bored', 'vi', { isLateNight: true })
+    const seq = dlg.speakTease('lights_off', 'vi', { isLateNight: true })
     assert.ok(seq.style !== 'tease' && seq.style !== 'sulky', `late night picked ${seq.style}`)
   }
 })
 
 test('Preference learning adjusts style weights and chained banter remembers recent events', () => {
   const dlg = new PipDialogue()
-  const seq = dlg.speakMood('happy', 'vi', { isLateNight: false })
+  const seq = dlg.speakSpontaneous(undefined, 'vi')
   const before = dlg.getStyleWeights()[seq.style]
   dlg.recordPreferenceFeedback(true)
   assert.ok(dlg.getStyleWeights()[seq.style] > before)
@@ -132,9 +100,9 @@ test('Escalating poke stages 1..4 produce distinct dialogue and 3D PIP pout turn
   assert.ok(diff < 0.25, `pouting PIP should face away from camera (diff=${diff.toFixed(3)})`)
 })
 
-test('Context-aware teasing bank has >= 30 clean bilingual VI & EN lines and never repeats consecutively', () => {
+test('Context-aware teasing bank has >= 26 clean bilingual VI & EN lines and never repeats consecutively', () => {
   const forbidden = /\b(ngu|đần|xấu|mập|béo|nghèo|đm|vcl|clm|stupid|ugly|fat|poor|idiot|dumb)\b/i
-  const kinds = ['lights_off', 'random_clicking', 'long_idle', 'rapid_toggling']
+  const kinds = ['lights_off', 'random_clicking', 'rapid_toggling']
   const seenIds = new Set()
   const seenVi = new Set()
   const seenEn = new Set()
@@ -158,8 +126,8 @@ test('Context-aware teasing bank has >= 30 clean bilingual VI & EN lines and nev
     }
   }
 
-  assert.ok(total >= 30, `tease bank must have >= 30 VI & EN lines, got ${total}`)
-  assert.ok(seenVi.size >= 30 && seenEn.size >= 30)
+  assert.ok(total >= 26, `tease bank must have >= 26 VI & EN lines, got ${total}`)
+  assert.ok(seenVi.size >= 26 && seenEn.size >= 26)
 
   // Never repeats consecutively across 40 calls in each category
   const dlg = new PipDialogue()

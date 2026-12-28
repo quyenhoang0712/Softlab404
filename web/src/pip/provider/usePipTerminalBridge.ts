@@ -165,15 +165,15 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         )
         playAnimation('celebration')
       } else if (wasError && smallTalkTopic && obs.correction) {
-        const feeling = currentMood.emotion3d?.emotion ?? currentMood.feelings?.top
-        const anim = alignReplyAnimation(SMALL_TALK_ANIMATION[smallTalkTopic] ?? 'head_tilt', feeling)
-        const expr = replyExpressionForFeeling(feeling)
         const voiced = currentMood.feelings
           ? tutor.voiceSmallTalk(smallTalkTopic, currentMood.feelings, lang, dialogue)
           : null
-        const spokenText = voiced ?? obs.correction.reason[lang]
-        if (voiced) {
-          obs.feedbackLines = [{ text: `PIP: ${voiced}`, tone: 'amber' }]
+        const feeling = voiced?.mood ?? currentMood.emotion3d?.emotion ?? currentMood.feelings?.top
+        const anim = alignReplyAnimation(SMALL_TALK_ANIMATION[smallTalkTopic] ?? 'head_tilt', feeling)
+        const expr = replyExpressionForFeeling(feeling)
+        const spokenText = voiced?.lines[0] ?? obs.correction.reason[lang]
+        if (voiced?.lines[0]) {
+          obs.feedbackLines = [{ text: `PIP: ${voiced.lines[0]}`, tone: 'amber' }]
         }
         if (expr) setExpression(expr)
         playAnimation(anim)

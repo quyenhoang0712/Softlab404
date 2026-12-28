@@ -29,6 +29,8 @@ export type MischiefEvent =
   | { kind: 'righted'; item: MischiefItem }
   /** Fallen asleep on the chair, or just got the shock. */
   | { kind: 'antic'; antic: PipAntic; source: 'command' | 'stroll' }
+  /** Woke up from a chair nap (on its own, by "Wake", or when leaving the room). */
+  | { kind: 'woke' }
   /** Now behind an object (shelf, chair, curtain, or plant), peeking out. */
   | { kind: 'hide'; spot: PipHideKind; source: 'command' | 'stroll' }
   /** Discovered while hiding behind an object. */

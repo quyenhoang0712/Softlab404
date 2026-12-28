@@ -23,6 +23,7 @@ export function usePipRoomObserver(
   }, [])
   const coreLastEventRef = useRef<CoreEvent | null>(null)
   const seenCoreIdsRef = useRef<Set<string>>(new Set())
+  const roomNappingRef = useRef(false)
   useEffect(() => {
     let persistTimer: number | null = null
     const schedulePersist = () => {
@@ -56,6 +57,11 @@ export function usePipRoomObserver(
         }
         case 'room.exit': {
           refs.roomOnline.current = false
+          if (roomNappingRef.current) {
+            roomNappingRef.current = false
+            const next = engines.internal.onInteraction('return_wake')
+            engines.emotion.recordActivity({ kind: 'wake', nowMs: event.timestamp }, next)
+          }
           engines.emotion.recordActivity({ kind: 'room_exit', nowMs: event.timestamp }, engines.internal.getState())
           moodUpdated = true
           break
@@ -173,8 +179,16 @@ export function usePipRoomObserver(
         schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'antic' && event.antic === 'nap') {
+        roomNappingRef.current = true
         const next = engines.internal.onInteraction('nap_rest')
         engines.emotion.recordActivity({ kind: 'rest', nowMs: now }, next)
+        schedulePersist()
+        syncSnapshot()
+      } else if (event.kind === 'woke') {
+        if (!roomNappingRef.current) return
+        roomNappingRef.current = false
+        const next = engines.internal.onInteraction('return_wake')
+        engines.emotion.recordActivity({ kind: 'wake', nowMs: now }, next)
         schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'found') {

@@ -19,6 +19,8 @@ export interface PipCharacterSvgProps {
   size?: number
   className?: string
   label?: string
+  /** True when wrapped inside a labelled button so screen readers ignore the inner SVG. */
+  decorative?: boolean
 }
 
 export interface Pip2DFaceState {
@@ -162,6 +164,7 @@ export function PipCharacterSvg({
   size = 88,
   className = '',
   label = 'PIP Machine Learning Companion',
+  decorative = false,
 }: PipCharacterSvgProps) {
   const screenClipId = useId()
   const bodyFill = PIP_COLORS.body
@@ -169,17 +172,29 @@ export function PipCharacterSvg({
   const eyeFill = PIP_COLORS.screen
   const heated = expression === 'angry' || expression === 'rage'
   const face = resolvePip2DFace({ expression, mood, feelings, emotion3d })
+  // When feelings or emotion3d drive the face, body bounce, tilt and props agree with that feeling
+  // instead of a lingering non-transient expression (e.g. a sulky or sad PIP never hops or sparkles).
   const visualMood: PipMoodId | null = face.transient
     ? null
-    : expression === 'bored'
-      ? 'bored'
-      : expression === 'sleepy'
-        ? 'tired'
-        : expression === 'happy' || expression === 'excited' || expression === 'proud' || expression === 'playful'
-          ? 'happy'
-          : expression === 'curious' || expression === 'thinking'
-            ? 'curious'
-            : (mood ?? null)
+    : feelings || emotion3d
+      ? face.feeling === 'sulky' || face.feeling === 'sad'
+        ? 'bored'
+        : face.feeling === 'sleepy'
+          ? 'tired'
+          : face.feeling === 'shy'
+            ? null
+            : mood === 'curious'
+              ? 'curious'
+              : 'happy'
+      : expression === 'bored'
+        ? 'bored'
+        : expression === 'sleepy'
+          ? 'tired'
+          : expression === 'happy' || expression === 'excited' || expression === 'proud' || expression === 'playful'
+            ? 'happy'
+            : expression === 'curious' || expression === 'thinking'
+              ? 'curious'
+              : (mood ?? null)
   const pulse = reducedMotion ? 0 : Math.sin(timeSec * 10)
   const moodFloat = reducedMotion ? 0 : Math.sin(timeSec * (visualMood === 'happy' ? 5.5 : visualMood === 'tired' ? 1.8 : 3.2))
   const stomp = heated || expression === 'annoyed' ? Math.max(0, pulse) * 4 : 0
@@ -232,8 +247,7 @@ export function PipCharacterSvg({
       className={`pip-svg ${reducedMotion ? 'is-reduced-motion' : ''} ${className}`.trim()}
       data-expression={expression}
       data-feeling={face.feeling ?? undefined}
-      role="img"
-      aria-label={label}
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
     >
       <defs>
         <clipPath id={screenClipId}>

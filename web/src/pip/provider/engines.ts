@@ -5,6 +5,7 @@ import { PipInternalStateController } from '../autonomy/internalState'
 import { PipLongTermMemory } from '../autonomy/memory'
 import { PipBanditModel } from '../ml/banditModel'
 import { createPipStorage, type PipModelStorage } from '../ml/storage'
+import { getPipPresence } from '../presence'
 import { PipLivingBehaviorPlanner } from '../spatial/livingBehavior'
 import { PipSpatialMovementEngine } from '../spatial/movementEngine'
 import { PipTutorEngine } from '../tutor/tutorEngine'
@@ -42,7 +43,7 @@ export function createPipEngines(): PipEngines {
   const movement = new PipSpatialMovementEngine()
   const planner = new PipLivingBehaviorPlanner()
   const internal = new PipInternalStateController()
-  const emotion = new PipEmotionEngine(Date.now())
+  const emotion = new PipEmotionEngine(Date.now(), { initialSleeping: getPipPresence().asleep })
   const memory = new PipLongTermMemory(Date.now())
   const decision = new PipAutonomousDecisionEngine()
   return { storage, model, tutor, machine, movement, planner, internal, emotion, memory, decision, initialReducedMotion }

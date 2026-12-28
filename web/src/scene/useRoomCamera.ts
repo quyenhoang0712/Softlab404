@@ -6,7 +6,7 @@ import type { ReconstructionStage } from '../transition/types'
 import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import { monitorScale } from './room'
 import {
-  closePosition, closeUps, displayCenter, entrancePosition, homePosition, reducedMotion, roomCenter,
+  closePosition, closeUps, displayCenter, entrancePosition, homePosition, roomCenter,
   type FrameInsets, type Move, type Pose, type RoomCommand, type View,
 } from './roomView'
 
@@ -24,6 +24,7 @@ export function useRoomCamera({
   holding,
   paused,
   revealStage,
+  reducedMotion,
   commandRef,
   invalidate,
   onArrive,
@@ -40,6 +41,7 @@ export function useRoomCamera({
   holding: boolean
   paused: boolean
   revealStage: ReconstructionStage
+  reducedMotion: boolean
   commandRef: RefObject<((command: RoomCommand) => void) | null>
   invalidate: () => void
   onArrive: (view: 'focused' | 'room') => void
@@ -81,11 +83,14 @@ export function useRoomCamera({
     invalidate()
   }, [zoom, size.width, size.height, view, camera, controls, invalidate])
 
+  const reducedMotionRef = useRef(reducedMotion)
+  reducedMotionRef.current = reducedMotion
+
   // Subtle architectural camera glide during Spatial Reconstruction -> exact homePosition.
   useEffect(() => {
     const orbit = controls.current
     if (!orbit) return
-    if ((revealStage === 'hidden' || revealStage === 'wireframe') && !entranceStartedRef.current && !reducedMotion()) {
+    if ((revealStage === 'hidden' || revealStage === 'wireframe') && !entranceStartedRef.current && !reducedMotionRef.current) {
       camera.position.copy(entrancePosition)
       orbit.target.copy(roomCenter)
       camera.zoom = zoom * 0.92
@@ -100,7 +105,7 @@ export function useRoomCamera({
     const due = revealStage === 'materials' || revealStage === 'lighting' || (revealStage === 'active' && !entranceDoneRef.current)
     if (due && !entranceStartedRef.current) {
       entranceStartedRef.current = true
-      if (reducedMotion()) {
+      if (reducedMotionRef.current) {
         entranceDoneRef.current = true
         orbit.enabled = revealStage === 'active' && view === 'room' && !paused
         camera.position.copy(homePosition)
@@ -140,7 +145,7 @@ export function useRoomCamera({
     const pose = (): Pose => ({ eye: camera.position.clone(), target: orbit.target.clone(), zoom: camera.zoom })
     const start = (to: Pose, duration: number, arrival?: 'room' | 'focused') => {
       orbit.enabled = false
-      move.current = { from: pose(), to, start: performance.now(), duration: reducedMotion() ? 1 : duration, arrival }
+      move.current = { from: pose(), to, start: performance.now(), duration: reducedMotionRef.current ? 1 : duration, arrival }
       invalidate()
     }
 

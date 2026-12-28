@@ -239,15 +239,39 @@ export class PipLongTermMemory {
     if (!raw || typeof raw !== 'object') return false
     const d = raw as Partial<PipLongTermMemoryState>
     const migrated = createInitialLongTermMemory(Date.now())
+    const finiteNonNeg = (v: unknown, fallback: number) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
+    const finiteCountMap = (obj: unknown): Record<string, number> => {
+      if (!obj || typeof obj !== 'object') return {}
+      const out: Record<string, number> = {}
+      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[k] = v
+      }
+      return out
+    }
 
+    // Validate saved numbers once on load: damaged fields fall back to defaults while healthy ones stay.
     if (d.internalState && typeof d.internalState === 'object') {
-      migrated.internalState = { ...DEFAULT_INTERNAL_STATE, ...d.internalState }
+      const src = d.internalState as Partial<Record<keyof PipInternalState, unknown>>
+      for (const key of Object.keys(DEFAULT_INTERNAL_STATE) as (keyof PipInternalState)[]) {
+        const val = src[key]
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          migrated.internalState[key] = Math.max(0, Math.min(1, val))
+        }
+      }
     }
     if (d.anchorVisits && typeof d.anchorVisits === 'object') {
-      migrated.anchorVisits = { ...d.anchorVisits }
+      const visits: Partial<Record<SpatialAnchorId, number>> = {}
+      for (const [k, v] of Object.entries(d.anchorVisits as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) visits[k as SpatialAnchorId] = v
+      }
+      if (Object.keys(visits).length > 0) migrated.anchorVisits = visits
     }
     if (d.interactionPatterns && typeof d.interactionPatterns === 'object') {
-      migrated.interactionPatterns = { ...migrated.interactionPatterns, ...d.interactionPatterns }
+      const src = d.interactionPatterns as Partial<Record<keyof InteractionPatternStats, unknown>>
+      for (const key of Object.keys(migrated.interactionPatterns) as (keyof InteractionPatternStats)[]) {
+        migrated.interactionPatterns[key] = finiteNonNeg(src[key], migrated.interactionPatterns[key])
+      }
     }
     if (Array.isArray(d.teachingHistory)) {
       migrated.teachingHistory = d.teachingHistory.slice(-MAX_TEACHING_HISTORY)
@@ -258,18 +282,16 @@ export class PipLongTermMemory {
     if (typeof d.preferredGuidanceStyle === 'string') {
       migrated.preferredGuidanceStyle = d.preferredGuidanceStyle as TeachingActionId
     }
-    if (typeof d.lastInteractionMs === 'number') {
-      migrated.lastInteractionMs = d.lastInteractionMs
-    }
-    // Saved before energy had its own time: the last interaction is the nearest thing.
-    migrated.energyAtMs = typeof d.energyAtMs === 'number' ? d.energyAtMs : migrated.lastInteractionMs
+    migrated.lastInteractionMs = finiteNonNeg(d.lastInteractionMs, migrated.lastInteractionMs)
+    // Saved before energy had its own time (or damaged): the last interaction is the nearest thing.
+    migrated.energyAtMs = finiteNonNeg(d.energyAtMs, migrated.lastInteractionMs)
     if (d.room01 && typeof d.room01 === 'object') {
       const r = d.room01
       migrated.room01 = {
-        totalObservations: typeof r.totalObservations === 'number' ? r.totalObservations : 0,
-        workspaceVisits: r.workspaceVisits && typeof r.workspaceVisits === 'object' ? { ...r.workspaceVisits } : {},
-        workspaceDurationMs: r.workspaceDurationMs && typeof r.workspaceDurationMs === 'object' ? { ...r.workspaceDurationMs } : {},
-        transitionCounts: r.transitionCounts && typeof r.transitionCounts === 'object' ? { ...r.transitionCounts } : {},
+        totalObservations: finiteNonNeg(r.totalObservations, 0),
+        workspaceVisits: finiteCountMap(r.workspaceVisits),
+        workspaceDurationMs: finiteCountMap(r.workspaceDurationMs),
+        transitionCounts: finiteCountMap(r.transitionCounts),
         lastWorkspace: typeof r.lastWorkspace === 'string' ? r.lastWorkspace : null,
         gestureOutcomes: r.gestureOutcomes && typeof r.gestureOutcomes === 'object' ? structuredClone(r.gestureOutcomes) : {},
         preferences: r.preferences && typeof r.preferences === 'object' ? { ...r.preferences } : {},

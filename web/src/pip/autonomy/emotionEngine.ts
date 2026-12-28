@@ -69,7 +69,6 @@ export type PipActivityKind =
   | 'gesture_ok'
   | 'lighting_night'
   | 'lighting_day'
-  | 'mischief'
   | 'mischief_knock'
   | 'mischief_zap'
   | 'mischief_righted'
@@ -112,6 +111,8 @@ export interface EmotionEvalContext {
 export interface PipEmotionEngineOptions {
   /** Local clock hour in [0, 24) for a given timestamp. Injectable for deterministic tests. */
   hourOf?: (nowMs: number) => number
+  /** True when reloading while PIP was already put to sleep. */
+  initialSleeping?: boolean
 }
 
 const TOP_SWITCH_MARGIN = 0.08
@@ -198,10 +199,12 @@ export class PipEmotionEngine {
   private lastHoverStepMs: number | null = null
   private hasEvaluated = false
   private felt = 0
+  private earlyActivities: PipActivitySignal[] | null = []
 
   constructor(nowMs = Date.now(), options?: PipEmotionEngineOptions) {
     this.feelings = createFeelings(MODEL_WEIGHTS)
     this.hourOf = options?.hourOf ?? defaultHourOf
+    this.sleeping = Boolean(options?.initialSleeping)
     const init = this.buildInitialState(nowMs)
     this.current3d = init.emotion3d
     this.current = init.moodState
@@ -211,7 +214,7 @@ export class PipEmotionEngine {
     const ctx: FeelingContext = {
       t: 0,
       energy: DEFAULT_INTERNAL_STATE.energy,
-      asleep: false,
+      asleep: this.sleeping,
       familiarity: DEFAULT_INTERNAL_STATE.familiarity,
       hour: this.hourOf(nowMs),
     }
@@ -222,7 +225,7 @@ export class PipEmotionEngine {
       reason,
       sinceMs: nowMs,
     }
-    const { mood, scores, intensity } = this.derive2dMood(f, f.top, DEFAULT_INTERNAL_STATE, false, nowMs, true)
+    const { mood, scores, intensity } = this.derive2dMood(f, f.top, DEFAULT_INTERNAL_STATE, this.sleeping, nowMs, true)
     return {
       emotion3d,
       moodState: {
@@ -237,9 +240,25 @@ export class PipEmotionEngine {
     }
   }
 
+  /** Synchronizes sleep state from persisted presence (e.g. after reload while asleep). */
+  setSleeping(asleep: boolean): void {
+    this.sleeping = asleep
+  }
+
+  isSleeping(): boolean {
+    return this.sleeping
+  }
+
   /** How many events have reached the network since the page loaded. */
   get feltCount(): number {
     return this.felt
+  }
+
+  /** Returns events felt before saved state finished loading and stops buffering further ones. */
+  consumeEarlyActivities(): PipActivitySignal[] {
+    const out = this.earlyActivities ?? []
+    this.earlyActivities = null
+    return out
   }
 
   getState(): PipMoodState {
@@ -317,6 +336,10 @@ export class PipEmotionEngine {
     } else {
       this.visitStartMs = null
     }
+    this.recent = []
+    this.successStreak = 0
+    this.cameraActive = false
+    this.lastHoverStepMs = null
     this.hasEvaluated = false
     return true
   }
@@ -331,6 +354,7 @@ export class PipEmotionEngine {
     this.visitStartMs = null
     this.lastHoverStepMs = null
     this.hasEvaluated = false
+    this.earlyActivities = null
     const init = this.buildInitialState(nowMs)
     this.current3d = init.emotion3d
     this.current = init.moodState
@@ -342,11 +366,14 @@ export class PipEmotionEngine {
    */
   recordActivity(signal: PipActivitySignal, internal: PipInternalState): PipMoodState {
     const now = signal.nowMs ?? Date.now()
+    if (this.earlyActivities !== null && signal.kind !== 'tick' && this.earlyActivities.length < 64) {
+      this.earlyActivities.push({ ...signal, nowMs: now })
+    }
     this.pruneWindow(now)
 
     const event = this.toFeelingEvent(signal, now)
 
-    if (signal.kind !== 'tick' && signal.kind !== 'mischief') {
+    if (signal.kind !== 'tick') {
       if (signal.kind !== 'hover' || event !== null) {
         this.recent.push({ kind: signal.kind, atMs: now })
         if (this.recent.length > MAX_RECENT_EVENTS) this.recent.shift()
@@ -443,7 +470,7 @@ export class PipEmotionEngine {
   }
 
   private toFeelingEvent(signal: PipActivitySignal, nowMs: number): FeelingEvent | null {
-    if (signal.kind === 'tick' || signal.kind === 'mischief') return null
+    if (signal.kind === 'tick') return null
     if (signal.kind === 'prop_play' && signal.detail === 'lamp') return 'prop_lamp'
     if (signal.kind === 'hover') {
       if (this.lastHoverStepMs !== null && nowMs - this.lastHoverStepMs < HOVER_COOLDOWN_MS) {
@@ -482,7 +509,6 @@ export class PipEmotionEngine {
         this.successStreak = 0
         break
       case 'tick':
-      case 'mischief':
       case 'lighting_night':
       case 'lighting_day':
       case 'room_exit':

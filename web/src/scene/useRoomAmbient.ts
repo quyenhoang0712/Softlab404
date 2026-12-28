@@ -3,7 +3,7 @@ import type * as T from 'three'
 import type { VisionContextValue } from '../rooms/node_01/vision/VisionContext'
 import { formatRemaining, isCounting, timeLeft } from '../rooms/node_01/vision/focusSession'
 import type { makeRoom } from './room'
-import { reducedMotion, type PipScreenMeta } from './roomView'
+import type { PipScreenMeta } from './roomView'
 
 type Room = ReturnType<typeof makeRoom>
 
@@ -15,6 +15,7 @@ type Room = ReturnType<typeof makeRoom>
 export function useRoomAmbient({
   visible,
   paused,
+  reducedMotion,
   vision,
   parts,
   pipMetaRef,
@@ -24,6 +25,7 @@ export function useRoomAmbient({
 }: {
   visible: boolean
   paused: boolean
+  reducedMotion: boolean
   vision: VisionContextValue
   parts: Room
   pipMetaRef: RefObject<PipScreenMeta>
@@ -62,7 +64,7 @@ export function useRoomAmbient({
   // Unified low-frequency ambient micro-animation loop (~15 Hz, zero per-frame allocations).
   // Pauses completely when room is hidden, paused, reduced-motion, or tab hidden.
   useEffect(() => {
-    if (!visible || paused || reducedMotion()) {
+    if (!visible || paused || reducedMotion) {
       canopies.forEach(c => { c.rotation.set(0, 0, 0) })
       statusLedMat.emissiveIntensity = 0.75
       updateWindow(vision.daypart, 0)
@@ -121,6 +123,7 @@ export function useRoomAmbient({
   }, [
     visible,
     paused,
+    reducedMotion,
     vision.daypart,
     steamGroup,
     canopies,

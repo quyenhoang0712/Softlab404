@@ -147,7 +147,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const {
     reducedMotion, followMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
     navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
-  } = usePipMotion(engines, refs)
+  } = usePipMotion(engines, refs, asleep)
   const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, speakVoice, dismissSpeech, moveToAndSpeak } = usePipSpeech(
     engines,
     refs,
