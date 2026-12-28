@@ -41,12 +41,13 @@ test('mute, hide, sleep and auto off are still set after a reload', async ({ pag
   expect(problems.console).toEqual([])
 })
 
-test("PIP's question model is fetched when PIP is touched or a pip command is typed, not before", async ({ page }) => {
+test("PIP's question model is fetched when PIP is touched, a pip command is typed, or a sentence is entered, not for commands or slips", async ({ page }) => {
   let fetched = 0
   page.on('request', r => { if (/intent-?model/i.test(r.url())) fetched += 1 })
   await watch(page)
   await openTerminal(page)
-  await run(page, 'somebody show me around')
+  await run(page, 'hlep')
+  await run(page, 'jion lab')
   await run(page, 'about')
   // Longer than the browser ever waited for an idle moment before fetching it.
   await page.waitForTimeout(6000)
@@ -60,6 +61,14 @@ test("PIP's question model is fetched when PIP is touched or a pip command is ty
   expect(fetched).toBe(1)
   await page.locator('.pip-creature').dispatchEvent('pointerdown')
   await expect.poll(() => fetched).toBe(2)
+
+  await reloadTerminal(page)
+  await run(page, 'hlep')
+  await page.waitForTimeout(1000)
+  expect(fetched).toBe(2)
+  await run(page, 'how do i enter room 01')
+  await expect.poll(() => fetched).toBe(3)
+  await expect(page.getByText(/PIP:.*join lab/)).toBeVisible()
 })
 
 test("typing 'join lab' passes lesson 4, and it is still passed after a reload", async ({ page }) => {

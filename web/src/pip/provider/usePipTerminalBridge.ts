@@ -120,10 +120,17 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       refs.lastActivityMs.current = now
       const tutor = engines.tutor
       const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang)
-      refs.recentErrorCount.current = wasError ? refs.recentErrorCount.current + 1 : 0
-      refs.recentSuccessCount.current = wasError ? 0 : refs.recentSuccessCount.current + 1
       const smallTalkTopic = wasError ? obs.correction?.smallTalkTopic : undefined
       const smallTalkKind = smallTalkToActivityKind(smallTalkTopic)
+      const answeredQuestion = Boolean(wasError && obs.correction?.answeredQuestion)
+      const talkedToPip = Boolean(smallTalkKind || answeredQuestion)
+      if (!wasError) {
+        refs.recentErrorCount.current = 0
+        refs.recentSuccessCount.current += 1
+      } else if (!talkedToPip) {
+        refs.recentErrorCount.current += 1
+        refs.recentSuccessCount.current = 0
+      }
       let currentMood = engines.emotion.getState()
       const toPip = /^pip\b/i.test(rawCmd.trim())
       // One command is one event: "pip ask sorry" was already felt as an apology, "pip interact sleep" as a rest.
@@ -140,6 +147,13 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           { kind: smallTalkKind, detail: rawCmd, nowMs: now },
           engines.internal.getState(),
         )
+      } else if (answeredQuestion) {
+        // A question understood at the prompt is someone talking to PIP, the same kind of visit as 'pip ask'.
+        const nextInternal = engines.internal.onInteraction('pip_command')
+        currentMood = engines.emotion.recordActivity(
+          { kind: 'pip_command', detail: rawCmd, nowMs: now },
+          nextInternal,
+        )
       } else {
         const nextInternal = engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
         currentMood = engines.emotion.recordActivity(
@@ -147,11 +161,11 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           nextInternal,
         )
       }
-      if (wasError && (muted || !tutor.isTutorEnabled() || (!smallTalkKind && now < refs.errorHintAt.current))) {
+      if (wasError && (muted || !tutor.isTutorEnabled() || (!talkedToPip && now < refs.errorHintAt.current))) {
         persistModel()
         return []
       }
-      if (wasError && !smallTalkKind) refs.errorHintAt.current = now + 12000
+      if (wasError && !talkedToPip) refs.errorHintAt.current = now + 12000
       // During its greeting and tour, PIP comments on the command there (noteCommand) and nowhere else.
       if (!visible || asleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
@@ -180,6 +194,18 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         moveToAndSpeak('input_edge', spokenText, {
           urgent: true,
           autoDismissMs: 6500,
+          animation: anim,
+        })
+      } else if (wasError && answeredQuestion && obs.correction) {
+        const feeling = currentMood.emotion3d?.emotion ?? currentMood.feelings?.top
+        const anim = alignReplyAnimation(obs.animation ?? 'curious', feeling)
+        const expr = replyExpressionForFeeling(feeling)
+        if (expr) setExpression(expr)
+        playAnimation(anim)
+        moveToAndSpeak('input_edge', obs.correction.reason[lang], {
+          command: obs.correction.suggestedCommand,
+          urgent: true,
+          autoDismissMs: 14_000,
           animation: anim,
         })
       } else if (wasError && recovery && typeof recovery !== 'string') {

@@ -22,6 +22,10 @@ export interface CommandCorrectionResult {
   requiresConfirmation: true
   reason: { en: string; vi: string }
   smallTalkTopic?: string
+  /** Set when the classifier understood the line as a question to PIP rather than a command error. */
+  answeredQuestion?: boolean
+  /** Set when classification was skipped only because the intent model is not loaded yet. */
+  needsIntentModel?: boolean
 }
 
 const PUBLIC_COMMANDS = TOP_LEVEL_COMMANDS.filter(c => c !== 'secret')
@@ -397,7 +401,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
 
   // Fallback to trained intent classifier for natural-language input entered at prompt, if it is there:
   // a mistyped command is no reason to download it.
-  const intentPred = isIntentModelReady() ? classifyTutorIntent(trimmed) : null
+  const modelReady = isIntentModelReady()
+  const intentPred = modelReady ? classifyTutorIntent(trimmed) : null
   if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
     const talk = intentPred.intent === 'small_talk'
     return {
@@ -407,7 +412,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       similarity: intentPred.confidence,
       requiresConfirmation: true,
       reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
-      ...(talk ? { smallTalkTopic: intentPred.command ?? 'say:greeting' } : {}),
+      ...(talk ? { smallTalkTopic: intentPred.command ?? 'say:greeting' } : { answeredQuestion: true }),
     }
   }
 
@@ -422,5 +427,11 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       en: `I don't know '${shown}'. Type 'help' to see what works here.`,
       vi: `Tui chưa rành '${shown}'. Gõ 'help' coi ở đây có gì nha.`,
     },
+    ...(!modelReady ? { needsIntentModel: true } : {}),
   }
+}
+
+/** True only when the line falls past commands and typos to the classifier while the model is still unloaded. */
+export function needsIntentModel(rawInput: string): boolean {
+  return !isIntentModelReady() && Boolean(analyzeAndCorrectCommand(rawInput).needsIntentModel)
 }

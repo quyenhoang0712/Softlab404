@@ -766,12 +766,18 @@ export class PipTutorEngine {
       return { lessonCompleted: null, correction: null, feedbackLines: [], animation: null }
     }
 
-    const skill = classifySkillFromCommand(trimmed)
-    this.recentOutcomes.push(!wasError)
-    if (this.recentOutcomes.length > 20) this.recentOutcomes.shift()
+    const correction = wasError && this.tutorEnabled ? analyzeAndCorrectCommand(trimmed) : null
+    // Someone talking to PIP at the prompt is not making a command error, so do not penalize learner mastery.
+    const talkedToPip = Boolean(correction?.answeredQuestion || correction?.smallTalkTopic)
 
-    // Update BKT mastery
-    this.bkt.observe(skill, !wasError, false, Date.now())
+    if (!talkedToPip) {
+      const skill = classifySkillFromCommand(trimmed)
+      this.recentOutcomes.push(!wasError)
+      if (this.recentOutcomes.length > 20) this.recentOutcomes.shift()
+
+      // Update BKT mastery
+      this.bkt.observe(skill, !wasError, false, Date.now())
+    }
 
     // Check active interactive lesson completion
     const active = this.getActiveLesson()
@@ -801,18 +807,17 @@ export class PipTutorEngine {
     }
 
     // If command failed, analyze error and provide non-auto-executing recovery hint
-    if (wasError && this.tutorEnabled) {
-      const correction = analyzeAndCorrectCommand(trimmed)
-      if (correction.kind !== 'valid') {
-        const feedbackLines: TutorResponse['lines'] = [
-          { text: `PIP: ${correction.reason[lang]}`, tone: 'amber' },
-        ]
-        return {
-          lessonCompleted: null,
-          correction,
-          feedbackLines,
-          animation: TUTOR_STATE_TO_ANIMATION.correcting,
-        }
+    if (correction && correction.kind !== 'valid') {
+      const feedbackLines: TutorResponse['lines'] = [
+        { text: `PIP: ${correction.reason[lang]}`, tone: 'amber' },
+      ]
+      return {
+        lessonCompleted: null,
+        correction,
+        feedbackLines,
+        animation: correction.answeredQuestion
+          ? TUTOR_STATE_TO_ANIMATION.understanding
+          : TUTOR_STATE_TO_ANIMATION.correcting,
       }
     }
 

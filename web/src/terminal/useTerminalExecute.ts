@@ -4,11 +4,16 @@ import { getServiceHealth, refreshPublicControls, type PublicControlsSnapshot } 
 import { getSessionIdentity } from '../config/system'
 import { softlabCore } from '../core'
 import type { Lang } from '../i18n'
-import { executePipCommand } from '../pip'
+import { executePipCommand } from '../pip/commands/pipCommands'
 import type { PipContextValue } from '../pip/PipContext'
+import { needsIntentModel } from '../pip/tutor/errorCorrector'
+import { loadIntentModel } from '../pip/tutor/intentClassifier'
 import { resolveRoomTarget, type RoomId, type RoomNode } from '../rooms/registry'
 import { switchTerminalMode } from './adminMode'
 import { runTerminalCommand, suggestCommands, TOP_LEVEL_COMMANDS, type TerminalLine } from './commands'
+
+/** Longest we hold a sentence's PIP reply while the intent model downloads; past this we fall back as if unloaded. */
+const INTENT_MODEL_WAIT_MS = 2500
 
 /**
  * Running a command typed at the prompt (or sent by PIP, a chip or a button): echo it, run it, show
@@ -58,7 +63,23 @@ export function useTerminalExecute({
   pip: PipContextValue
 }) {
   const pendingProbe = useRef<AbortController | null>(null)
-  useEffect(() => () => pendingProbe.current?.abort(), [])
+  const pendingIntentWaits = useRef(new Set<() => void>())
+  const pendingIntentLines = useRef(new Set<string>())
+  const pipRef = useRef(pip)
+  pipRef.current = pip
+  const makeLinesRef = useRef(makeLines)
+  makeLinesRef.current = makeLines
+
+  const cancelPendingIntentWaits = useCallback(() => {
+    for (const cancel of pendingIntentWaits.current) cancel()
+    pendingIntentWaits.current.clear()
+    pendingIntentLines.current.clear()
+  }, [])
+
+  useEffect(() => () => {
+    pendingProbe.current?.abort()
+    cancelPendingIntentWaits()
+  }, [cancelPendingIntentWaits])
   const abortProbe = useCallback(() => pendingProbe.current?.abort(), [])
 
   const execute = useCallback(
@@ -66,6 +87,11 @@ export function useTerminalExecute({
       if (isLocked) return
       closeOptions()
       const trimmed = rawValue.trim()
+      // Ignore a repeat of a line already waiting on the intent model so rapid double-submits never run it twice.
+      if (trimmed && pendingIntentLines.current.has(trimmed)) {
+        setInput('')
+        return
+      }
       if (/^\/admin(?:\s|$)/i.test(trimmed) && runTerminalCommand(trimmed).kind === 'admin') {
         if (!config.health.adminAvailable) {
           const sessionId = getSessionIdentity()
@@ -86,6 +112,7 @@ export function useTerminalExecute({
           return
         }
         setInput('')
+        cancelPendingIntentWaits()
         if (selectingRoom) onCloseSelector()
         switchTerminalMode(true)
         return
@@ -150,6 +177,7 @@ export function useTerminalExecute({
       }
       if (result.kind === 'clear') {
         pendingProbe.current?.abort()
+        cancelPendingIntentWaits()
         setVisibleBootCount(0)
         setLines([])
         setInput('')
@@ -182,6 +210,7 @@ export function useTerminalExecute({
 
       if (result.kind === 'enter') {
         inputRef.current?.blur()
+        cancelPendingIntentWaits()
         // At the room selector a bare '01' gets in as well: that is a choice, not a command to learn from.
         const tutorFeedback = TOP_LEVEL_COMMANDS.includes(name) ? pip.observeTerminalResult(trimmed, false, lang) : []
         setLines(prev => [...prev, ...makeLines([promptEcho, ...tutorFeedback])])
@@ -191,7 +220,61 @@ export function useTerminalExecute({
       }
 
       const isErrorResult = result.lines.some(line => line.tone === 'error')
-      const tutorFeedback = trimmed ? pip.observeTerminalResult(trimmed, isErrorResult, lang, isErrorResult ? suggestCommands(trimmed)[0] : undefined) : []
+      const recovery = isErrorResult ? suggestCommands(trimmed)[0] : undefined
+      // Only fetch the model when PIP is active and the line fell past commands and typos to the classifier.
+      const shouldWaitForModel =
+        isErrorResult &&
+        Boolean(trimmed) &&
+        !pip.muted &&
+        pip.visible &&
+        !pip.asleep &&
+        pip.tutor.isTutorEnabled() &&
+        needsIntentModel(trimmed)
+
+      if (shouldWaitForModel) {
+        const entryLines = makeLines([promptEcho, ...result.lines])
+        const anchorId = entryLines[entryLines.length - 1]?.id
+        // Echo and clear the prompt right away so typing the next line stays responsive and never replays this one.
+        setLines(prev => [...prev, ...entryLines])
+        setInput('')
+
+        let settled = false
+        let timer: ReturnType<typeof setTimeout> | null = null
+        const cancel = () => {
+          settled = true
+          if (timer !== null) {
+            clearTimeout(timer)
+            timer = null
+          }
+          pendingIntentLines.current.delete(trimmed)
+        }
+        const finish = () => {
+          if (settled) return
+          settled = true
+          if (timer !== null) {
+            clearTimeout(timer)
+            timer = null
+          }
+          pendingIntentWaits.current.delete(cancel)
+          pendingIntentLines.current.delete(trimmed)
+          const feedback = pipRef.current.observeTerminalResult(trimmed, isErrorResult, lang, recovery)
+          if (!feedback.length || !anchorId) return
+          const added = makeLinesRef.current(feedback)
+          setLines(prev => {
+            const idx = prev.findIndex(line => line.id === anchorId)
+            if (idx === -1) return prev
+            return [...prev.slice(0, idx + 1), ...added, ...prev.slice(idx + 1)]
+          })
+        }
+
+        pendingIntentWaits.current.add(cancel)
+        pendingIntentLines.current.add(trimmed)
+        timer = setTimeout(finish, INTENT_MODEL_WAIT_MS)
+        void loadIntentModel().then(finish, finish)
+        return
+      }
+
+      const tutorFeedback = trimmed ? pip.observeTerminalResult(trimmed, isErrorResult, lang, recovery) : []
       setLines(prev => [...prev, ...makeLines([promptEcho, ...result.lines, ...tutorFeedback])])
       setInput('')
     },
@@ -209,6 +292,7 @@ export function useTerminalExecute({
       setLang,
       onSelectRoom,
       pip,
+      cancelPendingIntentWaits,
     ],
   )
 

@@ -103,6 +103,11 @@ export function useEffect(fn, deps) {
     effects.push({ slot, fn })
   }
 }
+
+export function createContext(defaultValue) { return { _default: defaultValue, Provider: () => null } }
+export function useContext(ctx) { return ctx?._default }
+export function createElement() { return null }
+export function useSyncExternalStore(_sub, getSnap) { return getSnap() }
 `
 
 const { outputFiles } = await build({
@@ -873,4 +878,422 @@ test('Finding 7 & 10 & 11 (room wiring): speech gate blocks during tour/out-of-v
   assert.doesNotMatch(visionSrc, /matchMedia\(['"]\(prefers-reduced-motion: reduce\)['"]\)/, 'VisionRoom must use PipContext reducedMotion, not one-shot matchMedia')
   assert.doesNotMatch(sceneSrc, /matchMedia\(['"]\(prefers-reduced-motion: reduce\)['"]\)/, 'RoomScene must use PipContext reducedMotion, not static motionQuery')
   assert.doesNotMatch(pickingSrc, /motionQuery/, 'useRoomPicking must take reactive reducedMotion boolean')
+})
+
+let promptBundleSeq = 0
+/**
+ * Builds a fresh isolated bundle of useTerminalExecute + usePipTerminalBridge with the fake React harness,
+ * so the lazy intent model starts unloaded ('idle') and can be made to succeed, fail, or wait on a gate.
+ */
+async function loadPromptHarness({ mode = 'normal', gateKey = null } = {}) {
+  const realModelPath = new URL('../src/pip/tutor/intentModel.json', import.meta.url)
+  const plugins = [
+    {
+      name: 'fake-react',
+      setup(b) {
+        b.onResolve({ filter: /^react$/ }, () => ({ path: 'fake-react', namespace: 'fake-react' }))
+        b.onLoad({ filter: /.*/, namespace: 'fake-react' }, () => ({
+          contents: FAKE_REACT_SOURCE,
+          loader: 'js',
+        }))
+      },
+    },
+  ]
+  if (mode === 'fail') {
+    plugins.push({
+      name: 'fail-intent-model',
+      setup(b) {
+        b.onLoad({ filter: /intentModel\.json$/ }, () => ({
+          contents: "throw new Error('network down')",
+          loader: 'js',
+        }))
+      },
+    })
+  } else if (mode === 'slow') {
+    const rawJson = await readFile(realModelPath, 'utf8')
+    plugins.push({
+      name: 'slow-intent-model',
+      setup(b) {
+        b.onLoad({ filter: /intentModel\.json$/ }, () => ({
+          contents: `await globalThis[${JSON.stringify(gateKey)}]; export default ${rawJson};`,
+          loader: 'js',
+        }))
+      },
+    })
+  }
+
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `
+        export * as FakeReact from 'react';
+        export { usePipTerminalBridge } from './src/pip/provider/usePipTerminalBridge';
+        export { useTerminalExecute } from './src/terminal/useTerminalExecute';
+        export { createPipEngines } from './src/pip/provider/engines';
+        export { PipDialogue } from './src/pip/autonomy/dialogue';
+        export { getIntentModelLoadState, isIntentModelReady, loadIntentModel } from './src/pip/tutor/intentClassifier';
+        export { ROOM_REGISTRY } from './src/rooms/registry';
+      `,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    platform: 'node',
+    splitting: false,
+    plugins,
+    write: false,
+    format: 'esm',
+  })
+  const mod = await import(
+    `data:text/javascript;base64,${Buffer.from(`${outputFiles[0].text}\n// ${++promptBundleSeq}`).toString('base64')}`,
+  )
+  return mod
+}
+
+function mountPromptSession(mod, overrides = {}) {
+  const engines = mod.createPipEngines()
+  const refs = makeRefs()
+  const dialogue = new mod.PipDialogue()
+  const state = {
+    visible: overrides.visible ?? true,
+    asleep: overrides.asleep ?? false,
+    paused: overrides.paused ?? false,
+    muted: overrides.muted ?? false,
+    autoMode: overrides.autoMode ?? true,
+    lang: overrides.lang ?? 'en',
+  }
+  if (overrides.tutorEnabled === false) engines.tutor.setTutorEnabled(false)
+
+  let lines = []
+  let input = ''
+  let nextLineId = 0
+  const history = []
+  const expressions = []
+  const animations = []
+  const bubbles = []
+  const feltKinds = []
+
+  const origRecord = engines.emotion.recordActivity.bind(engines.emotion)
+  engines.emotion.recordActivity = (sig, internal) => {
+    feltKinds.push(sig.kind)
+    return origRecord(sig, internal)
+  }
+
+  const makeLines = items => items.map(item => ({ ...item, id: `ln-${++nextLineId}` }))
+  const setLines = updater => {
+    lines = typeof updater === 'function' ? updater(lines) : updater
+  }
+  const setInput = val => { input = val }
+  const config = {
+    state: 'ready',
+    controls: {},
+    health: { mode: 'lite', api: 'offline', adminAvailable: false, frontend: 'online', pipMl: 'online', database: 'unconfigured', supabase: 'unconfigured', analytics: 'unconfigured', consecutiveFailures: 0, nextRetryMs: 0, lastErrorKind: null },
+  }
+
+  let bridge = null
+  let terminal = null
+  const render = () => {
+    mod.FakeReact.__beginRender()
+    bridge = mod.usePipTerminalBridge(engines, refs, {
+      interfaceLang: state.lang,
+      dialogue,
+      visible: state.visible,
+      asleep: state.asleep,
+      paused: state.paused,
+      muted: state.muted,
+      autoMode: state.autoMode,
+      activeSuggestion: null,
+      setActiveSuggestion: () => {},
+      noteTyping: () => {},
+      noteCommand: () => {},
+      playAnimation: a => animations.push(a),
+      setExpression: e => expressions.push(e),
+      quip: () => {},
+      speakVoice: () => {},
+      navigateToAnchor: () => {},
+      moveToAndSpeak: (anchor, text, opts) => bubbles.push({ anchor, text, opts }),
+      persistModel: () => {},
+    })
+    const pip = {
+      visible: state.visible,
+      asleep: state.asleep,
+      muted: state.muted,
+      paused: state.paused,
+      autoMode: state.autoMode,
+      tutor: engines.tutor,
+      mood: engines.emotion.getState(),
+      observeTerminalResult: bridge.observeTerminalResult,
+      recordTerminalCommand: bridge.recordTerminalCommand,
+      notifyClearCommand: bridge.notifyClearCommand,
+    }
+    terminal = mod.useTerminalExecute({
+      isLocked: false,
+      config,
+      soundEnabled: false,
+      onToggleSound: () => {},
+      history,
+      lang: state.lang,
+      selectingRoom: false,
+      rooms: mod.ROOM_REGISTRY,
+      pushCommand: cmd => history.push(cmd),
+      makeLines,
+      setLines,
+      setInput,
+      closeOptions: () => {},
+      setVisibleBootCount: () => {},
+      inputRef: { current: null },
+      onOpenSelector: () => {},
+      onCloseSelector: () => {},
+      setLang: l => { state.lang = l },
+      onSelectRoom: () => {},
+      pip,
+    })
+    mod.FakeReact.__flushEffects()
+  }
+
+  mod.FakeReact.__resetHooks()
+  render()
+
+  return {
+    engines,
+    refs,
+    state,
+    render,
+    execute: raw => {
+      input = raw
+      terminal.execute(raw)
+    },
+    getLines: () => lines,
+    getInput: () => input,
+    getPipLines: () => lines.filter(l => l.text.startsWith('PIP:')),
+    expressions,
+    animations,
+    bubbles,
+    feltKinds,
+    unmount: () => mod.FakeReact.__unmount(),
+  }
+}
+
+async function flushMicrotasks(rounds = 8) {
+  for (let i = 0; i < rounds; i++) await Promise.resolve()
+}
+
+test('Prompt talk (cold start): first sentence is understood, felt as what it is, and answered exactly once', async () => {
+  const cases = [
+    ['i love you', 'say_love', null],
+    ['you are stupid', 'say_insult', null],
+    ['sorry', 'say_sorry', null],
+    ['how do i enter room 01', 'pip_command', 'join lab'],
+  ]
+
+  for (const [sentence, expectedKind, expectedCmd] of cases) {
+    const mod = await loadPromptHarness({ mode: 'normal' })
+    assert.equal(mod.getIntentModelLoadState(), 'idle')
+    const session = mountPromptSession(mod)
+
+    session.execute(sentence)
+    assert.equal(session.getInput(), '', `${sentence}: prompt must clear immediately`)
+    await flushMicrotasks()
+
+    assert.equal(mod.isIntentModelReady(), true, `${sentence}: model must load on demand`)
+    assert.deepEqual(session.feltKinds, [expectedKind], `${sentence}: must be felt once as ${expectedKind}`)
+    assert.equal(session.engines.emotion.feltCount, 1, `${sentence}: emotion engine must feel it once`)
+    assert.equal(session.getPipLines().length, 1, `${sentence}: must be answered once in Terminal`)
+    assert.doesNotMatch(session.getPipLines()[0].text, /I don't know/, `${sentence}: must not fall back to unknown`)
+    assert.equal(session.bubbles.length, 1, `${sentence}: must be said once in the bubble`)
+    if (expectedCmd) {
+      assert.equal(session.bubbles[0].opts?.command, expectedCmd, `${sentence}: bubble must suggest ${expectedCmd}`)
+      assert.ok(session.getPipLines()[0].text.includes(expectedCmd), `${sentence}: Terminal reply must name ${expectedCmd}`)
+      assert.equal(session.expressions.at(-1), 'happy', `${sentence}: question face must follow PIP feeling`)
+    }
+    assert.equal(session.refs.recentErrorCount.current, 0, `${sentence}: must not count as a command error`)
+    assert.equal(session.engines.tutor.getBktSnapshot().skills.error_recovery.errorCount, 0)
+    session.unmount()
+  }
+})
+
+test('Prompt talk: mistyped commands and muted/hidden/asleep/tutor-off PIP load nothing', async () => {
+  for (const slip of ['hlep', 'jion lab']) {
+    const mod = await loadPromptHarness({ mode: 'normal' })
+    const session = mountPromptSession(mod)
+    session.execute(slip)
+    await flushMicrotasks()
+    assert.equal(mod.getIntentModelLoadState(), 'idle', `slip "${slip}" must not fetch the intent model`)
+    assert.deepEqual(session.feltKinds, ['command_err'], `slip "${slip}" stays a command error`)
+    assert.equal(session.getPipLines().length, 1)
+    session.unmount()
+  }
+
+  for (const [label, overrides] of [
+    ['muted', { muted: true }],
+    ['hidden', { visible: false }],
+    ['asleep', { asleep: true }],
+    ['tutor off', { tutorEnabled: false }],
+  ]) {
+    const mod = await loadPromptHarness({ mode: 'normal' })
+    const session = mountPromptSession(mod, overrides)
+    session.execute('i love you')
+    await flushMicrotasks()
+    assert.equal(mod.getIntentModelLoadState(), 'idle', `${label}: must not fetch the intent model`)
+    session.unmount()
+  }
+})
+
+test('Prompt talk: failed model load answers as today once without waiting', async () => {
+  const mod = await loadPromptHarness({ mode: 'fail' })
+  const session = mountPromptSession(mod)
+
+  session.execute('i love you')
+  await flushMicrotasks()
+
+  assert.equal(mod.getIntentModelLoadState(), 'failed')
+  assert.deepEqual(session.feltKinds, ['command_err'])
+  assert.equal(session.getPipLines().length, 1)
+  assert.match(session.getPipLines()[0].text, /I don't know 'i love you'/)
+  assert.equal(session.bubbles.length, 1)
+  session.unmount()
+})
+
+test('Prompt talk: slow model load falls back after timeout and ignores late completion; typing/duplicates/unmount while waiting are safe', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+
+  // 1) Timeout after 2.5s falls back once; late load never double-fires
+  const gate1 = '__slowIntentGate1'
+  let resolveGate1 = null
+  globalThis[gate1] = new Promise(r => { resolveGate1 = r })
+  try {
+    const mod = await loadPromptHarness({ mode: 'slow', gateKey: gate1 })
+    const session = mountPromptSession(mod)
+
+    session.execute('i love you')
+    await flushMicrotasks()
+    assert.equal(session.feltKinds.length, 0, 'must wait before feeling while model is loading')
+    assert.equal(session.getPipLines().length, 0)
+
+    t.mock.timers.tick(2500)
+    assert.deepEqual(session.feltKinds, ['command_err'], 'slow load must fall back to command_err after 2.5s')
+    assert.equal(session.getPipLines().length, 1)
+    assert.match(session.getPipLines()[0].text, /I don't know 'i love you'/)
+    assert.equal(session.bubbles.length, 1)
+
+    // Late arrival must not judge or answer the timed-out line a second time
+    resolveGate1()
+    await flushMicrotasks()
+    assert.equal(mod.isIntentModelReady(), true)
+    assert.equal(session.feltKinds.length, 1, 'late model load must not feel the old line twice')
+    assert.equal(session.getPipLines().length, 1, 'late model load must not answer the old line twice')
+    assert.equal(session.bubbles.length, 1, 'late model load must not speak a second bubble')
+    session.unmount()
+  } finally {
+    delete globalThis[gate1]
+  }
+
+  // 2) Duplicate submit ignored meanwhile; typing another command runs immediately and line keeps its place
+  const gate2 = '__slowIntentGate2'
+  let resolveGate2 = null
+  globalThis[gate2] = new Promise(r => { resolveGate2 = r })
+  try {
+    const mod = await loadPromptHarness({ mode: 'slow', gateKey: gate2 })
+    const session = mountPromptSession(mod)
+
+    session.execute('i love you')
+    session.execute('i love you')
+    assert.equal(
+      session.getLines().filter(l => l.text.includes('command not found: i love you')).length,
+      1,
+      'same waiting line must not be accepted twice meanwhile',
+    )
+
+    session.execute('about')
+    assert.ok(session.getLines().some(l => l.text.includes('~$ about')), 'Terminal must not lock up while loading')
+
+    resolveGate2()
+    await flushMicrotasks()
+    const texts = session.getLines().map(l => l.text)
+    const errIdx = texts.findIndex(line => line.includes('command not found: i love you'))
+    const pipIdx = texts.findIndex(line => line.startsWith('PIP:'))
+    const aboutIdx = texts.findIndex(line => line.includes('~$ about'))
+    assert.ok(errIdx >= 0 && pipIdx === errIdx + 1 && pipIdx < aboutIdx, `PIP reply must stay in place before 'about' (err=${errIdx}, pip=${pipIdx}, about=${aboutIdx})`)
+    assert.deepEqual(session.feltKinds, ['command_ok', 'say_love'])
+    session.unmount()
+  } finally {
+    delete globalThis[gate2]
+  }
+
+  // 3) Leaving the page (unmount) while waiting cancels timer and drops late completion safely
+  const gate3 = '__slowIntentGate3'
+  let resolveGate3 = null
+  globalThis[gate3] = new Promise(r => { resolveGate3 = r })
+  try {
+    const mod = await loadPromptHarness({ mode: 'slow', gateKey: gate3 })
+    const session = mountPromptSession(mod)
+
+    session.execute('how do i enter room 01')
+    session.unmount()
+    t.mock.timers.tick(5000)
+    resolveGate3()
+    await flushMicrotasks()
+    assert.equal(session.feltKinds.length, 0, 'unmounted session must not feel late results')
+    assert.equal(session.getPipLines().length, 0, 'unmounted session must not write lines')
+    assert.equal(session.bubbles.length, 0, 'unmounted session must not speak after unmount')
+  } finally {
+    delete globalThis[gate3]
+  }
+})
+
+test('Prompt talk: two questions in a row are both answered without making PIP sulkier, while real unknown stays an error', async () => {
+  const mod = await loadPromptHarness({ mode: 'normal' })
+  await mod.loadIntentModel()
+  const session = mountPromptSession(mod)
+
+  const sulkyBefore = session.engines.emotion.getState().feelings.p.sulky
+  session.execute('how do i enter room 01')
+  session.execute('where is the camera')
+
+  assert.equal(session.getPipLines().length, 2, 'both questions within 12s must be answered in Terminal')
+  assert.equal(session.bubbles.length, 2, 'both questions within 12s must be answered in the bubble')
+  assert.deepEqual(session.feltKinds, ['pip_command', 'pip_command'])
+  assert.equal(session.refs.recentErrorCount.current, 0, 'understood questions must not add to recentErrorCount')
+  assert.equal(session.engines.tutor.getBktSnapshot().skills.error_recovery.errorCount, 0, 'understood questions must not add BKT errorCount')
+  assert.equal(session.engines.tutor.exportState().recentOutcomes.length, 0, 'understood questions must not add failed outcomes')
+  assert.deepEqual(session.expressions, ['happy', 'happy'], 'question face must follow PIP feeling, never confused/annoyed')
+
+  const sulkyAfterQuestions = session.engines.emotion.getState().feelings.p.sulky
+  assert.ok(
+    sulkyAfterQuestions <= sulkyBefore + 0.01,
+    `two questions must not make PIP sulkier (before=${sulkyBefore.toFixed(4)}, after=${sulkyAfterQuestions.toFixed(4)})`,
+  )
+
+  // A real unknown word is still an error, raises sulky share, and starts the 12s cooldown
+  session.execute('foobar')
+  assert.equal(session.feltKinds.at(-1), 'command_err')
+  assert.equal(session.refs.recentErrorCount.current, 1)
+  assert.equal(session.engines.tutor.getBktSnapshot().skills.error_recovery.errorCount, 1)
+  assert.equal(session.getPipLines().length, 3)
+  assert.match(session.getPipLines()[2].text, /I don't know 'foobar'/)
+  const sulkyAfterUnknown = session.engines.emotion.getState().feelings.p.sulky
+  assert.ok(
+    sulkyAfterUnknown > sulkyAfterQuestions + 0.1,
+    `real unknown word must still feel like command_err and raise sulky (${sulkyAfterUnknown.toFixed(4)} vs ${sulkyAfterQuestions.toFixed(4)})`,
+  )
+
+  // Second real unknown within 12s stays throttled, while a question within the same 12s is still answered
+  session.execute('bitcoin')
+  assert.equal(session.feltKinds.at(-1), 'command_err')
+  assert.equal(session.refs.recentErrorCount.current, 2)
+  assert.equal(session.getPipLines().length, 3, 'second real error within 12s must stay throttled')
+
+  session.execute('how do i enter room 01')
+  assert.equal(session.feltKinds.at(-1), 'pip_command')
+  assert.equal(session.getPipLines().length, 4, 'understood question must still be answered during the 12s error cooldown')
+  assert.equal(session.bubbles.length, 4)
+
+  // While PIP is sulky, an answered question follows that sulky feeling for its face
+  const sulkySession = mountPromptSession(mod)
+  const now = Date.now()
+  sulkySession.engines.emotion.recordActivity({ kind: 'poke_spam', nowMs: now }, sulkySession.engines.internal.getState())
+  sulkySession.engines.emotion.recordActivity({ kind: 'say_insult', nowMs: now + 100 }, sulkySession.engines.internal.getState())
+  assert.equal(sulkySession.engines.emotion.getState().feelings.top, 'sulky')
+  sulkySession.execute('how do i enter room 01')
+  assert.equal(sulkySession.expressions.at(-1), 'annoyed', 'sulky PIP answering a question keeps its sulky face')
+  sulkySession.unmount()
+  session.unmount()
 })
