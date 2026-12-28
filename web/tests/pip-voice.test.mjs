@@ -40,6 +40,7 @@ const {
   DIRECT_ANSWER_TONE_TAIL,
   toneFor,
   faceForTone,
+  faceWhileSaying,
   apologyStageFor,
   VOICE_LINE_BANK,
   PipDialogue,
@@ -458,4 +459,14 @@ test('the tail about a feeling follows a real answer, not a miss, and not every 
   const tails = answers.filter(text => text.includes(DIRECT_ANSWER_TONE_TAIL.huffy.vi.trim()))
   assert.ok(answers.every(Boolean))
   assert.ok(tails.length <= 1, `the tail came ${tails.length} times in a row`)
+})
+
+test('a sulking PIP names objects with its sulky face, and real reactions keep theirs', () => {
+  const huffy = makeFeelings({ sulky: 0.8, sad: 0.2 }, { valence: -0.6 })
+  const glad = makeFeelings({ happy: 0.8, excited: 0.2 }, { valence: 0.6 })
+  assert.equal(faceWhileSaying('curious', huffy), 'sulky')
+  assert.equal(faceWhileSaying('happy', huffy), 'sulky')
+  assert.equal(faceWhileSaying('shy', huffy), 'shy')
+  assert.equal(faceWhileSaying('curious', glad), 'curious')
+  assert.equal(faceWhileSaying('curious', undefined), 'curious')
 })

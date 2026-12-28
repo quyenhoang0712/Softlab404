@@ -32,6 +32,7 @@ import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type 
 import {
   dialogueHistoryStore,
   faceForTone,
+  faceWhileSaying,
   getPipMood,
   getPipPresence,
   favoriteWorkspace,
@@ -342,7 +343,8 @@ function VisionRoomShell({
     if (lines.length === 0) return false
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
-    setPipSpeech({ id: pipSpeechIdRef.current, mood: seq.mood, lines, action: opts?.action, focus: opts?.focus })
+    const mood = seq.tone ? seq.mood : faceWhileSaying(seq.mood, getPipMood().feelings)
+    setPipSpeech({ id: pipSpeechIdRef.current, mood, lines, action: opts?.action, focus: opts?.focus })
     return true
   }, [])
 

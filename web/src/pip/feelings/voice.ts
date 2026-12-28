@@ -1,4 +1,4 @@
-import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
+import type { Pip3DEmotionId, PipMoodId } from '../autonomy/emotionEngine'
 import { FEELING_EMOTIONS, type Feelings } from './feelingsModel'
 
 export const PIP_VOICE_TONES = [
@@ -130,6 +130,16 @@ export function faceForTone(tone: PipVoiceTone, feelings?: Feelings): Pip3DEmoti
     case 'mixed':
       return feelings ? topTwoOf(feelings)[0] : 'shy'
   }
+}
+
+/**
+ * The face for a line that was not picked by feeling, such as naming an object. Its usual face is
+ * a cheerful one: a sulking PIP may still show you around, but it does so with a sulky face.
+ */
+export function faceWhileSaying(usual: PipMoodId | Pip3DEmotionId, feelings?: Feelings): PipMoodId | Pip3DEmotionId {
+  if (!feelings || (usual !== 'happy' && usual !== 'curious')) return usual
+  const { tone } = toneFor(feelings)
+  return isPositiveTone(tone) ? usual : faceForTone(tone, feelings)
 }
 
 /**

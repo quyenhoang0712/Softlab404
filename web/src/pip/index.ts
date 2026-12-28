@@ -39,6 +39,7 @@ export {
   DIRECT_ANSWER_TONE_TAIL,
   toneFor,
   faceForTone,
+  faceWhileSaying,
   apologyStageFor,
   isMixing,
   isPositiveTone,
