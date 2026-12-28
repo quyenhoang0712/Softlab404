@@ -42,6 +42,13 @@ function silentMp3() {
   return Buffer.concat(Array.from({ length: 3070 }, () => frame))
 }
 
+/** Stands in for Spotify's player: it says when it plays and pauses, and pauses when told to, as the real one does. */
+const SPOTIFY = `<button>Play</button><script>
+  const say = isPaused => parent.postMessage({ type: 'playback_update', payload: { isPaused } }, '*')
+  document.querySelector('button').onclick = () => say(false)
+  onmessage = e => { if (e.data.command === 'pause') { document.body.dataset.paused = 'yes'; say(true) } }
+</script>`
+
 async function joinLab(page: Page) {
   await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
@@ -150,6 +157,11 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await music.dispatchEvent('click')
   await expect(page.locator('.room-action-toast')).toContainText('Add music to listen')
   await expect(music).toHaveAttribute('aria-pressed', 'false')
+  const asked: string[] = []
+  await page.route('https://open.spotify.com/**', route => {
+    asked.push(route.request().url())
+    return route.fulfill({ contentType: 'text/html', body: SPOTIFY })
+  })
   await press(page, 'Vinyl Turntable')
   const deck = page.getByRole('region', { name: 'Vinyl Turntable', exact: true })
   await expect(deck.getByText('Add music to listen')).toBeVisible()
@@ -157,19 +169,41 @@ test('join lab opens the room, and objects drawn by their models take hover and 
     { name: 'Nujabes - Feather.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
     { name: 'rec_0042.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
   ])
+  // The playlist starts folded, out of reach.
+  const fold = deck.locator('.turntable-fold')
+  const playlist = deck.getByRole('button', { name: 'Playlist (2)' })
+  await expect(playlist).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toHaveCSS('height', '0px')
+  await expect(fold).toHaveJSProperty('inert', true)
+  await playlist.click()
+  await expect(fold).toHaveJSProperty('inert', false)
   await expect(deck.locator('.turntable-group-name')).toHaveText(['Nujabes', 'Unknown artist'])
   await deck.getByRole('button', { name: 'Edit rec 0042' }).click()
   await deck.getByLabel('Artist', { exact: true }).fill('Bonobo')
   await deck.getByLabel('Artist', { exact: true }).press('Enter')
   await expect(deck.locator('.turntable-group-name')).toHaveText(['Bonobo', 'Nujabes'])
-  // Folded, the panel keeps what plays and puts the list out of reach.
-  await deck.getByRole('button', { name: 'Minimize panel' }).click()
-  const fold = deck.locator('.turntable-fold')
-  await expect(fold).toHaveCSS('height', '0px')
-  await expect(fold).toHaveJSProperty('inert', true)
-  await expect(deck.getByRole('button', { name: 'Next track' })).toBeVisible()
-  await deck.getByRole('button', { name: 'Expand panel' }).click()
-  await expect(fold).toHaveJSProperty('inert', false)
+  // Spotify has a card on the left, clear of the panel, asked for only now. It and the music take turns.
+  const card = page.getByRole('complementary', { name: 'Spotify' })
+  await expect(card).toContainText('I often listen to this artist while I work.')
+  const [left, middle] = [(await card.boundingBox())!, (await deck.boundingBox())!]
+  expect(left.x + left.width).toBeLessThan(middle.x)
+  expect(asked).toHaveLength(1)
+  const spotify = card.frameLocator('iframe')
+  await deck.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(music).toHaveAttribute('aria-pressed', 'true')
+  await spotify.getByRole('button', { name: 'Play' }).click()
+  await expect(music).toHaveAttribute('aria-pressed', 'false')
+  await deck.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(spotify.locator('body')).toHaveAttribute('data-paused', 'yes')
+  await deck.getByRole('button', { name: 'Pause', exact: true }).click()
+  // On a narrow screen it is a button, and loads once that is pressed.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card).toHaveCount(0)
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await deck.getByRole('button', { name: 'Spotify' }).click()
+  await expect(page.locator('iframe')).toBeVisible()
+  await expect(playlist).toHaveAttribute('aria-expanded', 'false')
+  await page.setViewportSize({ width: 1440, height: 900 })
   await deck.getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await music.dispatchEvent('click')

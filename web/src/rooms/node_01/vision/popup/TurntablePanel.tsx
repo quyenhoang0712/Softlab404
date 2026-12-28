@@ -64,7 +64,7 @@ function TrackEditor({ track, artists, vi, onDone }: {
   )
 }
 
-/** What plays, and the playlist under it. `small` folds the playlist away. */
+/** What plays, and the playlist under it. `small` folds the playlist away; `compact` leaves its heading to the panel round it. */
 export function TurntablePanel({
   compact = false,
   small = false,
@@ -150,7 +150,9 @@ export function TurntablePanel({
               </p>
             </>
           ) : (
-            <p className="popup-muted turntable-empty">{vi ? 'Thêm nhạc để nghe' : 'Add music to listen'}</p>
+            <button type="button" className="popup-link turntable-empty" onClick={() => fileInputRef.current?.click()}>
+              {vi ? 'Thêm nhạc để nghe' : 'Add music to listen'}
+            </button>
           )}
         </div>
 
@@ -207,14 +209,35 @@ export function TurntablePanel({
         </div>
       )}
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".mp3,audio/mpeg"
+        multiple
+        hidden
+        aria-label={vi ? 'Chọn file mp3 từ máy' : 'Choose mp3 files from device'}
+        onChange={e => {
+          void handleFilesSelected(e.currentTarget.files)
+          e.currentTarget.value = ''
+        }}
+      />
+
+      {notice && (
+        <p className="popup-muted turntable-notice" role="status">
+          {notice}
+        </p>
+      )}
+
       <div className={`turntable-fold${small ? ' is-folded' : ''}`} inert={small}>
         <div className="turntable-fold-clip">
           <div className="turntable-fold-page">
             <div className="turntable-playlist">
               <div className="turntable-playlist-head">
-                <h3 className="turntable-playlist-title">
-                  Playlist{hasTracks ? ` (${tracks.length})` : ''}
-                </h3>
+                {!compact && (
+                  <h3 className="turntable-playlist-title">
+                    Playlist{hasTracks ? ` (${tracks.length})` : ''}
+                  </h3>
+                )}
                 <div className="popup-row turntable-playlist-actions">
                   {hasTracks && (
                     <button
@@ -236,26 +259,8 @@ export function TurntablePanel({
                     <Plus size={13} aria-hidden="true" />
                     <span>{vi ? 'Thêm nhạc' : 'Add music'}</span>
                   </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".mp3,audio/mpeg"
-                    multiple
-                    hidden
-                    aria-label={vi ? 'Chọn file mp3 từ máy' : 'Choose mp3 files from device'}
-                    onChange={e => {
-                      void handleFilesSelected(e.currentTarget.files)
-                      e.currentTarget.value = ''
-                    }}
-                  />
                 </div>
               </div>
-
-              {notice && (
-                <p className="popup-muted turntable-notice" role="status">
-                  {notice}
-                </p>
-              )}
 
               {hasTracks && (
                 <div ref={listRef} className="turntable-playlist-list">
@@ -320,12 +325,6 @@ export function TurntablePanel({
                 </div>
               )}
             </div>
-
-            {hasTracks && (
-              <p className="popup-muted turntable-note">
-                {vi ? 'Tôi hay nghe nhạc này lúc làm việc' : 'I often listen to this while I work'}
-              </p>
-            )}
           </div>
         </div>
       </div>

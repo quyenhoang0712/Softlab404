@@ -2023,7 +2023,8 @@ button:disabled {
 
 /* An object's popup: a browser window with one tab, over the dimmed room. */
 .popup,
-.object-view {
+.object-view,
+.spotify-card {
   --popup-screen: #3a3128;
   --popup-tile: #1c1915;
   --popup-line: #3d372e;
@@ -2092,9 +2093,20 @@ button:disabled {
   white-space: nowrap;
 }
 
-.popup-tab-buttons {
+.turntable-drawers {
   flex: none;
   display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 0 6px 8px;
+}
+
+.turntable-drawers .popup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--popup-tile);
 }
 
 .popup-close {
@@ -2676,12 +2688,48 @@ button:disabled {
   font-size: var(--text-xs);
 }
 
-.turntable-note {
+/* The panel is where it stood. */
+.lab:has(.spotify-card) .room-credit {
+  visibility: hidden;
+}
+
+/* Beside the turntable, clear of it and of the panel under it: see ROOMY in ObjectView. */
+.spotify-card {
+  position: absolute;
+  z-index: 30;
+  left: max(clamp(12px, 2vw, 40px), env(safe-area-inset-left, 0px));
+  width: 300px;
+  height: fit-content;
+  max-height: 440px;
+  margin-block: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+  color: var(--text-primary);
+}
+
+.spotify-note {
   margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--popup-line) 65%, transparent);
-  font-size: var(--text-xs);
-  text-align: center;
+  font: 400 var(--text-sm)/1.4 var(--font-sans);
+}
+
+/* Spotify's own sizes: 352px with its list of songs, 152px without. */
+.spotify-frame {
+  display: block;
+  width: 100%;
+  height: 152px;
+  border: 0;
+  border-radius: 12px;
+}
+
+.spotify-card .spotify-frame {
+  flex: 0 1 352px;
+  min-height: 152px;
 }
 
 @media (max-width: 520px) {

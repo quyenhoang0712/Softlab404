@@ -1,18 +1,31 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Blocks, ChevronDown, ChevronUp, Ungroup, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Blocks, ChevronDown, ChevronUp, Headphones, Ungroup, X } from 'lucide-react'
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
 import { COMES_APART, INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../interactions'
 import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
+import { musicEngine } from '../workspaces/musicEngine'
+import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
+
+/** Room beside the turntable, on the left, for a card that does not cover it. */
+const ROOMY = window.matchMedia('(min-width: 1180px) and (min-aspect-ratio: 4/3)')
+const onRoomyChange = (changed: () => void) => {
+  ROOMY.addEventListener('change', changed)
+  return () => ROOMY.removeEventListener('change', changed)
+}
+const isRoomy = () => ROOMY.matches
+const trackCount = () => musicEngine.getSnapshot().tracks.length
 
 /**
  * What the screen shows while an object is held out of the room: a small panel (for the clock or turntable), or just
  * the object's name. `onCover` hears how much of the stage's bottom the panel takes, so the object floats above it.
  */
-export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onClose, onCover }: {
+export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart, onClose, onCover }: {
   object: InteractiveId
+  /** Pixels the HUD takes at the top and the bottom. */
+  top: number
   bottom: number
   pipTalks: boolean
   /** Whether it is taken apart, and the piece pointed at then. */
@@ -28,14 +41,21 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
   const turntable = object === 'turntable'
   const hasPanel = clock || turntable
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
-  const [small, setSmall] = useState(false)
+  const roomy = useSyncExternalStore(onRoomyChange, isRoomy)
+  const count = useSyncExternalStore(musicEngine.subscribe, trackCount)
+  // The turntable's playlist, and where there is no room for a card its Spotify too, open one at a time.
+  const [open, setOpen] = useState<'playlist' | 'spotify' | null>(null)
+  const [spotifyAsked, setSpotifyAsked] = useState(false)
+  const card = turntable && roomy
+  // With its card beside it the panel goes right down to the edge, to leave the turntable the most room.
+  const lift = card ? 12 : bottom + 12
   const viewRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => {
     const view = viewRef.current
     if (!hasPanel || !view) return
-    const measure = () => onCover(view.offsetHeight + bottom + 12)
+    const measure = () => onCover(view.offsetHeight + lift)
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(view)
@@ -43,7 +63,7 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
       observer.disconnect()
       onCover(0)
     }
-  }, [hasPanel, bottom, onCover])
+  }, [hasPanel, lift, onCover])
 
   // As a dialog does: the keyboard goes to it, and back where it was.
   useEffect(() => {
@@ -71,35 +91,64 @@ export function ObjectView({ object, bottom, pipTalks, apart, part, onApart, onC
       <X size={14} aria-hidden="true" />
     </button>
   )
-  const resize = turntable && (
-    <button
-      type="button"
-      className="popup-close"
-      aria-expanded={!small}
-      onClick={() => setSmall(!small)}
-      aria-label={small ? (vi ? 'Mở rộng bảng' : 'Expand panel') : (vi ? 'Thu gọn bảng' : 'Minimize panel')}
-      title={small ? (vi ? 'Mở rộng bảng' : 'Expand panel') : (vi ? 'Thu gọn bảng' : 'Minimize panel')}
-    >
-      {small ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
-    </button>
+  const playlistOpen = open === 'playlist'
+  const spotifyOpen = open === 'spotify' && !card
+  const drawers = (
+    <div className="turntable-drawers">
+      {!card && (
+        <button
+          type="button"
+          className="popup-btn"
+          aria-expanded={spotifyOpen}
+          aria-label="Spotify"
+          title="Spotify"
+          onClick={() => {
+            setSpotifyAsked(true)
+            setOpen(spotifyOpen ? null : 'spotify')
+          }}
+        >
+          <Headphones size={14} aria-hidden="true" />
+        </button>
+      )}
+      <button type="button" className="popup-btn" aria-expanded={playlistOpen} onClick={() => setOpen(playlistOpen ? null : 'playlist')}>
+        Playlist ({count})
+        {playlistOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+      </button>
+    </div>
   )
   return (
-    <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${small ? ' is-small' : ''}`} style={{ bottom: bottom + 12 }} aria-labelledby="object-view-title">
-      {hasPanel ? (
-        <>
-          <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2><span className="popup-tab-buttons">{resize}{close}</span></div>{hint}</header>
-          {clock ? (
-            <Timer pipTalks={pipTalks} extra={takeApart} />
-          ) : (
-            <div className="object-view-page">
-              <TurntablePanel compact small={small} useNeedleLeadIn />
-            </div>
-          )}
-        </>
-      ) : (
-        <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}{close}</>
+    <>
+      {card && (
+        <aside className="spotify-card" style={{ top: top + 12, bottom: bottom + 12 }} aria-label="Spotify">
+          <SpotifyArtist />
+        </aside>
       )}
-    </section>
+      <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
+        {hasPanel ? (
+          <>
+            <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2>{close}</div>{turntable ? drawers : hint}</header>
+            {clock ? (
+              <Timer pipTalks={pipTalks} extra={takeApart} />
+            ) : (
+              <div className="object-view-page">
+                <div>
+                  <TurntablePanel compact small={!playlistOpen} useNeedleLeadIn />
+                  {!card && spotifyAsked && (
+                    <div className={`turntable-fold${spotifyOpen ? '' : ' is-folded'}`} inert={!spotifyOpen}>
+                      <div className="turntable-fold-clip">
+                        <div className="turntable-fold-page"><SpotifyArtist /></div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}{close}</>
+        )}
+      </section>
+    </>
   )
 }
 

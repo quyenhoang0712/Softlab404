@@ -20,7 +20,7 @@ test('the public app, its assets, models and hand-vision files are served under 
   assert.match(admin, /frame-ancestors 'none'/)
 })
 
-test('the public CSP allows what the app loads and nothing from other origins', () => {
+test('the public CSP allows what the app loads, and of other origins only the Spotify player, in a frame', () => {
   const csp = directives(policiesFor('/')[0])
   assert.deepEqual(csp['default-src'], ["'self'"])
   // MediaPipe compiles its WebAssembly in the tracking worker (and in the page when workers are unavailable).
@@ -35,7 +35,9 @@ test('the public CSP allows what the app loads and nothing from other origins', 
   // Fonts are bundled (fontsource); React sets inline style attributes.
   assert.deepEqual(csp['font-src'].filter(v => v.startsWith('http')), [])
   assert.ok(csp['style-src'].includes("'unsafe-inline'"))
+  assert.deepEqual(csp['frame-src'], ['https://open.spotify.com'])
   for (const [name, values] of Object.entries(csp)) {
+    if (name === 'frame-src') continue
     assert.deepEqual(values.filter(v => /^https?:|^\*$/.test(v)), [], `${name} names no other origin`)
   }
   assert.deepEqual(csp['object-src'], ["'none'"])
