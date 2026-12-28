@@ -127,6 +127,8 @@ function SceneContent({
   onPipNear,
   onFallen,
   pipEmotion,
+  pipBatteryEnergy,
+  pipCharging,
   onTickEnergy,
   onHoverAnchor,
   onFocusMonitor: _onFocusMonitor,
@@ -143,7 +145,9 @@ function SceneContent({
   pipMetaRef: RefObject<PipScreenMeta>
   pointerMissedRef: RefObject<((event: MouseEvent) => void) | null>
   pipEmotion: PipMoodId
-  onTickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean }) => void
+  pipBatteryEnergy: number
+  pipCharging: boolean
+  onTickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; activityRate?: number }) => void
 }) {
   const { camera: rawCamera, scene, size, invalidate, gl, events } = useThree()
   const camera = rawCamera as T.OrthographicCamera
@@ -213,6 +217,10 @@ function SceneContent({
     invalidate()
   }, [parts.buddy, pipEmotion, invalidate])
   useEffect(() => {
+    parts.buddy.setBattery(pipBatteryEnergy, pipCharging)
+    invalidate()
+  }, [parts.buddy, pipBatteryEnergy, pipCharging, invalidate])
+  useEffect(() => {
     parts.turntable.setLabel(
       currentTrack
         ? { title: currentTrack.title, artist: currentTrack.artist }
@@ -237,8 +245,14 @@ function SceneContent({
       const mood = buddy.mood()
       const isSleeping = buddy.asleep()
       const isCharging = isSleeping || buddy.docked()
-      const busy = (mood !== null && mood !== 'hiding') || buddy.standingAt() === null || buddy.activity() !== null
-      onTickEnergy(3, { isSleeping, isCharging, isMoving: buddyLiveRef.current && !isCharging && busy })
+      const act = buddy.activity()
+      const busy = (mood !== null && mood !== 'hiding') || buddy.standingAt() === null || (act !== null && act !== 'dock')
+      const activityRate = mood === 'fleeing' || mood === 'oops' || mood === 'zapped'
+        ? 1.6
+        : buddy.standingAt() === null
+          ? 1.15
+          : 1
+      onTickEnergy(3, { isSleeping, isCharging, isMoving: buddyLiveRef.current && !isCharging && busy, activityRate })
     }, 3000)
     return () => window.clearInterval(id)
   }, [visible, revealStage, parts, onTickEnergy])
@@ -471,7 +485,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} onPetPip={handlePetPip} pipEmotion={props.speakingMood ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || (props.view !== 'room' && props.lookAt !== 'main_computer') || props.revealStage !== 'active'}>
       <MonitorOS

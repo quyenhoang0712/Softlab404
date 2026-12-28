@@ -4,17 +4,19 @@ import type { Room01MemoryState } from './memory'
 import { TOOL_REGISTRY } from '../../../../shared/tools.mjs'
 import { INTERACTIVE_LIST } from '../../rooms/node_01/vision/interactions'
 import {
+  BATTERY_DIALOGUE,
   MOOD_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
   SITUATION_DIALOGUE_BANK,
+  type BatteryEventKind,
   type DialogueLine,
   type DialogueStyle,
   type PipSituationId,
   type PokeStage,
 } from './dialogueBank'
 
-export type { DialogueLine, DialogueStyle, PipSituationId, PokeStage } from './dialogueBank'
-export { MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK } from './dialogueBank'
+export type { BatteryEventKind, DialogueLine, DialogueStyle, PipSituationId, PokeStage } from './dialogueBank'
+export { BATTERY_DIALOGUE, MOOD_DIALOGUE_BANK, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK } from './dialogueBank'
 
 // Tool names come straight from the shared registry so PIP says exactly what the room's labels say;
 // the lab stations aren't tools there, so they go by their object's name.
@@ -318,6 +320,14 @@ export class PipDialogue {
     const pool = POKE_STAGE_DIALOGUE[stage]
     const chosen = this.pickFromPool(pool, false)
     const mood: PipMoodId = stage <= 2 ? 'happy' : stage === 3 ? 'tired' : 'bored'
+    return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
+  }
+
+  speakBattery(kind: BatteryEventKind, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {
+    const now = ctx.nowMs ?? Date.now()
+    const pool = BATTERY_DIALOGUE[kind]
+    const chosen = this.pickFromPool(pool, false)
+    const mood: PipMoodId = kind === 'full' ? 'happy' : kind === 'charging_grumble' ? 'bored' : 'tired'
     return this.buildSequence(chosen, mood, lang, now, { ...ctx, allowChain: false })
   }
 

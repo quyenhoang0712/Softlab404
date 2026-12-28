@@ -22,7 +22,7 @@ import { createBuddyFx, type SparkBurst } from './buddyFx'
  */
 const DRAWN_HEIGHT = 74
 
-export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout'
+export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout' | 'grumble'
 
 export interface DeskBuddy {
   object: T.Group
@@ -99,6 +99,9 @@ export interface DeskBuddy {
   /** Shared emotional state from PIP's brain: shapes posture, face, antenna motion, and walk speed. */
   setEmotion(next: PipMoodId): void
   emotion(): PipMoodId
+  /** Syncs PIP's battery (0..1): <20% slows walking, <10% sends PIP back to dock until 100% charged. */
+  setBattery(energy: number, charging?: boolean): void
+  battery(): { energy: number; low: boolean; critical: boolean; charging: boolean; mustCharge: boolean }
   /** What the antics give off (the Zzz, arcs, sparks and smoke): add it beside `object`, in its frame. */
   fx: T.Object3D
 }
@@ -173,6 +176,11 @@ const LAND = 0.26
 const RECENT = 4
 /** How long PIP keeps still after the pointer was last on it, in seconds. */
 const ATTEND = 1.2
+const LOW_BATTERY = 0.2
+const CRITICAL_BATTERY = 0.1
+const FULL_BATTERY = 0.995
+const LOW_BATTERY_SPEED = 0.62
+const LOW_BATTERY_STEP = 0.72
 
 interface BuddyEmotionProfile {
   speedScale: number
@@ -913,6 +921,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let tickleUntil = -Infinity
   let annoyedUntil = -Infinity
   let poutUntil = -Infinity
+  let grumbleUntil = -Infinity
+  let batteryEnergy = 1
+  let batteryCharging = false
+  let mustChargeFull = false
+  const isChargingDocked = () => at === 0 && !leg && !antic && (batteryCharging || mustChargeFull) && batteryEnergy < FULL_BATTERY
 
   function pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck, play: p, ground: on, applyEmotion = true }: Pose & { applyEmotion?: boolean }) {
     hitbox.scale.setScalar(1 + HIT_SLACK * (1 - tuck))
@@ -921,15 +934,29 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const isTickled = applyEmotion && !antic && !oops && nowSec < tickleUntil
     const isAnnoyed = applyEmotion && !antic && !oops && nowSec < annoyedUntil
     const isPouting = applyEmotion && !antic && !oops && nowSec < poutUntil
+    const isGrumbling = applyEmotion && !antic && !oops && nowSec < grumbleUntil
+    const isLowBat = applyEmotion && !antic && !oops && batteryEnergy < LOW_BATTERY && tuck === 0
     const reactRoll = isTickled
       ? Math.sin(nowSec * 28) * 0.16 * (1 - tuck)
-      : isAnnoyed
-        ? Math.sin(nowSec * 22) * 0.08 * (1 - tuck)
-        : isPouting
-          ? -0.12 * (1 - tuck)
-          : 0
-    const reactPitch = isAnnoyed ? 0.12 * (1 - tuck) : isPouting ? 0.1 * (1 - tuck) : 0
-    const reactAntenna = isTickled ? Math.sin(nowSec * 30) * 0.35 : isAnnoyed ? -0.22 : isPouting ? 0.28 : 0
+      : isGrumbling
+        ? Math.sin(nowSec * 24) * 0.09 * (1 - tuck)
+        : isAnnoyed
+          ? Math.sin(nowSec * 22) * 0.08 * (1 - tuck)
+          : isPouting
+            ? -0.12 * (1 - tuck)
+            : 0
+    const reactPitch = (isAnnoyed || isGrumbling ? 0.11 * (1 - tuck) : isPouting ? 0.1 * (1 - tuck) : 0) + (isLowBat ? 0.07 : 0)
+    const reactAntenna = isTickled
+      ? Math.sin(nowSec * 30) * 0.35
+      : isGrumbling
+        ? -0.22 + Math.sin(nowSec * 26) * 0.14
+        : isAnnoyed
+          ? -0.22
+          : isPouting
+            ? 0.28
+            : isLowBat
+              ? 0.16
+              : 0
     const emBob = em
       ? (em.bob + (currentEmotion === 'happy' ? Math.abs(Math.sin(nowSec * em.bobFreq)) : Math.sin(nowSec * em.bobFreq)) * em.bobAmp) * emCarry
       : 0
@@ -949,7 +976,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     footR.position.y = lift(stepPhase + Math.PI) + air * 2
     const breathe = Math.sin(nowSec * (2.2 - 1.1 * emCalm)) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
-    const safeHeadYaw = headYaw * (1 - tuck * 0.55)
+    const grumbleHead = isGrumbling ? Math.sin(nowSec * 18) * 0.12 : 0
+    const safeHeadYaw = (headYaw + grumbleHead) * (1 - tuck * 0.55)
     torso.position.y = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
     torso.rotation.set(crouch * 0.18 - air * 0.08 + p.pitch + emPitch, safeHeadYaw, Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll)
     torso.scale.set(1 + give * 0.4, (1 + breathe * 0.012) * (1 - give), 1 + give * 0.4)
@@ -968,15 +996,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
     armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
     const gaze = headYaw * 5
-    const eyeScaleYMult = isTickled ? 0.55 : isAnnoyed ? 0.48 : isPouting ? 0.42 : 1
+    const eyeScaleYMult = isTickled ? 0.55 : isGrumbling ? 0.42 : isAnnoyed ? 0.48 : isPouting ? 0.42 : isLowBat ? 0.72 : 1
     eyeL.position.set(-11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeR.position.set(11 + gaze, em ? em.eyeY : 27, 22.6)
     eyeL.scale.set(p.wide * (em ? em.eyeL[0] : 1), eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult, 1)
     eyeR.scale.set(p.wide * (em ? em.eyeR[0] : 1), eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult, 1)
-    mouth.position.set(gaze * 0.5, isAnnoyed || isPouting ? 16.8 : em ? em.mouthY : 17.5, 22.6)
+    mouth.position.set(gaze * 0.5, isAnnoyed || isPouting || isGrumbling ? 16.8 : em ? em.mouthY : 17.5, 22.6)
     mouth.scale.set(
-      isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
-      isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
+      isGrumbling ? 1.35 : isAnnoyed ? 1.3 : isPouting ? 0.8 : em ? em.mouth[0] : 1,
+      isGrumbling ? 0.58 : isAnnoyed || isPouting ? 0.65 : isTickled ? 1.45 : em ? em.mouth[1] : 1,
       1,
     )
     lie(p.side, p.back)
@@ -1018,10 +1046,38 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       planTrip(hiding.stop)
       if (!trip.length) hiding.arrived = nowSec
     }
+    // Critically low battery (<10%): automatically return to dock and stay charging until 100% full.
+    if (mustChargeFull && routine === 'free') {
+      if ((at !== 0 || leg || antic) && !headingHome()) {
+        if (antic) {
+          antic.queued = 0
+          if (antic.nap) wake(nowSec)
+        } else if (leg && (leg.phase === 'air' || leg.phase === 'land')) {
+          trip = [leg.to]
+          homeAfterLanding = true
+        } else {
+          dropMischief()
+          play = null
+          attentionUntil = 0
+          attentionYaw = null
+          headTarget = 0
+          lookUntil = 0
+          if (leg) {
+            stranded = leg.path
+            leg = null
+            at = null
+          }
+          planTrip(0)
+        }
+      }
+    }
     const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && nowSec >= attentionUntil
     if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
+    } else if (mustChargeFull && at === 0) {
+      // Stay parked in the dock until battery reaches 100%.
+      if (!play) play = { kind: 'dock', stop: 0, t0: nowSec, length: Infinity, done: new Set() }
     } else if (idle && nowSec >= nextAction) {
       if (rand() < 0.85) planTrip()
       else {
@@ -1079,7 +1135,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           if (nowSec < leg.pauseUntil) {
             stepping = false
           } else {
-            const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale * leg.pace
+            const lowBatteryScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_SPEED : 1
+            const speedScale = hurry ? RUN : EMOTION_PROFILES[currentEmotion].speedScale * leg.pace * lowBatteryScale
             const step = off < 0.5 ? Math.min(leg.ctrl ? leg.arcLen * (1 - leg.progress) : dist, WALK_SPEED * speedScale * dt) : 0
             if (leg.ctrl) {
               const nextP = Math.min(1, leg.progress + step / Math.max(0.001, leg.arcLen))
@@ -1191,7 +1248,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (played.eyes < 0.999 && doze < 1) active = true
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
-      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : EMOTION_PROFILES[currentEmotion].stepScale)
+      const lowStepScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_STEP : 1
+      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : EMOTION_PROFILES[currentEmotion].stepScale * lowStepScale)
       active = true
     } else {
       walkAmount = 0
@@ -1229,7 +1287,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       active = true
     }
 
-    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil) active = true
+    if (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil) active = true
     eyeOpen = Math.min(eyeOpen, played.eyes)
     pose({ nowSec, eyeOpen, hopY, hopArms, wave, crouch, air, squash, rise, tuck: tuckAt(), play: played, ground: perched })
     drawFx(nowSec)
@@ -1266,6 +1324,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     lookUntil = 0
     nextAction = nowSec
     if (at === 0 && !leg) {
+      if (mustChargeFull && batteryEnergy < FULL_BATTERY) {
+        // Still charging from critical battery: grumble and stay plugged in until full.
+        grumbleUntil = nowSec + 1.6
+        return 'returning'
+      }
       // Out of the dock: a hop to wake up, then straight off to somewhere interesting.
       hopStart = nowSec
       homeward = false
@@ -1295,6 +1358,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     if (routine === 'sleep' || routine === 'away') return
+    if (kind === 'grumble' || (isChargingDocked() && kind !== 'hover')) {
+      grumbleUntil = nowSec + 1.6
+      attentionUntil = Math.max(attentionUntil, nowSec + 1.8)
+      return
+    }
     // The user comes first: whatever PIP was playing at stops; mischief it had not yet done, too
     // (once done, it carries on: off to hide).
     if (oops && !oops.bumped) {
@@ -1335,7 +1403,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function rest() {
-    tickleUntil = annoyedUntil = poutUntil = -Infinity
+    tickleUntil = annoyedUntil = poutUntil = grumbleUntil = -Infinity
     dropMischief()
     antic = null
     fx.hide()
@@ -1980,6 +2048,24 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (was !== 'free') nextAction = last + 1.5
   }
 
+  function setBattery(energy: number, charging?: boolean) {
+    const clamped = Math.max(0, Math.min(1, energy))
+    batteryEnergy = clamped
+    if (charging !== undefined) batteryCharging = charging
+    if (clamped < CRITICAL_BATTERY) {
+      mustChargeFull = true
+    } else if (mustChargeFull && clamped >= FULL_BATTERY) {
+      mustChargeFull = false
+      if (at === 0 && !leg && !antic && routine === 'free') {
+        play = null
+        if (last >= 0) {
+          hopStart = last
+          nextAction = last + 0.7
+        }
+      }
+    }
+  }
+
   rest()
   return {
     object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, unhide, nap, zap, wake,
@@ -1989,6 +2075,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     routine: () => routine,
     setEmotion: (next: PipMoodId) => { currentEmotion = next },
     emotion: () => currentEmotion,
+    setBattery,
+    battery: () => ({
+      energy: batteryEnergy,
+      low: batteryEnergy < LOW_BATTERY,
+      critical: batteryEnergy < CRITICAL_BATTERY,
+      charging: isChargingDocked() || batteryCharging,
+      mustCharge: mustChargeFull,
+    }),
     docked: () => at === 0 && !leg && !antic,
     activity: () => (play && play.t0 !== null ? play.kind : null),
     standingAt: () => (leg || antic ? null : at),

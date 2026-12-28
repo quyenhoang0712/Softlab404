@@ -27,7 +27,7 @@ import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestAntic, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { isKnocked, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
   getPipPresence,
@@ -167,8 +167,9 @@ function VisionRoomShell({
   const pipTalks = pipMayTalk(pipPresence)
   const showPipBattery = pipPresence.visible && (pipBatteryPeek || pipBattery.charging || pipBattery.low)
   const pipBatteryPeekTimerRef = useRef<number | null>(null)
-  const lastLowBatNapAtRef = useRef(0)
-  const autoNapChargingRef = useRef(false)
+  const lastLowBatWarnAtRef = useRef(0)
+  const lastCritBatAtRef = useRef(0)
+  const autoDockChargingRef = useRef(false)
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 960, height: 640 })
   const pipSpeechIdRef = useRef(0)
   const lastPipSpokeAtRef = useRef(0)
@@ -414,44 +415,26 @@ function VisionRoomShell({
     }
   }, [])
 
-  // Subscribe to PIP's shared battery (internalState.energy): auto chair-nap when < 20%, wake when full.
+  // Subscribe to PIP's shared battery: <20% complains & slows down, <10% auto-docks until 100% full.
   useEffect(() => watchPipBattery(snap => {
     setPipBattery(snap)
     const now = Date.now()
-    if (snap.low && !snap.charging && canPipAct() && now - lastLowBatNapAtRef.current >= 180_000) {
-      lastLowBatNapAtRef.current = now
-      autoNapChargingRef.current = true
-      emitPipSequence(
-        {
-          lineId: 'battery_low_nap',
-          mood: 'tired',
-          style: 'blunt',
-          lines: [
-            lang === 'vi'
-              ? 'Pin còn có xíu xiu… tui lết về ghế ngủ sạc đây, đừng phá nha!'
-              : 'Down to fumes… dragging myself to the chair to charge, hands off!',
-          ],
-        },
-        { urgent: true },
-      )
-      requestAntic('nap', true)
-    } else if (autoNapChargingRef.current && snap.energy >= 1) {
-      autoNapChargingRef.current = false
-      requestWake()
-      if (canPipSpeakFreely()) {
-        emitPipSequence(
-          {
-            lineId: 'battery_full_wake',
-            mood: 'happy',
-            style: 'brag',
-            lines: [
-              lang === 'vi'
-                ? 'Pin đầy rồi! Tui tỉnh như sáo, lại quậy tiếp thôi!'
-                : 'Fully charged! Wide awake and ready to cause trouble again!',
-            ],
-          },
-          { urgent: true },
-        )
+    const dlg = pipDialogueRef.current
+    if (snap.critical && !snap.charging && canPipAct()) {
+      autoDockChargingRef.current = true
+      if (dlg && now - lastCritBatAtRef.current >= 60_000) {
+        lastCritBatAtRef.current = now
+        emitPipSequence(dlg.speakBattery('critical', lang, { nowMs: now }), { urgent: true })
+      }
+    } else if (snap.low && !snap.critical && !snap.charging && canPipSpeakFreely()) {
+      if (dlg && now - lastLowBatWarnAtRef.current >= 75_000) {
+        lastLowBatWarnAtRef.current = now
+        emitPipSequence(dlg.speakBattery('low', lang, { nowMs: now }), { urgent: true })
+      }
+    } else if (autoDockChargingRef.current && snap.energy >= 0.995) {
+      autoDockChargingRef.current = false
+      if (dlg && canPipSpeakFreely()) {
+        emitPipSequence(dlg.speakBattery('full', lang, { nowMs: now }), { urgent: true })
       }
     }
   }), [lang, canPipAct, canPipSpeakFreely, emitPipSequence])
@@ -707,6 +690,11 @@ function VisionRoomShell({
       setPipBatteryPeek(false)
       pipBatteryPeekTimerRef.current = null
     }, 4500)
+    // Disturbed while charging: PIP grumbles instead of playing.
+    if (getPipBattery().charging) {
+      emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
+      return
+    }
     // Gentle tap right after PIP spoke counts as positive style preference feedback
     if (stage === 1 && now - lastPipSpokeAtRef.current < 15_000) {
       dlg.recordPreferenceFeedback(true)
@@ -749,16 +737,21 @@ function VisionRoomShell({
       return
     }
     if (reaction?.kind === 'pip') {
-      const line = reaction.status === 'leaving'
-        ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
-        : reaction.status === 'returning'
-          ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
-          : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
-      heldLineRef.current = {
-        lineId: `pip_dock_${reaction.status}`,
-        mood: reaction.status === 'leaving' ? 'happy' : 'tired',
-        style: reaction.status === 'leaving' ? 'brag' : 'blunt',
-        lines: [line],
+      const bat = getPipBattery()
+      if (reaction.status === 'returning' && bat.charging && bat.energy < 0.995 && pipDialogueRef.current) {
+        heldLineRef.current = pipDialogueRef.current.speakBattery('charging_grumble', lang)
+      } else {
+        const line = reaction.status === 'leaving'
+          ? (vi ? 'Thoát khỏi dock rồi! Chờ tui đi tuần một vòng lab coi!' : 'Free from the dock! Time to patrol the lab!')
+          : reaction.status === 'returning'
+            ? (vi ? 'Gọi tui về sạc hả? Rồi rồi, lết về ổ nạp pin đây…' : 'Calling me home? Fine, shuffling back to my charger…')
+            : (vi ? 'Đang tắt chuyển động nên tui nằm lì trong dock nha bạn.' : 'Motion’s off, so I’m staying parked right in my dock.')
+        heldLineRef.current = {
+          lineId: `pip_dock_${reaction.status}`,
+          mood: reaction.status === 'leaving' ? 'happy' : 'tired',
+          style: reaction.status === 'leaving' ? 'brag' : 'blunt',
+          lines: [line],
+        }
       }
     } else if (reaction && !LOOK_AT.has(id)) {
       showRoomToast(reactionToast(reaction, vi))

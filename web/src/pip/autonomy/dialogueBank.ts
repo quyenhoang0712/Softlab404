@@ -375,3 +375,31 @@ export const POKE_STAGE_DIALOGUE: Record<PokeStage, readonly DialogueLine[]> = {
     line('pk4_5', 'sulky', 'Kệ bạn luôn, chừng nào dịu lại tui mới quay mặt sang!', 'Hmph, I’ll turn back around when I feel like it!'),
   ],
 }
+
+export type BatteryEventKind = 'low' | 'critical' | 'charging_grumble' | 'full'
+
+/** Bilingual non-repeating lines for PIP's battery lifecycle (<20% slow, <10% auto-dock, grumble while charging, full). */
+export const BATTERY_DIALOGUE: Record<BatteryEventKind, readonly DialogueLine[]> = {
+  low: [
+    line('bat_low_1', 'blunt', 'Pin dưới 20% rồi… chân tui nặng như đeo chì, đi chậm xíu nha!', 'Below 20% battery… legs feel heavy, slowing down!'),
+    line('bat_low_2', 'blunt', 'Ối sắp cạn pin rồi, tui bật chế độ đi rùa cho đỡ hao điện.', 'Running low on juice—switching to turtle mode to save power.'),
+    line('bat_low_3', 'blunt', 'Còn có một vạch pin thôi á, tui bước chậm lại thở chút nha!', 'Down to one bar—taking tiny slow steps for now!'),
+    line('bat_low_4', 'blunt', 'Hao pin quá trời… tui đi lững thững thôi chứ chạy hết nổi rồi.', 'Battery’s dipping low… shuffling slowly from here on out.'),
+  ],
+  critical: [
+    line('bat_crit_1', 'blunt', 'Pin tụt dưới 10% rồi! Tui tự lết về dock sạc đầy mới đi tiếp nha!', 'Under 10% battery! Heading back to my dock until I’m full!'),
+    line('bat_crit_2', 'blunt', 'Báo động đỏ, pin còn xíu xiu… về dock cắm sạc gấp thôi!', 'Red alert, running on fumes… back to the dock to recharge!'),
+    line('bat_crit_3', 'blunt', 'Hết chịu nổi rồi, dưới 10% pin—tui về dock nạp đầy rồi ra liền!', 'Below 10%—docking to recharge to 100%, back soon!'),
+  ],
+  charging_grumble: [
+    line('bat_grum_1', 'sulky', 'Hừm… đang sạc pin mà, để tui nạp đầy xíu coi!', 'Grumble… I’m charging! Let me fill up first!'),
+    line('bat_grum_2', 'blunt', 'Ơ kìa đang cắm sạc, đừng chọc tui nữa mà!', 'Hey, hands off—I’m on the charger right now!'),
+    line('bat_grum_3', 'sulky', 'Càu nhàu… cho tui sạc yên thân đi, gần đầy rồi đó!', 'Mumble… let me charge in peace, almost full!'),
+    line('bat_grum_4', 'blunt', 'Đang nạp năng lượng mà cứ khều hoài, mất tập trung sạc á!', 'Quit poking while I’m plugged in—you’re slowing my charge!'),
+  ],
+  full: [
+    line('bat_full_1', 'brag', 'Pin đầy 100% rồi! Tui tỉnh như sáo, lại đi quậy tiếp thôi!', '100% charged! Wide awake and ready to roam again!'),
+    line('bat_full_2', 'brag', 'Nạp đầy bình rồi nha! Bước ra khỏi dock làm vòng tuần tra thôi!', 'Full tank! Stepping off the dock for a fresh patrol!'),
+    line('bat_full_3', 'tease', 'Sạc xong căng đét luôn—bạn sẵn sàng chơi tiếp với tui chưa?', 'Topped all the way up—ready for round two?'),
+  ],
+}

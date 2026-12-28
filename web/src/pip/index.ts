@@ -29,11 +29,13 @@ export {
   getWorkspaceDisplayName,
   isLateNightHour,
   workspaceToSituation,
+  BATTERY_DIALOGUE,
   MOOD_DIALOGUE_BANK,
   SITUATION_DIALOGUE_BANK,
   POKE_STAGE_DIALOGUE,
 } from './autonomy/dialogue'
 export type {
+  BatteryEventKind,
   DialogueLine,
   DialogueStyle,
   PipSituationId,
