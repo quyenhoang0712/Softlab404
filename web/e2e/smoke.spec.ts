@@ -436,7 +436,7 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   const contents = book.locator('.book-page:not(.is-copy) .book-contents')
   await expect(contents).toBeVisible()
   // Its lines answer all the way down the page: the last in sight is pressed where it is drawn, then the first.
-  const lines = contents.first().getByRole('button')
+  const lines = contents.first().getByRole('list').getByRole('button')
   const paper = (await book.locator('.book-page:not(.is-copy)').filter({ has: page.locator('.book-contents') }).first().boundingBox())!
   const low = await lines.evaluateAll((all, end) => all.findLastIndex(el => el.getBoundingClientRect().bottom < end), paper.y + paper.height - 50)
   const line = (await lines.nth(low).boundingBox())!
@@ -444,6 +444,8 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2)
   await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', String(low + 2))
   await page.getByRole('button', { name: 'Contents' }).click()
+  // The lesson just opened is the bookmark, and the contents offer to go on with it.
+  await expect(contents.first().getByRole('button', { name: /^Continue with Day/ })).toBeVisible()
   await lines.first().click()
   // The day's title on its first page, where it is in sight.
   await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', '2')

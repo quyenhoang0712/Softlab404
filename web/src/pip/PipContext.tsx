@@ -197,8 +197,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
     if (!visible || asleep || muted || paused || introBubble !== null || speechBubble !== null) return
     if (!hasPendingReturn && pendingCelebrationStage === null) return
 
-    const delayMs = hasPendingReturn ? 1200 : 1800
-    const timer = window.setTimeout(() => {
+    // Again and again until it is quiet: the key that skipped the intro would else cost the visitor the greeting.
+    const timer = window.setInterval(() => {
       const now = Date.now()
       if (refs.introActive.current || refs.roomOnline.current || !pipMayTalk(getPipPresence())) return
       if (now - refs.lastKeystrokeMs.current < 4_000) return
@@ -223,8 +223,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
         const bubble: PipSpeechBubble = { id: refs.speechId.current, text: cel.text, autoDismissMs: 5600 }
         setSpeechBubble(prev => (prev ? prev : bubble))
       }
-    }, delayMs)
-    return () => window.clearTimeout(timer)
+    }, hasPendingReturn ? 1200 : 1800)
+    return () => window.clearInterval(timer)
   }, [
     visible, asleep, muted, paused, introBubble, speechBubble, hasPendingReturn, pendingCelebrationStage,
     interfaceLang, engines, refs, setExpression, playAnimation, setSpeechBubble,

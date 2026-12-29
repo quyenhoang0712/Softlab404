@@ -563,7 +563,13 @@ function VisionRoomShell({
     if (!ready || !visible || failed || greetedRoomRef.current) return
     // Waiting for the room to load is not sitting still.
     lastUserActionAtRef.current = Date.now()
-    const timer = window.setTimeout(() => {
+    // Tried a few times: something PIP happened to be saying would else cost the visitor the greeting. Later it is no greeting.
+    const until = Date.now() + 20_000
+    const timer = window.setInterval(() => {
+      if (greetedRoomRef.current || Date.now() > until) {
+        window.clearInterval(timer)
+        return
+      }
       if (!canPipSpeakFreely() || !pipDialogueRef.current || pipSpeechActiveRef.current) return
       greetedRoomRef.current = true
       const now = Date.now()
@@ -610,7 +616,7 @@ function VisionRoomShell({
         : pipDialogueRef.current.speakSituation('room_enter', lang, { nowMs: now, allowChain: true, feelings })
       emitPipSequence(seq, { urgent: true })
     }, 1400)
-    return () => window.clearTimeout(timer)
+    return () => window.clearInterval(timer)
   }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
 
   const lastEmotion3dRef = useRef<Pip3DEmotionId>('happy')
