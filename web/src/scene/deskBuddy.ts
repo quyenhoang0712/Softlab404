@@ -1390,7 +1390,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // Out in the room the arms fling out to the sides; in the dock they swing forward instead.
     const side = 1 - tuck
     const moveSide = tuck > 0 ? 0.45 : 1
-    // A negative x turn swings an arm forward.
+    // A negative x turn swings an arm forward; offsets let cartoon hands reach cleanly in front of the shell.
+    armL.position.set(-34.5 + movePose.armLOffX, 32 + movePose.armLOffY, movePose.armLOffZ)
+    armR.position.set(34.5 + movePose.armROffX, 32 + movePose.armROffY, movePose.armROffZ)
     armL.rotation.set(
       walkPose.armLX + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms + movePose.armLX,
       movePose.armLY,
@@ -1421,11 +1423,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeR.scale.set(eyeRSx, eyeRSy, 1)
 
     const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : routine === 'sleep' ? 1 : 0
-    let effLid = Math.max(0, Math.min(0.92, (em ? em.lid : 0) + movePose.lid))
-    let effBrow = Math.max(-0.35, Math.min(0.38, (em ? em.brow : 0) + movePose.brow))
-    let effCheek = Math.max(0, Math.min(0.95, (em ? em.cheek : 0) + movePose.cheek))
-    let effSmile = Math.max(-1, Math.min(1, (em ? em.smile : 0) + movePose.smile))
-    let effSmirk = em ? em.smirk : 0
+    const keepBaseFace = 1 - Math.max(0, Math.min(1, movePose.faceSuppress))
+    let effLid = Math.max(0, Math.min(0.92, (em ? em.lid * keepBaseFace : 0) + movePose.lid))
+    let effBrow = Math.max(-0.35, Math.min(0.38, (em ? em.brow * keepBaseFace : 0) + movePose.brow))
+    let effCheek = Math.max(0, Math.min(0.95, (em ? em.cheek * keepBaseFace : 0) + movePose.cheek))
+    let effSmile = Math.max(-1, Math.min(1, (em ? em.smile * keepBaseFace : 0) + movePose.smile))
+    let effSmirk = em ? em.smirk * keepBaseFace : 0
 
     if (isStartled) {
       effLid = 0
@@ -2302,7 +2305,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       attentionUntil = Math.max(attentionUntil, nowSec + 5.2)
       nextAction = Math.max(nextAction, attentionUntil)
       attentionYaw = (faceYaw ?? viewYaw) + Math.PI
-    } else if (nowSec - waveStart > WAVE + 1) waveStart = nowSec
+    } else if (nowSec - waveStart > WAVE + 1) {
+      // If the right arm is folded inward (e.g. hmph), let it unfold first before raising the wave.
+      waveStart = movePose.armRZ < -0.15 ? nowSec + 0.65 : nowSec
+    }
   }
 
   function rest() {

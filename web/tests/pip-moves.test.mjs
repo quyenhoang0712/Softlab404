@@ -144,6 +144,12 @@ function snapshotJoints(buddy) {
       footRX: footR.position.x,
       footRY: footR.position.y,
       footRZ: footR.position.z,
+      armLX: armL.position.x,
+      armLY: armL.position.y,
+      armLZ: armL.position.z,
+      armRX: armR.position.x,
+      armRY: armR.position.y,
+      armRZ: armR.position.z,
       eyeLX: eyeL.position.x,
       eyeLY: eyeL.position.y,
       eyeRX: eyeR.position.x,
@@ -844,5 +850,332 @@ test('every move keeps all face parts cleanly inside the screen with no overlaps
       }
     }
     for (let i = 0; i < 6; i++) { t += 1 / 60; b.attend(t); b.update(t) }
+  }
+})
+
+/** Computes the exact Box3 of an object's visible meshes in the target frame (drawn units). */
+function boxInFrame(obj, invFrame, { directOnly = false } = {}) {
+  const box = new Box3()
+  const rel = new Matrix4()
+  const v = new Vector3()
+  const visit = node => {
+    if (!node.visible) return
+    if (node.isMesh) {
+      node.geometry.computeBoundingBox()
+      const { min, max } = node.geometry.boundingBox
+      rel.multiplyMatrices(invFrame, node.matrixWorld)
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+        box.expandByPoint(v.set(x, y, z).applyMatrix4(rel))
+      }
+      return
+    }
+    if (!directOnly) {
+      for (const child of node.children) visit(child)
+    } else {
+      for (const child of node.children) if (child.isMesh) visit(child)
+    }
+  }
+  visit(obj)
+  return box
+}
+
+/** 3D penetration depth between two Box3s (0 when separated). */
+function boxOverlapDepth(a, b) {
+  const ox = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x)
+  const oy = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y)
+  const oz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z)
+  if (ox <= 0 || oy <= 0 || oz <= 0) return 0
+  return Math.min(ox, oy, oz)
+}
+
+test('arm offsets never clip body, screen, or the other hand (>1 unit), return to zero, and front-space moves are refused in dock', () => {
+  const dt = 1 / 60
+  const torsoShellBox = new Box3(new Vector3(-31, 0, -22), new Vector3(31, 51, 22))
+  const screenBox = new Box3(new Vector3(-25, 11, 20.8), new Vector3(25, 43, 22.4))
+  const invTorso = new Matrix4()
+
+  // Moves that reach forward or jump in front must be refused in the dock.
+  const docked = makeBuddy(901)
+  docked.setRoutine('stay')
+  docked.update(0)
+  for (const id of ['clap', 'peekaboo', 'hmph', 'toe_circle', 'kick_pebble', 'sneeze']) {
+    assert.equal(docked.perform(id, 0.1), false, `${id} needs room in front and must be refused in dock`)
+  }
+
+  for (const id of ['clap', 'peekaboo', 'hmph']) {
+    const b = makeBuddy(902)
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const torso = part(b, 'torso')
+    const armL = part(b, 'arm-l')
+    const armR = part(b, 'arm-r')
+
+    assert.equal(b.perform(id, t), true)
+    const frames = Math.ceil((BUDDY_MOVES[id].duration + 0.1) * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      b.object.updateMatrixWorld(true)
+      invTorso.copy(torso.matrixWorld).invert()
+      const bL = boxInFrame(armL, invTorso)
+      const bR = boxInFrame(armR, invTorso)
+
+      assert.ok(boxOverlapDepth(bL, bR) <= 1.0, `${id} f=${i}: hands overlapped by ${boxOverlapDepth(bL, bR).toFixed(2)}`)
+      assert.ok(boxOverlapDepth(bL, screenBox) <= 1.0, `${id} f=${i}: armL overlapped screen by ${boxOverlapDepth(bL, screenBox).toFixed(2)}`)
+      assert.ok(boxOverlapDepth(bR, screenBox) <= 1.0, `${id} f=${i}: armR overlapped screen by ${boxOverlapDepth(bR, screenBox).toFixed(2)}`)
+      // Once detached forward off the shoulder rest (z > 2), arms must not pass through the torso shell.
+      if (armL.position.z > 2) {
+        assert.ok(boxOverlapDepth(bL, torsoShellBox) <= 1.0, `${id} f=${i}: armL inside body by ${boxOverlapDepth(bL, torsoShellBox).toFixed(2)}`)
+      }
+      if (armR.position.z > 2) {
+        assert.ok(boxOverlapDepth(bR, torsoShellBox) <= 1.0, `${id} f=${i}: armR inside body by ${boxOverlapDepth(bR, torsoShellBox).toFixed(2)}`)
+      }
+    }
+    assert.equal(b.move(), null)
+    assert.ok(armL.position.distanceTo(new Vector3(-34.5, 32, 0)) < 1e-4, `${id}: armL did not return to rest`)
+    assert.ok(armR.position.distanceTo(new Vector3(34.5, 32, 0)) < 1e-4, `${id}: armR did not return to rest`)
+
+    // Interrupting mid-front must also route hands out cleanly without passing through the torso or screen.
+    const ib = makeBuddy(903)
+    let it = placeAtStop(ib, OPEN_STOP, 0)
+    const iTorso = part(ib, 'torso')
+    const iArmL = part(ib, 'arm-l')
+    const iArmR = part(ib, 'arm-r')
+    assert.equal(ib.perform(id, it), true)
+    const cutAt = it + BUDDY_MOVES[id].duration * 0.45
+    while (it < cutAt) { it += dt; ib.update(it) }
+    ib.setSpeaking(true)
+    for (let i = 0; i < 120; i++) {
+      it += dt
+      ib.attend(it)
+      ib.update(it)
+      ib.object.updateMatrixWorld(true)
+      invTorso.copy(iTorso.matrixWorld).invert()
+      const bL = boxInFrame(iArmL, invTorso)
+      const bR = boxInFrame(iArmR, invTorso)
+      assert.ok(boxOverlapDepth(bL, bR) <= 1.0, `${id} interrupt f=${i}: hands overlapped`)
+      assert.ok(boxOverlapDepth(bL, screenBox) <= 1.0, `${id} interrupt f=${i}: armL in screen`)
+      assert.ok(boxOverlapDepth(bR, screenBox) <= 1.0, `${id} interrupt f=${i}: armR in screen`)
+      if (iArmL.position.z > 2) assert.ok(boxOverlapDepth(bL, torsoShellBox) <= 1.0, `${id} interrupt f=${i}: armL in body`)
+      if (iArmR.position.z > 2) assert.ok(boxOverlapDepth(bR, torsoShellBox) <= 1.0, `${id} interrupt f=${i}: armR in body`)
+    }
+    assert.ok(iArmL.position.distanceTo(new Vector3(-34.5, 32, 0)) < 0.05, `${id} interrupt: armL did not ease to rest`)
+    assert.ok(iArmR.position.distanceTo(new Vector3(34.5, 32, 0)) < 0.05, `${id} interrupt: armR did not ease to rest`)
+  }
+})
+
+test('clap, peekaboo, hmph, toe_circle, kick_pebble, and sneeze read clearly in PIP world-space frame', () => {
+  const dt = 1 / 60
+  const invRoot = new Matrix4()
+  const invTorso = new Matrix4()
+
+  // 1. CLAP: hands come within 3 units of each other in front of the shell 4 times and part between.
+  {
+    const b = makeBuddy(910)
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const torso = part(b, 'torso')
+    const armL = part(b, 'arm-l')
+    const armR = part(b, 'arm-r')
+    assert.equal(b.perform('clap', t), true)
+
+    let claps = 0
+    let wasTogether = false
+    let sawPartedSinceLast = true
+    const frames = Math.ceil(BUDDY_MOVES.clap.duration * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      b.object.updateMatrixWorld(true)
+      invRoot.copy(b.object.matrixWorld).invert()
+      const shell = boxInFrame(torso, invRoot, { directOnly: true })
+      const bL = boxInFrame(armL, invRoot)
+      const bR = boxInFrame(armR, invRoot)
+      const inFront = bL.min.z >= shell.max.z - 1.0 && bR.min.z >= shell.max.z - 1.0
+      const gapX = bR.min.x - bL.max.x
+      if (inFront && gapX <= 3.0) {
+        if (!wasTogether && sawPartedSinceLast) {
+          claps++
+          sawPartedSinceLast = false
+        }
+        wasTogether = true
+      } else {
+        wasTogether = false
+        if (inFront && gapX >= 10.0) sawPartedSinceLast = true
+      }
+    }
+    assert.equal(claps, 4, `expected 4 distinct claps in front of shell, counted ${claps}`)
+  }
+
+  // 2. PEEKABOO: each hand covers its eye from the front >= 0.4 s, and exactly one eye is uncovered at the peek.
+  {
+    const b = makeBuddy(911)
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const torso = part(b, 'torso')
+    const armL = part(b, 'arm-l')
+    const armR = part(b, 'arm-r')
+    const eyeL = part(b, 'eye-l')
+    const eyeR = part(b, 'eye-r')
+    assert.equal(b.perform('peekaboo', t), true)
+
+    let leftCoverSec = 0
+    let rightCoverSec = 0
+    let oneEyePeekSec = 0
+    let sawWideOpen = false
+    const coversEye = (hand, eye) =>
+      hand.min.z >= eye.max.z - 0.2 &&
+      hand.min.x <= eye.min.x + 0.2 &&
+      hand.max.x >= eye.max.x - 0.2 &&
+      hand.min.y <= eye.min.y + 0.2 &&
+      hand.max.y >= eye.max.y - 0.2
+    const clearOfEye = (hand, eye) => hand.max.x < eye.min.x || hand.min.x > eye.max.x
+
+    const frames = Math.ceil(BUDDY_MOVES.peekaboo.duration * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      b.object.updateMatrixWorld(true)
+      invTorso.copy(torso.matrixWorld).invert()
+      const bL = boxInFrame(armL, invTorso)
+      const bR = boxInFrame(armR, invTorso)
+      const eL = boxInFrame(eyeL, invTorso)
+      const eR = boxInFrame(eyeR, invTorso)
+      const cL = coversEye(bL, eL)
+      const cR = coversEye(bR, eR)
+      if (cL) leftCoverSec += dt
+      if (cR) rightCoverSec += dt
+      if ((cL && clearOfEye(bR, eR)) || (cR && clearOfEye(bL, eL))) oneEyePeekSec += dt
+      if (bR.min.x - bL.max.x > 40 && bL.min.z > 15) sawWideOpen = true
+    }
+    assert.ok(leftCoverSec >= 0.4, `left eye covered only ${leftCoverSec.toFixed(2)} s (< 0.4 s)`)
+    assert.ok(rightCoverSec >= 0.4, `right eye covered only ${rightCoverSec.toFixed(2)} s (< 0.4 s)`)
+    assert.ok(oneEyePeekSec >= 0.2, `expected sustained single-eye peek, saw ${oneEyePeekSec.toFixed(2)} s`)
+    assert.equal(sawWideOpen, true, 'peekaboo should open both hands wide at the reveal')
+  }
+
+  // 3. HMPH: both hands folded in front of the shell for at least 1 s, one over the other, head turned away.
+  {
+    const b = makeBuddy(912)
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const torso = part(b, 'torso')
+    const armL = part(b, 'arm-l')
+    const armR = part(b, 'arm-r')
+    assert.equal(b.perform('hmph', t), true)
+
+    let frontSec = 0
+    let stackedSec = 0
+    let maxHeadYaw = 0
+    const frames = Math.ceil(BUDDY_MOVES.hmph.duration * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      b.object.updateMatrixWorld(true)
+      invTorso.copy(torso.matrixWorld).invert()
+      const shell = boxInFrame(torso, invTorso, { directOnly: true })
+      const bL = boxInFrame(armL, invTorso)
+      const bR = boxInFrame(armR, invTorso)
+      const bothFront = bL.min.z >= shell.max.z - 1.0 && bR.min.z >= shell.max.z - 1.0 && bL.max.x > -10 && bR.min.x < 10
+      if (bothFront) {
+        frontSec += dt
+        if (bL.min.y >= bR.max.y - 1.0 || bR.min.y >= bL.max.y - 1.0) stackedSec += dt
+      }
+      maxHeadYaw = Math.max(maxHeadYaw, Math.abs(torso.rotation.y))
+    }
+    assert.ok(frontSec >= 1.0, `hmph hands in front only ${frontSec.toFixed(2)} s (< 1.0 s)`)
+    assert.ok(stackedSec >= 1.0, `hmph hands stacked one over the other only ${stackedSec.toFixed(2)} s (< 1.0 s)`)
+    assert.ok(maxHeadYaw > 0.45, `hmph did not jerk head away (maxYaw=${maxHeadYaw.toFixed(2)})`)
+  }
+
+  // 4 & 5. TOE_CIRCLE & KICK_PEBBLE: moving foot reaches at least 10 units in front of the shell's front face.
+  for (const id of ['toe_circle', 'kick_pebble']) {
+    const b = makeBuddy(913)
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const torso = part(b, 'torso')
+    const footL = part(b, 'foot-l')
+    const footR = part(b, 'foot-r')
+    assert.equal(b.perform(id, t), true)
+
+    let maxAhead = -Infinity
+    let maxHeadFollow = 0
+    let minKickZ = Infinity
+    let maxFootXSpan = { lMin: Infinity, lMax: -Infinity, rMin: Infinity, rMax: -Infinity }
+    const frames = Math.ceil(BUDDY_MOVES[id].duration * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      b.object.updateMatrixWorld(true)
+      invRoot.copy(b.object.matrixWorld).invert()
+      const shell = boxInFrame(torso, invRoot, { directOnly: true })
+      const fL = boxInFrame(footL, invRoot)
+      const fR = boxInFrame(footR, invRoot)
+      const aheadL = fL.max.z - shell.max.z
+      const aheadR = fR.max.z - shell.max.z
+      maxAhead = Math.max(maxAhead, aheadL, aheadR)
+      minKickZ = Math.min(minKickZ, fL.min.z, fR.min.z)
+      if (aheadL > 8) { maxFootXSpan.lMin = Math.min(maxFootXSpan.lMin, fL.min.x); maxFootXSpan.lMax = Math.max(maxFootXSpan.lMax, fL.max.x) }
+      if (aheadR > 8) { maxFootXSpan.rMin = Math.min(maxFootXSpan.rMin, fR.min.x); maxFootXSpan.rMax = Math.max(maxFootXSpan.rMax, fR.max.x) }
+      if (i > frames * 0.5) maxHeadFollow = Math.max(maxHeadFollow, Math.abs(torso.rotation.y))
+    }
+    assert.ok(maxAhead >= 10.0, `${id}: moving foot reached only ${maxAhead.toFixed(2)} units in front of shell (< 10)`)
+    if (id === 'toe_circle') {
+      const span = Math.max(maxFootXSpan.lMax - maxFootXSpan.lMin, maxFootXSpan.rMax - maxFootXSpan.rMin)
+      assert.ok(span >= 18, `toe_circle foot did not sweep wide circle in front (x span=${span.toFixed(1)})`)
+    } else {
+      assert.ok(minKickZ < -12, `kick_pebble foot did not swing back before kicking (minZ=${minKickZ.toFixed(1)})`)
+      assert.ok(maxHeadFollow >= 0.4, `kick_pebble head did not follow rolling pebble (maxYaw=${maxHeadFollow.toFixed(2)})`)
+    }
+  }
+
+  // 6. SNEEZE (on a happy PIP!): mouth is not smiling before jolt, eyes shut tight & feet off ground at jolt, wide dazed eyes after.
+  {
+    const b = makeBuddy(914)
+    b.setFeelings(makeFeelings({ happy: 1 }, { valence: 0.6, arousal: 0.6 }))
+    let t = placeAtStop(b, OPEN_STOP, 0)
+    const startT = t
+    const surfaceY = map.buddyStops[OPEN_STOP].at[1]
+    const eyeL = part(b, 'eye-l')
+    const eyeR = part(b, 'eye-r')
+    const mouth = part(b, 'mouth')
+    const mouthL = part(b, 'mouth-l')
+    const mouthR = part(b, 'mouth-r')
+    const footL = part(b, 'foot-l')
+    const footR = part(b, 'foot-r')
+    const torso = part(b, 'torso')
+    assert.equal(b.perform('sneeze', t), true)
+
+    let sawBuildupNoSmile = false
+    let sawBuildupOpenMouth = false
+    let minEyeAtJolt = 1
+    let maxFeetOffGroundAtJolt = 0
+    let maxPitchForward = 0
+    let sawDazedWide = false
+    const frames = Math.ceil(BUDDY_MOVES.sneeze.duration * 60)
+    for (let i = 0; i < frames; i++) {
+      t += dt
+      b.update(t)
+      const e = t - startT
+      if (e >= 0.45 && e <= 1.05) {
+        if (mouthL.position.y <= mouth.position.y + 0.05 && mouthR.position.y <= mouth.position.y + 0.05) {
+          sawBuildupNoSmile = true
+        }
+        if (mouth.scale.y > 1.35) sawBuildupOpenMouth = true
+      }
+      if (e >= 1.15 && e <= 1.45) {
+        minEyeAtJolt = Math.min(minEyeAtJolt, Math.max(eyeL.scale.y, eyeR.scale.y))
+        maxPitchForward = Math.max(maxPitchForward, torso.rotation.x)
+        b.object.updateMatrixWorld(true)
+        const fLWorld = new Box3().setFromObject(footL)
+        const fRWorld = new Box3().setFromObject(footR)
+        const bothLiftUnits = (Math.min(fLWorld.min.y, fRWorld.min.y) - surfaceY) / SCALE
+        maxFeetOffGroundAtJolt = Math.max(maxFeetOffGroundAtJolt, bothLiftUnits)
+      }
+      if (e >= 1.65 && e <= 2.15) {
+        if (eyeL.scale.x > 1.15 && eyeL.scale.y > 0.85) sawDazedWide = true
+      }
+    }
+    assert.equal(sawBuildupNoSmile, true, 'sneeze build-up mouth must not smile (even when PIP is happy)')
+    assert.equal(sawBuildupOpenMouth, true, 'sneeze build-up mouth must open wide')
+    assert.ok(minEyeAtJolt < 0.15, `sneeze eyes must shut tight at jolt (minEye=${minEyeAtJolt.toFixed(2)})`)
+    assert.ok(maxPitchForward > 0.18, `sneeze must snap body forward (maxPitch=${maxPitchForward.toFixed(2)})`)
+    assert.ok(maxFeetOffGroundAtJolt > 3.0, `sneeze must lift both feet off ground at jolt (${maxFeetOffGroundAtJolt.toFixed(2)} units)`)
+    assert.equal(sawDazedWide, true, 'sneeze must show dazed wide eyes after jolt')
   }
 })

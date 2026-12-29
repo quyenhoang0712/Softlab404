@@ -73,11 +73,20 @@ export interface BuddyMovePose {
   armLX: number
   armLY: number
   armLZ: number
+  /** Cartoon-robot floating arm offsets in torso drawn units (sideways, up, forward). */
+  armLOffX: number
+  armLOffY: number
+  armLOffZ: number
   armRX: number
   armRY: number
   armRZ: number
+  armROffX: number
+  armROffY: number
+  armROffZ: number
   antennaPitch: number
   antennaRoll: number
+  /** 0..1: suppresses base feeling smile/cheek/lid/brow/smirk so expressive move faces (e.g. sneeze) read cleanly. */
+  faceSuppress: number
   /** Multiplicative eye openness (1 neutral, <1 squinting or blinking). */
   eyeOpen: number
   /** Multiplicative per-eye scale (1 neutral). */
@@ -122,11 +131,18 @@ export function createMovePose(): BuddyMovePose {
     armLX: 0,
     armLY: 0,
     armLZ: 0,
+    armLOffX: 0,
+    armLOffY: 0,
+    armLOffZ: 0,
     armRX: 0,
     armRY: 0,
     armRZ: 0,
+    armROffX: 0,
+    armROffY: 0,
+    armROffZ: 0,
     antennaPitch: 0,
     antennaRoll: 0,
+    faceSuppress: 0,
     eyeOpen: 1,
     eyeScaleL: 1,
     eyeScaleR: 1,
@@ -166,11 +182,18 @@ export function resetMovePose(out: BuddyMovePose): void {
   out.armLX = 0
   out.armLY = 0
   out.armLZ = 0
+  out.armLOffX = 0
+  out.armLOffY = 0
+  out.armLOffZ = 0
   out.armRX = 0
   out.armRY = 0
   out.armRZ = 0
+  out.armROffX = 0
+  out.armROffY = 0
+  out.armROffZ = 0
   out.antennaPitch = 0
   out.antennaRoll = 0
+  out.faceSuppress = 0
   out.eyeOpen = 1
   out.eyeScaleL = 1
   out.eyeScaleR = 1
@@ -185,12 +208,12 @@ export function resetMovePose(out: BuddyMovePose): void {
   out.blush = 0
 }
 
-const FADE_TAU = 0.06
+const FADE_TAU = 0.018
 const FADE_MAX_RAD_PER_SEC = 8.8 // ~0.147 rad/frame at 60 fps (< 0.20 rad limit)
 // Torso tilt & yaw shift the shell's bottom corners via shellFloorY, so cap their decay to keep torsoY < 1 unit/frame.
 const FADE_MAX_TILT_RAD_PER_SEC = 0.8
 const FADE_MAX_YAW_RAD_PER_SEC = 2.4 // 0.64 rad settles in ~0.27 s
-const FADE_MAX_UNIT_PER_SEC = 48.0 // 0.80 drawn units/frame at 60 fps (< 1.0 limit)
+const FADE_MAX_UNIT_PER_SEC = 58.0 // ~0.967 drawn units/frame at 60 fps (< 1.0 limit)
 const FADE_MAX_LIFT_PER_SEC = 0.14 // ~0.78 drawn units/frame at 60 fps
 const FADE_MAX_SCALE_PER_SEC = 5.5
 
@@ -238,11 +261,18 @@ export function fadeMovePose(pose: BuddyMovePose, dt: number): boolean {
     Math.abs(pose.armLX) +
     Math.abs(pose.armLY) +
     Math.abs(pose.armLZ) +
+    Math.abs(pose.armLOffX) +
+    Math.abs(pose.armLOffY) +
+    Math.abs(pose.armLOffZ) +
     Math.abs(pose.armRX) +
     Math.abs(pose.armRY) +
     Math.abs(pose.armRZ) +
+    Math.abs(pose.armROffX) +
+    Math.abs(pose.armROffY) +
+    Math.abs(pose.armROffZ) +
     Math.abs(pose.antennaPitch) +
     Math.abs(pose.antennaRoll) +
+    Math.abs(pose.faceSuppress) +
     Math.abs(pose.eyeOpen - 1) +
     Math.abs(pose.eyeScaleL - 1) +
     Math.abs(pose.eyeScaleR - 1) +
@@ -283,12 +313,38 @@ export function fadeMovePose(pose: BuddyMovePose, dt: number): boolean {
   pose.footRPitch = decayToward(pose.footRPitch, 0, FADE_MAX_RAD_PER_SEC, d)
   pose.armLX = decayToward(pose.armLX, 0, FADE_MAX_RAD_PER_SEC, d)
   pose.armLY = decayToward(pose.armLY, 0, FADE_MAX_RAD_PER_SEC, d)
-  pose.armLZ = decayToward(pose.armLZ, 0, FADE_MAX_RAD_PER_SEC, d)
   pose.armRX = decayToward(pose.armRX, 0, FADE_MAX_RAD_PER_SEC, d)
   pose.armRY = decayToward(pose.armRY, 0, FADE_MAX_RAD_PER_SEC, d)
-  pose.armRZ = decayToward(pose.armRZ, 0, FADE_MAX_RAD_PER_SEC, d)
+  // Route hands back around the front corner of the shell before rotating upright and pulling back,
+  // so an interrupted move never pulls a hand through the torso, screen, or the other folded arm.
+  if (pose.armLOffZ > 2 && pose.armLOffX > -2.5) {
+    pose.armLOffX = decayToward(pose.armLOffX, -3.5, FADE_MAX_UNIT_PER_SEC, d)
+    if (pose.armLOffZ > 31.2) pose.armLOffZ = decayToward(pose.armLOffZ, 31.2, FADE_MAX_UNIT_PER_SEC, d)
+  } else {
+    pose.armLZ = decayToward(pose.armLZ, 0, FADE_MAX_RAD_PER_SEC, d)
+    pose.armLOffY = decayToward(pose.armLOffY, 0, FADE_MAX_UNIT_PER_SEC, d)
+    // Wait until a horizontally folded arm has rotated back upright before pulling Z past the screen.
+    if (pose.armLOffZ <= 2 || Math.abs(pose.armLZ) < 0.08) {
+      pose.armLOffZ = decayToward(pose.armLOffZ, 0, FADE_MAX_UNIT_PER_SEC, d)
+    }
+    if (pose.armLOffZ <= 2) pose.armLOffX = decayToward(pose.armLOffX, 0, FADE_MAX_UNIT_PER_SEC, d)
+  }
+
+  if (pose.armROffZ > 2 && pose.armROffX < 2.5) {
+    pose.armROffX = decayToward(pose.armROffX, 3.5, FADE_MAX_UNIT_PER_SEC, d)
+    if (pose.armROffZ > 31.2) pose.armROffZ = decayToward(pose.armROffZ, 31.2, FADE_MAX_UNIT_PER_SEC, d)
+  } else {
+    pose.armRZ = decayToward(pose.armRZ, 0, FADE_MAX_RAD_PER_SEC, d)
+    pose.armROffY = decayToward(pose.armROffY, 0, FADE_MAX_UNIT_PER_SEC, d)
+    if (pose.armROffZ <= 2 || Math.abs(pose.armRZ) < 0.08) {
+      pose.armROffZ = decayToward(pose.armROffZ, 0, FADE_MAX_UNIT_PER_SEC, d)
+    }
+    if (pose.armROffZ <= 2) pose.armROffX = decayToward(pose.armROffX, 0, FADE_MAX_UNIT_PER_SEC, d)
+  }
+
   pose.antennaPitch = decayToward(pose.antennaPitch, 0, FADE_MAX_RAD_PER_SEC, d)
   pose.antennaRoll = decayToward(pose.antennaRoll, 0, FADE_MAX_RAD_PER_SEC, d)
+  pose.faceSuppress = decayToward(pose.faceSuppress, 0, FADE_MAX_SCALE_PER_SEC, d)
   pose.eyeOpen = decayToward(pose.eyeOpen, 1, FADE_MAX_SCALE_PER_SEC, d)
   pose.eyeScaleL = decayToward(pose.eyeScaleL, 1, FADE_MAX_SCALE_PER_SEC, d)
   pose.eyeScaleR = decayToward(pose.eyeScaleR, 1, FADE_MAX_SCALE_PER_SEC, d)
@@ -335,6 +391,26 @@ function pulse(t: number, a: number, peak: number, b: number): number {
 /** Smooth ramp from 0 before `a` to 1 after `b`. */
 function ramp(t: number, a: number, b: number): number {
   return smooth((t - a) / (b - a))
+}
+
+/**
+ * C1 trapezoidal ramp (0 -> 1 over [a, b]): lower peak slope (1.176x average vs 1.5x for smoothstep)
+ * so wide cartoon hand/foot arcs stay crisp within the 1 unit/frame smoothness cap.
+ */
+function easeRamp(t: number, a: number, b: number): number {
+  const k = clamp01((t - a) / (b - a))
+  const e = 0.15
+  const m = 1 / (1 - e)
+  if (k < e) return (0.5 * m * k * k) / e
+  if (k <= 1 - e) return 0.5 * m * e + m * (k - e)
+  const r = 1 - k
+  return 1 - (0.5 * m * r * r) / e
+}
+
+/** Trapezoidal 0 -> 1 -> 0 pulse rising over [a, peak] and falling over [peak, b]. */
+function easePulse(t: number, a: number, peak: number, b: number): number {
+  if (t <= a || t >= b) return 0
+  return t <= peak ? easeRamp(t, a, peak) : 1 - easeRamp(t, peak, b)
 }
 
 // ------------------------------------------------------------------ 18 move evaluators
@@ -416,44 +492,55 @@ function evalWiggle(t: number, side: 1 | -1, out: BuddyMovePose): void {
 }
 
 function evalClap(t: number, _side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 2.55
+  const dur = 4.05
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
-  // Raise hands in front (0..0.38), 4 crisp claps (0.38..2.06), lower arms (2.06..2.55).
-  const hold = windowSmooth(t, 0.02, 2.52, 0.34, 0.44)
-  const prep = pulse(t, 0, 0.2, 0.38)
+  // 1. Swing hands around the front corners (0..0.76), slide to apart ready pose (0.74..1.24),
+  // 2. Four crisp claps in front of chest under the screen (1.22..2.84),
+  // 3. Slide back past shell corners (2.82..3.32), pull back to sides (3.30..4.05).
+  const detach = easeRamp(t, 0, 0.1) * (1 - easeRamp(t, 3.95, dur))
+  const forward = easeRamp(t, 0.08, 0.76) * (1 - easeRamp(t, 3.3, 3.97))
+  const inFront = easeRamp(t, 0.74, 1.24) * (1 - easeRamp(t, 2.82, 3.32))
+  const prep = pulse(t, 0.86, 1.06, 1.24)
+
+  // 4 claps spaced 0.40 s apart: hands clearly part (x = +-15.5) and meet palm-to-palm (x = +-7.1, gap 1.2 < 3, 0 overlap).
   let clapHit = 0
-  let openApart = 0
   let bounce = 0
   for (let i = 0; i < 4; i++) {
-    const c0 = 0.38 + i * 0.42
-    // Pull apart before each clap, snap inward together on the beat, small follow-through bounce.
-    openApart = Math.max(openApart, pulse(t, c0 - 0.14, c0 + 0.04, c0 + 0.18))
-    clapHit = Math.max(clapHit, pulse(t, c0 + 0.08, c0 + 0.21, c0 + 0.36))
-    bounce = Math.max(bounce, pulse(t, c0 + 0.14, c0 + 0.24, c0 + 0.4))
+    const c0 = 1.22 + i * 0.4
+    clapHit = Math.max(clapHit, easePulse(t, c0, c0 + 0.19, c0 + 0.38))
+    bounce = Math.max(bounce, pulse(t, c0 + 0.13, c0 + 0.23, c0 + 0.39))
   }
 
-  out.torsoY = -1.2 * prep - 1.5 * clapHit + 1.8 * bounce
+  // Hand target in torso space: side clearance at x = +-38, apart at x = +-15.5, meeting at x = +-7.1, chest y ~ 15.5, z = 31.2.
+  const sideClear = 3.5 * detach
+  const apartShift = 22.5 * inFront // from +-38 inward to +-15.5
+  const meetShift = 8.4 * clapHit * inFront // from +-15.5 inward to +-7.1 (1.2 unit gap between palms)
+  out.armLOffX = -sideClear + apartShift + meetShift
+  out.armROffX = sideClear - apartShift - meetShift
+  // Lower hands slightly under the screen (arm box center at y = 32 - 7.5 - 9 = 15.5, box y in [7..24]) so eyes stay clear.
+  out.armLOffY = -9.0 * forward + 1.4 * bounce
+  out.armROffY = out.armLOffY
+  out.armLOffZ = 31.2 * forward + 0.8 * clapHit * inFront
+  out.armROffZ = out.armLOffZ
+
+  // Subtle inward palm tilt only while clearly in front of the shell.
+  out.armLY = 0.14 * clapHit * inFront
+  out.armRY = -0.14 * clapHit * inFront
+
+  out.torsoY = -1.2 * prep - 1.4 * clapHit + 1.9 * bounce
   out.lift = 0.005 * bounce
-  out.torsoPitch = 0.08 * prep + 0.08 * clapHit - 0.05 * bounce
+  out.torsoPitch = 0.06 * prep + 0.06 * clapHit - 0.04 * bounce
   out.torsoScaleY = -0.05 * clapHit + 0.03 * bounce
   out.torsoScaleX = 0.03 * clapHit
 
-  // Arms forward, pulling wide then clapping inward cleanly in front of the screen.
-  out.armLX = -1.32 * hold - 0.12 * clapHit
-  out.armRX = -1.32 * hold - 0.12 * clapHit
-  out.armLY = (-0.32 * openApart + 0.56 * clapHit) * hold
-  out.armRY = (0.32 * openApart - 0.56 * clapHit) * hold
-  out.armLZ = (-0.28 * openApart + 0.22 * clapHit) * hold
-  out.armRZ = (0.28 * openApart - 0.22 * clapHit) * hold
-
   out.antennaPitch = 0.22 * clapHit - 0.14 * bounce
-  out.antennaRoll = 0.12 * Math.sin(t * 7.5) * hold
+  out.antennaRoll = 0.12 * Math.sin(t * 7.5) * inFront
 
-  const faceEnv = windowSmooth(t, 0, dur, 0.2, 0.32)
-  out.cheek = 0.75 * faceEnv
-  out.smile = 0.8 * faceEnv
+  const faceEnv = windowSmooth(t, 0, dur, 0.24, 0.35)
+  out.cheek = 0.78 * faceEnv
+  out.smile = 0.82 * faceEnv
   out.mouthScaleY = 0.18 * bounce
 }
 
@@ -707,63 +794,95 @@ function evalVictory(t: number, _side: 1 | -1, out: BuddyMovePose): void {
 }
 
 function evalPeekaboo(t: number, side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 3.1
+  const dur = 4.5
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
-  // Cover #1 (0.18..1.10), peek out (1.10..1.72), cover #2 (1.72..2.42), let go (2.42..3.10).
-  const cover1 = windowSmooth(t, 0.12, 1.25, 0.38, 0.32)
-  const peek = windowSmooth(t, 1.05, 1.85, 0.28, 0.26)
-  const cover2 = windowSmooth(t, 1.65, 2.65, 0.32, 0.38)
-  const hideAmt = Math.min(1, cover1 + cover2)
-  const env = windowSmooth(t, 0, dur, 0.25, 0.4)
+  // 1. Reach forward along sides clear of shell (0..0.76), slide inward over both eyes (0.74..1.32),
+  // 2. Cover both eyes solidly (1.32..1.90, 0.58 s >= 0.4 s),
+  // 3. ONE hand slides aside to peek (1.90..2.66), re-covers (2.66..3.12),
+  // 4. Both hands fling wide open with a surprised happy face (3.12..3.74), return to sides (3.72..4.50).
+  const detach = easeRamp(t, 0, 0.1) * (1 - easeRamp(t, 4.4, dur))
+  const forward = easeRamp(t, 0.08, 0.76) * (1 - easeRamp(t, 3.72, 4.4))
+  const bothIn = easeRamp(t, 0.74, 1.32) * (1 - easeRamp(t, 3.12, 3.72))
+  // Single-hand slide aside for the peek: slides 19 units outward (from +-11 to +-30), uncovering exactly one eye.
+  const onePeek = easeRamp(t, 1.84, 2.26) * (1 - easeRamp(t, 2.56, 2.98))
+  const reveal = windowSmooth(t, 3.2, 4.12, 0.26, 0.36)
+  const hidingBoth = bothIn * (1 - onePeek)
+  const env = windowSmooth(t, 0, dur, 0.25, 0.38)
 
-  // Both hands up in front of the eyes when hiding; open slightly outward when peeking.
-  out.armLX = -2.05 * hideAmt - 0.85 * peek
-  out.armRX = -2.05 * hideAmt - 0.85 * peek
-  out.armLY = 0.48 * hideAmt - 0.12 * peek
-  out.armRY = -0.48 * hideAmt + 0.12 * peek
-  out.armLZ = 0.2 * hideAmt - 0.28 * peek
-  out.armRZ = -0.2 * hideAmt + 0.28 * peek
+  // Eyes sit at (+-11, 29, 22.6); arm box center is (0, -7.5, 0) from shoulder (+-34.5, 32, 0).
+  // At offset (+-23.5, +4.5, +31.6) the hand spans x in [+-4.5..+-17.5], y in [20.5..37.5], z in [23.6..39.6],
+  // fully covering each eye in front of the screen without touching screen, shell, or the other hand.
+  const sideClear = 3.5 * detach
+  const baseIn = 27.0 * bothIn // moves from +-38 to +-11
+  const peekOut = 19.0 * onePeek // slides peeking hand from +-11 out to +-30 (completely clear of eye [7..15])
 
-  out.torsoPitch = 0.1 * hideAmt - 0.06 * peek
-  out.torsoRoll = side * (-0.06 * hideAmt + 0.14 * peek)
-  out.torsoYaw = side * 0.12 * peek
-  out.torsoY = -1.2 * hideAmt + 1.1 * peek
-  out.torsoScaleY = -0.04 * hideAmt + 0.04 * peek
+  if (side > 0) {
+    // Right hand peeks aside; left hand stays squarely over the left eye.
+    out.armLOffX = -sideClear + baseIn
+    out.armROffX = sideClear - baseIn + peekOut
+    out.armRZ = 0.14 * onePeek + 0.72 * reveal
+    out.armLZ = -0.72 * reveal
+  } else {
+    // Left hand peeks aside; right hand stays squarely over the right eye.
+    out.armLOffX = -sideClear + baseIn - peekOut
+    out.armROffX = sideClear - baseIn
+    out.armLZ = -0.14 * onePeek - 0.72 * reveal
+    out.armRZ = 0.72 * reveal
+  }
 
-  out.antennaPitch = 0.16 * hideAmt - 0.18 * peek
-  out.antennaRoll = side * (0.14 * peek - 0.08 * hideAmt)
+  out.armLOffY = 4.5 * forward + 2.0 * reveal
+  out.armROffY = 4.5 * forward + 2.0 * reveal
+  out.armLOffZ = 31.6 * forward
+  out.armROffZ = 31.6 * forward
 
-  // Shy blush throughout; wide bright eyes and smile when peeking out!
+  out.torsoPitch = 0.08 * hidingBoth - 0.06 * onePeek - 0.07 * reveal
+  out.torsoRoll = side * (-0.05 * hidingBoth + 0.12 * onePeek)
+  out.torsoYaw = side * 0.08 * onePeek
+  out.torsoY = -1.1 * hidingBoth + 0.8 * onePeek + 1.5 * reveal
+  out.lift = 0.008 * reveal
+  out.torsoScaleY = -0.04 * hidingBoth + 0.05 * reveal
+
+  out.antennaPitch = 0.14 * hidingBoth - 0.18 * onePeek - 0.22 * reveal
+  out.antennaRoll = side * (0.16 * onePeek + 0.14 * Math.sin(t * 14) * reveal)
+
+  // Shy blush while hiding & peeking; wide surprised happy face on the big open reveal!
+  out.faceSuppress = Math.max(onePeek, reveal)
   out.blush = 0.9 * env
-  out.lid = 0.18 * hideAmt - 0.35 * peek
-  out.eyeScaleL = 1 + 0.18 * peek
+  out.lid = 0.16 * hidingBoth
+  out.eyeScaleL = 1 + 0.16 * onePeek + 0.22 * reveal
   out.eyeScaleR = out.eyeScaleL
-  out.smile = 0.15 * hideAmt + 0.68 * peek
-  out.cheek = 0.45 * peek
+  out.smile = 0.2 * hidingBoth + 0.65 * onePeek + 0.92 * reveal
+  out.cheek = 0.45 * onePeek + 0.75 * reveal
+  out.mouthScaleY = 0.35 * reveal
 }
 
 function evalToeCircle(t: number, side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 3.2
+  const dur = 3.65
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
+  // Shift and lean body back/aside onto the standing foot while extending the other foot far forward
+  // (12..20+ units ahead of the shell) so its circling motion is plainly visible from across the room.
   const env = windowSmooth(t, 0, dur, 0.42, 0.48)
-  const circleEnv = windowSmooth(t, 0.35, 2.75, 0.36, 0.38)
-  const theta = (t - 0.35) * 6.2 // ~2.4 slow shy circles
+  const reach = easeRamp(t, 0.12, 0.82) * (1 - easeRamp(t, 2.86, 3.55))
+  const circleEnv = windowSmooth(t, 0.62, 3.0, 0.34, 0.36)
+  const theta = (t - 0.62) * 5.6 // ~2.1 clear circles out in front
 
-  // Looks down shyly, shifts weight onto the standing foot while the other foot draws small circles.
-  out.torsoPitch = 0.18 * env
-  out.torsoRoll = -0.1 * side * env + 0.03 * Math.sin(theta) * circleEnv
-  out.torsoYaw = 0.16 * side * env
-  out.torsoY = -0.8 * env
-  out.torsoX = -1.6 * side * circleEnv
+  out.torsoZ = -5.5 * reach
+  out.torsoX = -5.2 * side * reach
+  out.torsoY = 2.4 * reach
+  out.torsoPitch = -0.1 * reach
+  out.torsoRoll = -0.14 * side * reach + 0.025 * Math.sin(theta) * circleEnv
+  out.torsoYaw = 0.14 * side * env
 
-  const fx = 3.2 * Math.cos(theta) * circleEnv * side
-  const fy = 2.6 * circleEnv + 0.7 * Math.sin(theta) * circleEnv
-  const fz = (3.4 + 2.8 * Math.sin(theta)) * circleEnv
-  const fpitch = 0.1 * Math.cos(theta) * circleEnv
+  // Foot sits at z = 2 + fz; shell front is around z = 16.5 (due to torsoZ = -5.5 & slight lean back).
+  // At fz = 23 + 6*sin(theta) (peaks at 29 -> foot origin at 31, foot front at 42), foot stands well out in front!
+  const fx = (2.5 * side + 5.2 * Math.cos(theta) * side) * circleEnv
+  const fy = 2.8 * reach + 0.9 * Math.sin(theta) * circleEnv
+  const fz = 23.0 * reach + 6.0 * Math.sin(theta) * circleEnv
+  const fpitch = 0.12 * Math.cos(theta) * circleEnv
   if (side > 0) {
     out.footRX = fx
     out.footRY = Math.max(0, fy)
@@ -776,19 +895,20 @@ function evalToeCircle(t: number, side: 1 | -1, out: BuddyMovePose): void {
     out.footLPitch = fpitch
   }
 
-  out.armLX = -0.24 * env
-  out.armRX = -0.24 * env
-  out.armLZ = 0.08 * env
-  out.armRZ = -0.08 * env
+  out.armLX = -0.2 * env
+  out.armRX = -0.2 * env
+  out.armLZ = -0.12 * env
+  out.armRZ = 0.12 * env
 
-  out.antennaPitch = 0.2 * env
-  out.antennaRoll = 0.12 * side * Math.sin(theta - 0.5) * circleEnv
+  out.antennaPitch = 0.18 * env
+  out.antennaRoll = 0.14 * side * Math.sin(theta - 0.5) * circleEnv
 
-  out.gazeY = -1.6 * env
-  out.gazeX = 0.9 * side * env
-  out.lid = 0.2 * env
-  out.blush = 0.85 * env
-  out.smile = 0.22 * env
+  // Eyes look down toward the circling foot with a shy blush.
+  out.gazeY = -2.2 * env
+  out.gazeX = 1.0 * side * env
+  out.lid = 0.22 * env
+  out.blush = 0.88 * env
+  out.smile = 0.24 * env
 }
 
 function evalStomp(t: number, side: 1 | -1, out: BuddyMovePose): void {
@@ -839,64 +959,88 @@ function evalStomp(t: number, side: 1 | -1, out: BuddyMovePose): void {
 }
 
 function evalHmph(t: number, side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 3.05
+  const dur = 4.35
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
-  // Puff up (0..0.32), fold arms & jerk head away (0.28..2.50), one eye checks visitor (1.18..2.05).
-  const puff = pulse(t, 0, 0.2, 0.4)
-  const hold = windowSmooth(t, 0.24, 2.95, 0.32, 0.45)
-  const peekCheck = windowSmooth(t, 1.15, 2.08, 0.24, 0.22)
-  const miniHmph = pulse(t, 2.02, 2.22, 2.55)
+  // 1. Swing arms forward past shell corners while keeping them safely above the floor (0..0.76),
+  // 2. Rotate arms horizontal at the front corners BEFORE sliding inward so they never clip at 45 deg (0.74..0.98),
+  // 3. Slide across chest one over the other (0.94..1.48), hold >1.2 s with chin up & head jerked away,
+  // 4. Unfold outward (2.78..3.32), rotate upright (3.30..3.56), pull cleanly back to sides (3.54..4.35).
+  const detach = easeRamp(t, 0, 0.1) * (1 - easeRamp(t, 4.25, dur))
+  const forward = easeRamp(t, 0.08, 0.76) * (1 - easeRamp(t, 3.56, 4.25))
+  const horiz = easeRamp(t, 0.74, 1.0) * (1 - easeRamp(t, 3.3, 3.56))
+  const fold = easeRamp(t, 0.96, 1.5) * (1 - easeRamp(t, 2.76, 3.3))
+  const puff = pulse(t, 0.5, 0.76, 1.1)
+  const headAway = easeRamp(t, 0.96, 1.42) * (1 - easeRamp(t, 2.84, 3.42))
+  const peekCheck = windowSmooth(t, 1.76, 2.54, 0.24, 0.22)
+  const miniHmph = pulse(t, 2.48, 2.66, 2.96)
 
-  // Arms held tightly in front.
-  out.armLX = -1.2 * hold
-  out.armRX = -1.2 * hold
-  out.armLY = 0.62 * hold
-  out.armRY = -0.62 * hold
-  out.armLZ = 0.24 * hold
-  out.armRZ = -0.24 * hold
+  // While upright during forward sweep, armR stays at y = 16 (bottom at 0 in torso = +8 above floor);
+  // once rotated horizontal (half-height 6.5), it lowers to y = 6.8 [0.3..13.3] under armL at y = 20.6 [14.1..27.1].
+  const sideClear = 3.5 * detach
+  out.armLOffX = -sideClear + 27.5 * fold // -38 -> -10.5 (box x in [-11.5..+5.5])
+  out.armROffX = sideClear - 27.5 * fold // +38 -> +10.5 (box x in [-5.5..+11.5])
+  out.armLOffY = -11.4 * forward
+  out.armROffY = -16.0 * forward - 9.2 * horiz
+  out.armLOffZ = 31.4 * forward
+  out.armROffZ = 31.4 * forward
+  out.armLZ = (Math.PI / 2) * horiz
+  out.armRZ = -(Math.PI / 2) * horiz
 
   // Chin up, head jerks away.
-  out.torsoY = 1.0 * puff + 0.5 * hold
-  out.torsoPitch = -0.13 * hold - 0.06 * miniHmph
-  out.torsoYaw = side * (0.64 * hold + 0.08 * miniHmph)
-  out.torsoRoll = -side * (0.09 * hold + 0.04 * miniHmph)
+  out.torsoY = 1.0 * puff + 0.8 * headAway
+  out.torsoPitch = -0.14 * headAway - 0.05 * miniHmph
+  out.torsoYaw = side * (0.64 * headAway + 0.08 * miniHmph)
+  out.torsoRoll = -side * (0.08 * headAway + 0.03 * miniHmph)
 
-  out.antennaPitch = -0.22 * hold - 0.12 * miniHmph
-  out.antennaRoll = -0.2 * side * hold
+  out.antennaPitch = -0.22 * headAway - 0.12 * miniHmph
+  out.antennaRoll = -0.2 * side * headAway
 
-  // One eye checks back toward the visitor while the head stays turned away!
-  out.gazeX = side * (1.2 * hold - 3.6 * peekCheck)
+  // Suppress base smile so hmph stays genuinely sulky; one eye opens wide toward the visitor to check!
+  out.faceSuppress = headAway
+  out.gazeX = side * (1.2 * headAway - 3.8 * peekCheck)
   if (side > 0) {
-    out.eyeScaleL = 1 + 0.22 * peekCheck
-    out.eyeScaleR = 1 - 0.1 * peekCheck
+    out.eyeScaleL = 1 + 0.24 * peekCheck
+    out.eyeScaleR = 1 - 0.12 * peekCheck
   } else {
-    out.eyeScaleR = 1 + 0.22 * peekCheck
-    out.eyeScaleL = 1 - 0.1 * peekCheck
+    out.eyeScaleR = 1 + 0.24 * peekCheck
+    out.eyeScaleL = 1 - 0.12 * peekCheck
   }
-  out.brow = 0.32 * hold
-  out.lid = 0.42 * hold - 0.18 * peekCheck
-  out.smile = -0.88 * hold
-  out.mouthScaleX = 0.1 * hold
+  out.brow = 0.32 * headAway
+  out.lid = 0.44 * headAway - 0.3 * peekCheck
+  out.smile = -0.88 * headAway
+  out.mouthScaleX = 0.1 * headAway
 }
 
 function evalKickPebble(t: number, side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 3.45
+  const dur = 3.9
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
-  const env = windowSmooth(t, 0, dur, 0.42, 0.5)
-  // Draw foot back (0.28..0.82), slow gentle kick forward (0.72..1.52), watch pebble roll (1.42..2.92).
-  const back = pulse(t, 0.24, 0.64, 0.94)
-  const kick = pulse(t, 0.72, 1.08, 1.54)
-  const watch = windowSmooth(t, 1.38, 2.95, 0.36, 0.46)
-  const watchPan = smoother((t - 1.4) / 1.1) * watch
-  const sigh = pulse(t, 2.15, 2.5, 3.05)
+  // 1. Shift & lean torso aside/back onto standing foot as kicking foot swings back (0..0.95),
+  // 2. Bold visible forward kick & follow-through far ahead of shell (0.85..2.05),
+  // 3. Foot returns while head follows the imagined pebble rolling away (1.95..3.45), then settle.
+  const env = windowSmooth(t, 0, dur, 0.42, 0.48)
+  const stance = easeRamp(t, 0.08, 0.65) * (1 - easeRamp(t, 2.28, 2.9))
+  const back = easePulse(t, 0.16, 0.62, 1.0)
+  const kick = easePulse(t, 0.9, 1.66, 2.38)
+  const watch = windowSmooth(t, 1.78, 3.5, 0.36, 0.48)
+  const watchPan = smoother((t - 1.78) / 1.15) * watch
+  const sigh = pulse(t, 2.58, 2.92, 3.48)
 
-  const fz = -4.2 * back + 7.8 * kick
-  const fy = 2.4 * back + 3.6 * kick
-  const fpitch = 0.14 * back - 0.18 * kick
+  // Torso leans back/aside during the kick so the shell front moves back (z ~ 16.5) while the kicking foot
+  // reaches fz = +25.5 (foot origin z = 27.5, foot front z = 38.5: 11+ to 22+ units in front of the shell!).
+  out.torsoZ = -5.5 * stance
+  out.torsoX = -5.2 * side * stance
+  out.torsoY = 2.2 * stance - 0.9 * sigh
+  out.torsoPitch = -0.14 * kick + 0.16 * watch + 0.06 * sigh
+  out.torsoRoll = -0.14 * side * stance + 0.06 * side * watch
+  out.torsoYaw = 0.62 * side * watchPan
+
+  const fz = -6.2 * back + 25.5 * kick
+  const fy = 3.2 * back + 6.2 * kick
+  const fpitch = 0.2 * back - 0.26 * kick
   if (side > 0) {
     out.footRZ = fz
     out.footRY = fy
@@ -907,23 +1051,21 @@ function evalKickPebble(t: number, side: 1 | -1, out: BuddyMovePose): void {
     out.footLPitch = fpitch
   }
 
-  out.torsoPitch = 0.22 * env - 0.08 * kick - 0.06 * watch + 0.06 * sigh
-  out.torsoRoll = -0.08 * side * (back + kick) + 0.06 * side * watch
-  out.torsoYaw = 0.55 * side * watchPan
-  out.torsoY = -0.7 * env - 0.9 * sigh
+  // Arms counterbalance the kick, then hang slackly while watching the pebble roll away.
+  out.armLX = 0.2 * env + (side > 0 ? 0.38 : -0.3) * kick
+  out.armRX = 0.2 * env + (side > 0 ? -0.3 : 0.38) * kick
+  out.armLZ = -0.16 * stance
+  out.armRZ = 0.16 * stance
 
-  // Hanging arms trail gently behind the kick.
-  out.armLX = 0.22 * env + 0.18 * kick * (side > 0 ? 1 : -0.4)
-  out.armRX = 0.22 * env + 0.18 * kick * (side > 0 ? -0.4 : 1)
+  out.antennaPitch = 0.26 * env - 0.18 * kick + 0.14 * sigh
+  out.antennaRoll = 0.16 * side * watchPan
 
-  out.antennaPitch = 0.3 * env + 0.12 * sigh
-  out.antennaRoll = 0.14 * side * watchPan
-
-  out.gazeY = -1.7 * env + 0.6 * watch
-  out.gazeX = 2.1 * side * watchPan
+  out.faceSuppress = env
+  out.gazeY = -1.8 * env + 0.8 * watch
+  out.gazeX = 2.4 * side * watchPan
   out.brow = -0.26 * env
   out.lid = 0.26 * env + 0.16 * sigh
-  out.smile = -0.72 * env
+  out.smile = -0.74 * env
 }
 
 function evalSlump(t: number, side: 1 | -1, out: BuddyMovePose): void {
@@ -1090,44 +1232,61 @@ function evalScratchHead(t: number, side: 1 | -1, out: BuddyMovePose): void {
 }
 
 function evalSneeze(t: number, side: 1 | -1, out: BuddyMovePose): void {
-  const dur = 3.15
+  const dur = 3.45
   resetMovePose(out)
   if (t <= 0 || t >= dur) return
 
-  // Two-step inhale build-up (0..0.48, 0.48..1.04), forward jolt (1.02..1.44), double blink (1.44..2.02), wet-dog shake (1.98..2.98).
-  const inhale1 = pulse(t, 0, 0.34, 0.56)
-  const inhale2 = pulse(t, 0.44, 0.88, 1.12)
-  const jolt = pulse(t, 0.98, 1.18, 1.56)
-  const blink1 = pulse(t, 1.48, 1.58, 1.7)
-  const blink2 = pulse(t, 1.74, 1.84, 1.96)
-  const shakeEnv = windowSmooth(t, 1.96, 3.04, 0.18, 0.38)
-  const shakeWave = Math.sin((t - 1.96) * 21) * shakeEnv
-  const shakeLag = Math.sin((t - 1.96) * 21 - 0.55) * shakeEnv
+  // 1. Two-step inhale build-up (head back in two jerks, eyes squeeze, mouth opens, NO smile),
+  // 2. Sneeze jolt (eyes shut tight, head & body snap forward, both feet leave the ground a little),
+  // 3. Dazed wide eyes, then wet-dog shake with arms and antenna flapping.
+  const inhale1 = pulse(t, 0.04, 0.34, 0.58)
+  const inhale2 = pulse(t, 0.5, 0.92, 1.16)
+  const jolt = pulse(t, 1.06, 1.28, 1.66)
+  const joltHop = pulse(t, 1.12, 1.32, 1.56)
+  const daze = windowSmooth(t, 1.6, 2.22, 0.18, 0.2)
+  const shakeEnv = windowSmooth(t, 2.12, 3.35, 0.2, 0.42)
+  const shakeWave = Math.sin((t - 2.12) * 21) * shakeEnv
+  const shakeLag = Math.sin((t - 2.12) * 21 - 0.55) * shakeEnv
+  const faceEnv = windowSmooth(t, 0, dur, 0.18, 0.32)
 
-  out.torsoPitch = -0.1 * inhale1 - 0.18 * inhale2 + 0.25 * jolt
-  out.torsoX = side * 1.5 * shakeWave
-  out.torsoY = 1.1 * inhale1 + 2.0 * inhale2 - 1.8 * jolt
-  out.torsoZ = -0.6 * inhale2 + 2.4 * jolt
-  out.torsoScaleY = 0.04 * inhale1 + 0.06 * inhale2 - 0.09 * jolt
-  out.torsoScaleX = -0.03 * inhale2 + 0.05 * jolt
+  // Suppress base feeling smile/cheeks/lids throughout so PIP never grins while sneezing.
+  out.faceSuppress = faceEnv
+
+  out.torsoPitch = -0.15 * inhale1 - 0.25 * inhale2 + 0.28 * jolt - 0.04 * daze
+  out.torsoX = side * 1.6 * shakeWave
+  out.torsoY = 1.3 * inhale1 + 2.3 * inhale2 - 1.7 * jolt
+  out.torsoZ = -0.9 * inhale2 + 3.0 * jolt
+  out.torsoScaleY = 0.05 * inhale1 + 0.07 * inhale2 - 0.1 * jolt
+  out.torsoScaleX = -0.04 * inhale2 + 0.05 * jolt
   out.torsoScaleZ = out.torsoScaleX
-  out.torsoRoll = side * (0.11 * shakeWave)
-  out.torsoYaw = side * (0.34 * shakeWave)
+  out.torsoRoll = side * (0.07 * daze + 0.11 * shakeWave)
+  out.torsoYaw = side * (0.36 * shakeWave)
 
-  // Arms pull up on inhale, fling back/out on sneeze, jiggle during shake.
-  out.armLX = -0.35 * inhale1 - 0.65 * inhale2 + 0.48 * jolt + 0.2 * shakeLag
-  out.armRX = -0.35 * inhale1 - 0.65 * inhale2 + 0.48 * jolt - 0.2 * shakeLag
-  out.armLZ = -0.18 * inhale2 - 0.34 * jolt - 0.16 * shakeLag
-  out.armRZ = 0.18 * inhale2 + 0.34 * jolt - 0.16 * shakeLag
+  // Both feet leave the ground a little on the sneeze jolt!
+  out.lift = 0.015 * joltHop
+  out.footLY = 1.8 * joltHop
+  out.footRY = 1.8 * joltHop
 
-  out.antennaPitch = -0.14 * inhale1 - 0.28 * inhale2 + 0.42 * jolt
-  out.antennaRoll = side * (0.32 * shakeLag)
+  // Arms draw up on inhale, fling back/out on sneeze, then flap visibly during the wet-dog shake.
+  out.armLX = -0.45 * inhale1 - 0.85 * inhale2 + 0.6 * jolt + 0.36 * shakeLag
+  out.armRX = -0.45 * inhale1 - 0.85 * inhale2 + 0.6 * jolt - 0.36 * shakeLag
+  out.armLZ = -0.22 * inhale2 - 0.42 * jolt - 0.52 * shakeEnv + 0.3 * shakeLag
+  out.armRZ = 0.22 * inhale2 + 0.42 * jolt + 0.52 * shakeEnv + 0.3 * shakeLag
 
-  out.lid = 0.36 * inhale1 + 0.58 * inhale2
-  out.eyeOpen = Math.max(0.12, 1 - 0.86 * jolt - 0.82 * Math.max(blink1, blink2) - 0.25 * shakeEnv)
-  out.mouthScaleY = 0.26 * inhale1 + 0.54 * inhale2 - 0.25 * jolt
-  out.mouthScaleX = -0.14 * inhale2 + 0.22 * jolt
-  out.smile = -0.2 * jolt
+  // Antenna pulls back, whips forward on the sneeze, and flaps vigorously during the shake.
+  out.antennaPitch = -0.18 * inhale1 - 0.34 * inhale2 + 0.46 * jolt + 0.16 * Math.abs(shakeLag)
+  out.antennaRoll = side * (0.4 * shakeLag)
+
+  // Build-up: eyes squeeze & mouth opens (not smiling); jolt: eyes shut tight; after: dazed wide eyes.
+  const buildAmt = Math.max(inhale1, inhale2)
+  out.lid = 0.42 * inhale1 + 0.56 * inhale2
+  out.brow = 0.18 * inhale1 + 0.26 * inhale2 - 0.1 * daze
+  out.eyeOpen = Math.max(0.05, 1 - 0.45 * inhale1 - 0.66 * inhale2 - 0.95 * jolt - 0.32 * shakeEnv)
+  out.eyeScaleL = 1 + 0.26 * daze
+  out.eyeScaleR = out.eyeScaleL
+  out.mouthScaleY = 0.45 * inhale1 + 0.72 * inhale2 - 0.35 * jolt + 0.34 * daze
+  out.mouthScaleX = -0.16 * inhale1 - 0.24 * inhale2 + 0.18 * jolt - 0.32 * daze
+  out.smile = -0.18 * buildAmt - 0.38 * jolt - 0.08 * daze
 }
 
 // ------------------------------------------------------------------ BUDDY_MOVES table
@@ -1172,11 +1331,11 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
   },
   clap: {
     id: 'clap',
-    duration: 2.55,
+    duration: 4.05,
     feelings: { happy: 1.0, excited: 0.6 },
     needsSpace: false,
     needsHeadroom: false,
-    dockSafe: true,
+    dockSafe: false,
     upbeat: true,
     pose: evalClap,
   },
@@ -1232,17 +1391,17 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
   },
   peekaboo: {
     id: 'peekaboo',
-    duration: 3.1,
+    duration: 4.5,
     feelings: { shy: 1.0, happy: 0.35 },
     needsSpace: false,
     needsHeadroom: false,
-    dockSafe: true,
+    dockSafe: false,
     upbeat: true,
     pose: evalPeekaboo,
   },
   toe_circle: {
     id: 'toe_circle',
-    duration: 3.2,
+    duration: 3.65,
     feelings: { shy: 1.0, sad: 0.45 },
     needsSpace: false,
     needsHeadroom: false,
@@ -1262,17 +1421,17 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
   },
   hmph: {
     id: 'hmph',
-    duration: 3.05,
+    duration: 4.35,
     feelings: { sulky: 1.0 },
     needsSpace: false,
     needsHeadroom: false,
-    dockSafe: true,
+    dockSafe: false,
     upbeat: false,
     pose: evalHmph,
   },
   kick_pebble: {
     id: 'kick_pebble',
-    duration: 3.45,
+    duration: 3.9,
     feelings: { sad: 1.0, sulky: 0.5 },
     needsSpace: false,
     needsHeadroom: false,
@@ -1322,11 +1481,11 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
   },
   sneeze: {
     id: 'sneeze',
-    duration: 3.15,
+    duration: 3.45,
     feelings: { happy: 0.5, shy: 0.6, sulky: 0.55, sad: 0.55, sleepy: 0.55 },
     needsSpace: false,
     needsHeadroom: false,
-    dockSafe: true,
+    dockSafe: false,
     upbeat: false,
     pose: evalSneeze,
   },
