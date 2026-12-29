@@ -9,6 +9,7 @@ import { isPositiveTone, toneFor } from '../feelings/voice'
 import type { CommandOutcome } from '../intro/pipIntro'
 import { getPipPresence } from '../presence'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
+import { loadBookLibrary } from '../library/libraryLoader'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import {
   SMALL_TALK_ANIMATION,
@@ -52,9 +53,10 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   } = deps
 
   const notifyTyping = useCallback((text?: string) => {
-    // Someone typing a PIP command may be about to ask something: fetch the intent model now,
-    // so 'pip ask' rarely hits basic mode. Nobody else pays for it.
+    // Someone typing a PIP command may be about to ask something: fetch the intent model (and books for 'pip ask')
+    // now, so questions rarely wait. Nobody else pays for it.
     if (text && /^\s*pip\b/i.test(text)) loadIntentModel().catch(() => {})
+    if (text && /^\s*pip\s+ask\b/i.test(text)) loadBookLibrary().catch(() => {})
     const now = Date.now()
     const wasLongIdle = now - refs.lastActivityMs.current > 28_000
     refs.lastKeystrokeMs.current = now
@@ -121,7 +123,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       const now = Date.now()
       refs.lastActivityMs.current = now
       const tutor = engines.tutor
-      const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang)
+      const obs = tutor.observeTerminalExecution(rawCmd, wasError, lang, engines.emotion.getState().feelings)
       const smallTalkTopic = wasError ? obs.correction?.smallTalkTopic : undefined
       const smallTalkKind = smallTalkToActivityKind(smallTalkTopic)
       const answeredQuestion = Boolean(wasError && obs.correction?.answeredQuestion)

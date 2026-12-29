@@ -1,13 +1,18 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, ExternalLink, List, Undo2 } from 'lucide-react'
-import { SHELF_BOOKS, type ShelfBook } from '../../../../config/shelfBooks'
+import { type ShelfBook } from '../../../../config/shelfBooks'
 import type { Lang } from '../../../../i18n'
-import { lessonsOf, type Lesson } from './lessons'
+import { isBookId } from '../../../../pip/library/bookCatalog'
+import { getBookLessons } from '../../../../pip/library/booksData'
+import {
+  getReadingProgress,
+  markLessonCompleted,
+  markLessonOpened,
+  subscribeReadingProgress,
+} from '../../../../pip/library/readingProgress'
+import { type Lesson } from './lessons'
 import type { Block, Inline } from './markdown'
 import './lessonBook.css'
-
-/** Every lesson written so far: a file in `src/content/<book>/` is in that book at the next build, with nothing else to change. */
-const FILES = import.meta.glob<string>('/src/content/*/*.md', { query: '?raw', import: 'default', eager: true })
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const numbered = (lang: Lang, book: ShelfBook, lesson: Lesson) => `${book.unit[lang]} ${lesson.day}`
@@ -35,19 +40,38 @@ function layoutFor(w: number, h: number): Layout {
 
 /** What runs over pages: the title page, the contents, then each day. */
 type Flow = { kind: 'title' } | { kind: 'contents' } | { kind: 'lesson'; lesson: Lesson }
-const FLOWS: ReadonlyMap<string, readonly Flow[]> = new Map(SHELF_BOOKS.map(({ id }) => {
-  const lessons = lessonsOf(Object.fromEntries(Object.entries(FILES).filter(([path]) => path.startsWith(`/src/content/${id}/`))))
-  return [id, [{ kind: 'title' }, { kind: 'contents' }, ...lessons.map(lesson => ({ kind: 'lesson' as const, lesson }))]]
-}))
-const NO_FLOWS: readonly Flow[] = [{ kind: 'title' }, { kind: 'contents' }]
 
 type Turn = { from: number; to: number; forward: boolean }
 
 /** A book taken from the shelf: its cover opens, and its pages turn through its lessons. */
-export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: ShelfBook; onClose: () => void }) {
+export default function LessonBook({
+  lang,
+  book,
+  initialDay,
+  requestSeq = 0,
+  onClose,
+}: {
+  lang: Lang
+  book: ShelfBook
+  /** When opened via 'pip read', jumps directly to this lesson (or contents if null); undefined starts on the cover/title. */
+  initialDay?: number | null
+  requestSeq?: number
+  onClose: () => void
+}) {
   const vi = lang === 'vi'
-  const flows = FLOWS.get(book.id) ?? NO_FLOWS
-  const lessons = flows.flatMap(flow => (flow.kind === 'lesson' ? [flow.lesson] : []))
+  const lessons = useMemo(() => getBookLessons(book.id), [book.id])
+  const flows = useMemo<readonly Flow[]>(
+    () => [{ kind: 'title' }, { kind: 'contents' }, ...lessons.map(lesson => ({ kind: 'lesson' as const, lesson }))],
+    [lessons],
+  )
+  const readingProgress = useSyncExternalStore(subscribeReadingProgress, getReadingProgress)
+  const bookProgress = isBookId(book.id) ? readingProgress.books[book.id] : null
+  const completedDays = useMemo(() => new Set(bookProgress?.completed ?? []), [bookProgress?.completed])
+  const bookmarkDay = bookProgress?.lastLesson ?? null
+  const bookmarkIndex = useMemo(
+    () => (bookmarkDay !== null ? lessons.findIndex(lesson => lesson.day === bookmarkDay) : -1),
+    [lessons, bookmarkDay],
+  )
   const stageRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
@@ -55,11 +79,13 @@ export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: 
   const { spread, pageW, padX, textW } = layout
   // Pages of each flow, as laid out; one each until measured.
   const [counts, setCounts] = useState<readonly number[]>(() => flows.map(() => 1))
+  const [measured, setMeasured] = useState(false)
   const [at, setAt] = useState(0)
   const [turn, setTurn] = useState<Turn | null>(null)
   const [opened, setOpened] = useState(still)
   const [leaving, setLeaving] = useState(false)
   const focusFlowRef = useRef<number | null>(null)
+  const appliedRequestRef = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     const stage = stageRef.current
@@ -73,10 +99,11 @@ export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: 
   // Lays each flow out in columns a page wide, and counts them.
   const measure = useCallback(() => {
     const laid = measureRef.current?.children
-    if (!laid) return
+    if (!laid || laid.length === 0) return
     const step = textW + 2 * padX
     const next = [...laid].map((el, i) => (flows[i].kind === 'title' ? 1 : Math.max(1, Math.round((el.scrollWidth + 2 * padX) / step))))
     setCounts(now => (now.length === next.length && now.every((n, i) => n === next[i]) ? now : next))
+    setMeasured(true)
   }, [flows, padX, textW])
   useLayoutEffect(measure, [measure, layout.textH, lang])
   useEffect(() => {
@@ -102,6 +129,43 @@ export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: 
     return spread ? p - (p % 2) : p
   }, [last, spread])
   const shown = startOf(at)
+
+  // Jump once to the requested lesson (or contents) after page counts are measured, e.g. from 'pip read python 4'.
+  useEffect(() => {
+    if (!measured || initialDay === undefined) return
+    const reqKey = `${book.id}:${initialDay}:${requestSeq}`
+    if (appliedRequestRef.current === reqKey) return
+    appliedRequestRef.current = reqKey
+    if (initialDay === null) {
+      setTurn(null)
+      setAt(startOf(firstPage[1] ?? 0))
+      return
+    }
+    const idx = lessons.findIndex(lesson => lesson.day === initialDay)
+    if (idx === -1) return
+    const targetFlow = idx + 2
+    focusFlowRef.current = targetFlow
+    setTurn(null)
+    setAt(startOf(firstPage[targetFlow] ?? 0))
+  }, [measured, book.id, initialDay, requestSeq, lessons, firstPage, startOf])
+
+  // Record bookmark and finished lessons whenever the reader lands on a measured lesson page.
+  useEffect(() => {
+    if (!measured || turn || !isBookId(book.id)) return
+    const visibleIndices = spread && shown + 1 <= last ? [shown, shown + 1] : [shown]
+    for (const pageIdx of visibleIndices) {
+      const slot = pages[pageIdx]
+      if (!slot) continue
+      const item = flows[slot.flow]
+      if (item?.kind !== 'lesson') continue
+      const flowLen = counts[slot.flow] ?? 1
+      if (slot.k >= flowLen - 1) {
+        markLessonCompleted(book.id, item.lesson.day)
+      } else {
+        markLessonOpened(book.id, item.lesson.day)
+      }
+    }
+  }, [measured, turn, book.id, spread, shown, last, pages, flows, counts])
 
   const go = useCallback((page: number) => {
     const to = startOf(page)
@@ -183,29 +247,54 @@ export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: 
       )
     }
     if (item.kind === 'contents') {
+      const bookmarkedLesson = bookmarkIndex >= 0 ? lessons[bookmarkIndex] : null
       return (
         <div className="book-contents">
-          <h2 data-flow-title={flow} tabIndex={-1}>{vi ? 'Mục lục' : 'Contents'}</h2>
+          <div className="book-contents-head">
+            <h2 data-flow-title={flow} tabIndex={-1}>{vi ? 'Mục lục' : 'Contents'}</h2>
+            {bookmarkedLesson && (
+              <button
+                type="button"
+                className="book-continue"
+                tabIndex={live ? undefined : -1}
+                onClick={() => {
+                  focusFlowRef.current = bookmarkIndex + 2
+                  go(firstPage[bookmarkIndex + 2])
+                }}
+              >
+                {vi
+                  ? `Đọc tiếp ${numbered(lang, book, bookmarkedLesson)}`
+                  : `Continue with ${numbered(lang, book, bookmarkedLesson)}`}
+              </button>
+            )}
+          </div>
           {lessons.length === 0 ? (
             <p className="book-empty">{vi ? 'Từng bài sẽ có ở đây ngay khi viết xong.' : 'Each lesson will be here as soon as it is done.'}</p>
           ) : (
             <ol>
-              {lessons.map((lesson, i) => (
-                <li key={lesson.day}>
-                  <button
-                    type="button"
-                    tabIndex={live ? undefined : -1}
-                    onClick={() => {
-                      focusFlowRef.current = i + 2
-                      go(firstPage[i + 2])
-                    }}
-                  >
-                    <span className="book-contents-day">{numbered(lang, book, lesson)}</span>
-                    <span className="book-contents-title">{lesson.title || numbered(lang, book, lesson)}</span>
-                    <span className="book-contents-page">{firstPage[i + 2] + 1}</span>
-                  </button>
-                </li>
-              ))}
+              {lessons.map((lesson, i) => {
+                const done = completedDays.has(lesson.day)
+                return (
+                  <li key={lesson.day}>
+                    <button
+                      type="button"
+                      className={done ? 'is-done' : undefined}
+                      tabIndex={live ? undefined : -1}
+                      onClick={() => {
+                        focusFlowRef.current = i + 2
+                        go(firstPage[i + 2])
+                      }}
+                    >
+                      <span className="book-contents-day">
+                        {numbered(lang, book, lesson)}
+                        {done && <span className="book-contents-done" aria-label={vi ? 'Đã đọc xong' : 'Finished'}> ✓</span>}
+                      </span>
+                      <span className="book-contents-title">{lesson.title || numbered(lang, book, lesson)}</span>
+                      <span className="book-contents-page">{firstPage[i + 2] + 1}</span>
+                    </button>
+                  </li>
+                )
+              })}
             </ol>
           )}
         </div>

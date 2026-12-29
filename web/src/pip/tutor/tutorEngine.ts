@@ -6,6 +6,9 @@ import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
 import type { FeelingEvent, Feelings } from '../feelings/feelingsModel'
 import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/voice'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
+import { formatBookAnswer } from '../library/bookReplies'
+import { isPythonQuestion, shouldAnswerFromBooks } from '../library/bookRouting'
+import { searchLoadedBooks } from '../library/libraryLoader'
 import {
   analyzeAndCorrectCommand,
   extractMentionedCommand,
@@ -386,6 +389,7 @@ export class PipTutorEngine {
     // Read the load state before classifying: classifying starts (or retries) the lazy load.
     const loadState = getIntentModelLoadState()
     const pred = classifyTutorIntent(query)
+    const bookResult = searchLoadedBooks(query)
     const mentioned = extractMentionedCommand(query)
     const group = groups.find(g => mentioned === 'pip ' + g.name)
     if (group) {
@@ -397,7 +401,13 @@ export class PipTutorEngine {
         intentPrediction: pred,
       }
     }
-    if (!pred.modelReady) return this.answerWithoutModel(query, lang, loadState === 'failed', pred, mentioned)
+    if (!pred.modelReady) {
+      if (bookResult?.hit && !mentioned && (!isOutsideCommand(query) || isPythonQuestion(query))) {
+        const bookAnswer = formatBookAnswer(bookResult, lang, feelings)
+        if (bookAnswer) return { ...bookAnswer, intentPrediction: pred }
+      }
+      return this.answerWithoutModel(query, lang, loadState === 'failed', pred, mentioned)
+    }
     const correction = analyzeAndCorrectCommand(query)
 
     // One word that is nearly a command is a slip, whatever the model makes of it.
@@ -416,6 +426,17 @@ export class PipTutorEngine {
       explicitHelpAsked: 1,
       independentRatio: this.independentRatio(),
     })
+
+    if (shouldAnswerFromBooks(query, pred, lookup, bookResult, isOutsideCommand(query))) {
+      const bookAnswer = formatBookAnswer(bookResult!, lang, feelings)
+      if (bookAnswer) {
+        return {
+          ...bookAnswer,
+          intentPrediction: pred,
+          teachingAction: decision.action,
+        }
+      }
+    }
 
     if (pred.intent === 'unknown_unsupported' && !misspelled) {
       const reply = pickReply(isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic')!
@@ -726,6 +747,7 @@ export class PipTutorEngine {
     rawInput: string,
     wasError: boolean,
     lang: Lang,
+    feelings?: Feelings,
   ): {
     lessonCompleted: InteractiveLesson | null
     correction: CommandCorrectionResult | null
@@ -780,6 +802,22 @@ export class PipTutorEngine {
 
     // If command failed, analyze error and provide non-auto-executing recovery hint
     if (correction && correction.kind !== 'valid') {
+      if (correction.bookResult?.hit) {
+        const answer = formatBookAnswer(correction.bookResult, lang, feelings)
+        if (answer) {
+          const [first, ...rest] = answer.lines
+          const feedbackLines: TutorResponse['lines'] = first
+            ? [{ text: `PIP: ${first.text}`, tone: 'amber' }, ...rest]
+            : []
+          return {
+            lessonCompleted: null,
+            correction: { ...correction, suggestedCommand: answer.suggestedCommand },
+            feedbackLines,
+            spoken: answer.spoken,
+            animation: answer.animation,
+          }
+        }
+      }
       if (correction.answeredQuestion && correction.intentPrediction) {
         const pred = correction.intentPrediction
         const lookup = resolveIntentCommand(trimmed, pred)
