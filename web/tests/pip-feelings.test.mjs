@@ -326,19 +326,19 @@ test('timing: peek under 0.2 ms and because() over 16 events under 3 ms (with ge
   for (let i = 0; i < 50; i++) model.peek(ctx)
   for (let i = 0; i < 10; i++) model.because(ctx)
 
-  const peekIters = 1000
-  const t0 = performance.now()
-  for (let i = 0; i < peekIters; i++) {
-    model.peek(ctx)
+  // Other work on the machine (the rest of the suite runs in parallel) only ever adds time, so the fastest of a few
+  // rounds is the cost of the code itself; one round alone measured the machine's load as much as the code.
+  const fastestMs = (iters, fn) => {
+    let best = Infinity
+    for (let round = 0; round < 7; round++) {
+      const start = performance.now()
+      for (let i = 0; i < iters; i++) fn()
+      best = Math.min(best, (performance.now() - start) / iters)
+    }
+    return best
   }
-  const peekMs = (performance.now() - t0) / peekIters
-
-  const becauseIters = 50
-  const t1 = performance.now()
-  for (let i = 0; i < becauseIters; i++) {
-    model.because(ctx)
-  }
-  const becauseMs = (performance.now() - t1) / becauseIters
+  const peekMs = fastestMs(1000, () => model.peek(ctx))
+  const becauseMs = fastestMs(50, () => model.because(ctx))
 
   // Generous margin over SPEC (0.2 ms peek, 3 ms because) to avoid flaky CI under load
   assert.ok(peekMs < 0.6, `peek took ${peekMs.toFixed(4)} ms/call (budget 0.2 ms, margin 0.6 ms)`)
