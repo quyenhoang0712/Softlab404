@@ -3,7 +3,7 @@ import { useVision } from './VisionContext'
 import { HandCamera } from './tabs/CameraTab'
 
 export function WorkspaceModal() {
-  const { expanded, setExpanded, lang } = useVision()
+  const { expanded, setExpanded, rpsOpen, setRpsOpen, lang } = useVision()
   const dialog = useRef<HTMLDialogElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const keepStudio = useRef(false)
@@ -48,8 +48,8 @@ export function WorkspaceModal() {
   }
   if (!expanded) return null
   return <dialog ref={dialog} className="vision-mode" aria-label="Fullscreen Vision Mode"
-    onCancel={e => { e.preventDefault(); leave() }}
-    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); leave() } }}>
+    onCancel={e => { e.preventDefault(); if (rpsOpen) setRpsOpen(false); else leave() }}
+    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); if (rpsOpen) setRpsOpen(false); else leave() } }}>
     <div className="vision-surface" ref={surface}>
       <HandCamera studio native={native} onFullscreen={toggleNative} onLeave={leave} />
       {notice && <p className="vision-notice" role="status">{notice}</p>}

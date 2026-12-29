@@ -24,7 +24,7 @@ export function useVisionPipeline({ expanded, activeTab, settings, facing, strea
 }) {
   const {
     gestureRuntimeRef, setCameraFps, setVideoResolution, setTelemetry, videoPlaying, setVideoPlaying, setPlayBlocked,
-    trackingAttempt, sharedVideoRef, canvasSlotsRef, lastDrawnCanvasRef, latestHands,
+    trackingAttempt, sharedVideoRef, canvasSlotsRef, lastDrawnCanvasRef, latestHands, rpsActiveRef, handSampleListenerRef,
   } = media
   // What the per-frame loops read, kept current by the effects below.
   const expandedRef = useRef(expanded)
@@ -126,7 +126,25 @@ export function useVisionPipeline({ expanded, activeTab, settings, facing, strea
         // Smooth landmarks & stabilize hand identities BEFORE gesture classification so skeleton and anchors stay aligned.
         latestHands.current = updateOverlay(latestHands.current, hands, nowMs)
         const activeSmoothedHands = latestHands.current.filter(track => !track.lostAt).map(track => track.hand)
-        gestureRuntimeRef.current?.observe(activeSmoothedHands, sample.aspect, nowMs)
+        const rpsActive = rpsActiveRef.current
+        let isDrawing = false
+        if (rpsActive) {
+          // Hold back existing page-acting gestures while an RPS match is active.
+          if (gestureRuntimeRef.current?.getActiveGesture() !== null) {
+            gestureRuntimeRef.current?.cancel(nowMs, 'rps_game')
+          }
+        } else {
+          gestureRuntimeRef.current?.observe(activeSmoothedHands, sample.aspect, nowMs)
+          const rt = gestureRuntimeRef.current
+          isDrawing = Boolean(
+            rt &&
+              (rt.getActiveGesture() !== null ||
+                rt.pinch.getActiveAnchors().length > 0 ||
+                rt.getElectricLinkRenderState(nowMs) !== null ||
+                activeSmoothedHands.some(h => rt.isPointerHand(h))),
+          )
+        }
+        handSampleListenerRef.current?.(activeSmoothedHands, nowMs, isDrawing)
         latestBackend = sample.backend
         if (now - lastReport >= 0.18) {
           lastReport = now
@@ -170,7 +188,7 @@ export function useVisionPipeline({ expanded, activeTab, settings, facing, strea
       stop()
       latestHands.current = []
     }
-  }, [expanded, stream, videoPlaying, trackingAttempt, gestureRuntimeRef, latestHands, setTelemetry, sharedVideoRef])
+  }, [expanded, stream, videoPlaying, trackingAttempt, gestureRuntimeRef, latestHands, rpsActiveRef, handSampleListenerRef, setTelemetry, sharedVideoRef])
 
   useEffect(() => {
     const video = sharedVideoRef.current
@@ -266,19 +284,24 @@ export function useVisionPipeline({ expanded, activeTab, settings, facing, strea
 
       // One transform and one backing canvas keep the image and joints aligned.
       ctx.drawImage(video, 0, 0, video.videoWidth / video.videoHeight, 1)
-      gestureRuntimeRef.current?.tick(ms)
+      const rpsActive = rpsActiveRef.current
+      if (!rpsActive) {
+        gestureRuntimeRef.current?.tick(ms)
+      }
       if (settingsRef.current.tracking && settingsRef.current.skeleton && Math.abs(video.videoWidth / video.videoHeight - overlayAspect.current) < .01) {
         for (const track of latestHands.current) {
           ctx.globalAlpha = opacityAt(track, ms)
           if (ctx.globalAlpha > 0) {
-            const anchor = gestureRuntimeRef.current?.getPinchAnchor(track.hand)?.position ?? null
-            const isPtr = anchor ? false : Boolean(gestureRuntimeRef.current?.isPointerHand(track.hand))
+            const anchor = rpsActive ? null : gestureRuntimeRef.current?.getPinchAnchor(track.hand)?.position ?? null
+            const isPtr = rpsActive || anchor ? false : Boolean(gestureRuntimeRef.current?.isPointerHand(track.hand))
             skeleton(ctx, track.hand, isPtr, anchor)
           }
         }
-        const electric = gestureRuntimeRef.current?.getElectricLinkRenderState(ms)
-        if (electric) {
-          drawElectricLink(ctx, electric, ms)
+        if (!rpsActive) {
+          const electric = gestureRuntimeRef.current?.getElectricLinkRenderState(ms)
+          if (electric) {
+            drawElectricLink(ctx, electric, ms)
+          }
         }
         ctx.globalAlpha = 1
       }
@@ -294,5 +317,5 @@ export function useVisionPipeline({ expanded, activeTab, settings, facing, strea
       clearCanvasEl(slots.overlay)
       lastDrawnCanvasRef.current = null
     }
-  }, [expanded, stream, videoPlaying, canvasSlotsRef, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps, setTelemetry, sharedVideoRef])
+  }, [expanded, stream, videoPlaying, canvasSlotsRef, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, rpsActiveRef, setCameraFps, setTelemetry, sharedVideoRef])
 }

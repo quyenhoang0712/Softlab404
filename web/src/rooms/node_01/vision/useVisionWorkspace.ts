@@ -3,6 +3,7 @@ import { softlabCore } from '../../../core'
 import { track } from '../../../analytics/events'
 import { toolAvailable, type usePublicControls } from '../../../config/publicControls'
 import type { Webcam } from '../../../camera/useWebcam'
+import { attachHandsLab } from '../../../pip/hands/bridge'
 import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
 
@@ -14,21 +15,49 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
   controls: ReturnType<typeof usePublicControls>['controls']
   studioEnabled: boolean
   webcam: Webcam
-  media: Pick<VisionMedia, 'gestureRuntimeRef' | 'latestHands' | 'setCameraFps' | 'lastDrawnCanvasRef'>
+  media: Pick<VisionMedia, 'gestureRuntimeRef' | 'latestHands' | 'setCameraFps' | 'lastDrawnCanvasRef' | 'rpsActiveRef'>
   viewedObject: InteractiveId | null
 }) {
-  const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef } = media
+  const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef, rpsActiveRef } = media
   const [studioOpen, setStudioOpen] = useState(false)
+  const [rpsOpen, setRpsOpenState] = useState(false)
   const [requestedObject, setRequestedObject] = useState<InteractiveId | null>(null)
   const expanded = studioOpen && studioEnabled
   const openedObject = requestedObject && toolAvailable(controls, INTERACTIVE_REGISTRY[requestedObject].workspace) ? requestedObject : null
   const activeWorkspace = openedObject ? INTERACTIVE_REGISTRY[openedObject].workspace : null
   const resumeCameraOnReopenRef = useRef(false)
-  const setExpanded = useCallback((open: boolean) => setStudioOpen(open && studioEnabled), [studioEnabled])
+  const setRpsOpen = useCallback((open: boolean) => {
+    setRpsOpenState(open && studioEnabled)
+  }, [studioEnabled])
+  const setExpanded = useCallback((open: boolean) => {
+    const next = open && studioEnabled
+    setStudioOpen(next)
+    if (!next) setRpsOpenState(false)
+  }, [studioEnabled])
   useEffect(() => {
-    if (!studioEnabled) setStudioOpen(false)
+    if (!studioEnabled) {
+      setStudioOpen(false)
+      setRpsOpenState(false)
+    }
     if (requestedObject && !openedObject) setRequestedObject(null)
   }, [studioEnabled, requestedObject, openedObject])
+  useEffect(() => {
+    const active = expanded && rpsOpen
+    rpsActiveRef.current = active
+    if (active) gestureRuntimeRef.current?.cancel(performance.now(), 'rps_game')
+    return () => {
+      rpsActiveRef.current = false
+    }
+  }, [expanded, rpsOpen, rpsActiveRef, gestureRuntimeRef])
+  useEffect(() => attachHandsLab({
+    openGame: () => {
+      if (!studioEnabled) return false
+      setRequestedObject(null)
+      setStudioOpen(true)
+      setRpsOpenState(true)
+      return true
+    },
+  }), [studioEnabled])
 
   // Strict Vision Studio camera lifecycle: stop tracks, clear stale frames, and release
   // MediaPipe/gesture resources when exiting Vision Studio; restart if it was live on reopen.
@@ -98,5 +127,5 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
     setRequestedObject(null)
   }, [])
 
-  return { expanded, setExpanded, openedObject, activeWorkspace, openObject, closeWorkspace }
+  return { expanded, setExpanded, rpsOpen: expanded && rpsOpen, setRpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace }
 }

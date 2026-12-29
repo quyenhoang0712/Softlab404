@@ -3,6 +3,7 @@ import { ArrowLeft, Camera, CameraOff, Hand, Maximize, Minimize, Pause, Play, Sp
 import { drawElectricLink } from '../../../../camera/vision/electricDraw'
 import { PipLoader } from '../../../../pip/svg/PipIcons'
 import { useVision } from '../VisionContext'
+import { RpsSignIcon, StudioHandsLayer } from './RpsOverlay'
 import '../studio.css'
 
 function drawDemoHand(
@@ -66,7 +67,7 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
   onFullscreen?: () => void
   onLeave?: () => void
 }) {
-  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, retryTracking, settings, toggleSetting, cameraFps, videoResolution } = useVision()
+  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, retryTracking, settings, toggleSetting, cameraFps, videoResolution, rpsOpen, setRpsOpen } = useVision()
   const register = studio ? registerOverlayCanvas : registerCompositeCanvas
   const previous = useRef<HTMLCanvasElement | null>(null)
   const demoCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -80,8 +81,8 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
   const showDemo = studio && demoMode && !live
 
   useEffect(() => {
-    if (live && demoMode) setDemoMode(false)
-  }, [live, demoMode])
+    if ((live || rpsOpen) && demoMode) setDemoMode(false)
+  }, [live, rpsOpen, demoMode])
 
   useEffect(() => {
     if (!showDemo) return
@@ -191,7 +192,7 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
         </div>
       )}
       {showDemo && <canvas ref={demoCanvasRef} aria-label={vi ? 'Mô phỏng cử chỉ tay cục bộ' : 'Local synthetic gesture demo'} />}
-      {!live && !showDemo && (
+      {!live && !showDemo && !rpsOpen && (
         <div className="vision-fallback-card" role="status">
           {message && <p>{message}</p>}
           {studio && (
@@ -215,17 +216,31 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
           <span>{live ? cameraFps ?? '—' : showDemo ? '60' : '—'} FPS</span>
         </div>
       </header>
-      <p className="vision-gesture-hints" aria-label={vi ? 'Gợi ý cử chỉ' : 'Gesture hints'}>
-        {vi
-          ? 'Ngón trỏ: Chỉ điểm · Chụm cái+trỏ: Neo · Chạm 2 neo: Tia điện'
-          : 'Index: Pointer · Thumb+Index: Pinch · Touch anchors: Electric Link'}
-      </p>
+      <StudioHandsLayer />
+      {!rpsOpen && (
+        <p className="vision-gesture-hints" aria-label={vi ? 'Gợi ý cử chỉ' : 'Gesture hints'}>
+          {vi
+            ? 'Ngón trỏ: Chỉ điểm · Chụm cái+trỏ: Neo · Chạm 2 neo: Tia điện'
+            : 'Index: Pointer · Thumb+Index: Pinch · Touch anchors: Electric Link'}
+        </p>
+      )}
       <div className="vision-dock" role="group" aria-label={vi ? 'Điều khiển camera' : 'Camera controls'}>
         <button type="button" aria-pressed={settings.skeleton} onClick={() => toggleSetting('skeleton')}><Hand />{vi ? 'Khung xương' : 'Skeleton'}</button>
         <button type="button" aria-pressed={!settings.tracking} onClick={() => toggleSetting('tracking')}>
           {settings.tracking ? <Pause /> : <Play />}{settings.tracking ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Tiếp tục' : 'Resume')}
         </button>
         {cameraButton}
+        <button
+          type="button"
+          className="vision-rps-btn"
+          aria-pressed={rpsOpen}
+          onClick={() => {
+            if (!rpsOpen) setDemoMode(false)
+            setRpsOpen(!rpsOpen)
+          }}
+        >
+          <RpsSignIcon sign="scissors" size={14} />{vi ? 'Chơi với PIP' : 'Play with PIP'}
+        </button>
         {!live && (
           <button type="button" aria-pressed={showDemo} onClick={() => setDemoMode(d => !d)}>
             <Sparkles />{vi ? 'Demo' : 'Demo'}

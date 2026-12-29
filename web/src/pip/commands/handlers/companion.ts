@@ -1,6 +1,8 @@
 import type { Lang } from '../../../i18n'
 import { isPipAnimationId } from '../../animation/animations'
+import { requestHandsGame } from '../../hands/bridge'
 import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove, type BuddyMoveId } from '../../labMischief'
+import { rousePip } from '../../presence'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
@@ -181,6 +183,19 @@ const play: PipCommandHandler = ({ args, lang, pip }) => {
   ]
 }
 
+const game: PipCommandHandler = ({ lang, pip }) => {
+  const answer = requestHandsGame()
+  if (answer === 'opened') {
+    rousePip()
+    return [say(lang, '[ OK ] Mở oẳn tù tì cùng PIP rồi nè! Giơ tay lên hoặc bấm 1 2 3 chơi nha.', '[ OK ] Rock-paper-scissors with PIP is open! Show your hand or press 1 2 3.', 'sage')]
+  }
+  if (answer === 'unavailable') {
+    return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
+  }
+  pip.proposeSuggestion('join lab', 0.95, 'prior')
+  return [say(lang, "Oẳn tù tì hả, chơi luôn! Gõ 'join lab', vô tới nơi là tui bày bàn sẵn.", "Rock-paper-scissors? You're on! Type 'join lab' and I'll have the table ready.", 'sand')]
+}
+
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
   pip.setMuted(mute)
   return [{ text: (lang === 'vi' ? 'Lời thoại PIP' : 'PIP dialogue') + ' · ' + (mute ? 'off' : 'on'), tone: 'sage' }]
@@ -223,6 +238,7 @@ export const companionHandlers: Record<string, PipCommandHandler> = {
   explore,
   follow,
   play,
+  game,
   mute: dialogue(true),
   unmute: dialogue(false),
   sleep,

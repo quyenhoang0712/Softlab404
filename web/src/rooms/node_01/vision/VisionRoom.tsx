@@ -21,6 +21,7 @@ import { usePinchZoom } from './usePinchZoom'
 import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
+import { openWishedGame } from '../../../pip/hands/bridge'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { playPipEmotionSound } from './pipVoice'
@@ -395,6 +396,12 @@ function VisionRoomShell({
     heldLineRef.current = null
     emitPipSequence(line, { urgent: true, always: true })
   }, [inRoom, ready, failed, tour.active, focusMoment, emitPipSequence])
+  // A game with PIP asked for at the Terminal opens once the visitor has seen where they are.
+  useEffect(() => {
+    if (!inRoom || (!ready && !failed) || tour.active) return
+    const id = window.setTimeout(() => openWishedGame(), 1200)
+    return () => window.clearTimeout(id)
+  }, [inRoom, ready, failed, tour.active])
   const showObjectRef = useRef(showObject)
   showObjectRef.current = showObject
   const openFromPip = useCallback((id: InteractiveId) => {

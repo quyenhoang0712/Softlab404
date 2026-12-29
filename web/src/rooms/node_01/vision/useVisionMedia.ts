@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { softlabCore } from '../../../core'
+import type { Hand } from '../../../camera/vision/hands'
 import type { OverlayTrack } from '../../../camera/vision/handOverlay'
 import { GestureProtocolRuntime } from '../../../camera/vision/gesture'
 import { createCanvasSlots, setCanvasSlot } from './canvasRouter'
@@ -31,6 +32,18 @@ export function useVisionMedia() {
   const canvasSlotsRef = useRef(createCanvasSlots<HTMLCanvasElement>())
   const lastDrawnCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const latestHands = useRef<OverlayTrack[]>([])
+  const rpsActiveRef = useRef(false)
+  const handSampleListenerRef = useRef<((hands: readonly Hand[], nowMs: number, isDrawing: boolean) => void) | null>(null)
+
+  const registerHandSampleListener = useCallback(
+    (listener: ((hands: readonly Hand[], nowMs: number, isDrawing: boolean) => void) | null) => {
+      handSampleListenerRef.current = listener
+      return () => {
+        if (handSampleListenerRef.current === listener) handSampleListenerRef.current = null
+      }
+    },
+    [],
+  )
 
   const registerCompositeCanvas = useCallback(
     (canvas: HTMLCanvasElement | null, expectedExisting?: HTMLCanvasElement | null) => {
@@ -89,7 +102,8 @@ export function useVisionMedia() {
   return {
     gestureRuntimeRef, getGestureSnapshot, cameraFps, setCameraFps, videoResolution, setVideoResolution, telemetry,
     setTelemetry, videoPlaying, setVideoPlaying, playBlocked, setPlayBlocked, trackingAttempt, webglStatus,
-    sharedVideoRef, canvasSlotsRef, lastDrawnCanvasRef, latestHands, registerCompositeCanvas, registerOverlayCanvas, retryTracking, captureSharedFrame,
+    sharedVideoRef, canvasSlotsRef, lastDrawnCanvasRef, latestHands, rpsActiveRef, handSampleListenerRef,
+    registerHandSampleListener, registerCompositeCanvas, registerOverlayCanvas, retryTracking, captureSharedFrame,
     retryPlay,
   }
 }
