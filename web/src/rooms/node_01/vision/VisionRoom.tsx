@@ -761,8 +761,7 @@ function VisionRoomShell({
       return
     }
     if (event.kind === 'found') {
-      playPipEmotionSound('shy')
-      emitPipSequence(
+      const said = emitPipSequence(
         {
           lineId: `found_${event.spot}`,
           mood: 'shy',
@@ -771,6 +770,8 @@ function VisionRoomShell({
         },
         { urgent: true },
       )
+      // Its chirp comes with what it says, never alone.
+      if (said) playPipEmotionSound('shy')
       return
     }
     if (event.kind === 'woke') return
@@ -812,8 +813,7 @@ function VisionRoomShell({
     }, 4500)
     // Disturbed while standing in its dock charging: PIP grumbles instead of playing (no pat for the network, no reward).
     if (chargingInDock) {
-      playPipEmotionSound('sulky')
-      emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })
+      if (emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })) playPipEmotionSound('sulky')
       return
     }
     pettingPipRef.current = true
@@ -836,8 +836,8 @@ function VisionRoomShell({
       seq.mood === 'happy' || seq.mood === 'sad' || seq.mood === 'sulky' || seq.mood === 'excited' || seq.mood === 'shy' || seq.mood === 'sleepy'
         ? seq.mood
         : stage <= 2 ? 'happy' : 'sulky'
-    playPipEmotionSound(soundEmotion)
-    emitPipSequence(seq, { urgent: true })
+    // Its chirp comes with what it says: with the tour on, or out of the room, there is neither.
+    if (emitPipSequence(seq, { urgent: true })) playPipEmotionSound(soundEmotion)
   }, [lang, emitPipSequence, handleHeadPat, handlePokeAnnoy])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
