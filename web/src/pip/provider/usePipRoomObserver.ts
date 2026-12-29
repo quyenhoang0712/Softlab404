@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { softlabCore, type CoreEvent, type CoreEventMap } from '../../core'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
+import { watchHandsMoment } from '../hands/bridge'
 import { watchMischief } from '../labMischief'
 import { getPipPresence } from '../presence'
 import type { PipEngines } from './engines'
@@ -229,9 +230,28 @@ export function usePipRoomObserver(
         syncSnapshot()
       }
     })
+    const unsubHands = watchHandsMoment(moment => {
+      if (getPipPresence().asleep) return
+      const now = Date.now()
+      refs.lastActivityMs.current = now
+      // Use existing feelings events only, once per meaningful moment (never per round).
+      if (moment.kind === 'match_played') {
+        const next = engines.internal.onInteraction('gesture_ok')
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: `rps_${moment.winner}`, nowMs: now }, next)
+      } else if (moment.kind === 'wave') {
+        const next = engines.internal.onInteraction('click')
+        engines.emotion.recordActivity({ kind: 'say_greeting', detail: 'hand_wave', nowMs: now }, next)
+      } else if (moment.kind === 'thumbs_up') {
+        const next = engines.internal.onInteraction('feedback_pos')
+        engines.emotion.recordActivity({ kind: 'say_praise', detail: 'hand_thumbs_up', nowMs: now }, next)
+      }
+      schedulePersist()
+      syncSnapshot()
+    })
     return () => {
       unsub()
       unsubMischief()
+      unsubHands()
       if (persistTimer) window.clearTimeout(persistTimer)
     }
   }, [persistModel, syncSnapshot, engines, refs, setLongTermMemory])

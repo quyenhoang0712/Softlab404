@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useI18n, type Dictionary, type Lang } from '../../../i18n'
 import { useWebcam, type FacingMode, type Webcam } from '../../../camera/useWebcam'
+import type { Hand } from '../../../camera/vision/hands'
 import type { GestureSnapshot } from '../../../camera/vision/gesture'
 import type { InteractiveId, WorkspaceId } from './interactions'
 import type { Daypart, LightingMode } from '../../../scene/lighting'
@@ -42,6 +43,9 @@ export interface VisionContextValue {
   setActiveTab: (tab: MonitorTab) => void
   expanded: boolean
   setExpanded: (open: boolean) => void
+  rpsOpen: boolean
+  setRpsOpen: (open: boolean) => void
+  registerHandSampleListener: (listener: ((hands: readonly Hand[], nowMs: number, isDrawing: boolean) => void) | null) => () => void
   focused: boolean
   focusMonitor: () => void
   unfocusMonitor: () => void
@@ -105,7 +109,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
   const media = useVisionMedia()
   // These run their effects in the order they had inline: the studio and workspace effects, the daypart
   // broadcast, then the camera pipeline.
-  const { expanded, setExpanded, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
+  const { expanded, setExpanded, rpsOpen, setRpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
     controls, studioEnabled, webcam, media, viewedObject,
   })
   const {
@@ -116,8 +120,8 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
   useVisionPipeline({ expanded, activeTab, settings, facing: webcam.facing, stream, media })
   const {
     getGestureSnapshot, cameraFps, videoResolution, setVideoResolution, telemetry, setVideoPlaying, playBlocked,
-    setPlayBlocked, webglStatus, sharedVideoRef, registerCompositeCanvas, registerOverlayCanvas, retryTracking,
-    captureSharedFrame, retryPlay,
+    setPlayBlocked, webglStatus, sharedVideoRef, registerCompositeCanvas, registerOverlayCanvas, registerHandSampleListener,
+    retryTracking, captureSharedFrame, retryPlay,
   } = media
 
   const toggleSetting = useCallback((id: keyof Settings) => {
@@ -135,6 +139,9 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     setActiveTab,
     expanded,
     setExpanded,
+    rpsOpen,
+    setRpsOpen,
+    registerHandSampleListener,
     focused,
     focusMonitor,
     unfocusMonitor,
@@ -171,6 +178,9 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     activeTab,
     expanded,
     setExpanded,
+    rpsOpen,
+    setRpsOpen,
+    registerHandSampleListener,
     focused,
     focusMonitor,
     unfocusMonitor,

@@ -193,6 +193,20 @@ test('the join lab button enters the room in the middle of the tour', async ({ p
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  test('the site asks to be opened on another device, and loads no more than that', async ({ page }) => {
+    const loaded: string[] = []
+    page.on('request', request => loaded.push(request.url()))
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Open softlab on another device' })).toBeVisible()
+    await expect(page.locator('.terminal-shell, .terminal-intro')).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    expect(loaded.filter(url => /public-|three|\.glb/.test(url))).toEqual([])
+  })
+})
+
+test.describe('on a tablet', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+
   test('the tour points at the buttons instead of the keys', async ({ page }) => {
     await watch(page)
     await openTerminal(page)

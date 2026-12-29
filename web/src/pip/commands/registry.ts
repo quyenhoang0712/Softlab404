@@ -51,6 +51,7 @@ export const commands = [
   entry('interact', 'interact follow', 'follow', 'Bật/tắt đi theo', 'Toggle follow mode'),
   entry('interact', 'interact play', 'play', 'Phát hoạt ảnh hoặc nhập list', 'Play an animation or enter list', ['list', ...PIP_ANIMATION_IDS]),
   entry('interact', 'interact focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
+  entry('interact', 'interact game', 'game', 'Chơi oẳn tù tì với PIP trong lab', 'Play rock-paper-scissors with PIP in the lab'),
   entry('interact', 'interact sleep', 'sleep', 'Cho PIP ngủ', 'Put PIP to sleep'),
   entry('interact', 'interact wake', 'wake', 'Đánh thức PIP', 'Wake PIP'),
   entry('settings', 'settings mute', 'mute', 'Tắt lời thoại','Mute dialogue'),
@@ -78,6 +79,8 @@ for (const cmd of commands) {
 }
 const spatial = paths.get('debug spatial')!
 for (const alias of ['debug overlay', 'dev debug overlay', 'dev debug spatial', 'spatial debug']) paths.set(alias, spatial)
+const gameCmd = paths.get('game')!
+for (const alias of ['rps', 'oan tu ti', 'oẳn tù tì', 'interact rps', 'interact oan tu ti', 'interact oẳn tù tì']) paths.set(alias, gameCmd)
 
 const longestPath = Math.max(...[...paths.keys()].map(path => path.split(' ').length))
 
