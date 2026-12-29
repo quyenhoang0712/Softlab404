@@ -9,9 +9,10 @@ const PIP_MOOD_TAG: Record<PipMoodId | Pip3DEmotionId, { vi: string; en: string 
   excited: { vi: 'Hào hứng', en: 'Excited' },
   shy: { vi: 'Ngượng', en: 'Shy' },
   sleepy: { vi: 'Buồn ngủ', en: 'Sleepy' },
-  bored: { vi: 'Buồn', en: 'Bored' },
-  tired: { vi: 'Buồn ngủ', en: 'Tired' },
-  curious: { vi: 'Hào hứng', en: 'Curious' },
+  // PIP's older moods keep their own names, the same in both languages.
+  bored: { vi: 'Chán', en: 'Bored' },
+  tired: { vi: 'Mệt', en: 'Tired' },
+  curious: { vi: 'Tò mò', en: 'Curious' },
 }
 
 export interface Pip3DBubbleAction {
