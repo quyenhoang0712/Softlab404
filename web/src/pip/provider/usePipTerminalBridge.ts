@@ -135,7 +135,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       }
       let currentMood = engines.emotion.getState()
       const visitorAsleep = getPipPresence().asleep
-      const toPip = /^pip\b/i.test(rawCmd.trim())
+      // Run as a pip command, as the prompt reads it: 'pip' and a space. 'pip, how are you' is a sentence to PIP, no command.
+      const toPip = /^pip(?:\s|$)/i.test(rawCmd.trim())
       // One command is one event: "pip ask sorry" was already felt as an apology, "pip interact sleep" as a rest.
       // While the visitor has PIP asleep, passive commands never step or wake the feelings network (SPEC: rest until wake).
       const alreadyFelt = toPip && engines.emotion.feltCount !== refs.feltBeforeCommand.current
@@ -248,7 +249,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       } else if (/^(help|pip (help|explain|practice|lesson))\b/i.test(rawCmd)) {
         setExpression('focused')
         quip('help')
-      } else if (!wasError && !/^pip\b/i.test(rawCmd)) {
+      } else if (!wasError && !toPip) {
         const positive = !currentMood.feelings || isPositiveTone(toneFor(currentMood.feelings).tone)
         if (positive) {
           setExpression('proud')

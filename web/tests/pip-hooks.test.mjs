@@ -1991,3 +1991,36 @@ test('Review #9: bare-prompt command questions and misspelled-command sentences 
     session.unmount()
   }
 })
+
+test("a sentence to PIP that is no pip command ('pip, how are you') is felt, even after an earlier pip command", () => {
+  const engines = createPipEngines()
+  const refs = makeRefs()
+  const dialogue = new PipDialogue()
+  FakeReact.__resetHooks()
+  FakeReact.__beginRender()
+  const bridge = usePipTerminalBridge(engines, refs, {
+    interfaceLang: 'en', dialogue, visible: true, asleep: false, paused: false, muted: false, autoMode: true,
+    activeSuggestion: null, setActiveSuggestion: () => {}, noteTyping: () => {}, noteCommand: () => {},
+    playAnimation: () => {}, setExpression: () => {}, quip: () => {}, speakVoice: () => {},
+    navigateToAnchor: () => {}, moveToAndSpeak: () => {}, persistModel: () => {},
+  })
+  FakeReact.__flushEffects()
+
+  // An earlier pip command, felt once its answer is known; then something else PIP feels.
+  bridge.recordTerminalCommand('pip status', 'ok')
+  bridge.observeTerminalResult('pip status', false, 'en')
+  engines.emotion.recordActivity({ kind: 'head_pat', nowMs: Date.now() }, engines.internal.getState())
+
+  // 'pip,' is no command: the prompt says so, and the corrector hears small talk.
+  engines.tutor.observeTerminalExecution = () => ({
+    lessonCompleted: null,
+    correction: { kind: 'unsupported', suggestedCommand: null, smallTalkTopic: 'say:how_are_you', reason: { vi: '', en: '' } },
+    feedbackLines: [],
+    animation: 'head_tilt',
+  })
+  const before = engines.emotion.feltCount
+  bridge.recordTerminalCommand('pip, how are you', 'error')
+  bridge.observeTerminalResult('pip, how are you', true, 'en')
+  assert.equal(engines.emotion.feltCount, before + 1, 'the question to PIP must reach its feelings once')
+  FakeReact.__unmount()
+})
