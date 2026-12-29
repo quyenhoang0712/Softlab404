@@ -19,6 +19,7 @@ import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
 import { usePip, type Feelings, type Pip3DEmotionId, type PipMoodId, type PokeStage } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
+import { createBeatClock } from './beatClock'
 import { createRoomMotion } from './roomMotion'
 import {
   coarsePointer, homePosition, LAMP_CONE, LAMP_REACH, maxPixelRatio, NO_INSETS, roomCenter, SUN_SHADOW, SUN_TARGET,
@@ -177,6 +178,7 @@ function SceneContent({
   const { room, rig } = parts
   // The blind, the chair, the drawer, the door, the lamps' fades and the rest of what moves.
   const motion = useMemo(() => createRoomMotion(rig, performance.now() / 1000), [rig])
+  const beatClock = useMemo(createBeatClock, [])
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
   const currentTrack = useSyncExternalStore(musicEngine.subscribe, () => {
     const snap = musicEngine.getSnapshot()
@@ -344,11 +346,13 @@ function SceneContent({
     // background (the arm's sway, the trace, the record, smoke, LEDs) rides on the ambient tick and
     // eases to a stop when that stops. The lamps fade and the blind shades the daylight here too.
     if (revealStage === 'active') {
+      const beat = musicPlaying ? musicEngine.beat() : 0
+      if (musicPlaying && !reducedMotion) parts.buddy.setBeat(beat === null ? null : beatClock.hear(beat, now / 1000))
       const busy = motion.update(now / 1000, {
         live: buddyLiveRef.current && !document.hidden,
         still: reducedMotion,
         music: musicPlaying,
-        beat: musicPlaying ? musicEngine.beat() : 0,
+        beat,
         atSpeakers: holding && view !== 'returning' && lookAt === 'speakers',
         played: played(),
         armHeld: picking.hoveredId() === 'robot-arm',

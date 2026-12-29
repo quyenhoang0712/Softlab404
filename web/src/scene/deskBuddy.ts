@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Beat } from './beatClock'
 import { Model, type V3 } from './geometry'
 import type { Pip3DEmotionId, PipMoodId } from '../pip/autonomy/emotionEngine'
 import type { Feelings } from '../pip/feelings/feelingsModel'
@@ -175,6 +176,8 @@ export interface DeskBuddy {
   setReducedMotion(enabled: boolean): void
   /** Tells PIP whether the turntable record is spinning so it treadmills or grooves accordingly. */
   setMusicPlaying(playing: boolean): void
+  /** Where the music's beat is, each frame it plays; null while it cannot be told (PIP then keeps a beat of its own). */
+  setBeat(beat: Beat | null): void
   /** Currently playing small feeling gesture, or null. */
   gesture(): BuddyGestureKind | null
   /** Plays a body move right now if PIP is free (in the dock, only moves that stay inside it). */
@@ -548,6 +551,9 @@ interface Play {
   done: Set<string>
 }
 
+/** Beats a second PIP dances to when the music's own cannot be told. */
+const OWN_BEATS = 2.2
+
 /** One stretch between two stops: walked, or jumped from one surface to another. */
 interface Leg {
   kind: BuddyPathKind
@@ -825,6 +831,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     onStart?: (kind: BuddyPropKind, nowSec: number) => void
   } | null = null
   let musicPlaying = true
+  let heardBeat: Beat | null = null
+  /** Beats PIP has danced: whole numbers are when its feet come down. */
+  let groove = 0
   // Scratch vectors & poses reused every frame so prop and jump updates allocate nothing.
   const arcScratch = { flight: 0.6, rise: 0.2, pPeak: 0.5 }
   const propPoseScratch: PlayPose = { ...STILL }
@@ -1063,11 +1072,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       case 'turntable-shelf': {
         // Grooving to the record: a bounce on the beat, a sway and swinging arms.
-        const beat = Math.abs(Math.sin(Math.PI * t * 2.2))
+        const beat = Math.abs(Math.sin(Math.PI * groove))
         p.lift = 0.011 * beat * k
         p.bob = -1.5 * (1 - beat) * k
-        p.roll = Math.sin(Math.PI * t * 1.1) * 0.14 * k
-        p.arms = Math.sin(Math.PI * t * 2.2) * 0.5 * k
+        p.roll = Math.sin((Math.PI * groove) / 2) * 0.14 * k
+        p.arms = Math.sin(Math.PI * groove) * 0.5 * k
         break
       }
       case 'whiteboard-wall':
@@ -1650,6 +1659,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     const dt = Math.min(Math.max(nowSec - last, 0), 0.1)
     last = nowSec
+    // On to the music's beat within a second or so, never with a jump. Every other beat swings the other way, so either will do.
+    groove += dt * (heardBeat?.perSecond ?? OWN_BEATS)
+    if (heardBeat) {
+      const off = heardBeat.count - groove
+      groove += (off - Math.round(off)) * (1 - Math.exp(-dt * 3))
+    }
     let active = false
 
     const prevBobFreq = currentProfile.bobFreq
@@ -2798,14 +2813,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (pp.phase === 'active') {
       const k = Math.max(0, Math.min(1, s / 0.35, (pp.duration - s) / 0.35))
       if (pp.kind === 'speakers') {
-        const beat = Math.abs(Math.sin(Math.PI * s * 2.4))
+        const beat = Math.abs(Math.sin(Math.PI * groove))
         out.facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
         p.lift = 0.016 * beat * k
         p.bob = -1.8 * (1 - beat) * k
-        p.roll = Math.sin(Math.PI * s * 1.2) * 0.2 * k
+        p.roll = Math.sin((Math.PI * groove) / 2) * 0.2 * k
         p.pitch = -0.08 * beat * k
-        p.arms = Math.sin(Math.PI * s * 2.4) * 0.72 * k
-        p.antenna = Math.sin(Math.PI * s * 2.4) * 0.36 * k
+        p.arms = Math.sin(Math.PI * groove) * 0.72 * k
+        p.antenna = Math.sin(Math.PI * groove) * 0.36 * k
       } else if (pp.kind === 'lamp') {
         out.facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
         const cycle = (s % 2.2) / 2.2
@@ -4216,6 +4231,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function setMusicPlaying(playing: boolean) {
     musicPlaying = playing
+    if (!playing) heardBeat = null
+  }
+
+  function setBeat(beat: Beat | null) {
+    heardBeat = beat
   }
 
   const nowSecStartled = () => last >= 0 && last < startleUntil
@@ -4235,6 +4255,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     setSpeaking,
     setReducedMotion,
     setMusicPlaying,
+    setBeat,
     gesture: () => gesture?.kind ?? null,
     perform,
     move: () => activeMove?.id ?? null,
