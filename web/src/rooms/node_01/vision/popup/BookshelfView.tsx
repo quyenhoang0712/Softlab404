@@ -13,9 +13,20 @@ const PULL_MS = 420
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The book in the visitor's hands: on its way off the shelf, then open. */
-export interface TakenBook { id: string; open: boolean }
+export interface TakenBook {
+  id: string
+  open: boolean
+  initialDay?: number | null
+  requestSeq?: number
+}
 
-type BookProps = { lang: Lang; book: ShelfBook; onClose: () => void }
+type BookProps = {
+  lang: Lang
+  book: ShelfBook
+  initialDay?: number | null
+  requestSeq?: number
+  onClose: () => void
+}
 let loadedBook: ComponentType<BookProps> | null = null
 
 /**
@@ -72,10 +83,13 @@ export function BookshelfView({ bottom, in3d, near, taken, onNear, onTake, onAsi
     }
   }, [])
 
-  const pulling = taken && !taken.open ? taken.id : null
+  const pulling = taken && !taken.open ? taken : null
   useEffect(() => {
     if (!pulling) return
-    const id = window.setTimeout(() => onTake({ id: pulling, open: true }), still() ? 0 : PULL_MS)
+    const id = window.setTimeout(
+      () => onTake({ ...pulling, open: true }),
+      still() ? 0 : PULL_MS,
+    )
     return () => window.clearTimeout(id)
   }, [pulling, onTake])
 
@@ -139,7 +153,16 @@ export function BookshelfView({ bottom, in3d, near, taken, onNear, onTake, onAsi
           <button type="button" className="popup-btn" onClick={() => creditsRef.current?.close()}>{vi ? 'Đóng' : 'Close'}</button>
         </div>
       </dialog>
-      {open && <Reading lang={lang} book={open} vars={aside.vars} onClose={putBack} />}
+      {open && (
+        <Reading
+          lang={lang}
+          book={open}
+          initialDay={taken?.initialDay}
+          requestSeq={taken?.requestSeq}
+          vars={aside.vars}
+          onClose={putBack}
+        />
+      )}
     </>
   )
 }
@@ -168,7 +191,7 @@ function useAside() {
 }
 
 /** The open book, over everything. Its pages are fetched the first time a book is opened, with all their lessons. */
-function Reading({ lang, book, vars, onClose }: BookProps & { vars: CSSProperties }) {
+function Reading({ lang, book, initialDay, requestSeq, vars, onClose }: BookProps & { vars: CSSProperties }) {
   const vi = lang === 'vi'
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [Book, setBook] = useState<ComponentType<BookProps> | null>(() => loadedBook)
@@ -206,7 +229,7 @@ function Reading({ lang, book, vars, onClose }: BookProps & { vars: CSSPropertie
         onClose()
       }}
     >
-      {Book ? <Book lang={lang} book={book} onClose={onClose} /> : (
+      {Book ? <Book key={book.id} lang={lang} book={book} initialDay={initialDay} requestSeq={requestSeq} onClose={onClose} /> : (
         <div className="shelf-wait" role={failed ? 'alert' : 'status'}>
           {failed ? (
             <>

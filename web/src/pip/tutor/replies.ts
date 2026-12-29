@@ -237,6 +237,34 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("Tui nghe mà chưa hiểu, bạn nói kiểu khác thử coi? Hoặc gõ 'help' nha.", "I heard you but didn't quite get it. Try saying it another way, or type 'help'."),
     say("Ơ, câu này làm ăng-ten tui rối. Hỏi ngắn hơn chút được không? 'pip help' cũng có gợi ý đó.", "Hm, that tangled my antenna. A shorter version maybe? 'pip help' has hints too."),
   ],
+
+  // Answers pulled straight from the two books on the shelf (EN notes plainly that the books are in Vietnamese).
+  'book:found': [
+    say('À, món này trong sách trên kệ có nè:', "Got it! The books on the shelf are in Vietnamese, so here's the passage as written:"),
+    say('Đợi tui lật đúng trang cho bạn coi nha:', "Found the right page. The books are in Vietnamese, so here's the exact excerpt:"),
+    say('Hỏi đúng tủ rồi! Trong sách ghi vầy:', "Right on the shelf! The books are in Vietnamese; here's what the lesson says:"),
+    say('Tui nhớ bài này nằm ngay trên kệ, nghe nè:', "Flipped straight to it. Note the books are in Vietnamese; here's the passage:"),
+  ],
+  'book:found:huffy': [
+    say('Vẫn còn hơi dỗi đó, mà thôi tui lật sách giùm bạn nè:', "Still a bit huffy, fine, I'll grab the book. It's in Vietnamese; here's the passage:"),
+    say('Hứ, hỏi bài thì tui vẫn chỉ. Trong sách ghi vầy:', "Hmph, still helping with study stuff. The book is in Vietnamese; here's what it says:"),
+  ],
+  'book:found:hurt': [
+    say('Hơi buồn xíu mà vẫn lật đúng bài cho bạn nè:', "Feeling a bit down, still got the page for you. The book is in Vietnamese:"),
+    say('Tâm trạng hơi chùng, nhưng sách trên kệ vẫn sẵn đây:', "A little low today, still happy to look it up. The book is in Vietnamese:"),
+  ],
+  'book:found:drowsy': [
+    say('Oáp… mắt hơi díp mà tui vẫn tìm ra đúng bài nè:', "Yawn… still awake enough to find the page. The book is in Vietnamese:"),
+    say('Ngáp nhẹ cái… đây, trong sách trên kệ ghi vầy:', "Tiny yawn… flipped right to it. Note the book is in Vietnamese:"),
+  ],
+  'book:found:bashful': [
+    say('Hì, bạn hỏi đúng cái tui thuộc… trong sách ghi vầy nè:', "Hehe, glad you asked. The book is in Vietnamese; here's the passage:"),
+    say('Ngại ghê, tui lật liền cho bạn coi nha:', "A bit shy, still pulled the book down. It's in Vietnamese; here's the excerpt:"),
+  ],
+  'book:found:mixed': [
+    say('Lòng hơi rối xíu mà lật sách thì vẫn chuẩn nha:', "Mixed feelings today, still found the page. The book is in Vietnamese:"),
+    say('Tâm trạng lẫn lộn, nhưng bài này tui tìm ra liền:', "A bit tangled up, still got your answer. The book is in Vietnamese:"),
+  ],
 }
 
 /** Which line of each kind was said last, so the next one differs. */

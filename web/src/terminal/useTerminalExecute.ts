@@ -5,10 +5,12 @@ import { getSessionIdentity } from '../config/system'
 import { softlabCore } from '../core'
 import type { Lang } from '../i18n'
 import { executePipCommand } from '../pip/commands/pipCommands'
+import { clearPendingBookRequest, peekPendingBookRequest } from '../pip/library/bookChannel'
+import { isBookLibraryReady, loadBookLibrary } from '../pip/library/libraryLoader'
 import type { PipContextValue } from '../pip/PipContext'
-import { needsIntentModel } from '../pip/tutor/errorCorrector'
-import { loadIntentModel } from '../pip/tutor/intentClassifier'
-import { resolveRoomTarget, type RoomId, type RoomNode } from '../rooms/registry'
+import { needsBookLibrary, needsIntentModel } from '../pip/tutor/errorCorrector'
+import { isIntentModelReady, loadIntentModel } from '../pip/tutor/intentClassifier'
+import { isRoomAvailable, resolveRoomTarget, type RoomId, type RoomNode } from '../rooms/registry'
 import { switchTerminalMode } from './adminMode'
 import { runTerminalCommand, suggestCommands, TOP_LEVEL_COMMANDS, type TerminalLine } from './commands'
 
@@ -176,7 +178,82 @@ export function useTerminalExecute({
         return
       }
       if (result.kind === 'pip') {
+        const isPipAsk = result.args[0]?.toLowerCase() === 'ask' && result.args.length > 1
+        if (isPipAsk && (!isIntentModelReady() || !isBookLibraryReady())) {
+          const entryLines = makeLines([promptEcho])
+          const anchorId = entryLines[entryLines.length - 1]?.id
+          setLines(prev => [...prev, ...entryLines])
+          setInput('')
+
+          let settled = false
+          let timer: ReturnType<typeof setTimeout> | null = null
+          const cancel = () => {
+            settled = true
+            if (timer !== null) {
+              clearTimeout(timer)
+              timer = null
+            }
+            pendingIntentLines.current.delete(trimmed)
+          }
+          const finish = () => {
+            if (settled || lockedRef.current) return
+            settled = true
+            if (timer !== null) {
+              clearTimeout(timer)
+              timer = null
+            }
+            pendingIntentWaits.current.delete(cancel)
+            pendingIntentLines.current.delete(trimmed)
+            const pipLines = executePipCommand(result.args, lang, pipRef.current)
+            const tutorFeedback = pipRef.current.observeTerminalResult(trimmed, pipLines.some(line => line.tone === 'error'), lang)
+            const added = makeLinesRef.current([...pipLines, ...tutorFeedback])
+            if (!added.length || !anchorId) return
+            setLines(prev => {
+              const idx = prev.findIndex(line => line.id === anchorId)
+              if (idx === -1) return prev
+              return [...prev.slice(0, idx + 1), ...added, ...prev.slice(idx + 1)]
+            })
+          }
+
+          pendingIntentWaits.current.add(cancel)
+          pendingIntentLines.current.add(trimmed)
+          timer = setTimeout(finish, INTENT_MODEL_WAIT_MS)
+          const waiters: Promise<unknown>[] = []
+          if (!isIntentModelReady()) waiters.push(loadIntentModel())
+          if (!isBookLibraryReady()) waiters.push(loadBookLibrary())
+          void Promise.allSettled(waiters).then(finish)
+          return
+        }
+
+        const beforeBookReq = peekPendingBookRequest()
         const pipLines = executePipCommand(result.args, lang, pip)
+        const afterBookReq = peekPendingBookRequest()
+        const queuedNewBook = Boolean(afterBookReq && afterBookReq !== beforeBookReq)
+        if (queuedNewBook) {
+          const lab = rooms.find(r => r.id === 'node_01')
+          if (!lab || !isRoomAvailable(lab)) {
+            clearPendingBookRequest()
+            const offlineLine = {
+              text:
+                lang === 'vi'
+                  ? '[ OFFLINE ] 01 / lab hiện đang tạm đóng nên chưa mở kệ sách được.'
+                  : '[ OFFLINE ] 01 / lab is currently closed, so the bookshelf is unavailable.',
+              tone: 'amber' as const,
+            }
+            const tutorFeedback = pip.observeTerminalResult(trimmed, false, lang)
+            setLines(prev => [...prev, ...makeLines([promptEcho, offlineLine, ...tutorFeedback])])
+            setInput('')
+            return
+          }
+          inputRef.current?.blur()
+          cancelPendingIntentWaits()
+          const tutorFeedback = pip.observeTerminalResult(trimmed, false, lang)
+          setLines(prev => [...prev, ...makeLines([promptEcho, ...pipLines, ...tutorFeedback])])
+          setInput('')
+          onSelectRoom('node_01')
+          return
+        }
+
         const tutorFeedback = pip.observeTerminalResult(trimmed, pipLines.some(line => line.tone === 'error'), lang)
         setLines(prev => [...prev, ...makeLines([promptEcho, ...pipLines, ...tutorFeedback])])
         setInput('')
@@ -228,7 +305,9 @@ export function useTerminalExecute({
 
       const isErrorResult = result.lines.some(line => line.tone === 'error')
       const recovery = isErrorResult ? suggestCommands(trimmed)[0] : undefined
-      // Only fetch the model when PIP is active and the line fell past commands and typos to the classifier.
+      // Only fetch the model / books chunk when PIP is active and the line fell past commands and typos.
+      const needIntent = isErrorResult && Boolean(trimmed) && needsIntentModel(trimmed)
+      const needBooks = isErrorResult && Boolean(trimmed) && needsBookLibrary(trimmed)
       const shouldWaitForModel =
         isErrorResult &&
         Boolean(trimmed) &&
@@ -236,7 +315,7 @@ export function useTerminalExecute({
         pip.visible &&
         !pip.asleep &&
         pip.tutor.isTutorEnabled() &&
-        needsIntentModel(trimmed)
+        (needIntent || needBooks)
 
       if (shouldWaitForModel) {
         const entryLines = makeLines([promptEcho, ...result.lines])
@@ -277,7 +356,10 @@ export function useTerminalExecute({
         pendingIntentWaits.current.add(cancel)
         pendingIntentLines.current.add(trimmed)
         timer = setTimeout(finish, INTENT_MODEL_WAIT_MS)
-        void loadIntentModel().then(finish, finish)
+        const waiters: Promise<unknown>[] = []
+        if (needIntent) waiters.push(loadIntentModel())
+        if (needBooks) waiters.push(loadBookLibrary())
+        void Promise.allSettled(waiters).then(finish)
         return
       }
 

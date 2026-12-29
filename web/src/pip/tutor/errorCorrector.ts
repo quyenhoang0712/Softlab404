@@ -3,6 +3,10 @@ export { damerauLevenshteinDistance } from '../commands/commandDistance'
 import { commandCategories, TOP_LEVEL_COMMANDS } from '../../config/commandNames'
 import { ROOM_REGISTRY, isRoomAvailable, resolveRoomTarget } from '../../rooms/registry'
 import { PIP_SUBCOMMANDS, resolvePipPath, groups, paths } from '../commands/registry'
+import { isPythonQuestion, shouldAnswerFromBooks } from '../library/bookRouting'
+import { isBookLibraryReady, searchLoadedBooks } from '../library/libraryLoader'
+import { foldVietnamese } from '../library/textFold'
+import type { LibrarySearchResult } from '../library/types'
 import { classifyTutorIntent, isIntentModelReady, type IntentPrediction, type TutorIntentId } from './intentClassifier'
 import { TERMINAL_KNOWLEDGE_BASE } from './knowledgeBase'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
@@ -27,8 +31,12 @@ export interface CommandCorrectionResult {
   answeredQuestion?: boolean
   /** Classifier output when the line was understood as a question, so the tutor can format the same answer as 'pip ask'. */
   intentPrediction?: IntentPrediction
+  /** Book search match when the line is answered from the two books on the shelf. */
+  bookResult?: LibrarySearchResult
   /** Set when classification was skipped only because the intent model is not loaded yet. */
   needsIntentModel?: boolean
+  /** Set when book lookup was skipped only because the books chunk is not loaded yet. */
+  needsBookLibrary?: boolean
 }
 
 const PUBLIC_COMMANDS = TOP_LEVEL_COMMANDS.filter(c => c !== 'secret')
@@ -214,8 +222,8 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     }
   }
 
-  // Known unsupported OS/external commands
-  if (KNOWN_UNSUPPORTED_PREFIXES.has(cmd)) {
+  // Known unsupported OS/external commands (keep 'python <question>' falling through to the books).
+  if (KNOWN_UNSUPPORTED_PREFIXES.has(cmd) && !isPythonQuestion(trimmed)) {
     return {
       kind: 'unsupported',
       originalInput: rawInput,
@@ -482,37 +490,81 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
     }
   }
 
-  // Fallback to trained intent classifier for natural-language input entered at prompt, if it is there:
-  // a mistyped command is no reason to download it.
+  // Fallback to trained intent classifier & shelf books for natural-language input entered at prompt,
+  // if loaded: a mistyped command is no reason to download either chunk.
   const modelReady = isIntentModelReady()
+  const libraryReady = isBookLibraryReady()
   const intentPred = modelReady ? classifyTutorIntent(trimmed) : null
-  if (intentPred && !intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
-    if (intentPred.intent === 'small_talk') {
+  const bookResult = libraryReady ? searchLoadedBooks(trimmed) : null
+  const outside = isOutsideCommand(trimmed)
+
+  if (intentPred) {
+    const lookup = resolveIntentCommand(trimmed, intentPred)
+    if (shouldAnswerFromBooks(trimmed, intentPred, lookup, bookResult, outside)) {
+      const hit = bookResult!.hit!
       return {
         kind: 'unsupported',
         originalInput: rawInput,
-        suggestedCommand: null,
-        similarity: intentPred.confidence,
+        suggestedCommand: `pip read ${hit.passage.bookId} ${hit.passage.day}`,
+        similarity: hit.confidence,
         requiresConfirmation: true,
-        reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
-        smallTalkTopic: intentPred.command ?? 'say:greeting',
+        reason: { en: hit.excerpt, vi: hit.excerpt },
+        answeredQuestion: true,
+        intentPrediction: intentPred,
+        bookResult: bookResult!,
       }
     }
-    const { mentioned, misspelled, targetCmd } = resolveIntentCommand(trimmed, intentPred)
-    const aboutCommand = intentPred.intent === 'command_explanation' || intentPred.intent === 'command_syntax'
-    const reason = misspelled
-      ? replyToSlip(misspelled)
-      : (aboutCommand && mentioned ? pickReply(intentPred.intent) : replyToQuestion(intentPred.intent, targetCmd ?? 'help')) ??
-        pickReply('miss:unsure')!
+    if (!intentPred.rejected && intentPred.intent !== 'unknown_unsupported') {
+      if (intentPred.intent === 'small_talk') {
+        return {
+          kind: 'unsupported',
+          originalInput: rawInput,
+          suggestedCommand: null,
+          similarity: intentPred.confidence,
+          requiresConfirmation: true,
+          reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
+          smallTalkTopic: intentPred.command ?? 'say:greeting',
+        }
+      }
+      const { mentioned, misspelled, targetCmd } = lookup
+      const aboutCommand = intentPred.intent === 'command_explanation' || intentPred.intent === 'command_syntax'
+      const reason = misspelled
+        ? replyToSlip(misspelled)
+        : (aboutCommand && mentioned ? pickReply(intentPred.intent) : replyToQuestion(intentPred.intent, targetCmd ?? 'help')) ??
+          pickReply('miss:unsure')!
+      // If books aren't loaded yet and the intent model had no explicit Terminal command or typo to stand on,
+      // flag needsBookLibrary so the prompt waits once for the books chunk (e.g. "set là gì", "with open nghĩa là gì").
+      const maybeBookCompound = /\b(?:api key|khoa api|rest api|fastapi|camera.*(?:lidar|xe|cabin|mo phong|fisheye|buon ngu)|http status|status code)\b/.test(
+        foldVietnamese(trimmed),
+      )
+      const mightBeBook =
+        !libraryReady &&
+        !lookup.pipGroup &&
+        !misspelled &&
+        (!mentioned || maybeBookCompound)
+      return {
+        kind: 'unsupported',
+        originalInput: rawInput,
+        suggestedCommand: targetCmd,
+        similarity: intentPred.confidence,
+        requiresConfirmation: true,
+        reason,
+        answeredQuestion: true,
+        intentPrediction: intentPred,
+        ...(mightBeBook ? { needsBookLibrary: true } : {}),
+      }
+    }
+  } else if (!modelReady && bookResult?.hit && (!outside || isPythonQuestion(trimmed))) {
+    const hit = bookResult.hit
     return {
       kind: 'unsupported',
       originalInput: rawInput,
-      suggestedCommand: targetCmd,
-      similarity: intentPred.confidence,
+      suggestedCommand: `pip read ${hit.passage.bookId} ${hit.passage.day}`,
+      similarity: hit.confidence,
       requiresConfirmation: true,
-      reason,
+      reason: { en: hit.excerpt, vi: hit.excerpt },
       answeredQuestion: true,
-      intentPrediction: intentPred,
+      bookResult,
     }
   }
 
@@ -528,10 +580,17 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       vi: `Tui chưa rành '${shown}'. Gõ 'help' coi ở đây có gì nha.`,
     },
     ...(!modelReady ? { needsIntentModel: true } : {}),
+    // A single unknown word is an error right away: it is not worth a download, nor a wait.
+    ...(!libraryReady && /\s/.test(trimmed) ? { needsBookLibrary: true } : {}),
   }
 }
 
 /** True only when the line falls past commands and typos to the classifier while the model is still unloaded. */
 export function needsIntentModel(rawInput: string): boolean {
   return !isIntentModelReady() && Boolean(analyzeAndCorrectCommand(rawInput).needsIntentModel)
+}
+
+/** True when the line may be answered by the books while the books chunk is still unloaded. */
+export function needsBookLibrary(rawInput: string): boolean {
+  return !isBookLibraryReady() && Boolean(analyzeAndCorrectCommand(rawInput).needsBookLibrary)
 }

@@ -31,6 +31,7 @@ import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
 import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
+import { attachBookRoom, takePendingBookRequest, type BookOpenRequest } from '../../../pip/library/bookChannel'
 import {
   dialogueHistoryStore,
   faceForTone,
@@ -242,7 +243,7 @@ function VisionRoomShell({
   }, [failed, setView, setLookAt])
 
   /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D the clock still has its panel, and the bookcase its books. */
-  const { openObject } = vision
+  const { openObject, setExpanded, closeWorkspace } = vision
   const [covered, setCovered] = useState(0)
   // The held object taken apart, and the piece pointed at. Each object comes out whole.
   const [apart, setApart] = useState(false)
@@ -251,6 +252,8 @@ function VisionRoomShell({
   const [nearBook, setNearBook] = useState<string | null>(null)
   const [takenBook, setTakenBook] = useState<TakenBook | null>(null)
   const [shelfAside, setShelfAside] = useState<Area | null>(null)
+  const bookReqSeqRef = useRef(0)
+  const pendingBookRef = useRef<BookOpenRequest | null>(null)
   const shelf = useMemo(() => ({
     lang, near: nearBook, out: takenBook?.id ?? null, open: takenBook?.open ?? false, aside: shelfAside,
     onBook: (id: string) => setTakenBook({ id, open: false }), onNear: setNearBook,
@@ -268,6 +271,52 @@ function VisionRoomShell({
     setLookAt(id)
     setView(failed ? 'focused' : 'focusing')
   }, [controls, failed, openObject, setLookAt, setView])
+
+  const openBookFromChannel = useCallback((req: BookOpenRequest) => {
+    if (!toolAvailable(controlsRef.current, INTERACTIVE_REGISTRY.bookshelf.workspace)) return
+    setExpanded(false)
+    closeWorkspace()
+    if (viewedObject === 'bookshelf') {
+      setTakenBook({
+        id: req.bookId,
+        open: true,
+        initialDay: req.day,
+        requestSeq: ++bookReqSeqRef.current,
+      })
+      return
+    }
+    pendingBookRef.current = req
+    setLookAt('bookshelf')
+    setView(failed ? 'focused' : 'focusing')
+  }, [closeWorkspace, failed, setExpanded, setLookAt, setView, viewedObject])
+
+  // Attach the room end of the 'pip read' book channel while 01 / lab is live.
+  useEffect(() => attachBookRoom({ openBook: openBookFromChannel }), [openBookFromChannel])
+
+  // Consume any 'pip read' request queued from the Terminal once the room is revealed and ready.
+  useEffect(() => {
+    if (!visible || revealStage !== 'active' || (!ready && !failed)) return
+    const queued = takePendingBookRequest()
+    if (queued) {
+      openBookFromChannel(queued)
+    } else if (pendingBookRef.current && viewedObject !== 'bookshelf') {
+      // StrictMode remount recovery: if mount 1 already consumed the channel request, ensure shelf focus completes.
+      openBookFromChannel(pendingBookRef.current)
+    }
+  }, [visible, revealStage, ready, failed, viewedObject, openBookFromChannel])
+
+  // Once the bookshelf view is active, pull and open the book requested via 'pip read'.
+  useEffect(() => {
+    if (viewedObject !== 'bookshelf' || !pendingBookRef.current) return
+    const req = pendingBookRef.current
+    pendingBookRef.current = null
+    setTakenBook({
+      id: req.bookId,
+      open: false,
+      initialDay: req.day,
+      requestSeq: ++bookReqSeqRef.current,
+    })
+  }, [viewedObject])
 
   const unfocusMonitor = useCallback(() => {
     setView(failed ? 'room' : 'returning')
