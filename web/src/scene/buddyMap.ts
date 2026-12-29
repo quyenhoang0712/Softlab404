@@ -334,6 +334,8 @@ const stopList: BuddyStop[] = [
   // Left bookcase props (turntable, Porsche) are reached from floor stops in front; the wall shelf has no room past the PSU.
   shelfStop('back-shelf-left', backBookcaseX - 0.155, -2.515, SHELF_HEIGHTS.backMid, buddyViewYaw),
   shelfStop('back-shelf-right', backBookcaseX + 0.155, -2.515, SHELF_HEIGHTS.backMid, buddyViewYaw),
+  // Nothing to look at here: PIP only comes to show a move (MOVE_STOP).
+  desk('desk-stage', buddyDeskStops.stage),
 ]
 export const buddyStops: readonly BuddyStop[] = stopList
 
@@ -370,7 +372,7 @@ const jump = (a: string, b: string): BuddyPath => ({ a: at(a), b: at(b), kind: '
 export const buddyPaths: readonly BuddyPath[] = [
   // The CV desk.
   walk('home', 'dock-door'), walk('dock-door', 'desk-front'), walk('dock-door', 'mac-studio'), walk('desk-front', 'mac-studio'),
-  walk('mac-studio', 'cv-screen'),
+  walk('mac-studio', 'cv-screen'), walk('mac-studio', 'desk-stage'),
   // Down and up between the CV desk and the floor.
   jump('desk-front', 'aisle-south'), jump('cv-screen', 'aisle-desk'), jump('macbook', 'aisle-middle'),
   // The floor.
@@ -541,6 +543,12 @@ export function hasMoveRoom(
   }
   return true
 }
+
+/**
+ * Where PIP goes to show a move its dock is too narrow for: room for every one of them, near the dock,
+ * and in plain view (the floor stops close by are hidden behind the bench).
+ */
+export const MOVE_STOP = at('desk-stage')
 
 /** The floor stops by the chair (in any of its poses): on a stroll there, now and then, PIP takes a nap on it. */
 export const NAP_STOPS: readonly number[] = ['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].map(at)

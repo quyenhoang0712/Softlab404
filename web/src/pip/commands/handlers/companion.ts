@@ -174,8 +174,8 @@ const play: PipCommandHandler = ({ args, lang, pip }) => {
   return [
     say(
       lang,
-      `[ OK ] đang phát động tác PIP: ${target} trên Terminal (chưa ở 01 / lab nên không có PIP 3D).`,
-      `[ OK ] playing PIP movement: ${target} on Terminal (not in 01 / lab, so 3D PIP is not there).`,
+      `[ OK ] đang phát động tác PIP: ${target} trên Terminal. gõ 'join lab', PIP 3D cũng sẽ diễn cho bạn xem.`,
+      `[ OK ] playing PIP movement: ${target} on Terminal. 'join lab' and 3D PIP does it for you too.`,
       'sage',
     ),
   ]

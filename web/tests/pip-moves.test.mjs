@@ -12,7 +12,7 @@ const { outputFiles } = await build({
       export * as map from './src/scene/buddyMap';
       export * as layout from './src/scene/workstationLayout';
       export * as channel from './src/pip/labMischief';
-      export { MOVE_REQUEST_TIMEOUT, stepPendingMove } from './src/scene/useLabMischief';
+      export { MOVE_ERRAND_TIMEOUT, MOVE_REQUEST_TIMEOUT, stepPendingMove } from './src/scene/useLabMischief';
       export { FEELING_EMOTIONS } from './src/pip/feelings/feelingsModel';
       export { Box3, Matrix4, Vector3 } from 'three';
     `,
@@ -45,6 +45,7 @@ const {
   channel,
   MOVE_REQUEST_TIMEOUT,
   stepPendingMove,
+  MOVE_ERRAND_TIMEOUT,
   FEELING_EMOTIONS,
   Box3,
   Matrix4,
@@ -597,7 +598,7 @@ test('walks differ clearly between feelings (skip, swagger, tiptoe, stomp, drag)
     let maxBothFeetUp = 0
     let minRoll = Infinity
     let maxRoll = -Infinity
-    let maxYaw = 0
+    const yaws = []
     let maxFootY = 0
     let maxArmSwing = 0
     let minTorsoY = Infinity
@@ -613,7 +614,7 @@ test('walks differ clearly between feelings (skip, swagger, tiptoe, stomp, drag)
         maxBothFeetUp = Math.max(maxBothFeetUp, bothUp)
         minRoll = Math.min(minRoll, torso.rotation.z)
         maxRoll = Math.max(maxRoll, torso.rotation.z)
-        maxYaw = Math.max(maxYaw, Math.abs(torso.rotation.y))
+        yaws.push(Math.abs(torso.rotation.y))
         maxFootY = Math.max(maxFootY, footL.position.y, footR.position.y)
         maxArmSwing = Math.max(maxArmSwing, Math.abs(armL.rotation.x))
         minTorsoY = Math.min(minTorsoY, torso.position.y)
@@ -626,6 +627,8 @@ test('walks differ clearly between feelings (skip, swagger, tiptoe, stomp, drag)
       Math.hypot(endPos.x - map.buddyStops[toStop].at[0], endPos.z - map.buddyStops[toStop].at[2]) < 1e-6,
       `${em}: arrived off target stop`,
     )
+    // The upper quarter of the way, not the most: any PIP glances aside once or twice as it walks.
+    const maxYaw = yaws.sort((a, b) => a - b)[Math.floor(yaws.length * 0.75)]
     metrics[em] = { maxBothFeetUp, rollSpan: maxRoll - minRoll, maxYaw, maxFootY, maxArmSwing, minTorsoY }
   }
 
@@ -634,7 +637,7 @@ test('walks differ clearly between feelings (skip, swagger, tiptoe, stomp, drag)
   assert.ok(metrics.excited.maxBothFeetUp > metrics.sad.maxBothFeetUp + 2.5)
   // Happy swaggers side-to-side much wider than shy/sad.
   assert.ok(metrics.happy.rollSpan > metrics.shy.rollSpan * 2, `happy rollSpan ${metrics.happy.rollSpan.toFixed(3)} should exceed 2x shy ${metrics.shy.rollSpan.toFixed(3)}`)
-  assert.ok(metrics.happy.maxYaw > metrics.sad.maxYaw + 0.05, `happy swagger yaw should exceed sad`)
+  assert.ok(metrics.happy.maxYaw > metrics.sad.maxYaw + 0.05, `happy swagger yaw ${metrics.happy.maxYaw.toFixed(3)} should exceed sad ${metrics.sad.maxYaw.toFixed(3)}`)
   // Sulky stomps: high foot lift + deep dip.
   assert.ok(metrics.sulky.maxFootY > metrics.sad.maxFootY + 2.5, `sulky stomp lift ${metrics.sulky.maxFootY.toFixed(2)} should exceed sad drag ${metrics.sad.maxFootY.toFixed(2)}`)
   assert.ok(metrics.sulky.minTorsoY < metrics.happy.minTorsoY - 1.0, `sulky stomp should dip deeper than happy`)
@@ -714,8 +717,12 @@ test('requestMove respects reduced motion, attaches to room, and waits up to 8 s
     move: id => seen.push(id),
   })
   try {
+    // The Terminal and the room are never open together: what was asked for out there waits for PIP to be up.
+    assert.deepEqual(seen, [])
+    assert.equal(channel.takeMoveWish(), 'twirl')
     assert.equal(channel.requestMove('backflip'), 'queued')
     assert.deepEqual(seen, ['backflip'])
+    assert.equal(channel.takeMoveWish(), null)
 
     globalThis.window = { matchMedia: q => ({ matches: q.includes('reduce') }) }
     assert.equal(channel.requestMove('clap'), 'still')
@@ -738,6 +745,31 @@ test('requestMove respects reduced motion, attaches to room, and waits up to 8 s
   res = stepPendingMove(pending, 18.01, () => false)
   assert.equal(res.ran, false)
   assert.equal(res.pending, null)
+})
+
+test('a move asked for outside the room is done once, the last one only, and not long after', t => {
+  channel.requestMove('clap')
+  channel.requestMove('backflip')
+  assert.equal(channel.takeMoveWish(), 'backflip')
+  assert.equal(channel.takeMoveWish(), null)
+
+  channel.requestMove('twirl')
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + channel.MOVE_WISH_KEPT + 1)
+  assert.equal(channel.takeMoveWish(), null)
+})
+
+test('from the dock PIP gets to a stop with room for every move well within the time it has', () => {
+  for (const id of BUDDY_MOVE_IDS) {
+    const b = makeBuddy(31)
+    b.setRoutine('free')
+    let t = 0
+    b.update(t)
+    assert.equal(b.visit(map.MOVE_STOP, t), true)
+    while (t < MOVE_ERRAND_TIMEOUT && !b.perform(id, t)) b.update(t += 1 / 60)
+    assert.equal(b.move(), id)
+    assert.ok(t < MOVE_ERRAND_TIMEOUT * 0.7, `${id} after ${t.toFixed(1)} s`)
+  }
 })
 
 test('same move result at 30 fps and 120 fps within 2%, and zero allocation in pose/walk/fade helpers', () => {

@@ -73,7 +73,7 @@ test('PIP answers in the Terminal', async ({ page }) => {
   const problems = await watch(page)
   await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
-  for (const [command, answer] of [['pip dev status', 'PIP status:'], ['pip interact play list', 'PIP animation catalog'], ['pip ml model', 'PIP ML model specification:']]) {
+  for (const [command, answer] of [['pip dev status', 'PIP status:'], ['pip interact play list', 'PIP movements (18)'], ['pip ml model', 'PIP ML model specification:']]) {
     await input.fill(command)
     await input.press('Enter')
     await expect(page.getByText(answer).first()).toBeVisible()

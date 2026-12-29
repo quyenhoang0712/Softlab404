@@ -147,6 +147,8 @@ export const buddyDeskStops = {
   doorstep: dockToDesk([0, 0, PIP_DOCK.depth / 2 + 0.14]),
   front: [deskRight - 0.34, deskHeight, deskFront - 0.11] as V3,
   macStudio: [miniPosition[0] + 0.04, deskHeight, deskFront - 0.11] as V3,
+  /** Far enough in from the desk's edge for PIP to turn over backwards. */
+  stage: [miniPosition[0] + 0.06, deskHeight, deskFront - 0.19] as V3,
 } as const
 export const barPosition: V3 = [monitorPosition[0], monitorPosition[1] + 0.511 * monitorScale, monitorPosition[2] + 0.057 * monitorScale]
 

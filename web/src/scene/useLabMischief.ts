@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
+import { attachRoom, reportMischief, takeMoveWish, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
 import { getPipMood } from '../pip/moodBridge'
-import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
+import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, MOVE_STOP, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from './knockables'
 import type { createMendFx } from './mendFx'
@@ -30,12 +30,14 @@ export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
 /** How long a requested body move waits while PIP is walking or busy before being dropped (seconds). */
 export const MOVE_REQUEST_TIMEOUT = 8
+/** The same when PIP has to come out of its dock for it first: the way to a stop with room, and the move. */
+export const MOVE_ERRAND_TIMEOUT = 30
 /** The desk and the bench stand equally high (metres). */
 const SURFACE_Y = 0.75
 
 interface Pending { item: KnockItem; until: number | null }
 interface PendingAntic { kind: PipAntic; untilWoken: boolean; until: number | null }
-export interface PendingMove { id: BuddyMoveId; until: number }
+export interface PendingMove { id: BuddyMoveId; until: number; sent?: boolean }
 
 /** Tries a queued move request each frame; drops it if PIP stays busy past its deadline. */
 export function stepPendingMove(
@@ -292,12 +294,18 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
         s.lastProp = asked.kind
       }
     }
+    const wish = takeMoveWish()
+    if (wish) outbox.current.move.push(wish)
     for (const id of outbox.current.move.splice(0)) {
       s.pendingMove = { id, until: now + MOVE_REQUEST_TIMEOUT }
     }
     if (s.pendingMove) {
       const nextMove = stepPendingMove(s.pendingMove, now, (id, t) => buddy.perform(id, t))
       s.pendingMove = nextMove.pending
+      // The dock is too narrow for most moves, and that is where PIP is as the visitor comes in.
+      if (s.pendingMove && !s.pendingMove.sent && buddy.standingAt() === 0 && (buddy.routine() === 'free' || buddy.routine() === 'stay') && !buddy.battery().mustCharge) {
+        if (buddy.visit(MOVE_STOP, now)) s.pendingMove = { id: s.pendingMove.id, until: now + MOVE_ERRAND_TIMEOUT, sent: true }
+      }
     }
     if (outbox.current.wake) {
       outbox.current.wake = 0
