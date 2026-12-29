@@ -17,7 +17,7 @@ import { ZOOM_TO, type InteractiveId } from '../rooms/node_01/vision/interaction
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../transition/types'
-import { usePip, type Feelings, type Pip3DEmotionId, type PipMoodId, type PokeStage } from '../pip'
+import { effectiveStage, usePip, type BondStageIndex, type Feelings, type Pip3DEmotionId, type PipMoodId, type PokeStage } from '../pip'
 import { musicEngine } from '../rooms/node_01/vision/workspaces/musicEngine'
 import { createRoomMotion } from './roomMotion'
 import {
@@ -132,6 +132,7 @@ function SceneContent({
   pipFeelings,
   pipMood,
   pipFallbackEmotion,
+  pipBondStage,
   pipBatteryEnergy,
   pipCharging,
   reducedMotion,
@@ -153,6 +154,7 @@ function SceneContent({
   pipFeelings: Feelings | null
   pipMood: PipMoodId
   pipFallbackEmotion: PipMoodId | Pip3DEmotionId
+  pipBondStage: BondStageIndex
   pipBatteryEnergy: number
   pipCharging: boolean
   reducedMotion: boolean
@@ -234,6 +236,9 @@ function SceneContent({
   useEffect(() => {
     parts.buddy.setWanderMood(pipMood)
   }, [parts.buddy, pipMood])
+  useEffect(() => {
+    parts.buddy.setBondStage(pipBondStage)
+  }, [parts.buddy, pipBondStage])
   useEffect(() => {
     parts.buddy.setBattery(pipBatteryEnergy, pipCharging)
     invalidate()
@@ -512,7 +517,7 @@ export default function RoomScene(props: SceneProps) {
       aria-label="softlab interactive 3D workspace"
       onPointerMissed={event => pointerMissedRef.current?.(event)}
     >
-      <SceneContent {...props} pipFeelings={pip.mood.feelings ?? null} pipMood={pip.mood.mood} pipFallbackEmotion={pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} reducedMotion={pip.reducedMotion} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
+      <SceneContent {...props} pipFeelings={pip.mood.feelings ?? null} pipMood={pip.mood.mood} pipFallbackEmotion={pip.mood.emotion3d?.emotion ?? pip.mood.mood} pipBondStage={effectiveStage(pip.bond)} pipBatteryEnergy={pip.internalState.energy} pipCharging={pip.charging} reducedMotion={pip.reducedMotion} onTickEnergy={pip.tickEnergy} screenRef={screenRef} behindRef={behindRef} domHoverSetterRef={domHoverSetterRef} pipMetaRef={pipMetaRef} pointerMissedRef={pointerMissedRef} />
     </Canvas>
     <div className="monitor-surface" ref={screenRef} inert={props.paused || props.visible === false || (props.view !== 'room' && props.lookAt !== 'main_computer') || props.revealStage !== 'active'}>
       <MonitorOS

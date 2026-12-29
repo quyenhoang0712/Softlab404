@@ -1,5 +1,6 @@
 import { FEELINGS_MODEL_INFO, PIP_3D_EMOTION_IDS, type Pip3DEmotionId, type PipMoodId } from '../../autonomy/emotionEngine'
 import { createInitialRoom01Memory } from '../../autonomy/memory'
+import { formatBondLines, getPipBond } from '../../bond'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
 const MOOD_LABELS: Record<PipMoodId, { vi: string; en: string }> = {
@@ -40,6 +41,9 @@ const feel: PipCommandHandler = ({ lang, pip }) => {
     { text: `  “${pip.mood.reason[lang]}”` },
   ]
 }
+
+/** 'pip us' (also 'pip bond', 'pip ban be', 'pip bạn bè'): friendship summary, <= 10 lines at 80 cols. */
+const us: PipCommandHandler = ({ lang, pip }) => formatBondLines(pip.bond ?? getPipBond(), lang)
 
 // 'pip ml …' and 'pip dev …': what PIP has learned, its model, and diagnostics.
 
@@ -198,11 +202,11 @@ const stats: PipCommandHandler = ({ lang, pip, snap }) => {
 }
 
 const reset: PipCommandHandler = ({ lang, pip }) => {
-  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML và tiến độ bài học của PIP trên trình duyệt này?' : 'Erase PIP’s learned data and lesson progress in this browser?')) {
+  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML, tiến độ bài học và ký ức tình bạn của PIP trên trình duyệt này?' : 'Erase PIP’s learned data, lesson progress, and friendship memory in this browser?')) {
     return [say(lang, 'Đã hủy.', 'Reset cancelled.')]
   }
   void pip.resetModel()
-  return [say(lang, '[ OK ] đang đặt lại dữ liệu học.', '[ OK ] Resetting local learning data.', 'amber')]
+  return [say(lang, '[ OK ] đang đặt lại dữ liệu học và tình bạn.', '[ OK ] Resetting local learning data and friendship.', 'amber')]
 }
 
 const debug: PipCommandHandler = ({ arg1, lang, pip }) => {
@@ -215,4 +219,4 @@ const debug: PipCommandHandler = ({ arg1, lang, pip }) => {
   return [say(lang, "[ OK ] đã mở PIP Intelligence Dashboard (dùng 'pip dev spatial debug' để bật lưới không gian).", "[ OK ] opened PIP Intelligence Dashboard (use 'pip dev spatial debug' to toggle spatial overlay).", 'sage')]
 }
 
-export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, learn, predict, feedback, model, stats, reset, debug, feel }
+export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, learn, predict, feedback, model, stats, reset, debug, feel, us }

@@ -113,6 +113,8 @@ export interface PipEmotionEngineOptions {
   hourOf?: (nowMs: number) => number
   /** True when reloading while PIP was already put to sleep. */
   initialSleeping?: boolean
+  /** Initial familiarity [0, 1] sourced from long-term friendship when available. */
+  initialFamiliarity?: number
 }
 
 const TOP_SWITCH_MARGIN = 0.08
@@ -194,6 +196,8 @@ export class PipEmotionEngine {
   private successStreak = 0
   private cameraActive = false
   private sleeping = false
+  private sleepTransition = false
+  private friendshipFamiliarity: number | null = null
   private historyBias: PositiveHistoryBias = { happy: 0, curious: 0 }
   private visitStartMs: number | null = null
   private lastHoverStepMs: number | null = null
@@ -205,6 +209,9 @@ export class PipEmotionEngine {
     this.feelings = createFeelings(MODEL_WEIGHTS)
     this.hourOf = options?.hourOf ?? defaultHourOf
     this.sleeping = Boolean(options?.initialSleeping)
+    if (typeof options?.initialFamiliarity === 'number' && Number.isFinite(options.initialFamiliarity)) {
+      this.friendshipFamiliarity = clamp01(options.initialFamiliarity)
+    }
     const init = this.buildInitialState(nowMs)
     this.current3d = init.emotion3d
     this.current = init.moodState
@@ -215,7 +222,7 @@ export class PipEmotionEngine {
       t: 0,
       energy: DEFAULT_INTERNAL_STATE.energy,
       asleep: this.sleeping,
-      familiarity: DEFAULT_INTERNAL_STATE.familiarity,
+      familiarity: this.friendshipFamiliarity ?? DEFAULT_INTERNAL_STATE.familiarity,
       hour: this.hourOf(nowMs),
     }
     const f = this.feelings.peek(ctx)
@@ -242,7 +249,20 @@ export class PipEmotionEngine {
 
   /** Synchronizes sleep state from persisted presence (e.g. after reload while asleep). */
   setSleeping(asleep: boolean): void {
-    this.sleeping = asleep
+    if (asleep !== this.sleeping) {
+      this.sleeping = asleep
+      // Clearing sleep is a discrete state change: don't hold onto the old asleep top via hysteresis.
+      this.sleepTransition = true
+    }
+  }
+
+  /** Feeds long-term friendship [0, 1] into the network's existing familiarity input. */
+  setFriendshipFamiliarity(familiarity: number | null): void {
+    if (familiarity === null) {
+      this.friendshipFamiliarity = null
+      return
+    }
+    this.friendshipFamiliarity = Number.isFinite(familiarity) ? clamp01(familiarity) : 0
   }
 
   isSleeping(): boolean {
@@ -350,6 +370,7 @@ export class PipEmotionEngine {
     this.successStreak = 0
     this.cameraActive = false
     this.sleeping = false
+    this.sleepTransition = false
     this.historyBias = { happy: 0, curious: 0 }
     this.visitStartMs = null
     this.lastHoverStepMs = null
@@ -422,11 +443,13 @@ export class PipEmotionEngine {
     const wasEvaluated = this.hasEvaluated
 
     const prevTop = this.current3d.emotion
+    const forceSwitch = Boolean(ctx.force) || this.sleepTransition
+    this.sleepTransition = false
     let nextTop = prevTop
     if (
       !wasEvaluated ||
       eventJustCame ||
-      Boolean(ctx.force) ||
+      forceSwitch ||
       feelings.top === prevTop ||
       feelings.p[feelings.top] - feelings.p[prevTop] >= TOP_SWITCH_MARGIN
     ) {
@@ -447,7 +470,7 @@ export class PipEmotionEngine {
       internal,
       isSleeping,
       now,
-      !wasEvaluated || eventJustCame || Boolean(ctx.force),
+      !wasEvaluated || eventJustCame || forceSwitch,
     )
 
     const nextMoodSinceMs = wasEvaluated && nextMood === this.current.mood ? this.current.sinceMs : now
@@ -534,7 +557,7 @@ export class PipEmotionEngine {
       t,
       energy: internal.energy,
       asleep: isSleeping,
-      familiarity: internal.familiarity,
+      familiarity: this.friendshipFamiliarity ?? internal.familiarity,
       hour: hourOverride ?? this.hourOf(nowMs),
     }
   }

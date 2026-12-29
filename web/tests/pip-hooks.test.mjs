@@ -1496,6 +1496,55 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
       assert.notEqual(learning2.mood.mood, 'tired', 'React mood state must update immediately on wake')
 
       FakeReact.__unmount()
+
+      // Regression: waking from visitor-set sleep at late night (02:00) must also leave tired/sleepy,
+      // because the network itself rates awake 82%-battery PIP as happy rather than sleepy.
+      resetPipMoodBridge()
+      updatePipPresence({ visible: false, asleep: true, muted: false, autoMode: false })
+      const nightMs = new Date(2026, 5, 15, 2, 0, 0).getTime()
+      const prevNow = Date.now
+      Date.now = () => nightMs
+      try {
+        const enginesNight = createPipEngines()
+        enginesNight.storage = { backend: 'memory', async load() { return null }, async save() {}, async clear() {} }
+        let learningNight = null
+        let careNight = null
+        const renderNight = () => {
+          FakeReact.__beginRender()
+          learningNight = usePipLearning(enginesNight, dialogue)
+          careNight = usePipCare(enginesNight, makeRefs(), {
+            interfaceLang: 'en',
+            dialogue,
+            paused: false,
+            setPausedState: () => {},
+            setActiveSuggestion: () => {},
+            setSpeechBubble: () => {},
+            playAnimation: () => {},
+            setExpression: () => {},
+            quip: () => {},
+            navigateToAnchor: () => {},
+            moveToAndSpeak: () => {},
+            flashNote: () => {},
+            persistModel: learningNight.persistModel,
+            syncSnapshot: learningNight.syncSnapshot,
+          })
+          FakeReact.__flushEffects()
+        }
+        FakeReact.__resetHooks()
+        renderNight()
+        await flushMicrotasks()
+        renderNight()
+        assert.equal(getPipMood().mood, 'tired')
+        careNight.showPip()
+        renderNight()
+        assert.equal(enginesNight.emotion.isSleeping(), false)
+        assert.notEqual(getPipMood().mood, 'tired', 'waking at 02:00 must not stay stuck on tired due to sleep hysteresis')
+        assert.notEqual(learningNight.mood.mood, 'tired')
+        FakeReact.__unmount()
+      } finally {
+        Date.now = prevNow
+      }
+
       updatePipPresence({ visible: true, asleep: false, muted: false, autoMode: true })
     })
   } finally {

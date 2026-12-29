@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Brain, Play, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { PIP_EXPRESSION_IDS } from '../animation/expressions'
+import { BOND_STAGES, MOMENT_LABELS, effectiveStage, stageInfoFor } from '../bond'
 import { usePip } from '../PipContext'
 import { PipLogo } from '../svg/PipIcons'
 import { PIP_ANIMATION_IDS } from '../types'
@@ -27,6 +28,7 @@ export function PipDashboard({ open, onClose }: PipDashboardProps) {
     lastDecision,
     decisionHistory,
     longTermMemory,
+    bond,
     autoMode,
     paused,
     reducedMotion,
@@ -83,6 +85,9 @@ export function PipDashboard({ open, onClose }: PipDashboardProps) {
 
   const totalPulls = Object.values(snapshot.actionDistribution).reduce((acc, n) => acc + n, 0)
   const rewardPoints = snapshot.rewardHistory.slice(-24)
+  const bondStage = effectiveStage(bond)
+  const bondInfo = stageInfoFor(bondStage)
+  const bondPct = Math.round(bond.friendship * 100)
 
   const handleReset = async () => {
     if (!confirmReset) {
@@ -425,6 +430,40 @@ export function PipDashboard({ open, onClose }: PipDashboardProps) {
             )}
           </section>
         </div>
+
+        {/* Friendship & Long-Term Visitor Bond */}
+        <section className="pip-dash-card">
+          <div className="pip-card-head">
+            <h2>{lang === 'vi' ? 'Tình bạn & Ký ức (Friendship & Bond)' : 'Friendship & Visitor Memory'}</h2>
+            <span className="pip-mono-badge">
+              {bondInfo[lang]} ({bondStage}/{BOND_STAGES.length}) · {bondPct}%
+            </span>
+          </div>
+          <div className="pip-progress-track" role="progressbar" aria-valuenow={bondPct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="pip-progress-fill" style={{ width: `${bondPct}%` }} />
+          </div>
+          <p className="pip-empty-hint" style={{ marginTop: 8, marginBottom: 6 }}>
+            {lang === 'vi'
+              ? `${bond.daysVisited} ngày bên nhau · ${bond.visitCount} lượt ghé · chuỗi ${bond.streak} ngày (kỷ lục ${bond.longestStreak})`
+              : `${bond.daysVisited} days together · ${bond.visitCount} visits · ${bond.streak}-day streak (best ${bond.longestStreak})`}
+            {bond.lastVisitEnd
+              ? ` · ${lang === 'vi' ? 'lần trước' : 'last visit'}: ${bond.lastVisitEnd.feeling}${bond.lastVisitEnd.unforgivenHurt ? (lang === 'vi' ? ' (chưa huề)' : ' (unforgiven)') : ''}`
+              : ''}
+          </p>
+          {bond.moments.length > 0 && (
+            <ul className="pip-log-list">
+              {bond.moments
+                .slice(-6)
+                .reverse()
+                .map(m => (
+                  <li key={m.kind}>
+                    <span className="pip-log-tag is-feedback">{m.date}</span>
+                    <span className="pip-log-detail">{MOMENT_LABELS[m.kind][lang]}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
 
         {/* 12 Emotional Expressions Tester */}
         <section className="pip-dash-card">

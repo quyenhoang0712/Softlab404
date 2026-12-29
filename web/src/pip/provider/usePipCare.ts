@@ -111,6 +111,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       dialogue.recordPreferenceFeedback(positive)
       engines.memory.recordVoluntaryFeedback(positive, 'cli_feedback')
       if (!getPipPresence().asleep) {
+        engines.bond.recordEvent(positive ? 'feedback_pos' : 'feedback_neg')
         const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
         engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
       }
@@ -135,6 +136,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     // Hide-and-seek discovery!
     if (engines.movement.getCurrentAnchor() === 'behind_edge' && !refs.introActive.current) {
       engines.memory.recordPattern('hideAndSeekFinds', now)
+      engines.bond.recordEvent('found_hiding', now)
       const afterFind = engines.internal.onInteraction('click')
       engines.emotion.recordActivity({ kind: 'found_hiding', nowMs: now }, afterFind)
       const entry = model.recordFeedback(0.75, 'interaction_click')
@@ -153,6 +155,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       refs.recentClickTimestamps.current = []
       refs.nextPoke.current = now + 10000
       engines.memory.recordPattern('pokeSpams', now)
+      engines.bond.recordEvent('poke_spam', now)
       const mood = engines.internal.onInteraction('poke_spam')
       engines.emotion.recordActivity({ kind: 'poke_spam', nowMs: now }, mood)
       setExpression(mood.anger > 0.9 ? 'rage' : 'angry')
@@ -167,6 +170,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     }
 
     const next = engines.internal.onInteraction('click')
+    engines.bond.recordEvent('click', now)
     engines.emotion.recordActivity({ kind: 'click', nowMs: now }, next)
     const entry = model.recordFeedback(0.35, 'interaction_click')
     engines.decision.attachActualReward(entry.reward)
@@ -197,6 +201,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       refs.lastActivityMs.current = now
       updatePipPresence({ asleep: false })
       engines.memory.recordPattern('headPats', now)
+      engines.bond.recordEvent('head_pat', now)
       const next = engines.internal.onInteraction('head_pat')
       const nextMood = engines.emotion.recordActivity({ kind: 'head_pat', nowMs: now }, next)
       const entry = engines.model.recordFeedback(0.55, 'interaction_click')
@@ -244,6 +249,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       const now = Date.now()
       refs.lastActivityMs.current = now
       engines.memory.recordPattern('pokeSpams', now)
+      engines.bond.recordEvent('poke_spam', now)
       const next = engines.internal.onInteraction('poke_spam')
       engines.emotion.recordActivity({ kind: 'poke_spam', detail: `stage_${stage}`, nowMs: now }, next)
       setExpression(stage === 4 ? 'bored' : 'annoyed')
@@ -277,15 +283,19 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     const model = engines.model
     const tutor = engines.tutor
     const storage = engines.storage
-    model.reset(Date.now())
+    const now = Date.now()
+    model.reset(now)
     tutor.reset()
     engines.internal.reset()
-    engines.emotion.reset(Date.now())
+    engines.memory.reset(now)
+    engines.bond.reset(now)
+    engines.emotion.reset(now)
+    engines.emotion.setFriendshipFamiliarity(0)
     await storage.clear()
     await storage.save({ ...model.exportState(), tutorState: tutor.exportState() })
     setActiveSuggestion(null)
     playAnimation('pixel_disintegration')
-    flashNote('Model & BKT tutor state reset')
+    flashNote('Model, BKT tutor & friendship reset')
     syncSnapshot()
   }, [playAnimation, flashNote, syncSnapshot, engines, setActiveSuggestion])
 

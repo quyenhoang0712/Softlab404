@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { Model, type V3 } from './geometry'
 import type { Pip3DEmotionId, PipMoodId } from '../pip/autonomy/emotionEngine'
+import { bondBehaviorFor, type BondBehaviorTuning, type BondStageIndex } from '../pip/bond'
 import type { Feelings } from '../pip/feelings/feelingsModel'
+import type { BondReturnStance } from '../pip/labMischief'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
 import {
@@ -175,6 +177,10 @@ export interface DeskBuddy {
   setReducedMotion(enabled: boolean): void
   /** Tells PIP whether the turntable record is spinning so it treadmills or grooves accordingly. */
   setMusicPlaying(playing: boolean): void
+  /** Sets friendship stage (1..5), subtly shaping closeness, glances, approach timing, moves and pat response. */
+  setBondStage(stage: BondStageIndex): void
+  /** Physical return-visit reaction: eager run-up after a happy visit, brief cool pout after an unforgiven sulk. */
+  greetReturn(stance: BondReturnStance, nowSec: number): void
   /** Currently playing small feeling gesture, or null. */
   gesture(): BuddyGestureKind | null
   /** Plays a body move right now if PIP is free (in the dock, only moves that stay inside it). */
@@ -712,9 +718,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   const rand = seeded(seed)
-  // Separate RNGs so feeling gestures and body moves never disturb walk pace, route choice, or blink cadence.
+  // Separate RNGs so feeling gestures, body moves, and bond glances never disturb walk pace, route choice, or blink cadence.
   const gestureRand = seeded((seed ^ 0x9e3779b9) >>> 0)
   const moveRand = seeded((seed ^ 0x517cc1b7) >>> 0)
+  const bondRand = seeded((seed ^ 0x3c6ef372) >>> 0)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
   const links = stops.map(() => [] as { to: number; kind: BuddyPathKind; cost: number }[])
   for (const { a, b, kind } of paths) {
@@ -847,6 +854,35 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   const chairStops = stops
     .map((s, i) => (['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].includes(s.name) ? i : -1))
     .filter(i => i >= 0)
+  // Precompute normalized stop closeness along the visitor-facing view axis once (zero per-frame work).
+  const stopCloseness = new Float64Array(stops.length)
+  {
+    const vx = Math.sin(viewYaw)
+    const vz = Math.cos(viewYaw)
+    let lo = Infinity
+    let hi = -Infinity
+    for (let i = 0; i < stops.length; i++) {
+      const proj = stops[i].at[0] * vx + stops[i].at[2] * vz
+      stopCloseness[i] = proj
+      if (proj < lo) lo = proj
+      if (proj > hi) hi = proj
+    }
+    const span = hi - lo > 1e-4 ? hi - lo : 1
+    for (let i = 0; i < stops.length; i++) {
+      stopCloseness[i] = (stopCloseness[i] - lo) / span
+    }
+  }
+  const frontGreetingStop = (() => {
+    let best = pois[0] ?? (stops.length > 1 ? 1 : 0)
+    let bestScore = -Infinity
+    for (const i of pois) {
+      if (stopCloseness[i] > bestScore) {
+        bestScore = stopCloseness[i]
+        best = i
+      }
+    }
+    return best
+  })()
 
   /** The next trip; with \`goal\`, straight there (home, say) instead of the usual pick. */
   function planTrip(goal?: number) {
@@ -896,14 +932,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     const fresh = pool.filter(i => i !== from && !recent.includes(i))
     const choice = fresh.length ? fresh : pool.filter(i => i !== from)
+    const tuning = activeBondTuning()
     const weight = (i: number) => {
       const s = stops[i]
       const crossLevel = s.zone === stops[from].zone ? 1 : 3
       if (stops[from].zone === 'shelf' && s.zone === 'shelf') return 0
-      if (mood === 'curious') return crossLevel * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
-      if (mood === 'bored') return crossLevel * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
+      const closenessMult = Math.max(0.35, 1 + tuning.closenessBias * (stopCloseness[i] - 0.5))
+      if (mood === 'curious') return crossLevel * closenessMult * (s.poi && s.poi.kind !== 'rug' ? 5 : s.poi ? 2 : 0.25)
+      if (mood === 'bored') return crossLevel * closenessMult * (wanderStops.includes(i) ? 3.5 : s.poi ? 1.5 : 0.4)
       if (mood === 'tired') return chairStops.includes(i) ? 4 : i === 0 ? 2.5 : s.poi ? 1 : 0.2
-      return crossLevel * (s.poi ? 4 : 0.5)
+      return crossLevel * closenessMult * (s.poi ? 4 : 0.5)
     }
     let pick = rand() * choice.reduce((sum, i) => sum + weight(i), 0)
     return choice.find(i => (pick -= weight(i)) < 0) ?? choice[choice.length - 1] ?? 0
@@ -1121,6 +1159,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let labelOverride: PipMoodId | Pip3DEmotionId | null = null
   let storedFeelings: Feelings | null = null
   let wanderMood: PipMoodId | null = null
+  let bondStage: BondStageIndex = 3
   let speaking = false
   let reducedMotion = false
   const targetProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
@@ -1171,6 +1210,23 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       : storedFeelings !== null
         ? storedFeelings.top
         : TO_3D_EMOTION[defaultEmotion]
+
+  /** Effective bond tuning: stage 3 matches neutral defaults, and negative/sleepy feelings always win. */
+  const activeBondTuning = (): BondBehaviorTuning => {
+    const base = bondBehaviorFor(bondStage, storedFeelings)
+    const em = emotion3dNow()
+    if (em === 'sulky' || em === 'sad' || em === 'sleepy') {
+      return {
+        closenessBias: Math.min(0, base.closenessBias),
+        visitorLookChance: 0,
+        approachDelayScale: Math.max(1.0, base.approachDelayScale),
+        patMoveChance: Math.min(0.25, base.patMoveChance),
+        patHopScale: Math.min(0.85, base.patHopScale),
+        patAttentionSec: Math.min(2.6, base.patAttentionSec),
+      }
+    }
+    return base
+  }
 
   function activeGestureProbs(): Readonly<Record<Pip3DEmotionId, number>> | null {
     if (speaking || (storedFeelings !== null && labelOverride !== null)) return null
@@ -1643,7 +1699,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function update(nowSec: number) {
     if (last < 0) {
       last = nowSec
-      nextAction = nowSec + 2 + rand() * 3
+      nextAction = nowSec + (2 + rand() * 3) * activeBondTuning().approachDelayScale
       blinkAt = nowSec + 1.2 + rand() * 2
       nextGestureAt = nowSec + 4 + gestureRand() * 2
       nextIdleMoveAt = nowSec + 7 + moveRand() * 3
@@ -1677,10 +1733,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (play && play.t0 !== null && nowSec - play.t0 >= play.length) {
       const wasPoi = play.kind !== 'dock'
       play = null
-      headTarget = 0
+      const tuning = activeBondTuning()
+      if (wasPoi && bondRand() < tuning.visitorLookChance) {
+        headTarget = Math.max(-0.7, Math.min(0.7, shortestAngle(viewYaw - heading)))
+        lookUntil = nowSec + 1.4 + bondRand() * 0.8
+      } else {
+        headTarget = 0
+      }
       if (wasPoi) pendingStopMove = true
       // A breather where it played (2.2–3.6 s) before it heads off so PIP still rests a calm share of the time.
-      nextAction = nowSec + 2.2 + rand() * 1.4
+      nextAction = nowSec + (2.2 + rand() * 1.4) * tuning.approachDelayScale
     }
     // Hidden long enough with nobody making it safe: out it comes.
     if (hiding && !antic && nowSec >= hiding.until) unhide(nowSec)
@@ -1809,7 +1871,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (pendingStopMove) {
         pendingStopMove = false
         if (nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC && moveRand() < 0.6) {
-          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { bondStage })
           if (picked) {
             startMove(picked, nowSec, false)
             nextAction = Math.max(nextAction, nowSec + BUDDY_MOVES[picked].duration + 1.8 + rand() * 1.2)
@@ -1818,7 +1880,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       } else if (nowSec >= nextIdleMoveAt && nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC) {
         nextIdleMoveAt = nowSec + 7 + moveRand() * 4
         if (moveRand() < 0.6) {
-          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { bondStage })
           if (picked) {
             startMove(picked, nowSec, false)
             if (routine === 'free') {
@@ -1837,12 +1899,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       // Stay parked in the dock until battery reaches 100%.
       if (!play) play = { kind: 'dock', stop: 0, t0: nowSec, length: Infinity, done: new Set() }
     } else if (idle && nowSec >= nextAction) {
+      const tuning = activeBondTuning()
       if (rand() < 0.85) planTrip()
       else {
-        headTarget = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.3)
+        headTarget =
+          bondRand() < tuning.visitorLookChance
+            ? Math.max(-0.7, Math.min(0.7, shortestAngle(viewYaw - heading)))
+            : (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.3)
         lookUntil = nowSec + 1.2 + rand() * 1.4
       }
-      nextAction = nowSec + 2 + rand() * 2
+      nextAction = nowSec + (2 + rand() * 2) * tuning.approachDelayScale
     }
     if (!leg && !activeMove && trip.length) startLeg(nowSec)
     if (routine === 'sleep' && at === 0 && !leg && !antic) {
@@ -2363,19 +2429,22 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       trip = []
     }
     if (kind === 'click') {
+      const tuning = activeBondTuning()
+      attentionUntil = Math.max(attentionUntil, nowSec + tuning.patAttentionSec)
+      nextAction = Math.max(nextAction, attentionUntil)
       if (!jumping && !airMove) {
-        if (!reducedMotion && moveRand() < 0.5) {
-          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { upbeatOnly: true })
+        if (!reducedMotion && moveRand() < tuning.patMoveChance) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { upbeatOnly: true, bondStage })
           if (picked) {
             startMove(picked, nowSec, true)
             attentionUntil = Math.max(attentionUntil, nowSec + BUDDY_MOVES[picked].duration + 0.4)
             nextAction = Math.max(nextAction, attentionUntil)
           } else {
-            hopScale = 1
+            hopScale = tuning.patHopScale
             hopStart = nowSec
           }
         } else {
-          hopScale = 1
+          hopScale = tuning.patHopScale
           hopStart = nowSec
         }
       }
@@ -4218,6 +4287,36 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     musicPlaying = playing
   }
 
+  function setBondStage(stage: BondStageIndex) {
+    bondStage = stage
+  }
+
+  function greetReturn(stance: BondReturnStance, nowSec: number) {
+    if (reducedMotion || routine === 'sleep' || routine === 'away' || antic || propPlay) return
+    if (stance === 'cool') {
+      // Left sulking: stay briefly cool and glance aside, then naturally relent.
+      poutUntil = nowSec + 3.2
+      attentionUntil = Math.max(attentionUntil, nowSec + 3.2)
+      nextAction = Math.max(nextAction, attentionUntil)
+      if (at !== 0) attentionYaw = viewYaw + 0.9
+      return
+    }
+    if (stance === 'eager') {
+      // Left happy: hop warmly and run up toward a near-visitor stop when free to stroll.
+      if (!isChargingDocked() && leg?.phase !== 'air' && leg?.phase !== 'land') {
+        hopScale = 1.15
+        hopStart = nowSec
+      }
+      if (routine === 'free' && !mustChargeFull && !leg && !oops && !hiding && at !== frontGreetingStop) {
+        play = null
+        planTrip(frontGreetingStop)
+      }
+      return
+    }
+    // Warm return: gentle wave.
+    if (nowSec - waveStart > WAVE + 1) waveStart = nowSec
+  }
+
   const nowSecStartled = () => last >= 0 && last < startleUntil
 
   rest()
@@ -4235,6 +4334,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     setSpeaking,
     setReducedMotion,
     setMusicPlaying,
+    setBondStage,
+    greetReturn,
     gesture: () => gesture?.kind ?? null,
     perform,
     move: () => activeMove?.id ?? null,

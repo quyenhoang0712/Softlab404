@@ -1,4 +1,5 @@
 import type { Pip3DEmotionId, PipMoodId } from '../pip/autonomy/emotionEngine'
+import { bondMoveMultiplier, type BondStageIndex } from '../pip/bond'
 import { FEELING_EMOTIONS, type Feelings } from '../pip/feelings/feelingsModel'
 import { MIN_FEELING_PROB, POSTURE_TAU, SHARPEN_POWER, TO_3D_EMOTION } from './buddyFeelings'
 
@@ -1502,9 +1503,10 @@ export function pickFeelingMove(
   recent: readonly BuddyMoveId[],
   canRun: (spec: BuddyMoveSpec) => boolean,
   rand: () => number,
-  options?: { upbeatOnly?: boolean },
+  options?: { upbeatOnly?: boolean; bondStage?: BondStageIndex },
 ): BuddyMoveId | null {
   const upbeatOnly = options?.upbeatOnly ?? false
+  const bondStage = options?.bondStage
   let sum = 0
   for (let i = 0; i < BUDDY_MOVE_IDS.length; i++) {
     const id = BUDDY_MOVE_IDS[i]
@@ -1524,6 +1526,10 @@ export function pickFeelingMove(
     }
     // For friendly clicks when PIP feels sad/sulky/sleepy, keep upbeat moves gently eligible.
     if (upbeatOnly && score <= 0) score = spec.id === 'clap' || spec.id === 'wiggle' ? 0.2 : 0.08
+    // Friendship nudges polite vs silly moves only on top of what the current feeling already allows.
+    if (bondStage !== undefined && score > 0) {
+      score *= bondMoveMultiplier(id, bondStage)
+    }
     moveWeightScratch[i] = score
     sum += score
   }

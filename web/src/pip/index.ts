@@ -97,6 +97,33 @@ export { getPipPresence, pipActsAlone, pipMayTalk, rousePip, watchPipPresence, t
 export { PipIdleBudget } from './autonomy/idleBudget'
 export { PipInternalStateController, DEFAULT_INTERNAL_STATE, recoverOfflineEnergy } from './autonomy/internalState'
 export { PipLongTermMemory, PIP_MEMORY_SCHEMA_VERSION } from './autonomy/memory'
+export {
+  BOND_EVENT_KINDS,
+  BOND_MOMENT_KINDS,
+  BOND_STAGES,
+  MOMENT_LABELS,
+  RETURN_GREETING_BANK,
+  STAGE_CELEBRATION_LINES,
+  bondBehaviorFor,
+  bondMoveMultiplier,
+  createPipBondStore,
+  effectiveStage,
+  feelingsOverrideBond,
+  formatBondLines,
+  getPipBond,
+  pipBondStore,
+  stageForValue,
+  stageInfoFor,
+  watchPipBond,
+  type BondEventKind,
+  type BondMoment,
+  type BondMomentKind,
+  type BondStageIndex,
+  type BondStageInfo,
+  type PipBondState,
+  type PipBondStore,
+  type ReturnGreetingChoice,
+} from './bond'
 export { PIP_EXPRESSIONS, PIP_EXPRESSION_IDS, applyExpressionOverlay } from './animation/expressions'
 export {
   ROOM_TOUR,

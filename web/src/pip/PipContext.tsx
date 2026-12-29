@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -14,7 +15,10 @@ import type { AutonomousDecisionRecord, AutonomousGoalId } from './autonomy/deci
 import type { PipMoodState } from './autonomy/emotionEngine'
 import type { PipInternalState } from './autonomy/internalState'
 import type { PipLongTermMemoryState } from './autonomy/memory'
+import { feelingsOverrideBond } from './bond/bondBehavior'
+import type { PipBondState } from './bond/bondModel'
 import type { PipSpeechBubble } from './FloatingDialogue'
+import { getPipPresence, pipMayTalk } from './presence'
 import type { CommandOutcome } from './intro/pipIntro'
 import { createPipEngines } from './provider/engines'
 import { usePipRefs, type PipCommandRunner } from './provider/refs'
@@ -65,6 +69,7 @@ export interface PipContextValue {
   lastDecision: AutonomousDecisionRecord | null
   decisionHistory: AutonomousDecisionRecord[]
   longTermMemory: PipLongTermMemoryState
+  bond: Readonly<PipBondState>
   snapshot: PipModelSnapshot
   activeSuggestion: PipCommandPrediction | null
   speechBubble: PipSpeechBubble | null
@@ -144,7 +149,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const refs = usePipRefs()
 
   const {
-    snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   } = usePipLearning(engines, dialogue)
   const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
@@ -184,6 +189,47 @@ export function PipProvider({ children }: { children: ReactNode }) {
     interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot,
   })
 
+  // Quiet-moment 2D return greeting (once per visit) and one-time stage celebration.
+  // Never speaks over the intro, another bubble, active typing, Room 01, or a sleeping/muted/hidden PIP.
+  const hasPendingReturn = engines.bond.hasPendingReturnGreeting()
+  const pendingCelebrationStage = engines.bond.peekPendingCelebration()
+  useEffect(() => {
+    if (!visible || asleep || muted || paused || introBubble !== null || speechBubble !== null) return
+    if (!hasPendingReturn && pendingCelebrationStage === null) return
+
+    const delayMs = hasPendingReturn ? 1200 : 1800
+    const timer = window.setTimeout(() => {
+      const now = Date.now()
+      if (refs.introActive.current || refs.roomOnline.current || !pipMayTalk(getPipPresence())) return
+      if (now - refs.lastKeystrokeMs.current < 4_000) return
+
+      if (engines.bond.hasPendingReturnGreeting()) {
+        const greeting = engines.bond.consumePendingReturnGreeting(interfaceLang, now)
+        if (!greeting) return
+        setExpression(greeting.stance === 'cool' ? 'annoyed' : greeting.stance === 'eager' ? 'excited' : 'happy')
+        playAnimation(greeting.stance === 'cool' ? 'head_tilt' : 'greeting')
+        refs.speechId.current += 1
+        const bubble: PipSpeechBubble = { id: refs.speechId.current, text: greeting.text, autoDismissMs: 5200 }
+        setSpeechBubble(prev => (prev ? prev : bubble))
+        return
+      }
+
+      if (engines.bond.peekPendingCelebration() !== null && !feelingsOverrideBond(engines.emotion.getState().feelings)) {
+        const cel = engines.bond.consumePendingCelebration(interfaceLang)
+        if (!cel) return
+        setExpression('excited')
+        playAnimation('celebration')
+        refs.speechId.current += 1
+        const bubble: PipSpeechBubble = { id: refs.speechId.current, text: cel.text, autoDismissMs: 5600 }
+        setSpeechBubble(prev => (prev ? prev : bubble))
+      }
+    }, delayMs)
+    return () => window.clearTimeout(timer)
+  }, [
+    visible, asleep, muted, paused, introBubble, speechBubble, hasPendingReturn, pendingCelebrationStage,
+    interfaceLang, engines, refs, setExpression, playAnimation, setSpeechBubble,
+  ])
+
   const value = useMemo<PipContextValue>(
     () => ({
       visible,
@@ -206,6 +252,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       lastDecision,
       decisionHistory,
       longTermMemory,
+      bond,
       snapshot,
       activeSuggestion,
       setMuted,
@@ -277,6 +324,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
       lastDecision,
       decisionHistory,
       longTermMemory,
+      bond,
       snapshot,
       activeSuggestion,
       muted, introBubble, speechBubble,
