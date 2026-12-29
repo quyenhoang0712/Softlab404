@@ -12,6 +12,12 @@ export interface PipAnimationMachineSnapshot {
   pose: PipPose
 }
 
+/** Shifts `angle` by whole 360° turns so it stays within 180° of `target` instead of unwinding through the spring. */
+function nearestEquivalentAngle(angle: number, target: number): number {
+  const delta = ((angle - target + 180) % 360 + 360) % 360 - 180
+  return target + delta
+}
+
 /**
  * Spring-driven animation state machine for PIP.
  * Decoupled from ML logic: accepts commands (play, setGaze, setReducedMotion, setPaused)
@@ -77,6 +83,8 @@ export class PipAnimationStateMachine {
   play(animation: PipAnimationId, forceRestart = true): void {
     if (!PIP_ANIMATIONS[animation]) return
     if (this.current === animation && !forceRestart) return
+    // Wrap any accumulated full turns before starting a new animation so the spring takes the short arc.
+    this.springs.bodyRotate.value = nearestEquivalentAngle(this.springs.bodyRotate.value, 0)
     this.current = animation
     this.elapsedSec = 0
   }
@@ -94,6 +102,8 @@ export class PipAnimationStateMachine {
 
     // Auto-transition finite animations
     if (!spec.loop && this.elapsedSec >= spec.durationSec) {
+      // Collapse completed 360° turns to their equivalent neutral angle so the next state does not unwind.
+      this.springs.bodyRotate.value = nearestEquivalentAngle(this.springs.bodyRotate.value, 0)
       this.current = spec.nextState ?? 'idle'
       this.elapsedSec = 0
     }
@@ -137,7 +147,14 @@ export class PipAnimationStateMachine {
         continue
       }
       const config = this.springConfigForKey(key)
-      const stepped = stepSpring(this.springs[key], targetPose[key], dt, config)
+      const springState =
+        key === 'bodyRotate'
+          ? {
+              value: nearestEquivalentAngle(this.springs.bodyRotate.value, targetPose.bodyRotate),
+              velocity: this.springs.bodyRotate.velocity,
+            }
+          : this.springs[key]
+      const stepped = stepSpring(springState, targetPose[key], dt, config)
       this.springs[key] = stepped
       nextPose[key] = stepped.value
     }
