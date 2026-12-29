@@ -47,6 +47,7 @@ export const commands = [
   entry('tutor', 'tutor progress', 'progress', 'Xem tiến độ', 'View progress'),
   entry('tutor', 'tutor skills', 'skills', 'Xem kỹ năng', 'View skills'),
   entry('interact', 'interact feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
+  entry('interact', 'interact us', 'us', 'Tình bạn giữa bạn và PIP', 'Your friendship with PIP'),
   entry('interact', 'interact home', 'home', 'Về nóc Terminal', 'Return home'),
   entry('interact', 'interact explore', 'explore', 'Đi khám phá', 'Explore'),
   entry('interact', 'interact follow', 'follow', 'Bật/tắt đi theo', 'Toggle follow mode'),
@@ -85,6 +86,8 @@ const gameCmd = paths.get('game')!
 for (const alias of ['rps', 'oan tu ti', 'oẳn tù tì', 'interact rps', 'interact oan tu ti', 'interact oẳn tù tì']) paths.set(alias, gameCmd)
 const readCmd = paths.get('read')!
 for (const alias of ['doc', 'đọc', 'interact doc', 'interact đọc']) paths.set(alias, readCmd)
+const bondCmd = paths.get('us')!
+for (const alias of ['bond', 'ban be', 'bạn bè', 'interact bond', 'interact ban be', 'interact bạn bè']) paths.set(alias, bondCmd)
 
 const longestPath = Math.max(...[...paths.keys()].map(path => path.split(' ').length))
 
@@ -103,7 +106,7 @@ const UNFELT_GROUPS = new Set(['settings', 'ml', 'dev'])
 export function isUnfeltPipCommand(rawCommand: string): boolean {
   const [name, ...words] = rawCommand.trim().toLowerCase().split(/\s+/)
   const command = resolvePipPath(words)?.command
-  return name === 'pip' && (command?.action === 'feel' || UNFELT_GROUPS.has(command?.group ?? words[0]))
+  return name === 'pip' && (command?.action === 'feel' || command?.action === 'us' || UNFELT_GROUPS.has(command?.group ?? words[0]))
 }
 
 export const PIP_SUBCOMMANDS = [...new Set(['help', ...groups.map(g => g.name), ...paths.keys(), 'auto on', 'auto off'])]

@@ -4,6 +4,7 @@ import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue, VoiceCategory } from '../autonomy/dialogue'
 import { isUnfeltPipCommand } from '../commands/registry'
 import type { PipMoodState } from '../autonomy/emotionEngine'
+import type { BondEventKind } from '../bond/bondModel'
 import type { Feelings } from '../feelings/feelingsModel'
 import { isPositiveTone, toneFor } from '../feelings/voice'
 import type { CommandOutcome } from '../intro/pipIntro'
@@ -43,6 +44,23 @@ interface BridgeDeps {
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; animation?: PipAnimationId }) => void
   persistModel: () => void
+}
+
+/** Maps small-talk feeling kinds onto their corresponding bond event kind (omitting goodbye). */
+function toSmallTalkBondEvent(kind: string | null | undefined): BondEventKind | null {
+  switch (kind) {
+    case 'say_greeting':
+    case 'say_how_are_you':
+    case 'say_thanks':
+    case 'say_praise':
+    case 'say_love':
+    case 'say_laugh':
+    case 'say_sorry':
+    case 'say_insult':
+      return kind
+    default:
+      return null
+  }
 }
 
 /** The Terminal's side of PIP: typing, results, suggestions it accepts or dismisses, and the runner PIP types into. */
@@ -108,6 +126,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (!kind) return null
       const now = Date.now()
       refs.lastActivityMs.current = now
+      const bondKind = toSmallTalkBondEvent(kind)
+      if (bondKind) engines.bond.recordEvent(bondKind, now)
       const nextMood = engines.emotion.recordActivity(
         { kind, detail: rawInput ?? topic, nowMs: now },
         engines.internal.getState(),
@@ -150,6 +170,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           engines.internal.getState(),
         )
       } else if (smallTalkKind) {
+        const bondKind = toSmallTalkBondEvent(smallTalkKind)
+        if (bondKind) engines.bond.recordEvent(bondKind, now)
         currentMood = engines.emotion.recordActivity(
           { kind: smallTalkKind, detail: rawCmd, nowMs: now },
           engines.internal.getState(),
@@ -162,6 +184,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           nextInternal,
         )
       } else {
+        if (!wasError) engines.bond.recordEvent('command_ok', now)
         const nextInternal = engines.internal.onInteraction(wasError ? 'command_err' : 'command_ok')
         currentMood = engines.emotion.recordActivity(
           { kind: wasError ? 'command_err' : 'command_ok', detail: rawCmd, nowMs: now },
@@ -177,6 +200,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (!visible || asleep || visitorAsleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (obs.lessonCompleted) {
         setExpression('smug')
+        engines.bond.recordEvent('lesson_pass', now)
         const afterLesson = engines.internal.onInteraction('lesson_pass')
         engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterLesson)
         moveToAndSpeak(
@@ -272,6 +296,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
     const now = Date.now()
     const model = engines.model
     model.recordSuggestionOutcome(true, now)
+    engines.bond.recordEvent('suggestion_accept', now)
     const next = engines.internal.onInteraction('command_ok')
     engines.emotion.recordActivity({ kind: 'suggestion_accept', detail: command, nowMs: now }, next)
     setActiveSuggestion(null)

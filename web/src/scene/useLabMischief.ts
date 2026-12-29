@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, takeMoveWish, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
+import { attachRoom, reportMischief, takeMoveWish, type BondReturnStance, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
 import { getPipMood } from '../pip/moodBridge'
 import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, MOVE_STOP, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
@@ -174,8 +174,9 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     hide: (PipHideKind | undefined)[]
     prop: PropRequest[]
     move: BuddyMoveId[]
+    greet: BondReturnStance[]
   }>({
-    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [], move: [],
+    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [], move: [], greet: [],
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
@@ -211,6 +212,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     hide: (spot?: PipHideKind) => { outbox.current.hide.push(spot); invalidate() },
     prop: (kind, source = 'trigger') => { outbox.current.prop.push({ kind, source }); invalidate() },
     move: (id: BuddyMoveId) => { outbox.current.move.push(id); invalidate() },
+    greet: (stance: BondReturnStance) => { outbox.current.greet.push(stance); invalidate() },
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
@@ -250,6 +252,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
       outbox.current.hide.length = 0
       outbox.current.prop.length = 0
       outbox.current.move.length = 0
+      outbox.current.greet.length = 0
       s.previous = buddy.standingAt()
       if (knocks.down().length === 0) return false
       knocks.update(pipNow(), true)
@@ -310,6 +313,9 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     if (outbox.current.wake) {
       outbox.current.wake = 0
       buddy.wake(now)
+    }
+    for (const stance of outbox.current.greet.splice(0)) {
+      buddy.greetReturn(stance, now)
     }
     const standing = buddy.standingAt()
     const currentMood = getPipMood().mood

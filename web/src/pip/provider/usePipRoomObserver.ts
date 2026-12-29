@@ -54,6 +54,7 @@ export function usePipRoomObserver(
           refs.roomOnline.current = true
           if (!visitorAsleep) {
             refs.lastActivityMs.current = event.timestamp
+            engines.bond.recordEvent('room_enter', event.timestamp)
             const next = engines.internal.onInteraction('room_enter')
             engines.emotion.recordActivity({ kind: 'room_enter', nowMs: event.timestamp }, next)
             moodUpdated = true
@@ -81,6 +82,7 @@ export function usePipRoomObserver(
           mem.recordRoom01WorkspaceOpen(p.workspace, event.timestamp)
           if (!visitorAsleep) {
             refs.lastActivityMs.current = event.timestamp
+            engines.bond.recordEvent('workspace_open', event.timestamp)
             const next = engines.internal.onInteraction(prevVisits >= 2 ? 'workspace_repeat' : 'workspace_new')
             engines.emotion.recordActivity({ kind: 'workspace_open', detail: p.workspace, nowMs: event.timestamp }, next)
             moodUpdated = true
@@ -126,6 +128,7 @@ export function usePipRoomObserver(
         case 'room.music.started': {
           if (!visitorAsleep) {
             refs.lastActivityMs.current = event.timestamp
+            engines.bond.recordEvent('music_play', event.timestamp)
             engines.emotion.recordActivity({ kind: 'music_play', nowMs: event.timestamp }, engines.internal.getState())
             moodUpdated = true
           }
@@ -165,6 +168,7 @@ export function usePipRoomObserver(
           if (!visitorAsleep) {
             refs.lastActivityMs.current = event.timestamp
             if (p.reason === 'released' || p.durationMs >= 150) {
+              engines.bond.recordEvent('gesture_ok', event.timestamp)
               const next = engines.internal.onInteraction('gesture_ok')
               engines.emotion.recordActivity({ kind: 'gesture_ok', detail: p.gestureId, nowMs: event.timestamp }, next)
               moodUpdated = true
@@ -196,6 +200,7 @@ export function usePipRoomObserver(
         schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'righted') {
+        engines.bond.recordEvent('mischief_righted', now)
         const next = engines.internal.onInteraction('mischief_righted')
         engines.emotion.recordActivity({ kind: 'mischief_righted', detail: event.item, nowMs: now }, next)
         schedulePersist()
@@ -219,11 +224,13 @@ export function usePipRoomObserver(
         schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'found') {
+        engines.bond.recordEvent('found_hiding', now)
         const next = engines.internal.onInteraction('click')
         engines.emotion.recordActivity({ kind: 'found_hiding', detail: event.spot, nowMs: now }, next)
         schedulePersist()
         syncSnapshot()
       } else if (event.kind === 'prop') {
+        engines.bond.recordEvent('prop_play', now)
         const next = engines.internal.onInteraction(event.prop === 'lamp' ? 'nap_rest' : 'click')
         engines.emotion.recordActivity({ kind: 'prop_play', detail: event.prop, nowMs: now }, next)
         schedulePersist()

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/decisionEngine'
 import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
+import type { LegacyBondInput } from '../bond/bondModel'
 import { isMoodVisiblyUnchanged, publishPipBattery, publishPipMood, publishPipRoomVisits, registerPipMoodRefresh } from '../moodBridge'
 import { getPipPresence, watchPipPresence } from '../presence'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
@@ -12,6 +13,7 @@ import type { PipEngines } from './engines'
 
 /** What PIP has learned, mirrored into React state: the bandit's snapshot, its mood, memory and decisions, saved on change. */
 export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
+  const bond = useSyncExternalStore(engines.bond.subscribe, engines.bond.getState, engines.bond.getState)
   const [internalState, setInternalState] = useState<PipInternalState>(() => engines.internal.getState())
   const [mood, setMood] = useState<PipMoodState>(() => engines.emotion.getState())
   const [charging, setCharging] = useState(false)
@@ -42,6 +44,10 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const storage = engines.storage
     const nextInternal = engines.internal.getState()
     const nextMood = engines.emotion.getState()
+    const top3d = nextMood.emotion3d?.emotion
+    if (top3d && top3d !== engines.bond.getState().currentEndingFeeling) {
+      engines.bond.syncEndingFeeling(top3d)
+    }
     const isCharging = chargingRef.current && nextInternal.energy < 1
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))
     setInternalState(nextInternal)
@@ -119,6 +125,11 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     syncSnapshot()
   }, [syncSnapshot, engines])
 
+  // Keep the emotion network's familiarity input fed from long-term friendship [0, 1].
+  useEffect(() => {
+    engines.emotion.setFriendshipFamiliarity(bond.friendship)
+  }, [engines, bond.friendship])
+
   // Leaving (the tab hidden or closed) saves the battery and the time; coming back recovers energy
   // and evaluates feelings at the present time before anything is published or spoken.
   const leftAtRef = useRef(0)
@@ -129,6 +140,8 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       })
       leftAtRef.current = 0
     }
+    engines.bond.startOrResumeVisit(now)
+    engines.emotion.setFriendshipFamiliarity(engines.bond.getState().friendship)
     engines.emotion.evaluate(engines.internal.getState(), { nowMs: now })
     syncSnapshot()
   }, [engines, syncSnapshot])
@@ -143,7 +156,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       if (nextAsleep === prevAsleep) return
       prevAsleep = nextAsleep
       engines.emotion.setSleeping(nextAsleep)
-      engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now() })
+      engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now(), force: true })
       syncSnapshot()
     })
   }, [engines, syncSnapshot])
@@ -156,6 +169,8 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       const now = Date.now()
       if (document.hidden) {
         leftAtRef.current = now
+        const top3d = engines.emotion.getState().emotion3d?.emotion
+        if (top3d) engines.bond.syncEndingFeeling(top3d, now)
         save()
       } else {
         refreshForNow(now)
@@ -169,7 +184,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
       window.clearInterval(id)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [persistModel, refreshForNow])
+  }, [engines, persistModel, refreshForNow])
 
   // Hydrate persisted ML + Tutor BKT + Long-Term Memory (non-destructive migration)
   useEffect(() => {
@@ -187,8 +202,8 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
         const early = engines.emotion.consumeEarlyActivities()
         let restoredFeelings = false
         if (getPipPresence().asleep) engines.emotion.setSleeping(true)
+        const now = Date.now()
         if (saved) {
-          const now = Date.now()
           model.importState(saved)
           if ('tutorState' in saved && saved.tutorState) {
             tutor.importState(saved.tutorState as SerializedTutorState)
@@ -199,13 +214,36 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
           if ('longTermMemory' in saved && saved.longTermMemory) {
             memory.importState(saved.longTermMemory)
             const restored = memory.getState()
+            const legacyInput: LegacyBondInput = {
+              interactionPatterns: restored.interactionPatterns,
+              teachingHistory: restored.teachingHistory,
+              voluntaryFeedback: restored.voluntaryFeedback,
+              room01: restored.room01,
+              internalState: restored.internalState,
+              lastInteractionMs: restored.lastInteractionMs,
+              completedLessonsCount: tutor.getCompletedLessonIds().length,
+              sampleCount: model.getSnapshot(now, storage.backend).sampleCount,
+            }
+            const migrated = engines.bond.migrateLegacyIfNew(legacyInput, now)
+            if (!migrated) engines.bond.startOrResumeVisit(now)
+            engines.emotion.setFriendshipFamiliarity(engines.bond.getState().friendship)
             const recoveredEnergy = recoverOfflineEnergy(restored.internalState.energy, restored.energyAtMs, now)
             engines.internal.importState({ ...restored.internalState, energy: recoveredEnergy })
             const cleanedInternal = engines.internal.getState()
             engines.emotion.applyHistoryContext({ ...restored, internalState: cleanedInternal }, now)
             dialogue?.hydrateFromMemory(restored, now)
-          } else if (restoredFeelings || getPipPresence().asleep) {
-            engines.emotion.evaluate(engines.internal.getState(), { nowMs: now })
+          } else {
+            const sampleCount = model.getSnapshot(now, storage.backend).sampleCount
+            const completedLessonsCount = tutor.getCompletedLessonIds().length
+            const migrated =
+              sampleCount > 0 || completedLessonsCount > 0
+                ? engines.bond.migrateLegacyIfNew({ sampleCount, completedLessonsCount }, now)
+                : false
+            if (!migrated) engines.bond.startOrResumeVisit(now)
+            engines.emotion.setFriendshipFamiliarity(engines.bond.getState().friendship)
+            if (restoredFeelings || getPipPresence().asleep) {
+              engines.emotion.evaluate(engines.internal.getState(), { nowMs: now })
+            }
           }
           // Restore saved feelings first, then replay anything felt before storage finished loading.
           if (restoredFeelings && early.length > 0) {
@@ -214,8 +252,12 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
               engines.emotion.recordActivity(sig, cleanedInternal)
             }
           }
-        } else if (getPipPresence().asleep) {
-          engines.emotion.evaluate(engines.internal.getState(), { nowMs: Date.now() })
+        } else {
+          engines.bond.startOrResumeVisit(now)
+          engines.emotion.setFriendshipFamiliarity(engines.bond.getState().friendship)
+          if (getPipPresence().asleep) {
+            engines.emotion.evaluate(engines.internal.getState(), { nowMs: now })
+          }
         }
         if (savePendingRef.current) persistModel()
         else syncSnapshot()
@@ -226,7 +268,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   }, [syncSnapshot, persistModel, engines, dialogue])
 
   return {
-    snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
+    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
     statusNote, flashNote, syncSnapshot, persistModel,
   }
 }

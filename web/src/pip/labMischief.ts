@@ -42,6 +42,9 @@ export type MischiefEvent =
   /** Dedicated interaction with a room prop (turntable, speakers, lamp, plant, porsche, guitar). */
   | { kind: 'prop'; prop: PipPropKind; source: 'command' | 'stroll' | 'trigger' }
 
+/** Physical stance for a 3D PIP return greeting: cool after a sulk, eager after a happy visit. */
+export type BondReturnStance = 'cool' | 'eager' | 'warm'
+
 interface RoomEnd {
   knock: (item?: MischiefItem) => void
   right: (item?: MischiefItem) => void
@@ -50,6 +53,7 @@ interface RoomEnd {
   hide?: (spot?: PipHideKind) => void
   prop?: (kind: PipPropKind, source?: 'command' | 'stroll' | 'trigger') => void
   move?: (id: BuddyMoveId) => void
+  greet?: (stance: BondReturnStance) => void
 }
 
 let room: RoomEnd | null = null
@@ -119,6 +123,14 @@ export function requestProp(kind: PipPropKind, source: 'command' | 'stroll' | 't
   if (prefersStill()) return 'still'
   if (!room?.prop) return 'away'
   room.prop(kind, source)
+  return 'queued'
+}
+
+/** Asks 3D PIP to physically greet a returning visitor (eager run-up or cool pout before relenting). */
+export function requestBondGreet(stance: BondReturnStance): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room?.greet) return 'away'
+  room.greet(stance)
   return 'queued'
 }
 

@@ -32,12 +32,13 @@ import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './workspaces/musicEngine'
-import { isKnocked, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import { attachBookRoom, takePendingBookRequest, type BookOpenRequest } from '../../../pip/library/bookChannel'
+import { isKnocked, requestBondGreet, requestMove, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../../pip/labMischief'
 import {
   dialogueHistoryStore,
   faceForTone,
   faceWhileSaying,
+  feelingsOverrideBond,
   getPipMood,
   getPipPresence,
   favoriteWorkspace,
@@ -54,6 +55,7 @@ import {
   pickUnvisitedObject,
   saveIntroduced,
   pipActsAlone,
+  pipBondStore,
   PipDialogue,
   PipIdleBudget,
   pipMayTalk,
@@ -375,6 +377,8 @@ function VisionRoomShell({
   const speakGateRef = useRef(false)
   speakGateRef.current = inRoom && ready && !failed
   const tourActiveRef = useRef(false)
+  const pipSpeechActiveRef = useRef(false)
+  pipSpeechActiveRef.current = pipSpeech !== null
   /** Whether PIP may do something nobody asked for now: the room is in view, the visitor is not typing, and PIP is free to. */
   const canPipAct = useCallback(() => {
     const now = Date.now()
@@ -560,9 +564,28 @@ function VisionRoomShell({
     // Waiting for the room to load is not sitting still.
     lastUserActionAtRef.current = Date.now()
     const timer = window.setTimeout(() => {
-      if (!canPipSpeakFreely() || !pipDialogueRef.current) return
+      if (!canPipSpeakFreely() || !pipDialogueRef.current || pipSpeechActiveRef.current) return
       greetedRoomRef.current = true
       const now = Date.now()
+      // Returning visitor after >= 30 min away: one tailored opening line from bond memory.
+      if (pipBondStore.hasPendingReturnGreeting()) {
+        const greeting = pipBondStore.consumePendingReturnGreeting(lang, now)
+        if (greeting) {
+          requestBondGreet(greeting.stance)
+          const said = emitPipSequence(
+            {
+              lineId: greeting.lineId,
+              mood: greeting.mood,
+              tone: greeting.stance === 'cool' ? 'huffy' : greeting.stance === 'eager' ? 'hyped' : 'warm',
+              style: greeting.style,
+              lines: [greeting.text],
+            },
+            { urgent: true },
+          )
+          if (said) playPipEmotionSound(greeting.mood)
+          return
+        }
+      }
       const feelings = getPipMood().feelings
       const tone = feelings ? toneFor(feelings).tone : 'warm'
       const late = isLateNightHour(now)
@@ -686,9 +709,29 @@ function VisionRoomShell({
       }
       // Back at the tab: someone is there again.
       lastUserActionAtRef.current = Date.now()
-      if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current) {
+      if (hiddenAt > 0 && Date.now() - hiddenAt >= 180_000 && canPipSpeakFreely() && pipDialogueRef.current && !pipSpeechActiveRef.current) {
         const now = Date.now()
         const feelings = refreshPipMood(now).feelings
+        pipBondStore.startOrResumeVisit(now)
+        if (pipBondStore.hasPendingReturnGreeting()) {
+          const greeting = pipBondStore.consumePendingReturnGreeting(lang, now)
+          if (greeting) {
+            requestBondGreet(greeting.stance)
+            const said = emitPipSequence(
+              {
+                lineId: greeting.lineId,
+                mood: greeting.mood,
+                tone: greeting.stance === 'cool' ? 'huffy' : greeting.stance === 'eager' ? 'hyped' : 'warm',
+                style: greeting.style,
+                lines: [greeting.text],
+              },
+              { urgent: true },
+            )
+            if (said) playPipEmotionSound(greeting.mood)
+            hiddenAt = 0
+            return
+          }
+        }
         const tone = feelings ? toneFor(feelings).tone : 'warm'
         const seq = isLateNightHour(now) && (isPositiveTone(tone) || tone === 'drowsy')
           ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
@@ -700,6 +743,38 @@ function VisionRoomShell({
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [canPipSpeakFreely, emitPipSequence, lang])
+
+  // One-time friendship stage celebration in 3D Room 01, waiting for a quiet moment.
+  const speechClear = pipSpeech === null
+  useEffect(() => {
+    if (!ready || !visible || failed || !speechClear) return
+    let timer: number | null = null
+    const scheduleCheck = () => {
+      if (timer !== null || pipBondStore.peekPendingCelebration() === null) return
+      timer = window.setTimeout(() => {
+        timer = null
+        if (pipBondStore.peekPendingCelebration() === null) return
+        if (!canPipSpeakFreely() || pipSpeechActiveRef.current) return
+        if (feelingsOverrideBond(getPipMood().feelings)) return
+        const cel = pipBondStore.consumePendingCelebration(lang)
+        if (!cel) return
+        const said = emitPipSequence(
+          { lineId: `bond_stage_${cel.stage}`, mood: 'excited', tone: 'hyped', style: 'brag', lines: [cel.text] },
+          { urgent: true },
+        )
+        if (said) {
+          playPipEmotionSound('excited')
+          requestMove('victory')
+        }
+      }, 2400)
+    }
+    scheduleCheck()
+    const unsub = pipBondStore.subscribe(scheduleCheck)
+    return () => {
+      unsub()
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [ready, visible, failed, speechClear, lang, canPipSpeakFreely, emitPipSequence])
 
   // Gentle idle / late-night check when user sits still in the 3D room
   useEffect(() => {

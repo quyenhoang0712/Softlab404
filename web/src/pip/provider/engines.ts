@@ -3,6 +3,7 @@ import { PipAutonomousDecisionEngine } from '../autonomy/decisionEngine'
 import { PipEmotionEngine } from '../autonomy/emotionEngine'
 import { PipInternalStateController } from '../autonomy/internalState'
 import { PipLongTermMemory } from '../autonomy/memory'
+import { pipBondStore, type PipBondStore } from '../bond/bondStore'
 import { PipBanditModel } from '../ml/banditModel'
 import { createPipStorage, type PipModelStorage } from '../ml/storage'
 import { getPipPresence } from '../presence'
@@ -21,6 +22,7 @@ export interface PipEngines {
   readonly internal: PipInternalStateController
   readonly emotion: PipEmotionEngine
   readonly memory: PipLongTermMemory
+  readonly bond: PipBondStore
   readonly decision: PipAutonomousDecisionEngine
   /** prefers-reduced-motion when PIP started. */
   readonly initialReducedMotion: boolean
@@ -43,8 +45,12 @@ export function createPipEngines(): PipEngines {
   const movement = new PipSpatialMovementEngine()
   const planner = new PipLivingBehaviorPlanner()
   const internal = new PipInternalStateController()
-  const emotion = new PipEmotionEngine(Date.now(), { initialSleeping: getPipPresence().asleep })
+  const bond = pipBondStore
+  const emotion = new PipEmotionEngine(Date.now(), {
+    initialSleeping: getPipPresence().asleep,
+    initialFamiliarity: bond.hadPersistedData() ? bond.getState().friendship : undefined,
+  })
   const memory = new PipLongTermMemory(Date.now())
   const decision = new PipAutonomousDecisionEngine()
-  return { storage, model, tutor, machine, movement, planner, internal, emotion, memory, decision, initialReducedMotion }
+  return { storage, model, tutor, machine, movement, planner, internal, emotion, memory, bond, decision, initialReducedMotion }
 }
