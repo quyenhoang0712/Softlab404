@@ -140,7 +140,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
                   {!card && spotifyAsked && (
                     <div className={`turntable-fold${spotifyOpen ? '' : ' is-folded'}`} inert={!spotifyOpen}>
                       <div className="turntable-fold-clip">
-                        <div className="turntable-fold-page"><SpotifyArtist /></div>
+                        <div className="turntable-fold-page"><SpotifyArtist asked /></div>
                       </div>
                     </div>
                   )}

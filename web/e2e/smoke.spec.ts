@@ -182,12 +182,15 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await deck.getByLabel('Artist', { exact: true }).fill('Bonobo')
   await deck.getByLabel('Artist', { exact: true }).press('Enter')
   await expect(deck.locator('.turntable-group-name')).toHaveText(['Bonobo', 'Nujabes'])
-  // Spotify has a card on the left, clear of the panel, asked for only now. It and the music take turns.
+  // Spotify has a card on the left, clear of the panel. Nothing is asked of Spotify until the visitor opens it.
   const card = page.getByRole('complementary', { name: 'Spotify' })
   await expect(card).toContainText('I often listen to this artist while I work.')
   const [left, middle] = [(await card.boundingBox())!, (await deck.boundingBox())!]
   expect(left.x + left.width).toBeLessThan(middle.x)
-  expect(asked).toHaveLength(1)
+  await expect(card.locator('iframe')).toHaveCount(0)
+  expect(asked).toHaveLength(0)
+  await card.getByRole('button', { name: 'Open Spotify' }).click()
+  await expect.poll(() => asked.length).toBe(1)
   const spotify = card.frameLocator('iframe')
   await deck.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(music).toHaveAttribute('aria-pressed', 'true')

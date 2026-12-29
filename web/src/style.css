@@ -2730,6 +2730,13 @@ button:disabled {
   border-radius: 12px;
 }
 
+.spotify-load {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+}
+
 .spotify-card .spotify-frame {
   flex: 0 1 352px;
   min-height: 152px;
