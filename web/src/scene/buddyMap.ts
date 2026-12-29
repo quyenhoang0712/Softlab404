@@ -1,6 +1,6 @@
 import type { V3 } from './geometry'
 import {
-  BOOKCASE, FLOOR_Y, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
+  BOOKCASE, FLOOR_Y, WALL_H, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
   doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, roomFloorCenter, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
 import { shelfLevels } from './library'
@@ -483,6 +483,66 @@ export function isWalkClear(x: number, z: number, zone: BuddyZone, y?: number): 
   const surf = buddySurfaces.find(s => s.name === (zone === 'desk' ? 'cv-desk' : 'lab-bench'))
   if (!surf || !onSurface(surf, x, z, PIP_RADIUS)) return false
   return topObstacles.every(f => gapTo(f, x, z) >= PIP_RADIUS)
+}
+
+/** Vertical headroom (metres above PIP's feet) required for leaps and overhead moves. */
+export const MOVE_HEADROOM = 0.65
+/** Extra horizontal ring checked around PIP when a move needs free space (twirl, backflip, etc.). */
+const MOVE_SPACE_RING = 0.045
+
+/** Bookcase boards (underside heights) so headroom checks catch shelves directly above PIP. */
+const overheadShelves: readonly (Rect & { bottom: number })[] = [
+  ...[0, 2, 3, 4, 5].map(i => ({ ...sideShelfRect, bottom: (shelfLevels[i] - 0.03) * bookcaseScale })),
+  ...[0, 1, 2, 3, 4, 5].map(i => ({ ...backShelfRect, bottom: (shelfLevels[i] - 0.03) * bookcaseScale })),
+]
+
+/** Vertical clearance (metres) from `y` to the lowest shelf or surface directly above PIP at (x, z). */
+export function overheadClearance(x: number, y: number, z: number): number {
+  let ceiling = WALL_H
+  const pad = PIP_RADIUS
+  for (const s of buddySurfaces) {
+    if (s.y <= y + 0.05) continue
+    if (onSurface(s, x, z, -pad)) {
+      ceiling = Math.min(ceiling, s.y - 0.04)
+    }
+  }
+  for (const b of overheadShelves) {
+    if (b.bottom <= y + 0.05) continue
+    if (x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad) {
+      ceiling = Math.min(ceiling, b.bottom)
+    }
+  }
+  return Math.max(0, ceiling - y)
+}
+
+/**
+ * Whether PIP standing at (x, y, z) on `zone` has enough free space and/or overhead headroom
+ * for roomy moves (`backflip`, `jumping_jacks`, `twirl`, `victory`).
+ */
+export function hasMoveRoom(
+  x: number,
+  y: number,
+  z: number,
+  zone: BuddyZone,
+  opts?: {
+    needsSpace?: boolean
+    needsHeadroom?: boolean
+    isWalkClear?: (x: number, z: number, zone: BuddyZone, y?: number) => boolean
+  },
+): boolean {
+  if (opts?.needsHeadroom && overheadClearance(x, y, z) < MOVE_HEADROOM) return false
+  if (opts?.needsSpace) {
+    if (zone === 'shelf') return false
+    const check = opts.isWalkClear ?? isWalkClear
+    if (!check(x, z, zone, y)) return false
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      if (!check(x + Math.cos(a) * MOVE_SPACE_RING, z + Math.sin(a) * MOVE_SPACE_RING, zone, y)) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 /** The floor stops by the chair (in any of its poses): on a stroll there, now and then, PIP takes a nap on it. */

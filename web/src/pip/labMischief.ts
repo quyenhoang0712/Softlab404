@@ -6,6 +6,10 @@
  * command and the toast load it without the room.
  */
 
+import { BUDDY_MOVE_IDS, isBuddyMoveId, type BuddyMoveId } from '../scene/buddyMoves'
+
+export { BUDDY_MOVE_IDS, isBuddyMoveId, type BuddyMoveId }
+
 /** What PIP can knock over: the coffee mug on the CV desk, the roll of Kapton tape on the bench. */
 export type MischiefItem = 'mug' | 'tape'
 
@@ -45,6 +49,7 @@ interface RoomEnd {
   wake: () => void
   hide?: (spot?: PipHideKind) => void
   prop?: (kind: PipPropKind, source?: 'command' | 'stroll' | 'trigger') => void
+  move?: (id: BuddyMoveId) => void
 }
 
 let room: RoomEnd | null = null
@@ -70,6 +75,14 @@ export function requestAntic(kind: PipAntic, untilWoken = false): KnockAnswer {
   if (prefersStill()) return 'still'
   if (!room) return 'away'
   room.antic(kind, untilWoken)
+  return 'queued'
+}
+
+/** Asks 3D PIP to perform a body move now (waits up to 8 s if busy, then is dropped). */
+export function requestMove(id: BuddyMoveId): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room?.move) return 'away'
+  room.move(id)
   return 'queued'
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
+import { attachRoom, reportMischief, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../pip/labMischief'
 import { getPipMood } from '../pip/moodBridge'
 import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from './buddyMap'
 import type { BuddyMode, BuddySeat, DeskBuddy } from './deskBuddy'
@@ -28,11 +28,26 @@ export const PROP_CHANCE = 0.25
 export const ANTIC_COOLDOWN = 150
 export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
+/** How long a requested body move waits while PIP is walking or busy before being dropped (seconds). */
+export const MOVE_REQUEST_TIMEOUT = 8
 /** The desk and the bench stand equally high (metres). */
 const SURFACE_Y = 0.75
 
 interface Pending { item: KnockItem; until: number | null }
 interface PendingAntic { kind: PipAntic; untilWoken: boolean; until: number | null }
+export interface PendingMove { id: BuddyMoveId; until: number }
+
+/** Tries a queued move request each frame; drops it if PIP stays busy past its deadline. */
+export function stepPendingMove(
+  pending: PendingMove | null,
+  now: number,
+  tryPerform: (id: BuddyMoveId, nowSec: number) => boolean,
+): { pending: PendingMove | null; ran: boolean } {
+  if (!pending) return { pending: null, ran: false }
+  if (tryPerform(pending.id, now)) return { pending: null, ran: true }
+  if (now > pending.until) return { pending: null, ran: false }
+  return { pending, ran: false }
+}
 
 export interface MischiefPlan {
   /** The stop PIP stands on, or null between two. */
@@ -156,8 +171,9 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     wake: number
     hide: (PipHideKind | undefined)[]
     prop: PropRequest[]
+    move: BuddyMoveId[]
   }>({
-    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [],
+    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [], move: [],
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
@@ -168,6 +184,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
   const state = useRef({
     pending: null as Pending | null,
     antic: null as PendingAntic | null,
+    pendingMove: null as PendingMove | null,
     previous: buddy.standingAt(),
     lastStroll: -Infinity,
     last: { nap: -Infinity, zap: -Infinity, hide: -Infinity, prop: -Infinity, any: -Infinity },
@@ -191,6 +208,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     wake: () => { outbox.current.wake++; invalidate() },
     hide: (spot?: PipHideKind) => { outbox.current.hide.push(spot); invalidate() },
     prop: (kind, source = 'trigger') => { outbox.current.prop.push({ kind, source }); invalidate() },
+    move: (id: BuddyMoveId) => { outbox.current.move.push(id); invalidate() },
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
@@ -222,12 +240,14 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
       // The reconstruction or reduced motion: everything stands, no plan survives.
       s.pending = null
       s.antic = null
+      s.pendingMove = null
       outbox.current.knock.length = 0
       outbox.current.right.length = 0
       outbox.current.antic.length = 0
       outbox.current.wake = 0
       outbox.current.hide.length = 0
       outbox.current.prop.length = 0
+      outbox.current.move.length = 0
       s.previous = buddy.standingAt()
       if (knocks.down().length === 0) return false
       knocks.update(pipNow(), true)
@@ -271,6 +291,13 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
         s.last.prop = s.last.any = now
         s.lastProp = asked.kind
       }
+    }
+    for (const id of outbox.current.move.splice(0)) {
+      s.pendingMove = { id, until: now + MOVE_REQUEST_TIMEOUT }
+    }
+    if (s.pendingMove) {
+      const nextMove = stepPendingMove(s.pendingMove, now, (id, t) => buddy.perform(id, t))
+      s.pendingMove = nextMove.pending
     }
     if (outbox.current.wake) {
       outbox.current.wake = 0

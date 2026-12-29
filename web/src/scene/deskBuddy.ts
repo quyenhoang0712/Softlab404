@@ -5,9 +5,31 @@ import type { Feelings } from '../pip/feelings/feelingsModel'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
 import {
-  BUDDY_PROPS, hideSpotFor, type BuddyActivity, type BuddyHideKind, type BuddyHideSpot, type BuddyPath, type BuddyPathKind,
+  BUDDY_PROPS, hasMoveRoom, hideSpotFor, type BuddyActivity, type BuddyHideKind, type BuddyHideSpot, type BuddyPath, type BuddyPathKind,
   type BuddyPropKind, type BuddyStop, type BuddyZone,
 } from './buddyMap'
+import {
+  BACKFLIP_LAND_SEC,
+  BACKFLIP_TAKEOFF_SEC,
+  BUDDY_MOVES,
+  MOVE_COOLDOWN_SEC,
+  PLAIN_WALK_STYLE,
+  RECENT_MOVES_LIMIT,
+  blendWalkStyle,
+  cloneWalkStyle,
+  copyWalkStyle,
+  createMovePose,
+  createWalkPose,
+  easeWalkStyle,
+  evaluateWalkPose,
+  fadeMovePose,
+  isBuddyMoveId,
+  normalizeMoveAngles,
+  pickFeelingMove,
+  resetMovePose,
+  type BuddyMoveId,
+  type BuddyMoveSpec,
+} from './buddyMoves'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
 import {
@@ -153,6 +175,10 @@ export interface DeskBuddy {
   setReducedMotion(enabled: boolean): void
   /** Currently playing small feeling gesture, or null. */
   gesture(): BuddyGestureKind | null
+  /** Plays a body move right now if PIP is free (in the dock, only moves that stay inside it). */
+  perform(id: BuddyMoveId, nowSec: number): boolean
+  /** Currently playing body move, or null. */
+  move(): BuddyMoveId | null
   emotion(): PipMoodId
   emotion3d(): Pip3DEmotionId
   /** Syncs PIP's battery (0..1): <20% slows walking, <10% sends PIP back to dock until 100% charged. */
@@ -529,15 +555,23 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   glow.visible = false
   glow.raycast = () => {}
   torso.add(eyeL, eyeR, lidL, lidR, cheekL, cheekR, blushL, blushR, mouth, mouthL, mouthR, antenna, armL, armR, glow)
-  // The feet and everything above them: it lies down (on its side, or its back) as one.
+  // The feet and everything above them: it lies down (on its side, or its back) as one, and
+  // pivots round its middle (y = 33.5 drawn units) for whole-body flips while the shadow stays down
+  // and `frame` keeps its local origin at (0, 0, 0).
   const frame = new T.Group()
   frame.add(footL, footR, torso)
-  root.add(frame)
+  const flipOffset = new T.Group()
+  flipOffset.position.set(0, -33.5, 0)
+  flipOffset.add(frame)
+  const flipPivot = new T.Group()
+  flipPivot.position.set(0, 33.5, 0)
+  flipPivot.add(flipOffset)
+  root.add(flipPivot)
   const named: [T.Object3D, string][] = [
     [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'],
     [lidL, 'lid-l'], [lidR, 'lid-r'], [cheekL, 'cheek-l'], [cheekR, 'cheek-r'],
     [blushL, 'blush-l'], [blushR, 'blush-r'], [mouth, 'mouth'], [mouthL, 'mouth-l'], [mouthR, 'mouth-r'],
-    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
+    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [flipPivot, 'pivot'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
 
@@ -572,8 +606,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   const rand = seeded(seed)
-  // Separate RNG so feeling gestures never disturb walk pace, route choice, or blink cadence.
+  // Separate RNGs so feeling gestures and body moves never disturb walk pace, route choice, or blink cadence.
   const gestureRand = seeded((seed ^ 0x9e3779b9) >>> 0)
+  const moveRand = seeded((seed ^ 0x517cc1b7) >>> 0)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
   const links = stops.map(() => [] as { to: number; kind: BuddyPathKind; cost: number }[])
   for (const { a, b, kind } of paths) {
@@ -858,6 +893,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       nextAction = Infinity
     } else {
       if (stops[at].zone === 'shelf') recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
+      pendingStopMove = at !== 0
       nextAction = Math.max(nextAction, nowSec + 1 + rand() * 2)
     }
   }
@@ -967,6 +1003,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let reducedMotion = false
   const targetProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
   const currentProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
+  const targetWalkStyle = cloneWalkStyle(PLAIN_WALK_STYLE)
+  const currentWalkStyle = cloneWalkStyle(PLAIN_WALK_STYLE)
+  const walkPose = createWalkPose()
   const motionPhases = createMotionPhases()
   let upbeatOn = false
   let blushOn = false
@@ -982,8 +1021,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
   let nextGestureAt = 0
   const gesturePose = createGesturePose()
+  let activeMove: { id: BuddyMoveId; t0: number; duration: number; side: 1 | -1; finishing: boolean; fromClick: boolean } | null = null
+  let lastMoveEndedAt = -Infinity
+  let nextIdleMoveAt = 0
+  let pendingStopMove = false
+  const recentMoves: BuddyMoveId[] = []
+  const movePose = createMovePose()
   const combinedPlay: PlayPose = { ...STILL }
   const labelProbScratch: Record<Pip3DEmotionId, number> = {
+    happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0,
+  }
+  const moveProbScratch: Record<Pip3DEmotionId, number> = {
     happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0,
   }
 
@@ -1025,6 +1073,100 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (gesturePose.headYaw !== 0) headTarget = 0
   }
 
+  function activeMoveProbs(): Readonly<Record<Pip3DEmotionId, number>> {
+    if (storedFeelings !== null && labelOverride === null) return storedFeelings.p
+    moveProbScratch.happy = 0
+    moveProbScratch.sad = 0
+    moveProbScratch.sulky = 0
+    moveProbScratch.excited = 0
+    moveProbScratch.shy = 0
+    moveProbScratch.sleepy = 0
+    if (labelOverride !== null) {
+      moveProbScratch[TO_3D_EMOTION[labelOverride]] = 1
+    } else {
+      // Neutral default before feelings arrive: gentle mix of happy, excited, and calm moves.
+      moveProbScratch.happy = 0.5
+      moveProbScratch.excited = 0.3
+      moveProbScratch.shy = 0.2
+    }
+    return moveProbScratch
+  }
+
+  function zoneNow(): BuddyZone {
+    if (at !== null) return stops[at].zone
+    if (stranded) return stops[stranded[0]].zone
+    return pos.y < 0.3 ? 'floor' : 'desk'
+  }
+
+  function canFitMove(spec: BuddyMoveSpec): boolean {
+    if (at === 0 || tuckAt() > 0.05) return spec.dockSafe
+    if (spec.needsSpace || spec.needsHeadroom) {
+      return hasMoveRoom(pos.x, pos.y, pos.z, zoneNow(), {
+        needsSpace: spec.needsSpace,
+        needsHeadroom: spec.needsHeadroom,
+        isWalkClear,
+      })
+    }
+    return true
+  }
+
+  function isMoveAirborne(nowSec: number): boolean {
+    if (!activeMove) return false
+    if (activeMove.id === 'backflip') {
+      const elapsed = nowSec - activeMove.t0
+      return elapsed >= BACKFLIP_TAKEOFF_SEC && elapsed < BACKFLIP_LAND_SEC
+    }
+    return movePose.lift > 0.002
+  }
+
+  /**
+   * Breaks a running move off. Returns true if PIP is currently airborne (backflip or hop)
+   * and must land first before the interrupting action starts walking away.
+   */
+  function breakMove(nowSec: number): boolean {
+    pendingStopMove = false
+    if (!activeMove) return false
+    if (isMoveAirborne(nowSec)) {
+      activeMove.finishing = true
+      return true
+    }
+    normalizeMoveAngles(movePose)
+    activeMove = null
+    lastMoveEndedAt = nowSec
+    return false
+  }
+
+  function startMove(id: BuddyMoveId, nowSec: number, fromClick = false): boolean {
+    const spec = BUDDY_MOVES[id]
+    clearGesture()
+    activeMove = {
+      id,
+      t0: nowSec,
+      duration: spec.duration,
+      side: moveRand() < 0.5 ? -1 : 1,
+      finishing: false,
+      fromClick,
+    }
+    recentMoves.push(id)
+    if (recentMoves.length > RECENT_MOVES_LIMIT) recentMoves.shift()
+    headTarget = 0
+    lookUntil = 0
+    return true
+  }
+
+  function perform(id: BuddyMoveId, nowSec: number): boolean {
+    if (reducedMotion || !isBuddyMoveId(id)) return false
+    if (routine === 'sleep' || routine === 'away' || dozing !== null) return false
+    if (speaking || leg !== null || trip.length > 0 || antic !== null || oops !== null || hiding !== null || propPlay !== null || activeMove !== null) {
+      return false
+    }
+    if (play !== null && play.kind !== 'dock') return false
+    const spec = BUDDY_MOVES[id]
+    if (!canFitMove(spec)) return false
+    pendingStopMove = false
+    return startMove(id, nowSec, false)
+  }
+
   function applyStillPose() {
     pose({
       nowSec: Math.max(0, last),
@@ -1046,14 +1188,18 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function refreshTargetProfile() {
     if (labelOverride !== null) {
       blendFeelings(labelOverride, targetProfile)
+      blendWalkStyle(labelOverride, targetWalkStyle)
     } else if (storedFeelings !== null) {
       blendFeelings(storedFeelings, targetProfile)
+      blendWalkStyle(storedFeelings, targetWalkStyle)
     } else {
       blendFeelings(defaultEmotion, targetProfile)
+      blendWalkStyle(defaultEmotion, targetWalkStyle)
     }
     // Before the first frame or under reduced motion there is no motion to ease from.
     if (last < 0 || reducedMotion) {
       copyProfile(currentProfile, targetProfile)
+      copyWalkStyle(currentWalkStyle, targetWalkStyle)
       upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
       blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
       upbeatMix = upbeatOn ? 1 : 0
@@ -1192,24 +1338,35 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const emCalm = em ? Math.min(1, p.calm + em.calm) : p.calm
     const emAntenna = (em ? em.antennaBase + (still ? 0 : Math.sin(motionPhases.antenna) * em.antennaAmp) : 0) + reactAntenna
 
-    const rootY = pos.y + hopY + p.lift
+    const walkStyleMix = still || leg?.reverse ? 0 : (1 - tuck)
+    evaluateWalkPose(currentWalkStyle, stepPhase, walkAmount, walkStyleMix, walkPose)
+
+    const rootY = pos.y + hopY + p.lift + walkPose.lift + movePose.lift
     root.position.set(pos.x, rootY, pos.z)
-    root.rotation.y = heading
-    const lift = (phase: number) => Math.max(0, Math.sin(phase)) * 3 * walkAmount
-    footL.position.y = lift(stepPhase) + air * 2
-    footR.position.y = lift(stepPhase + Math.PI) + air * 2
+    root.rotation.y = heading + movePose.bodyYaw
+    flipPivot.rotation.set(movePose.bodyPitch, 0, 0)
+
+    const footLPitch = walkPose.footLPitch + movePose.footLPitch
+    const footRPitch = walkPose.footRPitch + movePose.footRPitch
+    const footLY = Math.max(walkPose.footLY + air * 2 + movePose.footLY, 11 * Math.abs(Math.sin(footLPitch)))
+    const footRY = Math.max(walkPose.footRY + air * 2 + movePose.footRY, 11 * Math.abs(Math.sin(footRPitch)))
+    footL.position.set(-13.5 + movePose.footLX, Math.max(0, footLY), 2 + walkPose.footLZ + movePose.footLZ)
+    footR.position.set(13.5 + movePose.footRX, Math.max(0, footRY), 2 + walkPose.footRZ + movePose.footRZ)
+    footL.rotation.set(footLPitch, 0, 0)
+    footR.rotation.set(footRPitch, 0, 0)
+
     const breathe = still ? 0 : Math.sin(motionPhases.breathe) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
     const grumbleHead = isGrumbling ? Math.sin(nowSec * 18) * 0.12 : 0
-    const safeHeadYaw = (headYaw + grumbleHead) * (1 - tuck * 0.55)
-    const rx = crouch * 0.18 - air * 0.08 + p.pitch + emPitch
-    const rz = Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll
-    const sx = 1 + give * 0.4
-    const sy = (1 + breathe * 0.012) * (1 - give)
-    const sz = 1 + give * 0.4
-    let torsoY = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
-    // Keep the lower edge of the shell at or above the feet whenever PIP leans in a feeling or gesture.
-    if (!hiding && !propPlay && p.side === 0 && p.back === 0 && crouch === 0 && squash === 0) {
+    const safeHeadYaw = (headYaw + grumbleHead + walkPose.torsoYaw) * (1 - tuck * 0.55) + movePose.torsoYaw * (1 - tuck * 0.35)
+    const rx = crouch * 0.18 - air * 0.08 + p.pitch + emPitch + walkPose.torsoPitch + movePose.torsoPitch
+    const rz = walkPose.torsoRoll + p.roll + emRoll + movePose.torsoRoll
+    const sx = 1 + give * 0.4 + movePose.torsoScaleX
+    const sy = (1 + breathe * 0.012) * (1 - give) + movePose.torsoScaleY
+    const sz = 1 + give * 0.4 + movePose.torsoScaleZ
+    let torsoY = 8 + walkPose.torsoY - crouch * 3 - squash * 3 + p.bob + emBob + movePose.torsoY
+    // Keep the lower edge of the shell at or above the feet whenever PIP leans in a feeling, gesture, or move.
+    if (!hiding && !propPlay && p.side === 0 && p.back === 0 && crouch === 0 && squash === 0 && Math.abs(movePose.bodyPitch) < 0.05) {
       const sinX = Math.sin(rx), cosX = Math.cos(rx)
       const sinY = Math.sin(safeHeadYaw), cosY = Math.cos(safeHeadYaw)
       const sinZ = Math.sin(rz), cosZ = Math.cos(rz)
@@ -1218,34 +1375,44 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const shellFloorY = 31 * sx * Math.abs(mYx) + 22 * sz * Math.abs(mYz)
       if (torsoY < shellFloorY) torsoY = shellFloorY
     }
-    torso.position.y = torsoY
+    torso.position.set(movePose.torsoX, torsoY, movePose.torsoZ)
     torso.rotation.set(rx, safeHeadYaw, rz)
     torso.scale.set(sx, sy, sz)
     const idleAntennaSway = still ? 0 : Math.sin(nowSec * 1.7) * 0.06
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
-      Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3 + (em ? em.antennaBase * 0.5 : 0),
+      Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3 + (em ? em.antennaBase * 0.5 : 0) + walkPose.antennaPitch + movePose.antennaPitch,
       0,
-      idleAntennaSway - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna + emAntenna,
+      idleAntennaSway - headYaw * 0.25 + walkPose.antennaRoll + p.antenna + emAntenna + movePose.antennaRoll,
     )
-    const swing = Math.sin(stepPhase) * 0.45 * walkAmount
     const fling = air * 0.9 + hopArms * 1.2
-    const raise = Math.max(fling, wave * (2.2 + Math.sin(nowSec * 11) * 0.35))
+    const raise = Math.max(fling, wave * (2.2 + Math.sin(nowSec * 11) * 0.35 * wave))
     // Out in the room the arms fling out to the sides; in the dock they swing forward instead.
     const side = 1 - tuck
+    const moveSide = tuck > 0 ? 0.45 : 1
     // A negative x turn swings an arm forward.
-    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
-    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
+    armL.rotation.set(
+      walkPose.armLX + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms + movePose.armLX,
+      movePose.armLY,
+      -fling * side + walkPose.armLZ * side + movePose.armLZ * moveSide,
+    )
+    const armRZMove = movePose.armRZ * moveSide
+    const armRZCombined = armRZMove >= 0 ? Math.max(raise * side, armRZMove) : raise * side + armRZMove
+    armR.rotation.set(
+      walkPose.armRX * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave) + movePose.armRX,
+      movePose.armRY,
+      armRZCombined + walkPose.armRZ * side,
+    )
 
-    const gaze = Math.max(-3.0, Math.min(3.0, headYaw * 5))
+    const gaze = Math.max(-3.0, Math.min(3.0, headYaw * 5 + movePose.gazeX))
     const wideMult = isStartled ? 1.55 : 1
     const eyeScaleYMult = isStartled ? 1.25 : isTickled ? 0.72 : isGrumbling ? 0.76 : isAnnoyed || isPouting ? 0.78 : isLowBat ? 0.78 : 1
-    const eyeY = em ? em.eyeY : 29
+    const eyeY = Math.max(26.5, Math.min(31.5, (em ? em.eyeY : 29) + movePose.gazeY))
     const maxEyeScaleY = Math.max(0.1, Math.min(eyeY - 21.4, 41.8 - eyeY) / 7)
-    const eyeLSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeL[0] : 1))
-    const eyeRSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeR[0] : 1))
-    const eyeLSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult)
-    const eyeRSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult)
+    const eyeLSx = Math.max(0.45, Math.min(1.85, p.wide * wideMult * (em ? em.eyeL[0] : 1) * movePose.eyeScaleL))
+    const eyeRSx = Math.max(0.45, Math.min(1.85, p.wide * wideMult * (em ? em.eyeR[0] : 1) * movePose.eyeScaleR))
+    const eyeLSy = Math.min(maxEyeScaleY, eyeOpen * movePose.eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * movePose.eyeScaleL * eyeScaleYMult)
+    const eyeRSy = Math.min(maxEyeScaleY, eyeOpen * movePose.eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * movePose.eyeScaleR * eyeScaleYMult)
     const eyeLX = -11 + gaze
     const eyeRX = 11 + gaze
     eyeL.position.set(eyeLX, eyeY, 22.6)
@@ -1254,10 +1421,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeR.scale.set(eyeRSx, eyeRSy, 1)
 
     const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : routine === 'sleep' ? 1 : 0
-    let effLid = em ? em.lid : 0
-    let effBrow = em ? em.brow : 0
-    let effCheek = em ? em.cheek : 0
-    let effSmile = em ? em.smile : 0
+    let effLid = Math.max(0, Math.min(0.92, (em ? em.lid : 0) + movePose.lid))
+    let effBrow = Math.max(-0.35, Math.min(0.38, (em ? em.brow : 0) + movePose.brow))
+    let effCheek = Math.max(0, Math.min(0.95, (em ? em.cheek : 0) + movePose.cheek))
+    let effSmile = Math.max(-1, Math.min(1, (em ? em.smile : 0) + movePose.smile))
     let effSmirk = em ? em.smirk : 0
 
     if (isStartled) {
@@ -1307,14 +1474,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     blushL.visible = showBlush
     blushR.visible = showBlush
     if (showBlush) {
-      const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost) / 0.5)
+      const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost, movePose.blush) / 0.5)
       blushMat.opacity = 0.72 * Math.max(0.35, blushStrength) * (1 - sleepFade)
       blushL.position.set(-17.5 + gaze * 0.5, 19.4, 22.65)
       blushR.position.set(17.5 + gaze * 0.5, 19.4, 22.65)
     }
 
-    const mouthSx = Math.max(0.5, Math.min(1.5, isStartled ? 0.75 : isGrumbling ? 1.32 : isAnnoyed ? 1.25 : isPouting ? 0.85 : em ? em.mouth[0] : 1))
-    const mouthSy = Math.max(0.4, Math.min(1.75, isStartled ? 1.65 : isGrumbling ? 0.62 : isAnnoyed || isPouting ? 0.68 : isTickled ? 1.45 : em ? em.mouth[1] : 1))
+    const baseMouthSx = isStartled ? 0.75 : isGrumbling ? 1.32 : isAnnoyed ? 1.25 : isPouting ? 0.85 : em ? em.mouth[0] : 1
+    const baseMouthSy = isStartled ? 1.65 : isGrumbling ? 0.62 : isAnnoyed || isPouting ? 0.68 : isTickled ? 1.45 : em ? em.mouth[1] : 1
+    const mouthSx = Math.max(0.5, Math.min(1.5, baseMouthSx + movePose.mouthScaleX))
+    const mouthSy = Math.max(0.4, Math.min(1.75, baseMouthSy + movePose.mouthScaleY))
     const mw = 8 * mouthSx
     const mh = 3 * mouthSy
     const cornerW = 2.4
@@ -1349,6 +1518,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       nextAction = nowSec + 2 + rand() * 3
       blinkAt = nowSec + 1.2 + rand() * 2
       nextGestureAt = nowSec + 4 + gestureRand() * 2
+      nextIdleMoveAt = nowSec + 7 + moveRand() * 3
     }
     const dt = Math.min(Math.max(nowSec - last, 0), 0.1)
     last = nowSec
@@ -1358,6 +1528,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const prevAntFreq = currentProfile.antennaFreq
     const prevCalm = currentProfile.calm
     if (!reducedMotion && easeProfile(currentProfile, targetProfile, dt)) {
+      active = true
+    }
+    if (!reducedMotion && easeWalkStyle(currentWalkStyle, targetWalkStyle, dt)) {
       active = true
     }
     upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
@@ -1374,8 +1547,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       lookUntil = 0
     }
     if (play && play.t0 !== null && nowSec - play.t0 >= play.length) {
+      const wasPoi = play.kind !== 'dock'
       play = null
       headTarget = 0
+      if (wasPoi) pendingStopMove = true
       // A breather where it played (1.5–2.9 s) before it heads off: the bench's far side is a longer
       // walk round the arm's base now, and PIP still rests a good share of the time.
       nextAction = nowSec + 1.5 + rand() * 1.4
@@ -1399,6 +1574,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (mustChargeFull && routine === 'free') {
       if ((at !== 0 || leg || antic) && !headingHome()) {
         clearGesture()
+        breakMove(nowSec)
         if (antic) {
           antic.queued = 0
           if (antic.nap) wake(nowSec)
@@ -1436,6 +1612,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       hiding !== null ||
       antic !== null ||
       propPlay !== null ||
+      activeMove !== null ||
       nowSec < attentionUntil ||
       nowSec < tickleUntil ||
       nowSec < annoyedUntil ||
@@ -1469,7 +1646,61 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
 
-    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && nowSec >= attentionUntil
+    const busyForRunningMove =
+      reducedMotion ||
+      speaking ||
+      routine === 'sleep' ||
+      routine === 'away' ||
+      dozing !== null ||
+      leg !== null ||
+      oops !== null ||
+      hiding !== null ||
+      antic !== null ||
+      propPlay !== null ||
+      nowSec < tickleUntil ||
+      nowSec < annoyedUntil ||
+      nowSec < poutUntil ||
+      nowSec < grumbleUntil ||
+      nowSec < startleUntil ||
+      (nowSec >= waveStart && nowSec - waveStart < WAVE) ||
+      (!activeMove?.fromClick && play !== null && play.kind !== 'dock')
+
+    if (activeMove && !activeMove.finishing && busyForRunningMove) {
+      breakMove(nowSec)
+    }
+
+    const busyForSpontaneousMove =
+      busyForGesture ||
+      gesture !== null ||
+      hopBusy ||
+      mustChargeFull ||
+      at === 0
+
+    if (!activeMove && !busyForSpontaneousMove) {
+      if (pendingStopMove) {
+        pendingStopMove = false
+        if (nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC && moveRand() < 0.6) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          if (picked) {
+            startMove(picked, nowSec, false)
+            nextAction = Math.max(nextAction, nowSec + BUDDY_MOVES[picked].duration + 0.8 + rand() * 0.8)
+          }
+        }
+      } else if (nowSec >= nextIdleMoveAt && nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC) {
+        nextIdleMoveAt = nowSec + 7 + moveRand() * 4
+        if (moveRand() < 0.6) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          if (picked) {
+            startMove(picked, nowSec, false)
+            if (routine === 'free') {
+              nextAction = Math.max(nextAction, nowSec + BUDDY_MOVES[picked].duration + 0.8)
+            }
+          }
+        }
+      }
+    }
+
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && !activeMove && nowSec >= attentionUntil
     if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
@@ -1484,7 +1715,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       nextAction = nowSec + 2 + rand() * 2
     }
-    if (!leg && trip.length) startLeg(nowSec)
+    if (!leg && !activeMove && trip.length) startLeg(nowSec)
     if (routine === 'sleep' && at === 0 && !leg && !antic) {
       play = null
       headTarget = 0
@@ -1797,6 +2028,34 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       active = true
     }
 
+    if (!activeMove && fadeMovePose(movePose, dt)) active = true
+    if (activeMove) {
+      const elapsed = nowSec - activeMove.t0
+      const spec = BUDDY_MOVES[activeMove.id]
+      if (activeMove.finishing) {
+        spec.pose(elapsed, activeMove.side, movePose)
+        const landed =
+          activeMove.id === 'backflip'
+            ? elapsed >= BACKFLIP_LAND_SEC
+            : movePose.lift <= 0.001 || elapsed >= activeMove.duration
+        if (landed) {
+          normalizeMoveAngles(movePose)
+          activeMove = null
+          lastMoveEndedAt = nowSec
+          nextAction = Math.max(nextAction, nowSec + 0.8)
+        }
+        active = true
+      } else if (elapsed >= activeMove.duration) {
+        activeMove = null
+        lastMoveEndedAt = nowSec
+        resetMovePose(movePose)
+        nextAction = Math.max(nextAction, nowSec + 1.0)
+      } else {
+        active = true
+        spec.pose(elapsed, activeMove.side, movePose)
+      }
+    }
+
     if (!gesture && fadeGesturePose(gesturePose, dt)) active = true
     if (gesture) {
       const elapsed = nowSec - gesture.t0
@@ -1872,7 +2131,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     let wave = 0
     const sinceWave = nowSec - waveStart
     if (sinceWave >= 0 && sinceWave < WAVE) {
-      wave = Math.min(1, sinceWave / 0.25, (WAVE - sinceWave) / 0.25)
+      wave = smoothstep(sinceWave / 0.4) * smoothstep((WAVE - sinceWave) / 0.34)
       eyeOpen = Math.min(eyeOpen, 1 - 0.45 * wave)
       active = true
     }
@@ -1896,7 +2155,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const midCalm = Math.min(1, combinedPlay.calm + 0.5 * (prevCalm + currentProfile.calm))
       stepMotionPhases(motionPhases, midBobFreq, midAntFreq, midCalm, dt)
     }
-    blushOn = hysteresisSwitch(blushOn, Math.max(currentProfile.blush, gesturePose.blushBoost), BLUSH_HIGH, BLUSH_LOW)
+    blushOn = hysteresisSwitch(blushOn, Math.max(currentProfile.blush, gesturePose.blushBoost, movePose.blush), BLUSH_HIGH, BLUSH_LOW)
 
     if (!reducedMotion && (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil || nowSec < startleUntil)) active = true
     eyeOpen = Math.min(eyeOpen, combinedPlay.eyes)
@@ -1908,6 +2167,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function attend(nowSec: number, faceYaw?: number) {
     // Napping or shocked, PIP is in no state to look round; put to sleep or away, it does not.
     if (antic || routine === 'sleep' || routine === 'away') return
+    if (activeMove && !activeMove.fromClick) breakMove(nowSec)
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
     if (faceYaw !== undefined) attentionYaw = faceYaw
@@ -1928,6 +2188,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
     clearGesture()
+    breakMove(nowSec)
     dropMischief()
     play = null
     attentionUntil = 0
@@ -1972,10 +2233,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     if (routine === 'sleep' || routine === 'away') return
     clearGesture()
+    const airMove = breakMove(nowSec)
     if (kind === 'startle') {
       startleUntil = nowSec + 1.45
       startleYaw = faceYaw ?? Math.atan2(BUDDY_PROPS.guitar.lookAt[0] - pos.x, BUDDY_PROPS.guitar.lookAt[2] - pos.z)
-      if (leg?.phase !== 'air' && leg?.phase !== 'land') {
+      if (!airMove && leg?.phase !== 'air' && leg?.phase !== 'land') {
         hopScale = 1
         hopStart = nowSec
       }
@@ -2010,13 +2272,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       trip = []
     }
     if (kind === 'click') {
-      if (!jumping) {
-        hopScale = 1
-        hopStart = nowSec
+      if (!jumping && !airMove) {
+        if (!reducedMotion && moveRand() < 0.5) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { upbeatOnly: true })
+          if (picked) {
+            startMove(picked, nowSec, true)
+            attentionUntil = Math.max(attentionUntil, nowSec + BUDDY_MOVES[picked].duration + 0.4)
+            nextAction = Math.max(nextAction, attentionUntil)
+          } else {
+            hopScale = 1
+            hopStart = nowSec
+          }
+        } else {
+          hopScale = 1
+          hopStart = nowSec
+        }
       }
     } else if (kind === 'tickle') {
       tickleUntil = nowSec + 1.25
-      if (!jumping) {
+      if (!jumping && !airMove) {
         hopScale = 1
         hopStart = nowSec
       }
@@ -2038,6 +2312,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     resetGesturePose(gesturePose)
     for (const k of BUDDY_GESTURE_KINDS) lastGestureAt[k] = -Infinity
     nextGestureAt = 0
+    activeMove = null
+    lastMoveEndedAt = -Infinity
+    nextIdleMoveAt = 0
+    pendingStopMove = false
+    recentMoves.length = 0
+    resetMovePose(movePose)
+    copyWalkStyle(currentWalkStyle, targetWalkStyle)
     dropMischief()
     if (antic) notifyNapWake(antic, last >= 0 ? last : 0)
     antic = null
@@ -2174,6 +2455,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function mischief(plan: BuddyMischief, nowSec: number) {
     if (leg || antic || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
+    if (breakMove(nowSec)) return false
     play = null
     trip = []
     attentionUntil = 0
@@ -2191,6 +2473,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (antic || routine === 'sleep' || routine === 'away') return false
     if (!Number.isInteger(spot.stop) || spot.stop < 0 || spot.stop >= stops.length) return false
     if (leg && (leg.phase === 'air' || leg.phase === 'land')) return false
+    if (breakMove(nowSec)) return false
     if (leg) {
       stranded = leg.path
       leg = null
@@ -2262,6 +2545,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (antic || (leg && (leg.phase === 'air' || leg.phase === 'land'))) return false
     const spec = BUDDY_PROPS[kind]
     if (!spec || spec.stop < 0 || spec.stop >= stops.length) return false
+    if (breakMove(nowSec)) return false
     dropMischief()
     if (leg) {
       stranded = leg.path
@@ -2332,6 +2616,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   /** Off its stop on an antic, from where it stands: false if it is busy or between stops. */
   function startAntic(nowSec: number, plan: { nap?: BuddyNap; zap?: BuddyZap }): Antic | null {
     if (leg || antic || oops || hiding || at === null || at === 0 || trip.length) return null
+    if (breakMove(nowSec)) return null
     play = null
     attentionUntil = 0
     attentionYaw = null
@@ -2793,6 +3078,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     if (at === goal && !leg) return false
     clearGesture()
+    breakMove(nowSec)
     dropMischief()
     play = null
     attentionUntil = 0
@@ -2833,6 +3119,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     homeward = next !== 'free'
+    if (next === 'sleep') breakMove(last)
     // Woken, or free to go: a moment before it sets off.
     if (was !== 'free') nextAction = last + 1.5
   }
@@ -2874,7 +3161,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function setSpeaking(next: boolean) {
     speaking = next
-    if (next) clearGesture()
+    if (next) {
+      clearGesture()
+      if (last >= 0) breakMove(last)
+    }
   }
 
   function setReducedMotion(enabled: boolean) {
@@ -2883,7 +3173,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (enabled) {
       clearGesture()
       resetGesturePose(gesturePose)
+      activeMove = null
+      pendingStopMove = false
+      resetMovePose(movePose)
       copyProfile(currentProfile, targetProfile)
+      copyWalkStyle(currentWalkStyle, targetWalkStyle)
       upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
       blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
       upbeatMix = upbeatOn ? 1 : 0
@@ -2908,6 +3202,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     setSpeaking,
     setReducedMotion,
     gesture: () => gesture?.kind ?? null,
+    perform,
+    move: () => activeMove?.id ?? null,
     emotion: () => wanderMoodNow(),
     emotion3d: () => emotion3dNow(),
     setBattery,
