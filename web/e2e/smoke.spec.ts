@@ -107,6 +107,8 @@ test('the prompt completes, recalls history and clears from the keyboard', async
   expect(problems.console).toEqual([])
 })
 
+// The room is walked through in three tests, each in a room of its own: under software WebGL every frame takes
+// seconds, and the whole walk (about four minutes on an M1) is more than one test's three minutes.
 test('join lab opens the room, and objects drawn by their models take hover and click', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)
@@ -234,6 +236,20 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await music.dispatchEvent('click')
   await expect(music).toHaveAttribute('aria-pressed', 'false')
 
+  // All in one browser tab, and in the canvas the room began with.
+  expect(page.context().pages()).toHaveLength(1)
+  await expect(page.locator('.scene-viewport canvas')).toHaveAttribute('data-kept', 'yes')
+
+  expect(problems.console).toEqual([])
+  expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
+test('what comes out of the room turns under the hand, and the car and the arm come apart', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  const dialogs = page.getByRole('dialog')
+  await page.locator('.scene-viewport canvas').evaluate(canvas => { canvas.dataset.kept = 'yes' })
+
   // The Porsche and the plant are just to look at: they come out of the room, with their name and a way back, and all but two turn under the hand.
   for (const [name, leave] of [['Porsche 911', 'button'], ['Robotic Arm', 'button'], ['Coffee', 'button'], ['Vinyl Turntable', 'button'], ['AI Research Whiteboard', 'button'], ['Snake Plant', 'Escape']] as const) {
     await press(page, name)
@@ -272,6 +288,30 @@ test('join lab opens the room, and objects drawn by their models take hover and 
     await expect(page.locator('.lab.view-room')).toBeVisible()
     await expect(label).toHaveCount(0)
   }
+
+  // All in one browser tab, and in the canvas the room began with.
+  expect(page.context().pages()).toHaveLength(1)
+  await expect(page.locator('.scene-viewport canvas')).toHaveAttribute('data-kept', 'yes')
+
+  expect(problems.console).toEqual([])
+  expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
+test('the guitar, the speakers, the clock, the lamps, the notebook and the bookshelf', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  const dialogs = page.getByRole('dialog')
+  const music = page.locator('.hud-music-btn')
+  await page.locator('.scene-viewport canvas').evaluate(canvas => { canvas.dataset.kept = 'yes' })
+  // Work at the clock puts the visitor's music on: there must be some.
+  await press(page, 'Vinyl Turntable')
+  const deck = page.getByRole('region', { name: 'Vinyl Turntable', exact: true })
+  await deck.getByLabel('Choose mp3 files from device').setInputFiles([
+    { name: 'Nujabes - Feather.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
+  ])
+  await expect(deck.getByRole('button', { name: 'Playlist (1)' })).toBeVisible()
+  await deck.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
 
   // The guitar comes after the room is open. A click brings the camera up to it: its name and a close button, no popup, nothing held.
   await expect(page.getByRole('button', { name: /^Electric Guitar —/ })).toBeAttached({ timeout: 90_000 })

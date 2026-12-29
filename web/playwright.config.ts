@@ -20,6 +20,13 @@ export default defineConfig({
       ],
     },
   },
+  // The room is drawn by SwiftShader on the CPU, a few seconds a frame: run beside the other files it slowed them past
+  // their timers, and they it past its own. The Terminal's files run together first; the room's file then runs alone
+  // (one file, one worker). `--no-deps` runs the room alone, e.g. `npm run e2e -- e2e/smoke.spec.ts:112 --no-deps`.
+  projects: [
+    { name: 'terminal', testIgnore: /smoke\.spec\.ts/ },
+    { name: 'room', testMatch: /smoke\.spec\.ts/, dependencies: ['terminal'] },
+  ],
   // The built app, served with vercel.json's rewrites and headers, so the pages run under the production CSP.
   webServer: {
     command: 'node e2e/serve.mjs 4321',
