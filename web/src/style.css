@@ -2742,6 +2742,230 @@ button:disabled {
   }
 }
 
+/* PIP's app: its commands on one side, PIP to talk to on the other. */
+.popup.is-pip {
+  width: min(1020px, calc(100vw - 48px));
+}
+
+.popup.is-pip .popup-window {
+  height: min(700px, calc(100dvh - 48px));
+}
+
+.popup.is-pip .popup-page {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pip-app {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+}
+
+.pip-commands {
+  min-height: 0;
+  padding: 16px 12px 20px;
+  border-right: 1px solid var(--popup-line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pip-commands section + section {
+  margin-top: 16px;
+}
+
+.pip-commands h2 {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  font: 600 var(--text-xs) var(--font-sans);
+}
+
+.pip-command {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-primary);
+  font: var(--text-sm) / 1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-command code {
+  color: var(--text-secondary);
+  font: 0.7rem var(--font-mono);
+}
+
+.pip-command:hover {
+  background: var(--popup-screen);
+}
+
+.pip-moves,
+.pip-chat-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pip-moves {
+  padding: 4px 8px 0;
+}
+
+.pip-moves button,
+.pip-chat-starters button {
+  padding: 4px 10px;
+  border: 1px solid var(--popup-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-primary);
+  font: var(--text-xs) var(--font-sans);
+  cursor: pointer;
+}
+
+.pip-moves button:hover,
+.pip-chat-starters button:hover {
+  border-color: var(--text-secondary);
+  background: var(--popup-screen);
+}
+
+.pip-chat {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 24px 20px;
+}
+
+/* The box grows up from PIP's head; a long answer scrolls inside its share. */
+.pip-chat-says {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 74px;
+  max-height: 46%;
+  align-items: flex-end;
+}
+
+.pip-chat-says .pip-3d-bubble {
+  box-sizing: border-box;
+  max-width: min(620px, 100%);
+  max-height: 100%;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.pip-chat-says .pip-3d-bubble-text {
+  min-height: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.pip-chat-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 120px;
+}
+
+.pip-chat-call {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pip-chat-starters {
+  justify-content: center;
+}
+
+.popup-page .pip-chat-asked {
+  align-self: flex-end;
+  max-width: 75%;
+  max-height: 4.5em;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--popup-screen);
+  font-size: var(--text-sm);
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+}
+
+.pip-composer {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  padding: 12px 12px 10px 16px;
+  border: 1px solid var(--popup-line);
+  border-radius: 20px;
+  background: var(--popup-screen);
+}
+
+.pip-composer:focus-within {
+  border-color: var(--text-secondary);
+}
+
+.pip-composer textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 120px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: var(--text-base) / 1.5 var(--font-sans);
+  resize: none;
+}
+
+.pip-composer textarea::placeholder {
+  color: var(--text-secondary);
+}
+
+.pip-composer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.pip-composer-row button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pip-composer-sound:hover {
+  color: var(--text-primary);
+}
+
+.pip-composer-row .pip-composer-send {
+  border-radius: 50%;
+  background: var(--popup-lit);
+  color: var(--popup-tile);
+}
+
+.pip-composer-row .pip-composer-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* The lamps' popup leaves the room in sight, and clear. */
 .popup.is-lights {
   width: min(360px, calc(100vw - 48px));

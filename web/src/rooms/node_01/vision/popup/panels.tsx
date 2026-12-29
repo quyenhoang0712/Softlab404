@@ -1,14 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Plus } from 'lucide-react'
-import { getPipBattery, watchPipBattery } from '../../../../pip/moodBridge'
-import { getPipPresence, pipMayTalk, updatePipPresence, watchPipPresence } from '../../../../pip/presence'
-import { FOCUS_LINES } from '../focusSession'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId, type PanelId } from '../interactions'
-import { PipBattery } from '../PipBattery'
 import { useVision } from '../VisionContext'
+import { PipApp } from './PipApp'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
 
-const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip }
+const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: PipApp }
 
 /** What is in an object's popup; nothing yet for some. */
 export function Panel({ object }: { object: InteractiveId }) {
@@ -108,33 +105,5 @@ function Lights({ object }: { object: InteractiveId }) {
         )
       })}
     </ul>
-  )
-}
-
-function Pip() {
-  const { lang, focusMoment } = useVision()
-  const vi = lang === 'vi'
-  const presence = useSyncExternalStore(watchPipPresence, getPipPresence)
-  const [battery, setBattery] = useState(getPipBattery)
-  useEffect(() => watchPipBattery(setBattery), [])
-  const line = !presence.visible
-    ? (vi ? 'PIP đang trốn. Bấm dock sạc trong phòng để gọi ra.' : 'PIP is hiding. Click its dock in the room to call it out.')
-    : presence.asleep
-      ? (vi ? 'PIP đang ngủ. Bấm dock sạc trong phòng để gọi dậy.' : 'PIP is asleep. Click its dock in the room to wake it.')
-      : presence.muted
-        ? (vi ? 'PIP đang tắt tiếng.' : 'PIP is muted.')
-        : focusMoment
-          ? FOCUS_LINES[focusMoment][lang]
-          : (vi ? 'Tui ở đây nè. Muốn tập trung thì bấm vô đồng hồ nha.' : 'Right here. Need to focus? Click the clock.')
-  return (
-    <>
-      <p className={pipMayTalk(presence) ? 'popup-strong' : 'popup-muted'} role="status">{line}</p>
-      <div className="popup-row is-end">
-        <PipBattery battery={battery} lang={lang} />
-        <button type="button" className="popup-btn" onClick={() => updatePipPresence({ muted: !presence.muted })}>
-          {presence.muted ? (vi ? 'Cho PIP nói' : 'Unmute PIP') : (vi ? 'Tắt tiếng PIP' : 'Mute PIP')}
-        </button>
-      </div>
-    </>
   )
 }

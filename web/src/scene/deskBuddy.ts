@@ -256,6 +256,8 @@ export interface DeskBuddyOptions {
    * of home its arms swing forward, never out to the sides.
    */
   dock?: { reach: number }
+  /** Home is a bare stage, with room for every move. */
+  openHome?: boolean
   seed?: number
 }
 
@@ -590,7 +592,7 @@ interface Leg {
   pausedOnce: boolean
 }
 
-export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewYaw, height, dock, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
+export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewYaw, height, dock, openHome = false, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
   const { body, trim, screen } = PIP_COLORS
   const home = stops[0]
   const homeYaw = home.yaw ?? viewYaw
@@ -1286,6 +1288,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function canFitMove(spec: BuddyMoveSpec): boolean {
+    if (openHome) return true
     if (at === 0 || tuckAt() > 0.05) return spec.dockSafe
     if (spec.needsSpace || spec.needsHeadroom) {
       return hasMoveRoom(pos.x, pos.y, pos.z, zoneNow(), {

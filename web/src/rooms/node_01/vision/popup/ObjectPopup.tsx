@@ -14,7 +14,8 @@ export function ObjectPopup() {
 function Popup({ object }: { object: InteractiveId }) {
   const { lang, closeWorkspace } = useVision()
   // The three lamps share one popup, small and to the side, so the room's light shows as it is set.
-  const lights = OBJECT_PANELS[object] === 'lights'
+  const panel = OBJECT_PANELS[object]
+  const lights = panel === 'lights'
   const name = lights ? { en: 'Lights', vi: 'Đèn' } : INTERACTIVE_REGISTRY[object].name
   const dialogRef = useRef<HTMLDialogElement>(null)
   const pressedOutsideRef = useRef(false)
@@ -31,7 +32,7 @@ function Popup({ object }: { object: InteractiveId }) {
   return (
     <dialog
       ref={dialogRef}
-      className={`popup ${lights ? 'is-lights' : ''}`}
+      className={`popup ${lights ? 'is-lights' : panel === 'pip' ? 'is-pip' : ''}`}
       aria-labelledby="popup-title"
       onClose={closeWorkspace}
       onCancel={e => {

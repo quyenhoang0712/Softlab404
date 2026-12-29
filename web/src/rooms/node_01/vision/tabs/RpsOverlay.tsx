@@ -25,23 +25,11 @@ import {
 import { getPipMood, watchPipMood } from '../../../../pip/moodBridge'
 import { PipCharacterSvg } from '../../../../pip/svg/PipCharacterSvg'
 import type { PipAnimationId, PipPose } from '../../../../pip/types'
+import { PipSpeechBox } from '../PipSpeechBox'
+import { PipStage } from '../PipStage'
 import { playPipEmotionSound } from '../pipVoice'
+import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
 import { useVision } from '../VisionContext'
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
-  )
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduced(mq.matches)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
-  return reduced
-}
 
 function useTransientPipPose(
   anim: { id: PipAnimationId; seq: number } | null,
@@ -397,6 +385,11 @@ export function StudioHandsLayer() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [rpsOpen, handleChoose])
 
+  // A hop on each beat of the count.
+  useEffect(() => {
+    if (snap.phase === 'countdown' && snap.beat !== null) triggerAnim('bounce')
+  }, [snap.phase, snap.beat, triggerAnim])
+
   const { pose, timeSec } = useTransientPipPose(pipAnim, reducedMotion)
   const activeFace: Pip3DEmotionId =
     friendlyToast?.reaction.face ?? reaction?.face ?? mood.emotion3d?.emotion ?? mood.feelings?.top ?? 'happy'
@@ -448,6 +441,11 @@ export function StudioHandsLayer() {
       : (vi ? 'Chưa bật camera · dùng 3 nút hoặc phím 1 2 3 để chơi ngay' : 'No camera needed · use the 3 buttons or keys 1 2 3 to play')
 
   const displayedPlayerSign = snap.phase === 'window' ? snap.seenSign : snap.playerSign
+  const speech = reaction
+    ? reaction.text
+    : snap.phase === 'countdown' || snap.phase === 'window'
+      ? (vi ? 'Tui chọn xong rồi nha, tới lượt bạn đó!' : 'My sign is locked in—your move!')
+      : (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa?' : 'Ready for a best-of-5 match with me?')
   const pipCommitted = snap.phase === 'countdown' || snap.phase === 'window'
 
   return (
@@ -480,9 +478,16 @@ export function StudioHandsLayer() {
         </button>
       </div>
 
-      <div className="rps-arena">
-        <div className="rps-side">
-          <div className="rps-pip-avatar">
+      <PipSpeechBox key={speech} face={activeFace} text={speech} lang={lang} reducedMotion={reducedMotion} />
+      <div className="rps-stage">
+        <PipStage
+          routine="stay"
+          feelings={mood.feelings}
+          face={reaction?.face ?? null}
+          reducedMotion={reducedMotion}
+          sign={snap.pipSign}
+          act={pipAnim}
+          fallback={
             <PipCharacterSvg
               pose={pose}
               feelings={mood.feelings}
@@ -490,19 +495,20 @@ export function StudioHandsLayer() {
               timeSec={timeSec}
               theme="night"
               reducedMotion={reducedMotion}
-              size={52}
+              size={110}
               decorative
             />
+          }
+        />
+      </div>
+
+      <div className="rps-arena">
+        <div className="rps-side">
+          <div className={`rps-visitor-badge ${snap.pipSign ? 'has-sign' : ''}`}>
+            {snap.pipSign ? <RpsSignIcon sign={snap.pipSign} size={24} /> : <span className="rps-placeholder" aria-hidden="true">?</span>}
           </div>
           <div className={`rps-sign-chip ${snap.pipSign ? 'is-revealed' : ''}`}>
-            {snap.pipSign ? (
-              <>
-                <RpsSignIcon sign={snap.pipSign} size={15} />
-                <span>{RPS_SIGN_LABELS[snap.pipSign][lang]}</span>
-              </>
-            ) : (
-              <span>{pipCommitted ? (vi ? 'Đã chọn' : 'Locked') : 'PIP'}</span>
-            )}
+            <span>{snap.pipSign ? RPS_SIGN_LABELS[snap.pipSign][lang] : pipCommitted ? (vi ? 'PIP đã chọn' : 'PIP is ready') : 'PIP'}</span>
           </div>
         </div>
 
@@ -529,13 +535,6 @@ export function StudioHandsLayer() {
         </div>
       </div>
 
-      <p className="rps-speech">
-        {reaction
-          ? reaction.text
-          : snap.phase === 'countdown' || snap.phase === 'window'
-            ? (vi ? 'Tui chọn xong rồi nha, tới lượt bạn đó!' : 'My sign is locked in—your move!')
-            : (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa?' : 'Ready for a best-of-5 match with me?')}
-      </p>
       {habitLine && <p className="rps-habit">{habitLine}</p>}
 
       <div className="rps-actions">

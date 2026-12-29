@@ -1,19 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '../../../i18n'
 import { computeBubbleDurationMs, type Pip3DEmotionId, type PipMoodId } from '../../../pip'
-
-const PIP_MOOD_TAG: Record<PipMoodId | Pip3DEmotionId, { vi: string; en: string }> = {
-  happy: { vi: 'Vui', en: 'Happy' },
-  sad: { vi: 'Buồn', en: 'Sad' },
-  sulky: { vi: 'Dỗi', en: 'Sulky' },
-  excited: { vi: 'Hào hứng', en: 'Excited' },
-  shy: { vi: 'Ngượng', en: 'Shy' },
-  sleepy: { vi: 'Buồn ngủ', en: 'Sleepy' },
-  // PIP's older moods keep their own names, the same in both languages.
-  bored: { vi: 'Chán', en: 'Bored' },
-  tired: { vi: 'Mệt', en: 'Tired' },
-  curious: { vi: 'Tò mò', en: 'Curious' },
-}
+import { PIP_MOOD_TAG } from './pipMoodTag'
 
 export interface Pip3DBubbleAction {
   label: string

@@ -138,8 +138,8 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 85,
     name: { en: 'MacBook & PIP', vi: 'MacBook & PIP' },
     description: {
-      en: 'PIP: battery and voice',
-      vi: 'PIP: pin và tiếng nói',
+      en: 'PIP: its commands, and a chat',
+      vi: 'PIP: các lệnh và nói chuyện',
     },
     tooltip: { en: 'Open PIP', vi: 'Mở PIP' },
   },

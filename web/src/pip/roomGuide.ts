@@ -25,8 +25,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'macbook',
     covers: ['macbook'],
-    vi: 'MacBook là góc của tui: coi pin, bật tắt tiếng tui ở đó.',
-    en: 'The MacBook is my corner: my battery and my mute switch.',
+    vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.',
+    en: 'The MacBook is my corner: my commands, and a chat with me.',
   },
   {
     focus: 'bookshelf',
@@ -102,7 +102,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
   { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
   { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.', en: 'This Mac Studio is still being put together.' },
-  { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: coi pin, bật tắt tiếng tui ở đó.', en: 'The MacBook is my corner: my battery and my mute switch.' },
+  { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.', en: 'The MacBook is my corner: my commands, and a chat with me.' },
   { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
   { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Bàn này có ngăn kéo mở được đó, bấm thử coi có gì.', en: 'This desk has a drawer that opens. Click to peek inside.' },

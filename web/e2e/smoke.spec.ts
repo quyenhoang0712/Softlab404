@@ -244,6 +244,46 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
 })
 
+test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is told, and opens books and the game', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  const open = async () => {
+    await press(page, 'MacBook & PIP')
+    const popup = await expectPopup(page, 'MacBook & PIP')
+    await expect(popup.locator('.pip-stage canvas')).toBeVisible()
+    return popup
+  }
+  let app = await open()
+  const message = app.getByLabel('Message to PIP')
+  const says = app.locator('.pip-chat-says')
+  await expect(message).toBeFocused()
+  await message.fill('What is an embedding?')
+  await message.press('Enter')
+  await expect(says.getByRole('button', { name: 'Open the book' })).toBeVisible()
+  await expect(says.getByRole('status')).toContainText('embedding')
+  await expect(message).toHaveValue('')
+  await app.getByRole('button', { name: 'full backward flip' }).click()
+  await expect(says.getByRole('status')).toHaveText('Watch this!')
+  // Asleep until it is called, or spoken to.
+  await app.getByRole('button', { name: /pip sleep$/ }).click()
+  await expect(app.getByRole('button', { name: 'Wake PIP', exact: true })).toBeVisible()
+  await message.fill('hello')
+  await message.press('Enter')
+  await expect(app.getByRole('button', { name: /pip sleep$/ })).toBeVisible()
+  await app.getByRole('button', { name: /pip read python$/ }).click()
+  await expect(page.locator('.pip-app')).toHaveCount(0)
+  await expect(page.locator('.book3d').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
+  app = await open()
+  await app.getByRole('button', { name: /pip game$/ }).click()
+  const game = page.getByRole('region', { name: 'Rock-paper-scissors with PIP' })
+  await expect(game.locator('.pip-stage canvas')).toBeVisible()
+  expect(problems.console).toEqual([])
+})
+
 test('what comes out of the room turns under the hand, and the car and the arm come apart', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)
