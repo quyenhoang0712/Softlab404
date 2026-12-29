@@ -8,13 +8,12 @@ import { PipBattery } from '../PipBattery'
 import { useVision } from '../VisionContext'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
 
-/** The library is no panel but the bookshelf that comes out of the room (BookshelfStage). */
-const PANELS: Record<Exclude<PanelId, 'library'>, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip }
+const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip }
 
 /** What is in an object's popup; nothing yet for some. */
 export function Panel({ object }: { object: InteractiveId }) {
   const id = OBJECT_PANELS[object]
-  const Content = id && id !== 'library' && PANELS[id]
+  const Content = id && PANELS[id]
   return Content && <Content object={object} />
 }
 

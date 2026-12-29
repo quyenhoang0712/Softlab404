@@ -6,7 +6,7 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * from './src/rooms/node_01/vision/popup/markdown';
-      export * from './src/rooms/node_01/vision/popup/ai20k';
+      export * from './src/rooms/node_01/vision/popup/lessons';
     `,
     resolveDir: process.cwd(),
   },

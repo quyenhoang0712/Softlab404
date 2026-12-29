@@ -1,6 +1,6 @@
 /*
- * The AI20K book, open in front of the shelf: a cover that opens, paper pages, and a leaf that turns from one to the next.
- * Page sizes come from Ai20kBook.tsx (--pw, --ph; the text's --tw, --th and margin --px): a lesson runs on as columns
+ * A book, open in front of the shelf: a cover that opens, paper pages, and a leaf that turns from one to the next.
+ * Page sizes come from LessonBook.tsx (--pw, --ph; the text's --tw, --th and margin --px): a lesson runs on as columns
  * of the text's width, a page each.
  */
 .book-stage {
@@ -40,7 +40,7 @@
   position: absolute;
   inset: -9px -11px;
   border-radius: 7px;
-  background: radial-gradient(circle at 30% 20%, #3c5545, #26362c 75%);
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--cover) 88%, #fff), color-mix(in srgb, var(--cover) 82%, #000) 75%);
   box-shadow: 0 34px 70px rgb(0 0 0 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   transform: translateZ(-4px);
 }
@@ -59,6 +59,8 @@
   background: var(--paper);
   color: var(--ink);
   overflow: hidden;
+  /* A plane of its own in the tilted book: without this a press on the lower half falls on the paper, not on what is written there. */
+  isolation: isolate;
 }
 
 .book-page.is-left {
@@ -201,6 +203,8 @@
   border-radius: 3px;
   background: #e5d9bf;
   font: 0.86em var(--font-mono);
+  /* `!=` as it is typed, not drawn as one sign. */
+  font-variant-ligatures: none;
 }
 
 .book-flow pre {
@@ -211,6 +215,13 @@
   font-size: 12.5px;
   line-height: 1.5;
   white-space: pre-wrap;
+}
+
+/* What a program printed, or how files lie: on the paper, where code is on dark. */
+.book-flow pre[data-lang='text'] {
+  border-left: 3px solid #b4795c;
+  background: #ebe0c8;
+  color: #3a2f22;
 }
 
 .book-flow pre code {
@@ -405,7 +416,7 @@
   border-radius: 3px 7px 7px 3px;
   background:
     linear-gradient(90deg, rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.07) 4%, transparent 9%),
-    radial-gradient(circle at 70% 22%, #4f6b58, #2c3f33 72%);
+    radial-gradient(circle at 70% 22%, color-mix(in srgb, var(--cover) 86%, #fff), color-mix(in srgb, var(--cover) 88%, #000) 72%);
   box-shadow: inset 0 0 0 14px transparent, inset 0 0 0 16px var(--gold);
 }
 

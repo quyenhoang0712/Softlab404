@@ -1,18 +1,16 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, ExternalLink, List, Undo2 } from 'lucide-react'
+import { SHELF_BOOKS, type ShelfBook } from '../../../../config/shelfBooks'
 import type { Lang } from '../../../../i18n'
-import { lessonsOf, type Lesson } from './ai20k'
+import { lessonsOf, type Lesson } from './lessons'
 import type { Block, Inline } from './markdown'
-import './ai20kBook.css'
+import './lessonBook.css'
 
-/** Every day written so far: a file in `src/content/ai20k/` is in the book at the next build, with nothing else to change. */
-const LESSONS: readonly Lesson[] = lessonsOf(
-  import.meta.glob<string>('/src/content/ai20k/day-*.md', { query: '?raw', import: 'default', eager: true }),
-)
+/** Every lesson written so far: a file in `src/content/<book>/` is in that book at the next build, with nothing else to change. */
+const FILES = import.meta.glob<string>('/src/content/*/*.md', { query: '?raw', import: 'default', eager: true })
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const dayName = (lang: Lang, day: number) => (lang === 'vi' ? `Ngày ${day}` : `Day ${day}`)
-const titleOf = (lang: Lang, lesson: Lesson) => lesson.title || dayName(lang, lesson.day)
+const numbered = (lang: Lang, book: ShelfBook, lesson: Lesson) => `${book.unit[lang]} ${lesson.day}`
 
 /** The page's size, and its text's: a lesson runs on from page to page as columns of this width. */
 interface Layout {
@@ -37,20 +35,26 @@ function layoutFor(w: number, h: number): Layout {
 
 /** What runs over pages: the title page, the contents, then each day. */
 type Flow = { kind: 'title' } | { kind: 'contents' } | { kind: 'lesson'; lesson: Lesson }
-const FLOWS: readonly Flow[] = [{ kind: 'title' }, { kind: 'contents' }, ...LESSONS.map(lesson => ({ kind: 'lesson' as const, lesson }))]
+const FLOWS: ReadonlyMap<string, readonly Flow[]> = new Map(SHELF_BOOKS.map(({ id }) => {
+  const lessons = lessonsOf(Object.fromEntries(Object.entries(FILES).filter(([path]) => path.startsWith(`/src/content/${id}/`))))
+  return [id, [{ kind: 'title' }, { kind: 'contents' }, ...lessons.map(lesson => ({ kind: 'lesson' as const, lesson }))]]
+}))
+const NO_FLOWS: readonly Flow[] = [{ kind: 'title' }, { kind: 'contents' }]
 
 type Turn = { from: number; to: number; forward: boolean }
 
-/** The AI20K book, taken from the shelf: its cover opens, and its pages turn through the days. */
-export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () => void }) {
+/** A book taken from the shelf: its cover opens, and its pages turn through its lessons. */
+export default function LessonBook({ lang, book, onClose }: { lang: Lang; book: ShelfBook; onClose: () => void }) {
   const vi = lang === 'vi'
+  const flows = FLOWS.get(book.id) ?? NO_FLOWS
+  const lessons = flows.flatMap(flow => (flow.kind === 'lesson' ? [flow.lesson] : []))
   const stageRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
   const layout = layoutFor(size.w, size.h)
   const { spread, pageW, padX, textW } = layout
   // Pages of each flow, as laid out; one each until measured.
-  const [counts, setCounts] = useState<readonly number[]>(() => FLOWS.map(() => 1))
+  const [counts, setCounts] = useState<readonly number[]>(() => flows.map(() => 1))
   const [at, setAt] = useState(0)
   const [turn, setTurn] = useState<Turn | null>(null)
   const [opened, setOpened] = useState(still)
@@ -68,12 +72,12 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
 
   // Lays each flow out in columns a page wide, and counts them.
   const measure = useCallback(() => {
-    const flows = measureRef.current?.children
-    if (!flows) return
+    const laid = measureRef.current?.children
+    if (!laid) return
     const step = textW + 2 * padX
-    const next = [...flows].map((el, i) => (FLOWS[i].kind === 'title' ? 1 : Math.max(1, Math.round((el.scrollWidth + 2 * padX) / step))))
+    const next = [...laid].map((el, i) => (flows[i].kind === 'title' ? 1 : Math.max(1, Math.round((el.scrollWidth + 2 * padX) / step))))
     setCounts(now => (now.length === next.length && now.every((n, i) => n === next[i]) ? now : next))
-  }, [padX, textW])
+  }, [flows, padX, textW])
   useLayoutEffect(measure, [measure, layout.textH, lang])
   useEffect(() => {
     let current = true
@@ -81,7 +85,7 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
     return () => { current = false }
   }, [measure])
 
-  const pages = useMemo(() => FLOWS.flatMap((_, flow) => Array.from({ length: counts[flow] ?? 1 }, (__, k) => ({ flow, k }))), [counts])
+  const pages = useMemo(() => flows.flatMap((_, flow) => Array.from({ length: counts[flow] ?? 1 }, (__, k) => ({ flow, k }))), [flows, counts])
   const firstPage = useMemo(() => {
     const first: number[] = []
     let n = 0
@@ -140,7 +144,7 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
     return () => window.removeEventListener('keydown', key)
   }, [back, on])
 
-  // After a jump from the contents, the keyboard goes to the day's title.
+  // After a jump from the contents, the keyboard goes to the lesson's title.
   useEffect(() => {
     const flow = focusFlowRef.current
     if (flow === null || turn) return
@@ -167,16 +171,14 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
   const swipeRef = useRef<{ x: number; y: number } | null>(null)
 
   const content = (flow: number, live: boolean): ReactNode => {
-    const item = FLOWS[flow]
+    const item = flows[flow]
     if (item.kind === 'title') {
       return (
         <div className="book-title-page">
-          <span className="book-title-name">AI20K</span>
+          <span className="book-title-name">{book.name}</span>
           <span className="book-title-rule" />
-          <p>{LESSONS.length
-            ? vi ? `${LESSONS.length} ngày học, mỗi ngày một ý, giải thích dễ hiểu và có ví dụ.` : `${LESSONS.length} days, one idea each, explained plainly with examples.`
-            : vi ? 'Cuốn sách này đang được viết.' : 'This book is still being written.'}</p>
-          {LESSONS.length > 0 && <p className="book-title-turn">{vi ? 'Lật trang để bắt đầu' : 'Turn the page to begin'}</p>}
+          <p>{lessons.length ? `${lessons.length} ${book.about[lang]}` : vi ? 'Cuốn sách này đang được viết.' : 'This book is still being written.'}</p>
+          {lessons.length > 0 && <p className="book-title-turn">{vi ? 'Lật trang để bắt đầu' : 'Turn the page to begin'}</p>}
         </div>
       )
     }
@@ -184,11 +186,11 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
       return (
         <div className="book-contents">
           <h2 data-flow-title={flow} tabIndex={-1}>{vi ? 'Mục lục' : 'Contents'}</h2>
-          {LESSONS.length === 0 ? (
-            <p className="book-empty">{vi ? 'Bài của từng ngày sẽ có ở đây ngay khi xong.' : 'Each day’s lesson will be here as soon as it is done.'}</p>
+          {lessons.length === 0 ? (
+            <p className="book-empty">{vi ? 'Từng bài sẽ có ở đây ngay khi viết xong.' : 'Each lesson will be here as soon as it is done.'}</p>
           ) : (
             <ol>
-              {LESSONS.map((lesson, i) => (
+              {lessons.map((lesson, i) => (
                 <li key={lesson.day}>
                   <button
                     type="button"
@@ -198,8 +200,8 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
                       go(firstPage[i + 2])
                     }}
                   >
-                    <span className="book-contents-day">{dayName(lang, lesson.day)}</span>
-                    <span className="book-contents-title">{lesson.title || dayName(lang, lesson.day)}</span>
+                    <span className="book-contents-day">{numbered(lang, book, lesson)}</span>
+                    <span className="book-contents-title">{lesson.title || numbered(lang, book, lesson)}</span>
                     <span className="book-contents-page">{firstPage[i + 2] + 1}</span>
                   </button>
                 </li>
@@ -213,8 +215,8 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
     return (
       <article className="book-lesson">
         <header>
-          <span className="book-day">{dayName(lang, lesson.day)}</span>
-          <h2 data-flow-title={flow} tabIndex={-1}>{titleOf(lang, lesson)}</h2>
+          <span className="book-day">{numbered(lang, book, lesson)}</span>
+          <h2 data-flow-title={flow} tabIndex={-1}>{lesson.title || numbered(lang, book, lesson)}</h2>
           {lesson.source && (
             <a className="book-source" href={lesson.source} target="_blank" rel="noopener noreferrer" tabIndex={live ? undefined : -1}>
               {vi ? 'Nguồn' : 'Source'}
@@ -237,8 +239,8 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
           <>
             <div className="book-page-clip">
               <div
-                className={`book-flow${FLOWS[slot.flow].kind === 'title' ? ' is-title' : ''}`}
-                data-k={FLOWS[slot.flow].kind === 'title' ? undefined : slot.k}
+                className={`book-flow${flows[slot.flow].kind === 'title' ? ' is-title' : ''}`}
+                data-k={flows[slot.flow].kind === 'title' ? undefined : slot.k}
                 style={{ transform: `translateX(${-slot.k * (textW + 2 * padX)}px)` }}
               >
                 {content(slot.flow, live)}
@@ -276,7 +278,7 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
     under = spread ? <>{page(shown, 'left')}{page(shown + 1, 'right')}</> : page(shown, 'single')
   }
 
-  const vars = { '--pw': `${pageW}px`, '--ph': `${layout.pageH}px`, '--px': `${padX}px`, '--tw': `${textW}px`, '--th': `${layout.textH}px` } as CSSProperties
+  const vars = { '--pw': `${pageW}px`, '--ph': `${layout.pageH}px`, '--px': `${padX}px`, '--tw': `${textW}px`, '--th': `${layout.textH}px`, '--cover': book.color } as CSSProperties
   const here = spread && shown + 1 <= last ? `${shown + 1}–${shown + 2}` : `${shown + 1}`
   return (
     <div
@@ -289,7 +291,7 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
         className={`book3d${spread ? ' is-spread' : ' is-single'}${opened ? ' is-open' : ''}`}
         role="region"
         aria-roledescription={vi ? 'sách' : 'book'}
-        aria-label="AI20K"
+        aria-label={book.name}
         onPointerDown={e => { swipeRef.current = { x: e.clientX, y: e.clientY } }}
         onPointerUp={e => {
           const from = swipeRef.current
@@ -308,10 +310,10 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
         {!opened && (
           <div className="book-cover" onAnimationEnd={() => setOpened(true)} aria-hidden="true">
             <div className="book-cover-front">
-              <span className="book-cover-name">AI20K</span>
-              <span className="book-cover-note">{vi ? 'Học AI từng ngày' : 'AI, day by day'}</span>
+              <span className="book-cover-name">{book.name}</span>
+              <span className="book-cover-note">{book.title[lang]}</span>
             </div>
-            <div className="book-cover-back">{spread && page(0, 'left', true)}</div>
+            <div className="book-cover-back">{spread && page(shown, 'left', true)}</div>
           </div>
         )}
         {opened && !turn && canOn && (
@@ -344,7 +346,7 @@ export default function Ai20kBook({ lang, onClose }: { lang: Lang; onClose: () =
 
       {/* Every flow laid out once, out of sight, to count its pages. */}
       <div ref={measureRef} className="book-measure" aria-hidden="true" inert>
-        {FLOWS.map((item, flow) => <div key={flow} className={`book-flow${item.kind === 'title' ? ' is-title' : ''}`}>{content(flow, false)}</div>)}
+        {flows.map((item, flow) => <div key={flow} className={`book-flow${item.kind === 'title' ? ' is-title' : ''}`}>{content(flow, false)}</div>)}
       </div>
     </div>
   )

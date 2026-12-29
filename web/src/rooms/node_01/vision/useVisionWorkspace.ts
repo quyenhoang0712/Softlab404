@@ -54,8 +54,8 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
       void webcam.start()
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
-  // The clock is a tool too, in a panel under the clock itself instead of a popup.
-  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : null)
+  // The clock and the bookcase are tools too, held out of the room instead of in a popup.
+  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : viewedObject === 'bookshelf' ? 'cv_library' : null)
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()

@@ -137,7 +137,7 @@ test('objects are named for what they are; the description and tooltip say what 
   const renamed = {
     main_computer: [{ en: 'Main Display', vi: 'Màn hình chính' }, 'Main Display', 'Màn hình chính', 'Coming soon', 'Sắp có'],
     macbook: [{ en: 'MacBook & PIP', vi: 'MacBook & PIP' }, 'PIP', 'PIP'],
-    bookshelf: [{ en: 'Bookshelf', vi: 'Kệ sách' }, 'Library', 'Thư viện'],
+    bookshelf: [{ en: 'Bookshelf', vi: 'Kệ sách' }, 'Bookshelf', 'Kệ sách', 'AI20K', 'AI20K'],
     compute_node: [{ en: 'Mac Studio', vi: 'Mac Studio' }, 'Mac Studio', 'Mac Studio', 'Coming soon', 'Sắp có'],
   }
   for (const [id, [name, appEn, appVi, soonEn = appEn, soonVi = appVi]] of Object.entries(renamed)) {

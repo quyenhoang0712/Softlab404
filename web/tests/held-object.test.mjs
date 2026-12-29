@@ -8,7 +8,7 @@ const { outputFiles } = await build({
   stdin: { contents: `export * from './src/scene/heldObject'; export { explode } from './src/scene/explode'; export { buildPorscheGT3RS } from './src/scene/porscheModel'; export * as T from 'three'`, resolveDir: process.cwd() },
   bundle: true, write: false, format: 'esm',
 })
-const { T, takeOut, heldTransform, firstTurn, dragged, HELD_LAYER, explode, buildPorscheGT3RS } =
+const { T, takeOut, heldTransform, freeArea, firstTurn, dragged, HELD_LAYER, explode, buildPorscheGT3RS } =
   await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 const size = { width: 1440, height: 900 }
@@ -53,7 +53,7 @@ test('held, an object stays in the free part of the screen however it is turned'
   let turn = firstTurn('porsche-911')
   for (let i = 0; i < 60; i++) {
     turn = dragged(turn, 37, i % 7 < 4 ? 45 : -50)
-    held.place(heldTransform(held.box, camera, size, insets, 260, turn, 1))
+    held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 260), turn, 1))
     for (const [x, y] of corners(body, camera)) {
       assert.ok(x >= 0 && x <= size.width && y >= insets.top && y <= size.height - 260, `${x}, ${y}`)
     }
@@ -65,9 +65,9 @@ test('it starts from its place, and goes back to it as it was', () => {
   const home = body.matrixWorld.clone()
   const held = takeOut(room, 'porsche-911')
   assert.equal(body.layers.mask, 1 << HELD_LAYER)
-  held.place(heldTransform(held.box, camera, size, insets, 0, firstTurn('porsche-911'), 0))
+  held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 0), firstTurn('porsche-911'), 0))
   body.matrixWorld.elements.forEach((v, i) => assert.ok(Math.abs(v - home.elements[i]) < 1e-9))
-  held.place(heldTransform(held.box, camera, size, insets, 0, firstTurn('porsche-911'), 1))
+  held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 0), firstTurn('porsche-911'), 1))
   held.release()
   room.updateMatrixWorld()
   body.matrixWorld.elements.forEach((v, i) => assert.ok(Math.abs(v - home.elements[i]) < 1e-9))
@@ -175,7 +175,7 @@ test('the turntable comes out seen from above with its lid gone, and gets it bac
   room.updateMatrixWorld(true)
   const held = takeOut(room, 'turntable')
   assert.ok(Math.abs(held.box.max.y - 0.05) < 1e-6, 'the lid is no part of what is framed')
-  const put = at => held.place(heldTransform(held.box, camera, size, insets, 0, firstTurn('turntable'), at), at)
+  const put = at => held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 0), firstTurn('turntable'), at), at)
   put(0)
   assert.ok(lid.visible && Math.abs(lid.material.opacity - 0.4) < 1e-9)
   put(1)
@@ -197,7 +197,7 @@ test('the board comes out whole, its face to the visitor and as large as fits', 
   room.add(board)
   room.updateMatrixWorld(true)
   const held = takeOut(room, 'whiteboard')
-  held.place(heldTransform(held.box, camera, size, insets, 0, firstTurn('whiteboard'), 1, 1, held.faceOn))
+  held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 0), firstTurn('whiteboard'), 1, 1, held.faceOn))
   const at = corners(face, camera), span = k => Math.max(...at.map(p => p[k])) - Math.min(...at.map(p => p[k]))
   assert.ok(span(1) > 0.85 * (size.height - insets.top - insets.bottom) && span(1) < size.height - insets.top - insets.bottom, `${span(1)}`)
   assert.ok(span(0) > 1.4 * span(1) && span(0) < size.width)
@@ -217,7 +217,7 @@ test('the two speakers come out side by side, turn as one, and go back to where 
   room.updateMatrixWorld(true)
   const home = pair.map(s => s.matrixWorld.clone())
   const held = takeOut(room, 'speakers')
-  const put = (turn, at) => held.place(heldTransform(held.box, camera, size, insets, 160, turn, at), at)
+  const put = (turn, at) => held.place(heldTransform(held.box, camera, size, freeArea(size, insets, 160), turn, at), at)
   put(firstTurn('speakers'), 0)
   pair.forEach((s, i) => s.matrixWorld.elements.forEach((v, k) => assert.ok(Math.abs(v - home[i].elements[k]) < 1e-9)))
   let turn = firstTurn('speakers')

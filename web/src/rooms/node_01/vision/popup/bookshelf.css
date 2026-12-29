@@ -1,15 +1,100 @@
-/*
- * The bookshelf that comes out of the room: drawn in CSS 3D, sized in --u (a hundredth of its width), so that it is the
- * same object on a phone and on a wide screen. Its faces are boards; its books are boxes with a spine, a side and a top.
- */
-.shelf-stage {
+/* The bookcase itself is drawn in 3D (scene/aiLibrary.ts); this is what the screen has round it. */
+.object-view.is-shelf {
+  width: min(380px, calc(100% - 24px));
+}
+
+.object-view.is-shelf .object-view-hint {
+  overflow-wrap: anywhere;
+}
+
+/* Where there is no 3D the books are a list. */
+.shelf-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  list-style: none;
+}
+
+.shelf-list .popup-btn {
+  width: 100%;
+  text-align: left;
+}
+
+/* Kept out of the way, but where visitors can find it: the models' licences ask for it. */
+.shelf-credits {
+  position: absolute;
+  z-index: 29;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: 400 11px/1.3 var(--font-sans);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.shelf-credits:is(:hover, :focus-visible) {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shelf-credits.is-under {
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.shelf-card,
+.shelf-reading {
   --popup-screen: #3a3128;
   --popup-tile: #1c1915;
   --popup-line: #3d372e;
   --popup-lit: #d6c6a8;
-  --u: min(7.4px, 0.86vw, 1.25dvh);
-  --walnut: #5a412f;
-  --paper: #ece1c8;
+}
+
+.shelf-card {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(72dvh, 580px);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: linear-gradient(#f5eddc, #ece1c8);
+  color: #2b2620;
+  font: 15px/1.55 var(--font-sans);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  overscroll-behavior: contain;
+}
+
+.shelf-card::backdrop {
+  background: rgb(20 16 13 / 0.5);
+}
+
+.shelf-card > div {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 24px 26px;
+}
+
+.shelf-card h2 {
+  margin: 0;
+  font: 600 1.2rem/1.25 var(--font-sans);
+}
+
+.shelf-card .popup-credits {
+  color: #5a5045;
+}
+
+.shelf-card .popup-credits a {
+  color: #7a3f1f;
+}
+
+.shelf-reading {
   box-sizing: border-box;
   width: 100vw;
   height: 100dvh;
@@ -23,433 +108,22 @@
   overflow: hidden;
 }
 
-.shelf-stage::backdrop {
-  background: rgb(20 16 13 / 0.6);
-  backdrop-filter: blur(4px);
+.shelf-reading::backdrop {
+  background: none;
 }
 
-.shelf-close {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  right: 12px;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--popup-line);
-  border-radius: 50%;
-  background: rgb(28 25 21 / 0.8);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.shelf-close:hover {
-  border-color: var(--popup-lit);
-}
-
-.shelf-scene {
-  --tx: 0;
-  --ty: 0;
+.shelf-wait {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
-  perspective: calc(170 * var(--u));
-  perspective-origin: 50% 38%;
-  transition: opacity 0.5s var(--ease-out), filter 0.5s var(--ease-out), transform 0.6s var(--ease-out);
-}
-
-
-.shelf {
-  position: relative;
-  width: calc(100 * var(--u));
-  height: calc(66 * var(--u));
-  transform-style: preserve-3d;
-  transform: rotateX(calc(4deg - var(--ty) * 8deg)) rotateY(calc(-9deg + var(--tx) * 12deg));
-  transition: transform 0.6s var(--ease-out);
-  /* The shelf's own plane and its rows' lie level with the books and would take their clicks: only what is seen is pressed. */
-  pointer-events: none;
-}
-
-.shelf :is(.shelf-face, .shelf-book, .shelf-cover, .shelf-plaque) {
-  pointer-events: auto;
-}
-
-/* The book open, the shelf goes aside, turned toward it, and stays in sight (BookshelfStage sets --aside and --aside-turn). */
-.shelf-stage.is-reading .shelf-scene {
-  transform: var(--aside);
-}
-
-.shelf.is-away {
-  transform: var(--aside-turn);
-}
-
-.shelf-stage.is-reading .shelf-hint {
-  display: none;
-}
-
-.shelf-face {
-  position: absolute;
-  background: var(--walnut);
-}
-
-.shelf-face.is-back {
-  inset: 0;
-  transform: translateZ(calc(-9 * var(--u)));
-  background: linear-gradient(#22190f, #2e2218 45%, #22190f);
-}
-
-.shelf-face:is(.is-left, .is-right) {
-  top: 0;
-  width: calc(18 * var(--u));
-  height: 100%;
-  left: calc(-9 * var(--u));
-  transform: rotateY(90deg);
-  background: linear-gradient(90deg, #3e2d20, #4f3a2a);
-}
-
-.shelf-face.is-right {
-  left: calc(91 * var(--u));
-}
-
-.shelf-face:is(.is-top, .is-bottom, .is-board) {
-  left: 0;
-  width: 100%;
-  height: calc(18 * var(--u));
-  top: calc(-9 * var(--u));
-  transform: rotateX(90deg);
-  background: linear-gradient(#4a3627, #674b37);
-}
-
-.shelf-face.is-bottom {
-  top: calc(57 * var(--u));
-}
-
-.shelf-face.is-board {
-  top: calc(23 * var(--u));
-}
-
-/* The boards' front edges, toward the visitor. */
-.shelf::before,
-.shelf::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  transform: translateZ(calc(9 * var(--u)));
-}
-
-.shelf::before {
-  inset: 0;
-  border: solid var(--walnut);
-  border-width: calc(2.6 * var(--u)) calc(2.6 * var(--u)) calc(3 * var(--u));
-  border-radius: 2px;
-  box-shadow: 0 calc(3 * var(--u)) calc(6 * var(--u)) rgb(0 0 0 / 0.45);
-}
-
-.shelf::after {
-  left: calc(2.6 * var(--u));
-  right: calc(2.6 * var(--u));
-  top: calc(31.5 * var(--u));
-  height: calc(2.4 * var(--u));
-  background: linear-gradient(#6d5039, var(--walnut));
-}
-
-.shelf-row {
-  position: absolute;
-  left: calc(5 * var(--u));
-  right: calc(5 * var(--u));
-  display: flex;
-  align-items: flex-end;
-  gap: calc(0.5 * var(--u));
-  height: calc(28.5 * var(--u));
-  transform-style: preserve-3d;
-}
-
-.shelf-row.is-row-0 {
-  top: calc(3 * var(--u));
-}
-
-.shelf-row.is-row-1 {
-  top: calc(34 * var(--u));
-}
-
-/* A book standing with its spine out. */
-.shelf-book {
-  position: relative;
-  flex: none;
-  width: calc(var(--t) * var(--u));
-  height: calc(var(--h) * var(--u));
-  padding: 0;
-  border: 0;
-  background: none;
-  transform-style: preserve-3d;
-  transition: transform 0.35s var(--ease-out);
-  cursor: pointer;
-}
-
-.shelf-book > span {
-  position: absolute;
-}
-
-.shelf-book-spine {
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(1.6 * var(--u)) 0;
-  border-radius: 2px 2px 0 0;
-  background:
-    linear-gradient(transparent 9%, rgb(210 190 150 / 0.55) 9% 10.5%, transparent 10.5% 88%, rgb(210 190 150 / 0.55) 88% 89.5%, transparent 89.5%),
-    linear-gradient(90deg, rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.06) 30%, transparent 60%, rgb(0 0 0 / 0.3)),
-    var(--c);
-  transform: translateZ(calc(6 * var(--u)));
-}
-
-.shelf-book-spine > span {
-  max-height: 100%;
-  overflow: hidden;
-  color: #f2e8d6;
-  font: 500 max(8px, calc(1.45 * var(--u))) / 1.1 var(--font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-}
-
-.shelf-book-side {
-  top: 0;
-  left: calc(100% - 6 * var(--u));
-  width: calc(12 * var(--u));
-  height: 100%;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.2)), var(--c);
-  transform: rotateY(90deg);
-}
-
-.shelf-book-top {
-  left: 0;
-  top: calc(-6 * var(--u));
-  width: 100%;
-  height: calc(12 * var(--u));
-  background: repeating-linear-gradient(#efe5cf 0 1px, #d9ccb0 1px 2px);
-  transform: rotateX(90deg);
-}
-
-.shelf-book:hover,
-.shelf-book:focus-visible {
-  transform: translateZ(calc(3 * var(--u))) translateY(calc(-1.4 * var(--u)));
-}
-
-.shelf-book.is-out {
-  transform: translateZ(calc(9 * var(--u))) translateY(calc(-2.5 * var(--u)));
-}
-
-.shelf-book:focus-visible .shelf-book-spine,
-.shelf-cover:focus-visible .shelf-cover-front,
-.shelf-plaque:focus-visible {
-  outline: 2px solid var(--popup-lit);
-  outline-offset: 2px;
-}
-
-.shelf-book:focus-visible,
-.shelf-cover:focus-visible {
-  outline: none;
-}
-
-/* The AI20K book stands face out, leaning back a little, first on the top shelf. */
-.shelf-cover {
-  position: relative;
-  flex: none;
-  width: calc(17.5 * var(--u));
-  height: calc(26.5 * var(--u));
-  margin-right: calc(1.6 * var(--u));
-  padding: 0;
-  border: 0;
-  background: none;
-  transform-style: preserve-3d;
-  transform-origin: 50% 100%;
-  transform: translateZ(calc(2 * var(--u))) rotateX(6deg);
-  transition: transform 0.42s var(--ease-out);
-  cursor: pointer;
-}
-
-.shelf-cover > span {
-  position: absolute;
-}
-
-.shelf-cover-front {
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(1.4 * var(--u));
-  border-radius: 2px 5px 5px 2px;
-  background:
-    linear-gradient(90deg, rgb(0 0 0 / 0.38), rgb(255 255 255 / 0.08) 6%, transparent 12%),
-    radial-gradient(circle at 70% 22%, #4f6b58, #2c3f33 72%);
-  box-shadow: inset 0 0 0 calc(1.4 * var(--u)) transparent, inset 0 0 0 calc(1.7 * var(--u)) #c9a86a;
-  transform: translateZ(calc(1.5 * var(--u)));
-}
-
-.shelf-cover-name {
-  color: #f0d79f;
-  font: 700 max(13px, calc(3.4 * var(--u))) / 1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-shadow: 0 1px 0 rgb(0 0 0 / 0.45);
-}
-
-.shelf-cover-note {
-  max-width: 80%;
-  color: #d9c79d;
-  font: 500 max(8px, calc(1.35 * var(--u))) / 1.2 var(--font-sans);
-  text-align: center;
-}
-
-.shelf-cover-side {
-  top: 0;
-  left: calc(100% - 1.5 * var(--u));
-  width: calc(3 * var(--u));
-  height: 100%;
-  background: repeating-linear-gradient(90deg, #efe5cf 0 1px, #d9ccb0 1px 2px);
-  transform: rotateY(90deg);
-}
-
-.shelf-cover-top {
-  left: 0;
-  top: calc(-1.5 * var(--u));
-  width: 100%;
-  height: calc(3 * var(--u));
-  background: repeating-linear-gradient(#efe5cf 0 1px, #d9ccb0 1px 2px);
-  transform: rotateX(90deg);
-}
-
-.shelf-cover:hover,
-.shelf-cover:focus-visible {
-  transform: translateZ(calc(5 * var(--u))) rotateX(2deg) translateY(calc(-1 * var(--u)));
-}
-
-.shelf-cover.is-pulled {
-  transform: translateZ(calc(34 * var(--u))) translateY(calc(-4 * var(--u))) rotateY(-16deg) scale(1.08);
-}
-
-/* Open, it is in the visitor's hands, no longer on the shelf. */
-.shelf-cover.is-taken {
-  visibility: hidden;
-}
-
-/* A brass plaque on the lower shelf. */
-.shelf-plaque {
-  flex: none;
-  align-self: center;
-  margin-left: auto;
-  width: calc(15 * var(--u));
-  min-height: 24px;
-  padding: calc(0.9 * var(--u)) calc(1.2 * var(--u));
-  border: 1px solid #8c6a35;
-  border-radius: 3px;
-  background: linear-gradient(160deg, #d9b66f, #a9823f 60%, #c9a35b);
-  color: #2b2116;
-  font: 600 max(9px, calc(1.3 * var(--u))) / 1.2 var(--font-sans);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.4);
-  transform: translateZ(calc(7 * var(--u)));
-  cursor: pointer;
-}
-
-.shelf-hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  margin: 0;
-  color: var(--text-secondary);
-  font: 500 var(--text-sm) var(--font-sans);
-  text-align: center;
-  pointer-events: none;
-}
-
-/* A chapter, or the credits, on a card in front of the shelf. */
-.shelf-card {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 4;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  place-content: center;
+  justify-items: center;
   gap: 12px;
-  width: min(460px, calc(100vw - 32px));
-  max-height: min(72dvh, 580px);
-  padding: 24px 26px;
-  border-radius: 6px;
-  background: linear-gradient(#f5eddc, #ece1c8);
-  color: #2b2620;
-  font: 15px/1.55 var(--font-sans);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  translate: -50% -50%;
-}
-
-.shelf-card.is-small {
-  width: min(360px, calc(100vw - 32px));
+  padding: 24px;
   text-align: center;
 }
 
-.shelf-card h2 {
-  margin: 0;
-  font: 600 1.2rem/1.25 var(--font-sans);
-}
-
-.shelf-card p {
-  margin: 0;
-}
-
-.shelf-card > .popup-btn {
-  align-self: flex-start;
-}
-
-.shelf-card .popup-credits {
-  color: #5a5045;
-}
-
-.shelf-card .popup-credits a {
-  color: #7a3f1f;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .shelf-scene {
-    animation: shelf-fade 0.5s var(--ease-out) backwards;
-  }
-
-  .shelf {
-    animation: shelf-arrive 1s var(--ease-out) backwards;
-  }
-
-  .shelf-card {
-    animation: shelf-card-in 0.35s var(--ease-out) both;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shelf,
-  .shelf-scene,
-  .shelf-book,
-  .shelf-cover {
-    transition: none;
-  }
-}
-
-@keyframes shelf-fade {
-  from { opacity: 0; }
-}
-
-/* Out of the room, toward the visitor: from far off and turned, to in front of them. */
-@keyframes shelf-arrive {
-  from { transform: translateZ(calc(-150 * var(--u))) translateY(calc(18 * var(--u))) rotateX(12deg) rotateY(-38deg); }
-}
-
-@keyframes shelf-card-in {
-  from { opacity: 0; transform: translateY(24px) rotate(-2deg); }
+/* While a book is open there is nothing else on the screen but the bookcase. */
+.lab.is-reading :is(.topbar, .control-bar, .mobile-dock-region, .object-view, .shelf-credits) {
+  visibility: hidden;
 }

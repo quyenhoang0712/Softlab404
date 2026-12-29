@@ -221,13 +221,6 @@ test('join lab opens the room, and objects drawn by their models take hover and 
       await expect(dialogs).toHaveCount(0)
       continue
     }
-    if (OBJECT_PANELS[id] === 'library') {
-      // No popup window: a bookshelf comes out of the room (its own test is further on).
-      await expect(page.getByRole('dialog', { name: name.en, exact: true }).getByRole('group', { name: name.en })).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(dialogs).toHaveCount(0)
-      continue
-    }
     const popup = await expectPopup(page, OBJECT_PANELS[id] === 'lights' ? 'Lights' : name.en)
     if (OBJECT_PANELS[id] === 'lights') {
       await expect(popup.getByRole('listitem')).toHaveCount(3)
@@ -421,45 +414,54 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(notebook.getByLabel('Solder the servo board')).toBeChecked()
   await page.keyboard.press('Escape')
 
-  // The bookshelf comes out of the room, a bookshelf and no popup window: a book to each chapter, the AI20K book face out,
-  // and a plaque that credits every model, as their licences ask.
+  // The bookcase comes out of the room and stands still, its name under it with a way back; two books are on it.
   await press(page, 'Bookshelf')
-  const bookshelf = page.getByRole('dialog', { name: 'Bookshelf', exact: true })
-  const shelf = bookshelf.getByRole('group', { name: 'Bookshelf' })
-  await expect(shelf).toBeVisible()
-  await expect(bookshelf.locator('.popup-tab')).toHaveCount(0)
-  const chapter = shelf.getByRole('button', { name: 'Pixels, Tensors & Image Representation' })
-  await chapter.click()
-  const card = bookshelf.getByRole('region', { name: 'Pixels, Tensors & Image Representation' })
-  await expect(card).toContainText('Digital images')
-  await card.getByRole('button', { name: 'Put it back' }).click()
-  await expect(card).toHaveCount(0)
-  await expect(chapter).toBeFocused()
-  // Taken from the shelf, the AI20K book opens: its contents, and the days, a page at a time; or a word that it is still being written.
-  await shelf.getByRole('button', { name: 'Open the AI20K book' }).click()
-  const book = bookshelf.getByRole('region', { name: 'AI20K' })
+  const bookshelf = page.getByRole('region', { name: 'Bookshelf', exact: true })
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(dialogs).toHaveCount(0)
+  await expect(bookshelf.getByRole('button', { name: /^Open / })).toHaveCount(2)
+  // AI20K, on the left, pressed on the shelf itself: found with the pointer, which names it.
+  const canvas = page.locator('.scene-viewport canvas:not(.room-behind)')
+  await expect(async () => {
+    const { x, y, width, height } = (await canvas.boundingBox())!
+    await page.mouse.move(x + width * 0.4, y + height * 0.5)
+    await expect(bookshelf.getByText('AI20K · AI, day by day', { exact: true })).toBeVisible({ timeout: 1500 })
+    await page.mouse.down()
+    await page.mouse.up()
+  }).toPass()
+  // It opens beside the shelf: its contents, and the days, a page at a time.
+  const book = page.getByRole('region', { name: 'AI20K', exact: true })
   await expect(book).toBeVisible()
   await expect(book.locator('.book-cover')).toHaveCount(0)
   const contents = book.locator('.book-page:not(.is-copy) .book-contents')
   await expect(contents).toBeVisible()
-  const days = contents.getByRole('button')
-  if (await days.count()) {
-    await days.first().click()
-    // The day's title on its first page, where it is in sight.
-    await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', '2')
-    await expect(book.getByRole('heading', { level: 2 })).toHaveCount(1)
-    const source = book.locator('.book-page:not(.is-copy)').getByRole('link', { name: 'Source' })
-    if (await source.count()) await expect(source).toHaveAttribute('target', '_blank')
-    await bookshelf.getByRole('button', { name: 'Contents' }).click()
-    await expect(contents).toBeVisible()
-  } else await expect(contents).toContainText('as soon as it is done')
-  await bookshelf.getByRole('button', { name: 'Put the book back' }).click()
+  // Its lines answer all the way down the page: the last in sight is pressed where it is drawn, then the first.
+  const lines = contents.first().getByRole('button')
+  const paper = (await book.locator('.book-page:not(.is-copy)').filter({ has: page.locator('.book-contents') }).first().boundingBox())!
+  const low = await lines.evaluateAll((all, end) => all.findLastIndex(el => el.getBoundingClientRect().bottom < end), paper.y + paper.height - 50)
+  const line = (await lines.nth(low).boundingBox())!
+  expect(line.y).toBeGreaterThan(paper.y + paper.height * 0.6)
+  await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2)
+  await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', String(low + 2))
+  await page.getByRole('button', { name: 'Contents' }).click()
+  await lines.first().click()
+  // The day's title on its first page, where it is in sight.
+  await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', '2')
+  await expect(book.locator('.book-page:not(.is-copy)').getByRole('link', { name: 'Source' })).toHaveAttribute('target', '_blank')
+  await page.getByRole('button', { name: 'Contents' }).click()
+  await expect(contents).toBeVisible()
+  await page.getByRole('button', { name: 'Put the book back' }).click()
   await expect(book).toHaveCount(0)
-  await expect(shelf.getByRole('button', { name: 'Open the AI20K book' })).toBeFocused()
-  // The shelf comes back from aside: a click waits for it to be in place, not only still (software GL can hold a transition's start a while).
-  await expect.poll(() => bookshelf.locator('.shelf-scene').evaluate(el => el.getAnimations().length)).toBe(0)
-  await shelf.getByRole('button', { name: '3D model credits' }).click()
-  const credits = bookshelf.locator('.popup-credits').getByRole('listitem')
+  // The keyboard is on its button again; the other book opens the same way, and Escape puts it back, then the bookcase.
+  await expect(bookshelf.getByRole('button', { name: 'Open AI20K' })).toBeFocused()
+  await bookshelf.getByRole('button', { name: 'Open Python' }).press('Enter')
+  const python = page.getByRole('region', { name: 'Python', exact: true })
+  await expect(python.locator('.book-page:not(.is-copy) .book-contents').getByText('Lesson 1', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(python).toHaveCount(0)
+  await expect(bookshelf).toBeVisible()
+  await page.getByRole('button', { name: '3D model credits' }).click()
+  const credits = page.locator('.popup-credits').getByRole('listitem')
   await expect(credits).toHaveCount(MODEL_CREDITS.length)
   for (const { author, license, url } of MODEL_CREDITS) {
     if (!author) continue
@@ -468,9 +470,17 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
     await expect(credit).toContainText(license!)
   }
 
-  // On a phone it takes the whole screen.
+  // Escape closes the card, and the bookcase is still out. On a phone the open book has the whole screen.
+  await page.keyboard.press('Escape')
+  await expect(credits.first()).toBeHidden()
+  await expect(bookshelf).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(() => bookshelf.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
+  await bookshelf.getByRole('button', { name: 'Open AI20K' }).press('Enter')
+  await expect.poll(() => page.getByRole('dialog', { name: 'AI20K' }).boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
+  await expect(book).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
 
   // All in one browser tab, and in the canvas the room began with.
   expect(page.context().pages()).toHaveLength(1)

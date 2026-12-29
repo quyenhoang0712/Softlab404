@@ -1357,6 +1357,10 @@ button:disabled {
   cursor: default !important;
 }
 
+.scene-viewport canvas.is-on-book {
+  cursor: pointer !important;
+}
+
 /* ── Minimal Cursor Tooltip for Direct 3D Object Hover ─────────────────── */
 .object-cursor-tooltip {
   position: absolute;

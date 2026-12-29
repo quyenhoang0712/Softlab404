@@ -2,12 +2,13 @@ import { copyTextSafely } from '../../../utils/clipboard'
 import { toolAvailable, usePublicControls } from '../../../config/publicControls'
 import type { PublicControls } from '../../../config/controlTypes'
 import { track } from '../../../analytics/events'
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../../i18n'
 import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../../../scene/RoomScene'
+import type { Area } from '../../../scene/heldObject'
 import type { PartName } from '../../../scene/explode'
 import type { FallenItem } from '../../../scene/useLabMischief'
 import type { GlbProgress } from '../../../scene/hybridProps'
@@ -23,6 +24,7 @@ import { WorkspaceModal } from './WorkspaceModal'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { playPipEmotionSound } from './pipVoice'
+import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
@@ -239,19 +241,30 @@ function VisionRoomShell({
     setView(failed ? 'room' : 'focusing')
   }, [failed, setView, setLookAt])
 
-  /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D the clock still has its panel. */
+  /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D the clock still has its panel, and the bookcase its books. */
   const { openObject } = vision
   const [covered, setCovered] = useState(0)
   // The held object taken apart, and the piece pointed at. Each object comes out whole.
   const [apart, setApart] = useState(false)
   const [part, setPart] = useState<PartName | null>(null)
+  // The bookcase: the book pointed at, the one taken from it, and where the bookcase stands meanwhile.
+  const [nearBook, setNearBook] = useState<string | null>(null)
+  const [takenBook, setTakenBook] = useState<TakenBook | null>(null)
+  const [shelfAside, setShelfAside] = useState<Area | null>(null)
+  const shelf = useMemo(() => ({
+    lang, near: nearBook, out: takenBook?.id ?? null, open: takenBook?.open ?? false, aside: shelfAside,
+    onBook: (id: string) => setTakenBook({ id, open: false }), onNear: setNearBook,
+  }), [lang, nearBook, takenBook, shelfAside])
   useEffect(() => () => {
     setApart(false)
     setPart(null)
+    setNearBook(null)
+    setTakenBook(null)
+    setShelfAside(null)
   }, [viewedObject])
   const showObject = useCallback((id: InteractiveId) => {
     if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
-    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable' && id !== 'speakers')) return
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable' && id !== 'speakers' && id !== 'bookshelf')) return
     setLookAt(id)
     setView(failed ? 'focused' : 'focusing')
   }, [controls, failed, openObject, setLookAt, setView])
@@ -272,13 +285,13 @@ function VisionRoomShell({
 
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !vision.expanded && !vision.activeWorkspace && (view === 'focusing' || view === 'focused')) {
+      if (e.key === 'Escape' && !vision.expanded && !vision.activeWorkspace && !takenBook && (view === 'focusing' || view === 'focused')) {
         unfocusMonitor()
       }
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [vision.expanded, vision.activeWorkspace, view, unfocusMonitor])
+  }, [vision.expanded, vision.activeWorkspace, takenBook, view, unfocusMonitor])
 
   const controlsRef = useRef<PublicControls>(controls)
   controlsRef.current = controls
@@ -1049,7 +1062,7 @@ function VisionRoomShell({
 
   return (
     <main
-      className={`lab view-${view} ${revealClass}`}
+      className={`lab view-${view} ${revealClass}${takenBook ? ' is-reading' : ''}`}
       data-daypart={vision.daypart}
       aria-hidden={revealStage !== 'active'}
     >
@@ -1191,6 +1204,7 @@ function VisionRoomShell({
                   covered={covered}
                   apart={apart}
                   onPart={setPart}
+                  shelf={shelf}
                   vision={vision}
                   commandRef={command}
                   reactRef={sceneReact}
@@ -1272,7 +1286,9 @@ function VisionRoomShell({
             unavailable={missingObjects}
           />
         </div>
-        {viewedObject && (
+        {viewedObject === 'bookshelf' ? (
+          <BookshelfView bottom={hudInsets.bottom} in3d={!failed} near={nearBook} taken={takenBook} onNear={setNearBook} onTake={setTakenBook} onAside={setShelfAside} onClose={unfocusMonitor} onCover={setCovered} />
+        ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}
       </section>

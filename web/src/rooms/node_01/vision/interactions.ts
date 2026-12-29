@@ -125,10 +125,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 90,
     name: { en: 'Bookshelf', vi: 'Kệ sách' },
     description: {
-      en: 'Opens the Library · 11 study modules',
-      vi: 'Mở Thư viện · 11 chuyên đề',
+      en: 'Two books: AI20K, and Python for AI engineers',
+      vi: 'Hai cuốn sách: AI20K và Python cho AI Engineer',
     },
-    tooltip: { en: 'Open Library', vi: 'Mở Thư viện' },
+    tooltip: { en: 'Open Bookshelf', vi: 'Mở Kệ sách' },
   },
   macbook: {
     id: 'macbook',
@@ -487,14 +487,14 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
   },
 }
 
-/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music and the speakers with their volume in a small panel, and things just to look at. */
-export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['clock', 'coffee', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
+/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music and the speakers with their volume in a small panel, a small bookcase, and things just to look at. */
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'coffee', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
 
 /** Of these, what comes out facing the visitor, to be read: as large as its face fits. */
-export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['whiteboard'])
+export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'whiteboard'])
 
-/** Of these, what no hand turns: the board, and the turntable, seen from above while it plays. */
-export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['turntable', 'whiteboard'])
+/** Of these, what no hand turns: the board, the bookcase, and the turntable, seen from above while it plays. */
+export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'turntable', 'whiteboard'])
 
 /** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
 export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
@@ -508,7 +508,7 @@ export const NO_POPUP: ReadonlySet<InteractiveId> = new Set([
 ])
 
 /** What a popup can hold. */
-export type PanelId = 'tasks' | 'lights' | 'pip' | 'library'
+export type PanelId = 'tasks' | 'lights' | 'pip'
 
 /** The objects whose popup has something in it; the popup of any other is still empty. */
 export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
@@ -519,7 +519,6 @@ export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
   'bench-lamp': 'lights',
   macbook: 'pip',
   'pip-dock': 'pip',
-  bookshelf: 'library',
 }
 
 export const INTERACTIVE_LIST: readonly InteractiveMeta[] = Object.values(INTERACTIVE_REGISTRY)

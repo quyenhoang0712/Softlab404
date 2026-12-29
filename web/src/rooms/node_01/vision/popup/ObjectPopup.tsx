@@ -2,15 +2,12 @@ import { useLayoutEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId } from '../interactions'
 import { useVision } from '../VisionContext'
-import { BookshelfStage } from './BookshelfStage'
 import { Panel } from './panels'
 
-/** The popup of the object that was clicked, over the dimmed room; for the bookshelf, a bookshelf that comes out to the visitor. */
+/** The popup of the object that was clicked, over the dimmed room. */
 export function ObjectPopup() {
   const { openedObject } = useVision()
-  if (!openedObject) return null
-  if (OBJECT_PANELS[openedObject] === 'library') return <BookshelfStage key={openedObject} />
-  return <Popup key={openedObject} object={openedObject} />
+  return openedObject && <Popup key={openedObject} object={openedObject} />
 }
 
 /** Like a browser window with one tab: the tab names the object and closes it, the page under it is the object's own. */

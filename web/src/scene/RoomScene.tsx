@@ -26,7 +26,7 @@ import {
 } from './roomView'
 import { useRoomAmbient } from './useRoomAmbient'
 import type { PartName } from './explode'
-import { useHeldObject } from './useHeldObject'
+import { useHeldObject, type ShelfState } from './useHeldObject'
 import { useRoomCamera } from './useRoomCamera'
 import { useRoomLighting } from './useRoomLighting'
 import { useRoomPicking } from './useRoomPicking'
@@ -52,6 +52,8 @@ interface SceneProps {
   /** The held object is taken apart; the piece the pointer is on then. */
   apart: boolean
   onPart: (name: PartName | null) => void
+  /** The small bookcase, when it is what is held. */
+  shelf: ShelfState
   vision: VisionContextValue
   commandRef: RefObject<((command: RoomCommand) => void) | null>
   activeHotspotId?: InteractiveId | null
@@ -109,6 +111,7 @@ function SceneContent({
   covered,
   apart,
   onPart,
+  shelf,
   vision,
   commandRef,
   activeHotspotId = null,
@@ -314,7 +317,7 @@ function SceneContent({
     camera, controls, size, frameInsets, view, lookAt, holding, paused, revealStage, reducedMotion, commandRef, invalidate, onArrive, onZoom,
   })
   const { drawHeld } = useHeldObject({
-    holding, view, id: lookAt, apart, covered, reducedMotion, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart,
+    holding, view, id: lookAt, apart, covered, reducedMotion, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart, shelf,
   })
   drawHeldRef.current = drawHeld
 

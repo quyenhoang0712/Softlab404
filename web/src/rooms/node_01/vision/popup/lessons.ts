@@ -1,7 +1,8 @@
 import { parseMarkdown, plainText, safeHref, type Block } from './markdown'
 
-/** One day of the AI20K book, from `src/content/ai20k/day-NN.md`. */
+/** One lesson of a book, from `src/content/ai20k/day-NN.md` or `src/content/python/lesson-NN.md`. */
 export interface Lesson {
+  /** Its number in the book. */
   day: number
   /** Empty if the file gives none: the page names it by its day. */
   title: string
@@ -31,7 +32,7 @@ function frontmatter(raw: string): { fields: Record<string, string>; body: strin
 /** A lesson from its file's path and text; null if no day can be told from either. */
 export function parseLesson(path: string, raw: string): Lesson | null {
   const { fields, body } = frontmatter(raw)
-  const fromName = /day-0*(\d+)\.md$/i.exec(path)?.[1]
+  const fromName = /(?:day|lesson)-0*(\d+)\.md$/i.exec(path)?.[1]
   const day = Number(fields.day || fromName)
   if (!Number.isInteger(day) || day < 0) return null
   const blocks = parseMarkdown(body)

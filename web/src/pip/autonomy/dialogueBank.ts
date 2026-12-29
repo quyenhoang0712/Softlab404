@@ -59,7 +59,7 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
   ],
   workspace_cv_library: [
     line('sit_ws_lib_1', 'tease', 'Ơ hôm nay chăm đọc sách dữ vậy ta? Tui nể rồi nha!', 'Whoa, hitting the books today? Color me impressed!'),
-    line('sit_ws_lib_2', 'nosy', 'Đang coi chuyên đề thị giác nào đó, kể tui nghe ké với!', 'Which vision topic are you reading? Tell me the good bits!'),
+    line('sit_ws_lib_2', 'nosy', 'Đang đọc AI20K tới ngày mấy rồi, kể tui nghe ké với!', 'Which day of AI20K are you on? Tell me the good bits!'),
     line('sit_ws_lib_3', 'care', 'Đọc từ từ thôi nha, phần nào hay tui ngồi nghe chung.', 'Read at your own pace—I’ll chill right here.'),
   ],
   workspace_vehicle_vision: [

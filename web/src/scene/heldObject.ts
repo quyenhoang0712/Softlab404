@@ -12,6 +12,8 @@ export const HELD_LAYER = 1
 
 /** The side of each object, in the room's axes, that faces the visitor when it comes out. */
 const FRONTS: Partial<Record<InteractiveId, readonly [number, number, number]>> = {
+  // A little from the left and above, for its depth to show: it is not turned by hand.
+  bookshelf: [1, 0.17, 0.2],
   clock: [1, 0.25, 0.12],
   coffee: [1, 0.55, 0.5],
   'porsche-911': [1, 0.32, 0.8],
@@ -58,21 +60,26 @@ export function dragged(turn: Turn, dx: number, dy: number): Turn {
 const X = new T.Vector3(1, 0, 0)
 const Y = new T.Vector3(0, 1, 0)
 
+/** A part of the screen, in pixels. */
+export interface Area { left: number; top: number; width: number; height: number }
+
+/** The middle of the frame left free by the header and by `covered`, the pixels at the bottom under a panel. */
+export function freeArea(size: { width: number; height: number }, insets: FrameInsets, covered: number): Area {
+  return { left: 0, top: insets.top, width: size.width, height: Math.max(80, size.height - insets.top - Math.max(insets.bottom, covered)) }
+}
+
 /**
- * What moves the object from its place (`at` 0) to in front of the camera (`at` 1): the middle of the frame left
- * free by the header and by `covered`, the pixels at the bottom under a panel; as large as fits there however it is turned.
+ * What moves the object from its place (`at` 0) to in front of the camera (`at` 1): the middle of `area`,
+ * as large as fits there however it is turned.
  * `reach` is how many times farther it spreads when taken apart.
  */
-export function heldTransform(box: T.Box3, camera: T.OrthographicCamera, size: { width: number; height: number }, insets: FrameInsets, covered: number, turn: Turn, at: number, reach = 1, faceOn = false): T.Matrix4 {
-  const bottom = Math.max(insets.bottom, covered)
-  const free = Math.max(80, size.height - insets.top - bottom)
-  const middle = insets.top + free / 2
+export function heldTransform(box: T.Box3, camera: T.OrthographicCamera, size: { width: number; height: number }, area: Area, turn: Turn, at: number, reach = 1, faceOn = false): T.Matrix4 {
   const home = box.getCenter(new T.Vector3())
-  const front = new T.Vector3(0, 1 - (2 * middle) / size.height, 0).unproject(camera)
+  const front = new T.Vector3((2 * area.left + area.width) / size.width - 1, 1 - (2 * area.top + area.height) / size.height, 0).unproject(camera)
   const span = box.getSize(new T.Vector3())
   const scale = FILL / (camera.zoom * reach) * (faceOn
-    ? Math.min(size.width / Math.hypot(span.x, span.z), free / span.y)
-    : Math.min(size.width, free) / span.length())
+    ? Math.min(area.width / Math.hypot(span.x, span.z), area.height / span.y)
+    : Math.min(area.width, area.height) / span.length())
   const facing = camera.getWorldQuaternion(new T.Quaternion())
     .multiply(new T.Quaternion().setFromAxisAngle(X, turn.tip))
     .multiply(new T.Quaternion().setFromAxisAngle(Y, turn.yaw))
@@ -97,15 +104,15 @@ export interface HeldObject {
   release: () => void
 }
 
-/** Lifts `id` out of the room; null if it is not there. */
-export function takeOut(room: T.Object3D, id: InteractiveId): HeldObject | null {
-  const roots: T.Object3D[] = []
+/** Lifts `id` out of the room; null if it is not there. `standIn` comes out in its stead, and what is in the room stays. */
+export function takeOut(room: T.Object3D, id: InteractiveId, standIn?: T.Object3D): HeldObject | null {
+  const roots: T.Object3D[] = standIn ? [standIn] : []
   const collect = (o: T.Object3D) => {
     if (o.userData.interactiveId === id) {
       if (shown(o)) roots.push(o)
     } else o.children.forEach(collect)
   }
-  collect(room)
+  if (!standIn) collect(room)
   const frame = new T.Object3D()
   const box = new T.Box3()
   const inTheWay = (mesh: T.Object3D) => Boolean(LEFT_OUT[id]?.test(mesh.name))

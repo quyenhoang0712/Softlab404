@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as T from 'three'
-import { STAYS_PUT, type InteractiveId } from '../rooms/node_01/vision/interactions'
-import { apartTurn, dragged, firstTurn, HELD_LAYER, heldTransform, takeOut, type HeldObject, type Turn } from './heldObject'
+import { INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../rooms/node_01/vision/interactions'
+import type { Lang } from '../i18n'
+import { createAiLibrary, type AiLibrary } from './aiLibrary'
+import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, takeOut, type Area, type HeldObject, type Turn } from './heldObject'
 import { explode, type Exploded, type PartName } from './explode'
 import type { FrameInsets, View } from './roomView'
 
@@ -11,6 +13,8 @@ const BACK_S = 0.55
 /** Seconds to come apart, and to go back together. */
 const APART_S = 1
 const TOGETHER_S = 0.6
+/** Seconds the bookcase takes to go aside for the open book, and back. */
+const ASIDE_S = 0.6
 /** A press that moves less than this many pixels is a tap on a piece, not a turn. */
 const TAP_PX = 6
 /** How far the room fades behind what is held. */
@@ -19,12 +23,29 @@ const FADED = 0.5
 /** Ms between two pictures of the room behind: it is blurred, so it need not keep up with the hand. */
 const ROOM_EVERY_MS = 110
 
+/** The small bookcase, while it is what is held. */
+export interface ShelfState {
+  lang: Lang
+  /** The book the keyboard is on. */
+  near: string | null
+  /** The book taken from the shelf, and whether it is open: then it is no longer on the shelf. */
+  out: string | null
+  open: boolean
+  /** Where the bookcase stands meanwhile, beside the book, in the window's pixels. */
+  aside: Area | null
+  /** A press on a book, and the book under the pointer. */
+  onBook: (id: string) => void
+  onNear: (id: string | null) => void
+}
+
+const smooth = (x: number) => x * x * (3 - 2 * x)
+
 /**
  * An object taken out of the room. While `holding`, each frame draws in two passes: the room, copied to the 2D canvas
  * behind and blurred there by CSS, then the object alone on the now clear WebGL canvas. The main display's own DOM
  * surface lies between the two and blurs with the room.
  */
-export function useHeldObject({ holding, view, id, apart, covered, reducedMotion, room, scene, gl, camera, size, insets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart }: {
+export function useHeldObject({ holding, view, id, apart, covered, reducedMotion, room, scene, gl, camera, size, insets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart, shelf }: {
   holding: boolean
   view: View
   id: InteractiveId
@@ -45,6 +66,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   onArrive: (view: 'focused' | 'room') => void
   /** The piece under the pointer, or tapped, while it is apart. */
   onPart: (name: PartName | null) => void
+  shelf: ShelfState
 }) {
   const heldRef = useRef<HeldObject | null>(null)
   const reducedMotionRef = useRef(reducedMotion)
@@ -61,6 +83,16 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   /** Where the pointer asks which piece it is on, answered once in the next frame. */
   const askRef = useRef<{ x: number; y: number } | null>(null)
   const lastRef = useRef(0)
+  const libraryRef = useRef<AiLibrary | null>(null)
+  /** How far aside the bookcase is, 0 to 1, and where to. */
+  const asideRef = useRef(0)
+  const asideAreaRef = useRef<Area | null>(null)
+  /** The book under the pointer. */
+  const pointedRef = useRef<string | null>(null)
+  /** Where a book was pressed, or the pointer is, answered once in the next frame. */
+  const shelfAskRef = useRef<{ x: number; y: number; press: boolean; mouse: boolean } | null>(null)
+  const shelfRef = useRef(shelf)
+  shelfRef.current = shelf
   const roomDrawnRef = useRef(-Infinity)
   const lightsRef = useRef<T.Light[]>([])
   const ray = useMemo(() => new T.Raycaster(), [])
@@ -68,7 +100,20 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
 
   useEffect(() => {
     if (!holding) return
-    const held = takeOut(room, id)
+    // The room's bookshelf stays where it is: a small bookcase comes out of it.
+    const library = id === 'bookshelf' ? createAiLibrary(shelfRef.current.lang) : null
+    if (library) {
+      library.group.position.set(...INTERACTIVE_REGISTRY.bookshelf.anchor)
+      library.group.rotation.y = Math.PI / 2
+      library.group.scale.setScalar(0.6)
+      room.add(library.group)
+      libraryRef.current = library
+      asideRef.current = 0
+      asideAreaRef.current = null
+      shelfAskRef.current = null
+      pointedRef.current = null
+    }
+    const held = takeOut(room, id, library?.group)
     if (!held) return
     heldRef.current = held
     turnRef.current = firstTurn(id)
@@ -95,6 +140,10 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       steerRef.current = null
       askRef.current = null
       held.release()
+      library?.dispose()
+      libraryRef.current = null
+      if (pointedRef.current) shelfRef.current.onNear(null)
+      canvas.classList.remove('is-on-book')
       lights.forEach(light => light.layers.disable(HELD_LAYER))
       canvas.style.position = canvas.style.zIndex = ''
       if (screen) screen.style.filter = ''
@@ -109,7 +158,37 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     const canvas = gl.domElement
     if (STAYS_PUT.has(id)) {
       canvas.classList.add('is-fixed')
-      return () => canvas.classList.remove('is-fixed')
+      if (id !== 'bookshelf') return () => canvas.classList.remove('is-fixed')
+      // Nothing turns it; its books are pressed.
+      let from: { pointer: number; x: number; y: number } | null = null
+      const ask = (event: PointerEvent, press: boolean) => {
+        shelfAskRef.current = { x: event.clientX, y: event.clientY, press, mouse: event.pointerType === 'mouse' }
+        invalidate()
+      }
+      const down = (event: PointerEvent) => {
+        if (event.button === 0) from = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
+      }
+      const move = (event: PointerEvent) => { if (event.pointerType === 'mouse' && !shelfAskRef.current?.press) ask(event, false) }
+      const up = (event: PointerEvent) => {
+        if (from?.pointer === event.pointerId && Math.hypot(event.clientX - from.x, event.clientY - from.y) < 2 * TAP_PX) ask(event, true)
+        from = null
+      }
+      const leave = () => {
+        shelfAskRef.current = null
+        if (pointedRef.current) shelfRef.current.onNear(pointedRef.current = null)
+        invalidate()
+      }
+      canvas.addEventListener('pointerdown', down)
+      canvas.addEventListener('pointermove', move)
+      canvas.addEventListener('pointerup', up)
+      canvas.addEventListener('pointerleave', leave)
+      return () => {
+        canvas.classList.remove('is-fixed')
+        canvas.removeEventListener('pointerdown', down)
+        canvas.removeEventListener('pointermove', move)
+        canvas.removeEventListener('pointerup', up)
+        canvas.removeEventListener('pointerleave', leave)
+      }
     }
     let hand: { pointer: number; x: number; y: number; time: number } | null = null
     let moved = 0
@@ -179,7 +258,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     if (view === 'focusing') onArrive('focused')
     else if (view === 'returning') onArrive('room')
   }, [holding, view, onArrive])
-  useEffect(() => { invalidate() }, [view, apart, covered, size, insets, invalidate])
+  useEffect(() => { invalidate() }, [view, apart, covered, size, insets, shelf.near, shelf.out, shelf.open, shelf.aside, invalidate])
+  useEffect(() => {
+    libraryRef.current?.relabel(shelf.lang)
+    invalidate()
+  }, [shelf.lang, invalidate])
 
   /** One frame while something is held; false when nothing is, and the room draws as usual. */
   function drawHeld(now: number): boolean {
@@ -245,9 +328,30 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       turnRef.current = { yaw: T.MathUtils.lerp(from.yaw, to.yaw, apartEased), tip: T.MathUtils.lerp(from.tip, to.tip, apartEased) }
       if (apartRef.current === 1) steerRef.current = null
     }
-    held.place(heldTransform(held.box, camera, size, insets, covered, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn), eased)
-
     const canvas = gl.domElement
+    let area = freeArea(size, insets, covered)
+    const library = libraryRef.current
+    if (library) {
+      const { near, out: taken, open, aside } = shelfRef.current
+      if (aside) {
+        const { left, top } = canvas.getBoundingClientRect()
+        asideAreaRef.current = { ...aside, left: aside.left - left, top: aside.top - top }
+      }
+      const away = Number(Boolean(aside) && !goingBack)
+      asideRef.current = still ? away : T.MathUtils.clamp(asideRef.current + (away ? dt : -dt) / ASIDE_S, 0, 1)
+      if (asideRef.current !== away) invalidate()
+      const to = asideAreaRef.current
+      if (to && asideRef.current) {
+        const s = smooth(asideRef.current)
+        const between = (key: keyof Area) => T.MathUtils.lerp(area[key], to[key], s)
+        area = { left: between('left'), top: between('top'), width: between('width'), height: between('height') }
+      }
+      // Out of the room's shelf it grows, and into it it shrinks away.
+      library.grow(smooth(Math.min(1, out / 0.35)))
+      if (library.step(still ? 1 : dt, { near: goingBack ? null : pointedRef.current ?? near, out: taken, gone: open })) invalidate()
+    }
+    held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn), eased)
+
     if (still || now - roomDrawnRef.current >= ROOM_EVERY_MS) {
       roomDrawnRef.current = now
       gl.render(scene, camera)
@@ -289,6 +393,27 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       piecesRef.current.highlight(part)
       if (part !== partRef.current) onPart(partRef.current = part)
     }
+    if (shelfAskRef.current && library) {
+      const { left, top, width, height } = canvas.getBoundingClientRect()
+      const { x, y, press, mouse } = shelfAskRef.current
+      shelfAskRef.current = null
+      ray.layers.set(HELD_LAYER)
+      const at = (dx: number, dy: number) => {
+        ray.setFromCamera(new T.Vector2(((x + dx - left) / width) * 2 - 1, 1 - ((y + dy - top) / height) * 2), eye)
+        return library.pick(ray)
+      }
+      // A mouse presses the book it has just been told it is on, though that has since come out from under it a little.
+      const book = goingBack || shelfRef.current.out ? null : (press && mouse && pointedRef.current) || at(0, 0)
+        // A finger is broad, and on a phone the books are not.
+        || (press && !mouse && (at(-10, 0) ?? at(10, 0) ?? at(0, -10) ?? at(0, 10))) || null
+      canvas.classList.toggle('is-on-book', Boolean(book))
+      if (press) {
+        if (book) shelfRef.current.onBook(book)
+      } else if (book !== pointedRef.current) {
+        shelfRef.current.onNear(pointedRef.current = book)
+        invalidate()
+      }
+    }
     // Lit well enough to look at whatever the hour, and by the room's own light as it goes home.
     const lit = lightsRef.current.map(light => light.intensity)
     const environment = scene.environmentIntensity
@@ -301,6 +426,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     gl.shadowMap.autoUpdate = false
     gl.render(scene, eye)
     gl.shadowMap.autoUpdate = autoUpdate
+    // The bookcase is drawn for the first time as it sets out: what getting it ready took is not part of its way.
+    if (library && !before) lastRef.current = performance.now()
     scene.environmentIntensity = environment
     lightsRef.current.forEach((light, i) => { light.intensity = lit[i] })
     return true
