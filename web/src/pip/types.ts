@@ -40,6 +40,25 @@ export const PIP_ANIMATION_IDS = [
   'crawling',
   'corner_turn',
   'falling_recovery',
+  // Shared with 3D PIP (BUDDY_MOVE_IDS in scene/buddyMoves.ts)
+  'twirl',
+  'wiggle',
+  'clap',
+  'hum',
+  'backflip',
+  'jumping_jacks',
+  'robot_dance',
+  'victory',
+  'peekaboo',
+  'toe_circle',
+  'stomp',
+  'hmph',
+  'kick_pebble',
+  'slump',
+  'big_stretch',
+  'look_out',
+  'scratch_head',
+  'sneeze',
 ] as const
 
 export type PipAnimationId = (typeof PIP_ANIMATION_IDS)[number]

@@ -6,6 +6,10 @@
  * command and the toast load it without the room.
  */
 
+import { BUDDY_MOVE_IDS, isBuddyMoveId, type BuddyMoveId } from '../scene/buddyMoves'
+
+export { BUDDY_MOVE_IDS, isBuddyMoveId, type BuddyMoveId }
+
 /** What PIP can knock over: the coffee mug on the CV desk, the roll of Kapton tape on the bench. */
 export type MischiefItem = 'mug' | 'tape'
 
@@ -45,6 +49,7 @@ interface RoomEnd {
   wake: () => void
   hide?: (spot?: PipHideKind) => void
   prop?: (kind: PipPropKind, source?: 'command' | 'stroll' | 'trigger') => void
+  move?: (id: BuddyMoveId) => void
 }
 
 let room: RoomEnd | null = null
@@ -71,6 +76,34 @@ export function requestAntic(kind: PipAntic, untilWoken = false): KnockAnswer {
   if (!room) return 'away'
   room.antic(kind, untilWoken)
   return 'queued'
+}
+
+/**
+ * The Terminal and the room are never open together, so a move asked for at the prompt would never
+ * reach 3D PIP: the last one is kept this long (ms), for the visitor's next walk into the room.
+ */
+export const MOVE_WISH_KEPT = 5 * 60_000
+let moveWish: { id: BuddyMoveId; at: number } | null = null
+
+/** Asks 3D PIP to perform a body move: now, or as the visitor next comes into the room ('away'). */
+export function requestMove(id: BuddyMoveId): KnockAnswer {
+  if (prefersStill()) return 'still'
+  if (!room?.move) {
+    moveWish = { id, at: Date.now() }
+    return 'away'
+  }
+  room.move(id)
+  return 'queued'
+}
+
+/**
+ * The move asked for before the visitor came in, once. The room takes it when PIP is up and about,
+ * not as it mounts: what reaches PIP while the room is still being drawn in is dropped.
+ */
+export function takeMoveWish(): BuddyMoveId | null {
+  const wish = moveWish
+  moveWish = null
+  return wish && Date.now() - wish.at < MOVE_WISH_KEPT ? wish.id : null
 }
 
 /** Asks 3D PIP to run behind an object (shelf, chair, curtain, or plant) and peek out. */

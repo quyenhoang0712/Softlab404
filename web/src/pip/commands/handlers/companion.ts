@@ -1,8 +1,118 @@
+import type { Lang } from '../../../i18n'
 import { isPipAnimationId } from '../../animation/animations'
+import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove, type BuddyMoveId } from '../../labMischief'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
-import { say, type PipCommandHandler } from './types'
+import { say, type LineOut, type PipCommandHandler } from './types'
 
 // 'pip interact …' and 'pip settings …': PIP's movement, animations and visibility.
+
+export interface PipMoveCatalogEntry {
+  readonly id: BuddyMoveId
+  readonly en: string
+  readonly vi: string
+  readonly aliases?: readonly string[]
+}
+
+/** Shared 2D + 3D movements shown first in 'pip play list'; Vietnamese names double as CLI aliases. */
+export const PIP_MOVE_CATALOG: readonly PipMoveCatalogEntry[] = [
+  { id: 'twirl', en: 'spin in place', vi: 'xoay vòng' },
+  { id: 'wiggle', en: 'wiggle side to side', vi: 'lắc lư' },
+  { id: 'clap', en: 'clap with bounces', vi: 'vỗ tay' },
+  { id: 'hum', en: 'hum a tune', vi: 'ngân nga' },
+  { id: 'backflip', en: 'full backward flip', vi: 'lộn ngược' },
+  { id: 'jumping_jacks', en: 'three jumping jacks', vi: 'nhảy dang tay' },
+  { id: 'robot_dance', en: 'stiff robot dance', vi: 'nhảy robot', aliases: ['nhảy rô-bốt'] },
+  { id: 'victory', en: 'cheer in victory', vi: 'ăn mừng' },
+  { id: 'peekaboo', en: 'hide and peek', vi: 'ú òa' },
+  { id: 'toe_circle', en: 'draw toe circles', vi: 'xoay mũi chân' },
+  { id: 'stomp', en: 'stomp one foot', vi: 'giậm chân', aliases: ['dậm chân'] },
+  { id: 'hmph', en: 'turn away hmph', vi: 'hứ quay đi' },
+  { id: 'kick_pebble', en: 'kick a pebble', vi: 'đá viên sỏi' },
+  { id: 'slump', en: 'slump down low', vi: 'ngồi xụi lơ' },
+  { id: 'big_stretch', en: 'stretch and yawn', vi: 'vươn vai' },
+  { id: 'look_out', en: 'scan the horizon', vi: 'ngó quanh' },
+  { id: 'scratch_head', en: 'scratch its head', vi: 'gãi đầu' },
+  { id: 'sneeze', en: 'sneeze and shake', vi: 'hắt xì' },
+]
+
+const OTHER_ANIMATION_IDS: readonly PipAnimationId[] = PIP_ANIMATION_IDS.filter(id => !isBuddyMoveId(id))
+
+/** Normalizes separators and Vietnamese diacritics (including đ) so spaces, hyphens and plain ASCII resolve cleanly. */
+function normalizePlayQuery(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-_\s]+/g, ' ')
+    .trim()
+}
+
+const PLAY_ALIAS_MAP = new Map<string, PipAnimationId>()
+for (const id of PIP_ANIMATION_IDS) {
+  PLAY_ALIAS_MAP.set(normalizePlayQuery(id), id)
+}
+for (const entry of PIP_MOVE_CATALOG) {
+  PLAY_ALIAS_MAP.set(normalizePlayQuery(entry.vi), entry.id)
+  if (entry.aliases) {
+    for (const alias of entry.aliases) {
+      PLAY_ALIAS_MAP.set(normalizePlayQuery(alias), entry.id)
+    }
+  }
+}
+
+export function resolvePlayAnimation(raw: string): PipAnimationId | null {
+  const trimmed = raw.trim().toLowerCase()
+  if (isPipAnimationId(trimmed)) return trimmed
+  const normalized = normalizePlayQuery(raw)
+  return normalized ? (PLAY_ALIAS_MAP.get(normalized) ?? null) : null
+}
+
+function wrapCommaList(items: readonly string[], maxCols: number): LineOut[] {
+  const lines: LineOut[] = []
+  let current = '  '
+  for (const item of items) {
+    const piece = current === '  ' ? item : `, ${item}`
+    if (current !== '  ' && current.length + piece.length > maxCols) {
+      lines.push({ text: `${current},` })
+      current = `  ${item}`
+    } else {
+      current += piece
+    }
+  }
+  if (current !== '  ') lines.push({ text: current })
+  return lines
+}
+
+function buildPlayListLines(lang: Lang): LineOut[] {
+  const idCol = Math.max(...PIP_MOVE_CATALOG.map(m => m.id.length)) + 2
+  const leftCellWidth = 37
+  const moveRows: LineOut[] = []
+  for (let i = 0; i < PIP_MOVE_CATALOG.length; i += 2) {
+    const left = PIP_MOVE_CATALOG[i]
+    const right = PIP_MOVE_CATALOG[i + 1]
+    const leftCell = `${left.id.padEnd(idCol)}${left[lang]}`
+    const rightCell = right ? `${right.id.padEnd(idCol)}${right[lang]}` : ''
+    moveRows.push({ text: right ? `  ${leftCell.padEnd(leftCellWidth)}${rightCell}` : `  ${leftCell}` })
+  }
+  return [
+    say(
+      lang,
+      `động tác của PIP (${BUDDY_MOVE_IDS.length}) — 2D + 01 / lab:`,
+      `PIP movements (${BUDDY_MOVE_IDS.length}) — 2D + 01 / lab:`,
+      'sand',
+    ),
+    ...moveRows,
+    say(
+      lang,
+      `hoạt ảnh khác (${OTHER_ANIMATION_IDS.length}):`,
+      `Other animations (${OTHER_ANIMATION_IDS.length}):`,
+      'sand',
+    ),
+    ...wrapCommaList(OTHER_ANIMATION_IDS, 78),
+  ]
+}
 
 const home: PipCommandHandler = ({ lang, pip }) => {
   pip.goHome()
@@ -19,27 +129,56 @@ const follow: PipCommandHandler = ({ lang, pip }) => {
   return [say(lang, `[ OK ] chế độ đi theo ô nhập lệnh: ${enabled ? 'bật' : 'tắt'}.`, `[ OK ] PIP follow mode: ${enabled ? 'on' : 'off'}.`, enabled ? 'sage' : 'amber')]
 }
 
-const play: PipCommandHandler = ({ arg1, lang, pip }) => {
-  if (arg1 === 'list') {
-    return [
-      say(lang, `danh sách ${PIP_ANIMATION_IDS.length} hoạt ảnh của PIP:`, `PIP animation catalog (${PIP_ANIMATION_IDS.length}):`, 'sand'),
-      { text: `  ${PIP_ANIMATION_IDS.slice(0, 12).join(', ')}` },
-      { text: `  ${PIP_ANIMATION_IDS.slice(12, 24).join(', ')}` },
-      { text: `  ${PIP_ANIMATION_IDS.slice(24).join(', ')}` },
-    ]
+const play: PipCommandHandler = ({ args, lang, pip }) => {
+  const rawQuery = args.slice(1).join(' ').trim()
+  if (rawQuery.toLowerCase() === 'list') {
+    return buildPlayListLines(lang)
   }
   let target: PipAnimationId
-  if (!arg1) {
+  if (!rawQuery) {
     const idx = (PIP_ANIMATION_IDS.indexOf(pip.currentAnimation) + 1) % PIP_ANIMATION_IDS.length
     target = PIP_ANIMATION_IDS[idx]
-  } else if (isPipAnimationId(arg1)) {
-    target = arg1
   } else {
-    return [say(lang, `không tìm thấy hoạt ảnh '${arg1}'. chạy 'pip play list' để xem các hoạt ảnh.`, `unknown animation '${arg1}'. run 'pip play list' to see the animations.`, 'error')]
+    const resolved = resolvePlayAnimation(rawQuery)
+    if (!resolved) {
+      return [say(lang, `không tìm thấy hoạt ảnh '${rawQuery}'. chạy 'pip play list' để xem các hoạt ảnh.`, `unknown animation '${rawQuery}'. run 'pip play list' to see the animations.`, 'error')]
+    }
+    target = resolved
   }
   pip.showPip()
   pip.playAnimation(target)
-  return [say(lang, `[ OK ] đang phát hoạt ảnh PIP: ${target}`, `[ OK ] playing PIP animation: ${target}`, 'sage')]
+  if (!isBuddyMoveId(target)) {
+    return [say(lang, `[ OK ] đang phát hoạt ảnh PIP: ${target}`, `[ OK ] playing PIP animation: ${target}`, 'sage')]
+  }
+  const roomAnswer = pip.reducedMotion ? 'still' : requestMove(target)
+  if (roomAnswer === 'queued') {
+    return [
+      say(
+        lang,
+        `[ OK ] đang phát động tác PIP: ${target} (trên Terminal và trong 01 / lab).`,
+        `[ OK ] playing PIP movement: ${target} (on Terminal and in 01 / lab).`,
+        'sage',
+      ),
+    ]
+  }
+  if (roomAnswer === 'still') {
+    return [
+      say(
+        lang,
+        `[ OK ] động tác PIP: ${target} — đang bật giảm chuyển động nên PIP 2D và 3D đứng yên.`,
+        `[ OK ] PIP movement: ${target} — reduced motion is on, so 2D and 3D PIP stay still.`,
+        'muted',
+      ),
+    ]
+  }
+  return [
+    say(
+      lang,
+      `[ OK ] đang phát động tác PIP: ${target} trên Terminal. gõ 'join lab', PIP 3D cũng sẽ diễn cho bạn xem.`,
+      `[ OK ] playing PIP movement: ${target} on Terminal. 'join lab' and 3D PIP does it for you too.`,
+      'sage',
+    ),
+  ]
 }
 
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {

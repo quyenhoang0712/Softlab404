@@ -105,7 +105,15 @@ export function autocompletePipCommand(raw: string) {
   if (raw === 'pip') return raw
   if (!raw.startsWith('pip ')) return null
   const prefix = raw.slice(4).replace(/\s+/g, ' ')
-  const match = pipCompletions.find(cmd => cmd === prefix) ?? pipCompletions.find(cmd => cmd.startsWith(prefix))
+  let match = pipCompletions.find(cmd => cmd === prefix) ?? pipCompletions.find(cmd => cmd.startsWith(prefix))
+  if (!match) {
+    // Allow hyphen or space separators when completing underscored animation ids under 'play'.
+    const playPrefix = prefix.match(/^(interact play |play )(.+)$/)
+    if (playPrefix) {
+      const normalized = playPrefix[1] + playPrefix[2].replace(/[-\s]+/g, '_')
+      match = pipCompletions.find(cmd => cmd === normalized) ?? pipCompletions.find(cmd => cmd.startsWith(normalized))
+    }
+  }
   return match ? 'pip ' + match : null
 }
 

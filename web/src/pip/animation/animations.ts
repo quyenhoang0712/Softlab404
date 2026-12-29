@@ -1,5 +1,5 @@
 import { PIP_ANIMATION_IDS, type PipAnimationId, type PipPose } from '../types'
-import { withPose } from './pose'
+import { createNeutralPose, withPose } from './pose'
 import { clamp, easeInOutSine, easeOutCubic } from './spring'
 
 export interface PipAnimationContext {
@@ -24,6 +24,45 @@ export interface PipAnimationSpec {
 }
 
 const tau = Math.PI * 2
+
+function smooth(k: number): number {
+  const c = clamp(k, 0, 1)
+  return c * c * (3 - 2 * c)
+}
+
+function smoother(k: number): number {
+  const c = clamp(k, 0, 1)
+  return c * c * c * (c * (c * 6 - 15) + 10)
+}
+
+/** Asymmetric 0 -> 1 -> 0 bump rising across [a, peak] and falling across [peak, b]. */
+function pulse(x: number, a: number, peak: number, b: number): number {
+  if (x <= a || x >= b) return 0
+  return x <= peak ? smooth((x - a) / (peak - a)) : smooth((b - x) / (b - peak))
+}
+
+/** Smooth 0 -> 1 -> 0 window across [a, b] with independent fade-in and fade-out spans. */
+function win(x: number, a: number, b: number, inSpan: number, outSpan: number): number {
+  if (x <= a || x >= b) return 0
+  return smooth((x - a) / inSpan) * smooth((b - x) / outSpan)
+}
+
+function ramp(x: number, a: number, b: number): number {
+  return smooth((x - a) / (b - a))
+}
+
+// 6 held mechanical poses for 2D robot_dance:
+// [bodyX, bodyY, bodyRotate, leftEarRotate, rightEarRotate, leftFootY, rightFootY, eyeX, eyeSquint]
+const ROBOT_2D_POSES: readonly (readonly [number, number, number, number, number, number, number, number, number])[] = [
+  [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [-3.5, -1.5, -10, 96, 36, -1.5, 0, -4.2, 0.12],
+  [3.5, -1.5, 10, -36, -96, 0, -1.5, 4.2, 0.12],
+  [0, 4.8, 0, 74, -74, 0, 0, 0, 0.05],
+  [4.5, -2.5, -13, -24, -112, -5.5, 0, -3.4, 0.18],
+  [-4.5, -2.5, 13, 112, 24, 0, -5.5, 3.4, 0.18],
+  [0, -4.5, 0, 116, -116, -2.5, -2.5, 0, 0.52],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0],
+]
 
 export const PIP_ANIMATIONS: Record<PipAnimationId, PipAnimationSpec> = {
   // 1. Idle — organic non-metronomic sway + asymmetric ear lag + subtle micro-saccade
@@ -1069,6 +1108,712 @@ export const PIP_ANIMATIONS: Record<PipAnimationId, PipAnimationSpec> = {
         bodyScaleY: 1 - (1 - r) * 0.16,
         leftEarRotate: (1 - r) * 18,
         rightEarRotate: -(1 - r) * 18,
+      })
+    },
+  },
+
+  // 42. Twirl — counter-twist anticipation, buoyant full +360° spin, soft overshoot settle
+  twirl: {
+    id: 'twirl',
+    category: 'motion',
+    durationSec: 2.0,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const wind = pulse(p, 0, 0.13, 0.22)
+      const spin = smoother((p - 0.17) / 0.56)
+      const air = win(p, 0.17, 0.74, 0.14, 0.15)
+      const overshoot = pulse(p, 0.70, 0.79, 0.96)
+      const cushion = pulse(p, 0.72, 0.82, 0.97)
+      const flare = win(p, 0.14, 0.92, 0.16, 0.22)
+      const faceEnv = win(p, 0.04, 0.98, 0.14, 0.18)
+      return withPose({
+        bodyX: -3.2 * wind + 1.8 * overshoot,
+        bodyY: 3.0 * wind - 10.5 * air + 2.6 * cushion,
+        bodyRotate: -16 * wind + 360 * spin + 11 * overshoot,
+        bodyScaleX: 1 + 0.07 * wind - 0.07 * air + 0.06 * cushion,
+        bodyScaleY: 1 - 0.07 * wind + 0.08 * air - 0.06 * cushion,
+        leftEarRotate: -16 * wind + 56 * flare - 10 * cushion,
+        rightEarRotate: 16 * wind - 56 * flare + 10 * cushion,
+        leftEarY: -2.6 * air + 1.2 * cushion,
+        rightEarY: -2.6 * air + 1.2 * cushion,
+        leftFootY: -2.8 * air,
+        rightFootY: -2.8 * air,
+        leftFootRotate: -20 * air + 8 * overshoot,
+        rightFootRotate: 20 * air - 8 * overshoot,
+        leftEyeSquint: 0.48 * faceEnv,
+        rightEyeSquint: 0.48 * faceEnv,
+        leftEyeY: -1.4 * air,
+        rightEyeY: -1.4 * air,
+      })
+    },
+  },
+
+  // 43. Wiggle — crouch prep then snappy multi-harmonic hip shimmy with lagging ears
+  wiggle: {
+    id: 'wiggle',
+    category: 'motion',
+    durationSec: 2.1,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const prep = pulse(p, 0, 0.09, 0.18)
+      const env = win(p, 0.10, 0.98, 0.14, 0.20)
+      const phase = (t - 0.2) * 10.4
+      // 3rd harmonic sharpens reversal snaps so the shimmy pops instead of swaying like a plain sine.
+      const hip = (Math.sin(phase) + 0.24 * Math.sin(phase * 3)) * env
+      const earTrail = Math.sin(phase - 0.6) * env
+      const footBeat = Math.cos(phase) * env
+      const faceEnv = win(p, 0.05, 0.96, 0.12, 0.16)
+      return withPose({
+        bodyX: 6.8 * hip,
+        bodyY: 3.4 * prep - 2.4 * Math.abs(Math.sin(phase)) * env,
+        bodyRotate: -11.5 * hip,
+        bodyScaleX: 1 + 0.08 * prep + 0.04 * Math.cos(phase * 2) * env,
+        bodyScaleY: 1 - 0.08 * prep - 0.04 * Math.cos(phase * 2) * env,
+        leftEarRotate: -14 * prep + 34 * earTrail,
+        rightEarRotate: 14 * prep + 34 * earTrail,
+        leftEarY: 1.5 * Math.sin(phase - 0.4) * env,
+        rightEarY: -1.5 * Math.sin(phase - 0.4) * env,
+        leftFootX: -2.6 * footBeat,
+        rightFootX: 2.6 * footBeat,
+        leftFootY: -Math.max(0, footBeat) * 3.0,
+        rightFootY: -Math.max(0, -footBeat) * 3.0,
+        leftFootRotate: -14 * footBeat,
+        rightFootRotate: -14 * footBeat,
+        leftEyeX: -2.4 * hip,
+        rightEyeX: -2.4 * hip,
+        leftEyeSquint: 0.44 * faceEnv,
+        rightEyeSquint: 0.44 * faceEnv,
+      })
+    },
+  },
+
+  // 44. Clap — ears flare open, then flick inward together across four bouncy claps
+  clap: {
+    id: 'clap',
+    category: 'social',
+    durationSec: 2.4,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const ready = win(p, 0.02, 0.96, 0.12, 0.14)
+      const prep = pulse(p, 0, 0.08, 0.15)
+      let clapHit = 0
+      let bounce = 0
+      for (let i = 0; i < 4; i++) {
+        const start = 0.14 + i * 0.19
+        clapHit = Math.max(clapHit, pulse(p, start, start + 0.075, start + 0.165))
+        bounce = Math.max(bounce, pulse(p, start + 0.05, start + 0.115, start + 0.19))
+      }
+      const openFlare = ready * (1 - clapHit)
+      return withPose({
+        bodyY: 2.8 * prep + 2.2 * clapHit - 6.8 * bounce,
+        bodyScaleX: 1 + 0.07 * prep + 0.06 * clapHit - 0.05 * bounce,
+        bodyScaleY: 1 - 0.07 * prep - 0.06 * clapHit + 0.06 * bounce,
+        leftEarRotate: 34 * openFlare - 46 * clapHit,
+        rightEarRotate: -34 * openFlare + 46 * clapHit,
+        leftEarY: -2.6 * clapHit - 1.2 * bounce,
+        rightEarY: -2.6 * clapHit - 1.2 * bounce,
+        leftFootY: -2.4 * bounce,
+        rightFootY: -2.4 * bounce,
+        leftFootRotate: -10 * bounce,
+        rightFootRotate: 10 * bounce,
+        leftEyeSquint: 0.52 * ready,
+        rightEyeSquint: 0.52 * ready,
+        leftEyeScaleY: 1 + 0.12 * bounce,
+        rightEyeScaleY: 1 + 0.12 * bounce,
+        leftEyeY: -1.4 * bounce,
+        rightEyeY: -1.4 * bounce,
+      })
+    },
+  },
+
+  // 45. Hum — peaceful inhale, musical lilt sway with double-time ear taps and soft half-shut eyes
+  hum: {
+    id: 'hum',
+    category: 'ambient',
+    durationSec: 2.8,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const inhale = pulse(p, 0, 0.10, 0.20)
+      const env = win(p, 0.04, 0.98, 0.16, 0.20)
+      const sway = Math.sin((t - 0.2) * 4.1) * env
+      const swayTrail = Math.sin((t - 0.2) * 4.1 - 0.5) * env
+      const beatCycle = ((t * 1.45) % 1 + 1) % 1
+      const beatTap = pulse(beatCycle, 0.04, 0.22, 0.52) * env
+      const exhale = pulse(p, 0.80, 0.89, 0.99)
+      return withPose({
+        bodyX: 3.4 * sway,
+        bodyY: -2.4 * inhale + 1.0 * Math.abs(sway) - 1.2 * beatTap + 1.8 * exhale,
+        bodyRotate: 8.5 * sway,
+        bodyScaleX: 1 - 0.03 * inhale + 0.03 * exhale,
+        bodyScaleY: 1 + 0.05 * inhale - 0.04 * exhale,
+        leftEarRotate: 14 * swayTrail + 16 * beatTap - 8 * exhale,
+        rightEarRotate: 14 * swayTrail - 16 * beatTap + 8 * exhale,
+        leftEarY: -1.6 * inhale - 1.8 * beatTap + 1.2 * exhale,
+        rightEarY: -1.6 * inhale - 1.8 * beatTap + 1.2 * exhale,
+        leftFootRotate: 11 * sway,
+        rightFootRotate: 11 * sway,
+        leftEyeScaleY: 1 - 0.52 * env,
+        rightEyeScaleY: 1 - 0.52 * env,
+        leftEyeSquint: 0.34 * env,
+        rightEyeSquint: 0.34 * env,
+        leftEyeY: 1.0 * env,
+        rightEyeY: 1.0 * env,
+      })
+    },
+  },
+
+  // 46. Backflip — deep crouch, vaulting jump, full backward -360° turn, heavy landing squash
+  backflip: {
+    id: 'backflip',
+    category: 'motion',
+    durationSec: 2.1,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const crouch = pulse(p, 0, 0.14, 0.23)
+      const air = win(p, 0.20, 0.72, 0.13, 0.13)
+      const flip = smoother((p - 0.22) / 0.46)
+      const land = pulse(p, 0.69, 0.78, 0.90)
+      const triumph = pulse(p, 0.82, 0.90, 0.99)
+      const tuck = win(p, 0.24, 0.68, 0.08, 0.08)
+      return withPose({
+        bodyY: 7.4 * crouch - 26 * air + 6.8 * land - 3.2 * triumph,
+        // Keep bodyRotate near -360° through landing so the spring settles at -360° and wraps cleanly to 0°.
+        bodyRotate: 14 * crouch - 360 * flip - 8 * land,
+        bodyScaleX: 1 + 0.18 * crouch - 0.10 * air + 0.19 * land - 0.04 * triumph,
+        bodyScaleY: 1 - 0.20 * crouch + 0.12 * air - 0.20 * land + 0.06 * triumph,
+        leftEarRotate: 32 * crouch - 28 * tuck + 22 * land + 52 * triumph,
+        rightEarRotate: -32 * crouch + 28 * tuck - 22 * land - 52 * triumph,
+        leftEarY: 2.0 * crouch - 2.6 * triumph,
+        rightEarY: 2.0 * crouch - 2.6 * triumph,
+        leftFootX: -2.4 * crouch - 2.2 * land,
+        rightFootX: 2.4 * crouch + 2.2 * land,
+        leftFootY: -5.4 * tuck,
+        rightFootY: -5.4 * tuck,
+        leftFootRotate: -24 * tuck,
+        rightFootRotate: 24 * tuck,
+        leftEyeScaleX: 1 + 0.14 * air + 0.08 * triumph,
+        rightEyeScaleX: 1 + 0.14 * air + 0.08 * triumph,
+        leftEyeScaleY: 1 - 0.18 * crouch + 0.22 * air - 0.24 * land + 0.10 * triumph,
+        rightEyeScaleY: 1 - 0.18 * crouch + 0.22 * air - 0.24 * land + 0.10 * triumph,
+        leftEyeSquint: 0.36 * triumph,
+        rightEyeSquint: 0.36 * triumph,
+      })
+    },
+  },
+
+  // 47. Jumping Jacks — gather crouch then three crisp star-jumps with overhead ears and splayed feet
+  jumping_jacks: {
+    id: 'jumping_jacks',
+    category: 'motion',
+    durationSec: 2.5,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const prep = pulse(p, 0, 0.07, 0.13)
+      let air = 0
+      let spread = 0
+      let cushion = 0
+      for (let i = 0; i < 3; i++) {
+        const j0 = 0.12 + i * 0.27
+        const u = (p - j0) / 0.21
+        if (u > 0 && u < 1) {
+          const s = Math.sin(Math.PI * u)
+          air = Math.max(air, s * s)
+          spread = Math.max(spread, smooth(s))
+        }
+        cushion = Math.max(cushion, pulse(p, j0 + 0.18, j0 + 0.23, j0 + 0.29))
+      }
+      const faceEnv = win(p, 0.04, 0.96, 0.10, 0.14)
+      return withPose({
+        bodyY: 4.0 * prep + 3.4 * cushion - 15.5 * air,
+        bodyScaleX: 1 + 0.10 * prep + 0.09 * cushion - 0.07 * air,
+        bodyScaleY: 1 - 0.10 * prep - 0.09 * cushion + 0.10 * air,
+        leftEarRotate: -12 * prep + 106 * spread - 10 * cushion,
+        rightEarRotate: 12 * prep - 106 * spread + 10 * cushion,
+        leftEarY: -4.2 * spread + 1.2 * cushion,
+        rightEarY: -4.2 * spread + 1.2 * cushion,
+        leftFootX: -7.5 * spread,
+        rightFootX: 7.5 * spread,
+        leftFootY: -3.8 * air,
+        rightFootY: -3.8 * air,
+        leftFootRotate: -24 * spread,
+        rightFootRotate: 24 * spread,
+        leftEyeScaleY: 1 + 0.14 * air - 0.10 * cushion,
+        rightEyeScaleY: 1 + 0.14 * air - 0.10 * cushion,
+        leftEyeSquint: 0.30 * faceEnv,
+        rightEyeSquint: 0.30 * faceEnv,
+        leftEyeY: -2.0 * air,
+        rightEyeY: -2.0 * air,
+      })
+    },
+  },
+
+  // 48. Robot Dance — crisp stiffen then six mechanical snap-and-hold poses with servo ticks
+  robot_dance: {
+    id: 'robot_dance',
+    category: 'social',
+    durationSec: 2.9,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      if (p < 0.07) {
+        const stiff = pulse(p, 0, 0.035, 0.07)
+        return withPose({
+          bodyY: -2.2 * stiff,
+          bodyScaleY: 1 + 0.06 * stiff,
+          leftEarRotate: 16 * stiff,
+          rightEarRotate: -16 * stiff,
+          leftEyeScaleY: 1 - 0.18 * stiff,
+          rightEyeScaleY: 1 - 0.18 * stiff,
+        })
+      }
+      const u = (p - 0.07) / 0.93
+      const segSpan = 1 / 7
+      const seg = Math.min(6, Math.floor(u / segSpan))
+      const local = (u - seg * segSpan) / segSpan
+      // Fast snap during first 38% of each beat, crisp held lock with tiny servo tick for the rest.
+      const k = smooth(local / 0.38)
+      const lockTick = seg < 6 ? pulse(local, 0.35, 0.45, 0.65) : 0
+      const a = ROBOT_2D_POSES[seg]
+      const b = ROBOT_2D_POSES[seg + 1]
+      const mix = (i: number) => a[i] + (b[i] - a[i]) * k
+      const faceEnv = win(p, 0.06, 0.96, 0.06, 0.10)
+      return withPose({
+        bodyX: mix(0),
+        bodyY: mix(1) + 0.9 * lockTick,
+        bodyRotate: mix(2) + (seg % 2 === 0 ? 1.8 : -1.8) * lockTick,
+        bodyScaleX: 1 + 0.03 * lockTick,
+        bodyScaleY: 1 - 0.03 * lockTick,
+        leftEarRotate: mix(3) + 6 * lockTick,
+        rightEarRotate: mix(4) - 6 * lockTick,
+        leftFootY: mix(5),
+        rightFootY: mix(6),
+        leftEyeX: mix(7),
+        rightEyeX: mix(7),
+        leftEyeScaleX: 1 + 0.08 * faceEnv,
+        rightEyeScaleX: 1 + 0.08 * faceEnv,
+        leftEyeSquint: mix(8),
+        rightEyeSquint: mix(8),
+      })
+    },
+  },
+
+  // 49. Victory — eager dip, overhead ear V-cheer with pumping shimmer and two joyful hops
+  victory: {
+    id: 'victory',
+    category: 'emotion',
+    durationSec: 2.3,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const prep = pulse(p, 0, 0.08, 0.15)
+      const armsUp = win(p, 0.10, 0.96, 0.15, 0.18)
+      const shakeEnv = win(p, 0.22, 0.84, 0.10, 0.12)
+      const pump = Math.sin(t * 17) * shakeEnv
+      const hop1 = pulse(p, 0.18, 0.32, 0.47)
+      const hop2 = pulse(p, 0.52, 0.66, 0.82)
+      const hop = Math.max(hop1, hop2)
+      const land = Math.max(pulse(p, 0.44, 0.49, 0.55), pulse(p, 0.79, 0.86, 0.96))
+      const faceEnv = win(p, 0.06, 0.96, 0.10, 0.14)
+      return withPose({
+        bodyY: 4.2 * prep - 17.5 * hop + 3.6 * land,
+        bodyRotate: 6.5 * Math.sin(t * 8.5) * shakeEnv,
+        bodyScaleX: 1 + 0.10 * prep - 0.07 * hop + 0.09 * land,
+        bodyScaleY: 1 - 0.10 * prep + 0.10 * hop - 0.09 * land,
+        leftEarRotate: -16 * prep + 114 * armsUp + 12 * pump,
+        rightEarRotate: 16 * prep - 114 * armsUp + 12 * pump,
+        leftEarY: -4.6 * armsUp,
+        rightEarY: -4.6 * armsUp,
+        leftFootY: -4.2 * hop,
+        rightFootY: -4.2 * hop,
+        leftFootRotate: -24 * hop,
+        rightFootRotate: 24 * hop,
+        leftEyeSquint: 0.60 * faceEnv,
+        rightEyeSquint: 0.60 * faceEnv,
+        leftEyeY: -2.0 * armsUp,
+        rightEyeY: -2.0 * armsUp,
+      })
+    },
+  },
+
+  // 50. Peekaboo — eyes shut and body ducks, one eye peeks, re-ducks, then wide surprise pop
+  peekaboo: {
+    id: 'peekaboo',
+    category: 'social',
+    durationSec: 3.1,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const hideBase = ramp(p, 0.02, 0.16) * (1 - ramp(p, 0.64, 0.72))
+      const onePeek = win(p, 0.34, 0.62, 0.08, 0.08)
+      const reveal = win(p, 0.68, 0.94, 0.07, 0.14)
+      const settle = pulse(p, 0.88, 0.94, 1.0)
+      const bothHidden = hideBase * (1 - onePeek)
+      const shutAmt = clamp(bothHidden + 0.92 * onePeek, 0, 1)
+      return withPose({
+        bodyY: 11.5 * bothHidden + 5.2 * onePeek - 13.5 * reveal + 2.4 * settle,
+        bodyRotate: -4 * bothHidden + 9.5 * onePeek,
+        bodyScaleX: 1 + 0.11 * bothHidden + 0.04 * onePeek - 0.08 * reveal + 0.06 * settle,
+        bodyScaleY: 1 - 0.15 * bothHidden - 0.05 * onePeek + 0.14 * reveal - 0.06 * settle,
+        leftEarRotate: -50 * hideBase + 78 * reveal,
+        rightEarRotate: 50 * bothHidden + 10 * onePeek - 78 * reveal,
+        leftEarY: 2.2 * hideBase - 3.4 * reveal,
+        rightEarY: 2.2 * bothHidden - 3.4 * reveal,
+        leftFootY: -3.2 * reveal,
+        rightFootY: -3.2 * reveal,
+        leftEyeScaleX: 1 + 0.26 * reveal,
+        rightEyeScaleX: 1 + 0.26 * reveal,
+        // Left eye stays shut through the peek while right eye opens wide to spy on the visitor.
+        leftEyeScaleY: clamp(1 - 0.92 * shutAmt + 0.30 * reveal, 0.08, 1.36),
+        rightEyeScaleY: clamp(1 - 0.92 * bothHidden + 0.10 * onePeek + 0.30 * reveal, 0.08, 1.36),
+        rightEyeX: 2.4 * onePeek,
+        leftEyeY: 1.5 * bothHidden - 1.8 * reveal,
+        rightEyeY: 1.5 * bothHidden - 0.8 * onePeek - 1.8 * reveal,
+      })
+    },
+  },
+
+  // 51. Toe Circle — bashful lean onto left foot while right foot draws shy circles and eyes look down
+  toe_circle: {
+    id: 'toe_circle',
+    category: 'emotion',
+    durationSec: 2.8,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const lean = win(p, 0.03, 0.96, 0.15, 0.16)
+      const circleEnv = win(p, 0.14, 0.86, 0.12, 0.12)
+      const theta = (t - 0.4) * 5.8
+      return withPose({
+        bodyX: -4.8 * lean + 0.9 * Math.sin(theta) * circleEnv,
+        bodyY: 1.8 * lean,
+        bodyRotate: -7.5 * lean + 2.0 * Math.cos(theta) * circleEnv,
+        bodyScaleX: 1 - 0.03 * lean,
+        bodyScaleY: 1 - 0.02 * lean,
+        leftEarRotate: -18 * lean,
+        rightEarRotate: 22 * lean + 6 * Math.sin(theta - 0.5) * circleEnv,
+        leftEarY: 2.2 * lean,
+        rightEarY: 2.2 * lean,
+        rightFootX: (3.4 + 4.8 * Math.cos(theta)) * circleEnv,
+        rightFootY: (-2.8 + 2.2 * Math.sin(theta)) * circleEnv,
+        rightFootRotate: 20 * Math.sin(theta) * circleEnv,
+        leftEyeX: 3.4 * lean,
+        rightEyeX: 3.4 * lean,
+        leftEyeY: 3.6 * lean,
+        rightEyeY: 3.6 * lean,
+        leftEyeScaleY: 1 - 0.22 * lean,
+        rightEyeScaleY: 1 - 0.22 * lean,
+      })
+    },
+  },
+
+  // 52. Stomp — angled sulky eyes and three deliberate single-foot slams with impact squashes
+  stomp: {
+    id: 'stomp',
+    category: 'emotion',
+    durationSec: 2.2,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const env = win(p, 0.02, 0.98, 0.10, 0.14)
+      let liftFoot = 0
+      let slam = 0
+      for (let i = 0; i < 3; i++) {
+        const s0 = 0.09 + i * 0.27
+        liftFoot = Math.max(liftFoot, pulse(p, s0, s0 + 0.12, s0 + 0.18))
+        slam = Math.max(slam, pulse(p, s0 + 0.15, s0 + 0.20, s0 + 0.28))
+      }
+      return withPose({
+        bodyY: -1.8 * liftFoot + 5.6 * slam,
+        bodyRotate: -7.5 * liftFoot + 4.5 * slam,
+        bodyScaleX: 1 - 0.04 * liftFoot + 0.14 * slam,
+        bodyScaleY: 1 + 0.05 * liftFoot - 0.15 * slam,
+        leftEarRotate: -32 * env + 18 * slam,
+        rightEarRotate: 32 * env - 18 * slam,
+        leftEarY: 1.4 * slam,
+        rightEarY: 1.4 * slam,
+        rightFootY: -8.8 * liftFoot,
+        rightFootX: 2.2 * liftFoot,
+        rightFootRotate: -18 * liftFoot,
+        leftEyeRotate: 17 * env,
+        rightEyeRotate: -17 * env,
+        leftEyeScaleY: 1 - 0.28 * env - 0.12 * slam,
+        rightEyeScaleY: 1 - 0.28 * env - 0.12 * slam,
+      })
+    },
+  },
+
+  // 53. Hmph — huffy turn away with folded ears, sneaky one-eye glance back, second mini-huff
+  hmph: {
+    id: 'hmph',
+    category: 'emotion',
+    durationSec: 3.0,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const puff = pulse(p, 0, 0.09, 0.18)
+      const away = ramp(p, 0.11, 0.24) * (1 - ramp(p, 0.78, 0.96))
+      const peekBack = win(p, 0.42, 0.68, 0.07, 0.07)
+      const miniHuff = pulse(p, 0.66, 0.73, 0.84)
+      return withPose({
+        bodyX: 6.8 * away + 1.4 * miniHuff,
+        bodyY: -2.6 * puff - 1.2 * away - 2.0 * miniHuff,
+        bodyRotate: 14.5 * away + 5.5 * miniHuff - 3.5 * peekBack,
+        bodyScaleX: 1 - 0.10 * away + 0.04 * puff,
+        bodyScaleY: 1 + 0.06 * puff + 0.04 * miniHuff,
+        leftEarRotate: -44 * away - 8 * miniHuff,
+        rightEarRotate: 44 * away + 8 * miniHuff,
+        leftEarY: 1.2 * away,
+        rightEarY: 1.2 * away,
+        leftFootX: 1.8 * away,
+        rightFootX: 1.8 * away,
+        // Left eye widens and darts back to check on the visitor while the right eye stays turned away.
+        leftEyeX: 4.4 * away - 8.6 * peekBack,
+        rightEyeX: 4.8 * away - 1.6 * peekBack,
+        leftEyeScaleY: clamp(1 - 0.26 * away + 0.44 * peekBack, 0.5, 1.24),
+        rightEyeScaleY: clamp(1 - 0.30 * away - 0.10 * peekBack, 0.5, 1.2),
+        leftEyeRotate: 13 * away * (1 - peekBack),
+        rightEyeRotate: -13 * away,
+      })
+    },
+  },
+
+  // 54. Kick Pebble — wind-back on one foot, crisp forward kick, then eyes pan to watch it roll away
+  kick_pebble: {
+    id: 'kick_pebble',
+    category: 'emotion',
+    durationSec: 2.9,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const env = win(p, 0.02, 0.97, 0.12, 0.15)
+      const stance = ramp(p, 0.04, 0.18) * (1 - ramp(p, 0.52, 0.68))
+      const back = pulse(p, 0.06, 0.20, 0.30)
+      const kick = pulse(p, 0.26, 0.40, 0.56)
+      const watch = win(p, 0.48, 0.92, 0.10, 0.14)
+      const pan = smoother((p - 0.46) / 0.34) * watch
+      const sigh = pulse(p, 0.68, 0.79, 0.93)
+      return withPose({
+        bodyX: -4.2 * stance + 2.4 * watch,
+        bodyY: 1.4 * stance - 1.6 * kick + 3.2 * sigh,
+        bodyRotate: -8.5 * stance - 6.0 * kick + 7.5 * watch,
+        bodyScaleX: 1 + 0.05 * sigh,
+        bodyScaleY: 1 - 0.07 * sigh,
+        leftEarRotate: 18 * env - 12 * kick,
+        rightEarRotate: -18 * env + 14 * kick,
+        leftEarY: 2.6 * env + 1.4 * sigh,
+        rightEarY: 2.6 * env + 1.4 * sigh,
+        rightFootX: -5.4 * back + 10.2 * kick,
+        rightFootY: -3.0 * back - 5.8 * kick,
+        rightFootRotate: 24 * back - 34 * kick,
+        leftEyeX: -1.4 * stance + 5.6 * pan,
+        rightEyeX: -1.4 * stance + 5.6 * pan,
+        leftEyeY: 3.2 * env - 1.4 * pan,
+        rightEyeY: 3.2 * env - 1.4 * pan,
+        leftEyeRotate: -11 * env,
+        rightEyeRotate: 11 * env,
+        leftEyeScaleY: 1 - 0.22 * env - 0.14 * sigh,
+        rightEyeScaleY: 1 - 0.22 * env - 0.14 * sigh,
+      })
+    },
+  },
+
+  // 55. Slump — weary inhale, heavy sink with splayed feet and drooped ears, deep sigh, slow push-up
+  slump: {
+    id: 'slump',
+    category: 'emotion',
+    durationSec: 3.0,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const prep = pulse(p, 0, 0.07, 0.14)
+      const down = ramp(p, 0.11, 0.34) * (1 - ramp(p, 0.70, 0.96))
+      const deepSigh = pulse(p, 0.39, 0.52, 0.67)
+      const pushUp = pulse(p, 0.68, 0.80, 0.95)
+      return withPose({
+        bodyY: -1.8 * prep + 11.8 * down + 2.0 * deepSigh,
+        bodyRotate: -6.5 * down + 5.0 * pushUp,
+        bodyScaleX: 1 - 0.03 * prep + 0.15 * down + 0.03 * deepSigh,
+        bodyScaleY: 1 + 0.04 * prep - 0.19 * down - 0.04 * deepSigh,
+        leftEarRotate: -8 * prep + 30 * down - 18 * pushUp,
+        rightEarRotate: 8 * prep - 30 * down + 18 * pushUp,
+        leftEarY: 5.8 * down + 1.0 * deepSigh,
+        rightEarY: 5.8 * down + 1.0 * deepSigh,
+        leftFootX: -4.8 * down,
+        rightFootX: 4.8 * down,
+        leftFootRotate: -20 * down,
+        rightFootRotate: 20 * down,
+        leftEyeY: 3.4 * down,
+        rightEyeY: 3.4 * down,
+        leftEyeScaleY: clamp(1 - 0.62 * down - 0.14 * deepSigh, 0.14, 1),
+        rightEyeScaleY: clamp(1 - 0.62 * down - 0.14 * deepSigh, 0.14, 1),
+        leftEyeRotate: -13 * down,
+        rightEyeRotate: 13 * down,
+      })
+    },
+  },
+
+  // 56. Big Stretch — crouch gather, tall quivering overhead stretch + squinted yawn, heavy exhale sag
+  big_stretch: {
+    id: 'big_stretch',
+    category: 'rest',
+    durationSec: 3.1,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const gather = pulse(p, 0, 0.08, 0.16)
+      const stretch = win(p, 0.12, 0.68, 0.15, 0.13)
+      const trembleEnv = win(p, 0.24, 0.56, 0.08, 0.08)
+      const tremble = Math.sin(t * 26) * trembleEnv
+      const yawn = win(p, 0.26, 0.64, 0.10, 0.11)
+      const sag = win(p, 0.62, 0.96, 0.11, 0.16)
+      return withPose({
+        bodyY: 4.2 * gather - 9.0 * stretch + 5.6 * sag,
+        bodyRotate: 5 * gather - 7.5 * stretch + 2.4 * tremble + 5.5 * sag,
+        bodyScaleX: 1 + 0.09 * gather - 0.12 * stretch + 0.09 * sag,
+        bodyScaleY: 1 - 0.10 * gather + 0.18 * stretch - 0.10 * sag,
+        leftEarRotate: -18 * gather + 118 * stretch + 4 * tremble + 20 * sag,
+        rightEarRotate: 18 * gather - 118 * stretch - 4 * tremble - 20 * sag,
+        leftEarY: -5.2 * stretch + 3.2 * sag,
+        rightEarY: -5.2 * stretch + 3.2 * sag,
+        leftFootY: 2.4 * stretch,
+        rightFootY: 2.4 * stretch,
+        leftFootRotate: 14 * stretch,
+        rightFootRotate: -14 * stretch,
+        leftEyeScaleY: clamp(1 - 0.28 * gather - 0.82 * yawn - 0.48 * sag, 0.12, 1),
+        rightEyeScaleY: clamp(1 - 0.28 * gather - 0.82 * yawn - 0.48 * sag, 0.12, 1),
+        leftEyeSquint: 0.55 * yawn + 0.22 * sag,
+        rightEyeSquint: 0.55 * yawn + 0.22 * sag,
+        leftEyeY: -1.6 * stretch + 1.8 * sag,
+        rightEyeY: -1.6 * stretch + 1.8 * sag,
+      })
+    },
+  },
+
+  // 57. Look Out — alert perk, right ear raised like a brow visor, sweeping gaze left then right
+  look_out: {
+    id: 'look_out',
+    category: 'social',
+    durationSec: 2.8,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const perk = pulse(p, 0, 0.09, 0.18)
+      const visor = win(p, 0.04, 0.96, 0.13, 0.14)
+      const sweepLeft = win(p, 0.14, 0.54, 0.12, 0.10)
+      const sweepRight = win(p, 0.50, 0.88, 0.12, 0.12)
+      const pan = -sweepLeft + sweepRight
+      return withPose({
+        bodyX: 4.8 * pan,
+        bodyY: -3.6 * perk - 2.2 * visor,
+        bodyRotate: 9.5 * pan,
+        bodyScaleX: 1 - 0.03 * visor,
+        bodyScaleY: 1 + 0.06 * perk + 0.04 * visor,
+        leftEarRotate: 16 * visor - 10 * pan,
+        rightEarRotate: -86 * visor - 8 * pan,
+        rightEarY: -4.8 * visor,
+        leftFootX: 1.6 * pan,
+        rightFootX: 1.6 * pan,
+        leftEyeX: 5.4 * pan,
+        rightEyeX: 5.4 * pan,
+        leftEyeY: -1.6 * visor,
+        rightEyeY: -1.6 * visor,
+        leftEyeScaleY: 1 + 0.14 * visor,
+        rightEyeScaleY: 1 + 0.14 * visor,
+      })
+    },
+  },
+
+  // 58. Scratch Head — puzzled tilt with asymmetric eyes while right ear reaches up and scratches
+  scratch_head: {
+    id: 'scratch_head',
+    category: 'social',
+    durationSec: 2.4,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const env = win(p, 0.02, 0.97, 0.14, 0.16)
+      const reach = win(p, 0.08, 0.90, 0.15, 0.15)
+      const scratchEnv = win(p, 0.22, 0.78, 0.08, 0.08)
+      const scratch = Math.sin((t - 0.5) * 19) * scratchEnv
+      return withPose({
+        bodyX: -2.2 * env,
+        bodyY: -1.0 * env + 0.9 * Math.abs(scratch),
+        bodyRotate: -12 * env + 2.4 * scratch,
+        leftEarRotate: 16 * env,
+        rightEarRotate: -102 * reach + 15 * scratch,
+        rightEarY: -5.4 * reach + 1.4 * Math.abs(scratch),
+        leftEyeX: -2.4 * env,
+        rightEyeX: -2.4 * env,
+        leftEyeY: -2.6 * env,
+        rightEyeY: -1.6 * env,
+        leftEyeScaleY: 1 + 0.18 * env,
+        rightEyeScaleY: 1 - 0.24 * env,
+        leftEyeRotate: -6 * env,
+        rightEyeRotate: 10 * env,
+      })
+    },
+  },
+
+  // 59. Sneeze — two-stage inhale build-up, violent forward sneeze jolt, dazed stare, wet-dog shake
+  sneeze: {
+    id: 'sneeze',
+    category: 'emotion',
+    durationSec: 2.9,
+    loop: false,
+    nextState: 'idle',
+    evaluate: ({ t, p }) => {
+      if (p <= 0 || p >= 1) return createNeutralPose()
+      const inhale1 = pulse(p, 0.02, 0.12, 0.20)
+      const inhale2 = pulse(p, 0.17, 0.30, 0.39)
+      const jolt = pulse(p, 0.36, 0.44, 0.55)
+      const joltHop = pulse(p, 0.37, 0.43, 0.50)
+      const daze = win(p, 0.52, 0.70, 0.05, 0.06)
+      const shakeEnv = win(p, 0.67, 0.97, 0.06, 0.13)
+      const shakeWave = Math.sin((t - 1.95) * 24) * shakeEnv
+      const shakeLag = Math.sin((t - 1.95) * 24 - 0.55) * shakeEnv
+      return withPose({
+        bodyX: -2.0 * inhale2 + 6.0 * jolt + 4.2 * shakeWave,
+        bodyY: -3.2 * inhale1 - 6.6 * inhale2 - 9.0 * joltHop + 5.8 * jolt,
+        bodyRotate: -10 * inhale1 - 18 * inhale2 + 21 * jolt + 7 * daze + 9.5 * shakeWave,
+        bodyScaleX: 1 - 0.05 * inhale1 - 0.08 * inhale2 + 0.16 * jolt,
+        bodyScaleY: 1 + 0.07 * inhale1 + 0.13 * inhale2 - 0.16 * jolt,
+        leftEarRotate: 34 * inhale1 + 64 * inhale2 - 52 * jolt + 40 * shakeLag,
+        rightEarRotate: -34 * inhale1 - 64 * inhale2 + 52 * jolt + 40 * shakeLag,
+        leftEarY: -2.8 * inhale2 + 2.2 * jolt,
+        rightEarY: -2.8 * inhale2 + 2.2 * jolt,
+        leftFootY: -4.8 * joltHop,
+        rightFootY: -4.8 * joltHop,
+        leftFootRotate: -16 * joltHop,
+        rightFootRotate: 16 * joltHop,
+        leftEyeScaleX: 1 + 0.22 * daze,
+        rightEyeScaleX: 1 + 0.22 * daze,
+        leftEyeScaleY: clamp(1 - 0.44 * inhale1 - 0.72 * inhale2 - 0.92 * jolt + 0.26 * daze - 0.32 * shakeEnv, 0.08, 1.32),
+        rightEyeScaleY: clamp(1 - 0.44 * inhale1 - 0.72 * inhale2 - 0.92 * jolt + 0.26 * daze - 0.32 * shakeEnv, 0.08, 1.32),
+        leftEyeRotate: 12 * inhale2 + 16 * jolt,
+        rightEyeRotate: -12 * inhale2 - 16 * jolt,
       })
     },
   },

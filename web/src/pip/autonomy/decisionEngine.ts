@@ -1,9 +1,64 @@
 import type { PipActionArmId, PipAnimationId, PipArmScore } from '../types'
 import type { SpatialAnchorId } from '../spatial/terminalEnvironment'
 import type { PipExpressionId } from '../animation/expressions'
-import { moodToDefaultExpression, type PipMoodId, type PipMoodState } from './emotionEngine'
+import { moodToDefaultExpression, type Pip3DEmotionId, type PipMoodId, type PipMoodState } from './emotionEngine'
 import type { PipInternalState } from './internalState'
 import { MAX_DECISION_LOG } from './memory'
+import { pickFeelingMove, type BuddyMoveId, type BuddyMoveSpec } from '../../scene/buddyMoves'
+
+/** How many recently chosen autonomous 2D movements are excluded so idle variety never feels repetitive. */
+export const RECENT_2D_MOVES_LIMIT = 4
+
+/** Number of calm observe_user cycles between autonomous 2D idle movements so they stay unobtrusive. */
+const IDLE_MOVE_CADENCE = 4
+
+const REST_MOVE_IDS: ReadonlySet<BuddyMoveId> = new Set(['big_stretch', 'slump', 'hum'])
+const EXPLORE_MOVE_IDS: ReadonlySet<BuddyMoveId> = new Set([
+  'look_out',
+  'scratch_head',
+  'kick_pebble',
+  'toe_circle',
+  'sneeze',
+  'hum',
+  'peekaboo',
+])
+const SOCIAL_MOVE_IDS: ReadonlySet<BuddyMoveId> = new Set([
+  'clap',
+  'wiggle',
+  'twirl',
+  'peekaboo',
+  'hmph',
+  'toe_circle',
+  'look_out',
+  'scratch_head',
+])
+
+function feelingProbsFromMood(moodState?: PipMoodState): Readonly<Record<Pip3DEmotionId, number>> | null {
+  if (!moodState) return null
+  if (moodState.feelings?.p) return moodState.feelings.p
+  if (moodState.emotion3d?.emotion) {
+    const out: Record<Pip3DEmotionId, number> = {
+      happy: 0,
+      sad: 0,
+      sulky: 0,
+      excited: 0,
+      shy: 0,
+      sleepy: 0,
+    }
+    out[moodState.emotion3d.emotion] = 1
+    return out
+  }
+  switch (moodState.mood) {
+    case 'happy':
+      return { happy: 0.72, excited: 0.28, shy: 0, sulky: 0, sad: 0, sleepy: 0 }
+    case 'curious':
+      return { happy: 0.6, shy: 0.4, excited: 0, sulky: 0, sad: 0, sleepy: 0 }
+    case 'bored':
+      return { sulky: 0.5, sad: 0.5, happy: 0, excited: 0, shy: 0, sleepy: 0 }
+    case 'tired':
+      return { sleepy: 1, happy: 0, excited: 0, shy: 0, sulky: 0, sad: 0 }
+  }
+}
 
 export const AUTONOMOUS_GOALS = [
   'observe_user',
@@ -27,6 +82,8 @@ export interface DecisionEngineAblationConfig {
   useLinUCB?: boolean
   useCooldowns?: boolean
   useBKT?: boolean
+  /** Optional RNG override for deterministic testing of autonomous movement variety. */
+  rand?: () => number
 }
 
 export function classifyUserCognitiveState(p: PerceptionState): UserCognitiveState {
@@ -208,9 +265,13 @@ export class PipAutonomousDecisionEngine {
   private lastDecision: AutonomousDecisionRecord | null = null
   private history: AutonomousDecisionRecord[] = []
   private cycleCursor = 0
-  private readonly config: Required<DecisionEngineAblationConfig>
+  private recentMoves: BuddyMoveId[] = []
+  private idleCyclesSinceMove = 0
+  private readonly rand: () => number
+  private readonly config: Required<Omit<DecisionEngineAblationConfig, 'rand'>>
 
   constructor(config?: DecisionEngineAblationConfig) {
+    this.rand = config?.rand ?? Math.random
     this.config = {
       useUtilityAI: config?.useUtilityAI ?? true,
       useLinUCB: config?.useLinUCB ?? true,
@@ -321,6 +382,23 @@ export class PipAutonomousDecisionEngine {
     this.currentGoal = 'observe_user'
     this.lastDecision = null
     this.history = []
+    this.recentMoves = []
+    this.idleCyclesSinceMove = 0
+  }
+
+  private pickAutonomousMove(
+    moodState: PipMoodState | undefined,
+    canRun: (spec: BuddyMoveSpec) => boolean = () => true,
+  ): BuddyMoveId | null {
+    const probs = feelingProbsFromMood(moodState)
+    if (!probs) return null
+    const chosen = pickFeelingMove(probs, this.recentMoves, canRun, this.rand)
+    if (!chosen) return null
+    this.recentMoves.push(chosen)
+    if (this.recentMoves.length > RECENT_2D_MOVES_LIMIT) {
+      this.recentMoves.shift()
+    }
+    return chosen
   }
 
   private checkPreconditions(
@@ -446,35 +524,52 @@ export class PipAutonomousDecisionEngine {
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
         }
-      case 'rest':
+      case 'rest': {
+        const restMove =
+          this.cycleCursor % 2 === 1
+            ? this.pickAutonomousMove(moodState, spec => REST_MOVE_IDS.has(spec.id))
+            : null
         return {
           goal,
           targetAnchor: 'top_right',
-          animation: 'yawn',
+          animation: restMove ?? 'yawn',
           expression: 'sleepy',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
         }
-      case 'social_interaction':
+      }
+      case 'social_interaction': {
+        const socialMove =
+          this.cycleCursor % 2 === 1
+            ? this.pickAutonomousMove(moodState, spec => SOCIAL_MOVE_IDS.has(spec.id))
+            : null
         return {
           goal,
           targetAnchor: compact ? 'top_center' : 'input_edge',
-          animation: 'greeting',
+          animation: socialMove ?? 'greeting',
           expression: s.familiarity > 0.5 ? 'happy' : 'curious',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
         }
+      }
       case 'play': {
         const anchors: SpatialAnchorId[] = compact
           ? ['top_center', 'top_left']
           : ['behind_edge', 'title_peek', 'top_center', 'footer_left']
         const target = anchors[this.cycleCursor % anchors.length]
+        let animation: PipAnimationId =
+          target === 'behind_edge' ? 'hiding' : target === 'title_peek' ? 'peek' : 'bounce'
+        if (target === 'title_peek') {
+          animation = this.pickAutonomousMove(moodState, spec => spec.id === 'peekaboo') ?? 'peek'
+        } else if (target !== 'behind_edge') {
+          animation = this.pickAutonomousMove(moodState) ?? 'bounce'
+        }
         return {
           goal,
           targetAnchor: target,
-          animation: target === 'behind_edge' ? 'hiding' : target === 'title_peek' ? 'peek' : 'bounce',
+          animation,
           expression: 'playful',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
@@ -487,10 +582,15 @@ export class PipAutonomousDecisionEngine {
           : ['top_left', 'left_mid', 'footer_left', 'right_mid', 'top_center', 'bottom_left']
         const filtered = anchors.filter(a => a !== p.currentAnchor)
         const target = filtered[this.cycleCursor % filtered.length] ?? 'top_center'
+        const hanging = target === 'left_mid' || target === 'right_mid'
+        const exploreMove =
+          !hanging && this.cycleCursor % 2 === 1
+            ? this.pickAutonomousMove(moodState, spec => EXPLORE_MOVE_IDS.has(spec.id))
+            : null
         return {
           goal,
           targetAnchor: target,
-          animation: target === 'left_mid' || target === 'right_mid' ? 'hanging' : 'curious',
+          animation: hanging ? 'hanging' : (exploreMove ?? 'curious'),
           expression: mood === 'bored' ? 'bored' : 'curious',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
@@ -508,16 +608,27 @@ export class PipAutonomousDecisionEngine {
           interruptible: def.interruptible,
         }
       case 'observe_user':
-      default:
+      default: {
+        let animation: PipAnimationId = mood === 'tired' ? 'yawn' : 'idle'
+        // Replace only occasional idle turns with a feeling-suited movement so idle stays calm.
+        this.idleCyclesSinceMove += 1
+        if (this.idleCyclesSinceMove >= IDLE_MOVE_CADENCE) {
+          const idleMove = this.pickAutonomousMove(moodState)
+          if (idleMove) {
+            animation = idleMove
+            this.idleCyclesSinceMove = 0
+          }
+        }
         return {
           goal: 'observe_user',
           targetAnchor: p.currentAnchor,
-          animation: mood === 'tired' ? 'yawn' : 'idle',
+          animation,
           expression: moodState ? moodToDefaultExpression(moodState.mood, moodState.intensity) : 'neutral',
           linkedBanditArm: def.linkedArm,
           completionCondition: def.completionCondition,
           interruptible: def.interruptible,
         }
+      }
     }
   }
 

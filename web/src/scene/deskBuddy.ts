@@ -5,9 +5,31 @@ import type { Feelings } from '../pip/feelings/feelingsModel'
 import { PIP_COLORS } from '../pip/palette'
 import type { PipRoutine } from '../pip/presence'
 import {
-  BUDDY_PROPS, hideSpotFor, type BuddyActivity, type BuddyHideKind, type BuddyHideSpot, type BuddyPath, type BuddyPathKind,
+  BUDDY_PROPS, hasMoveRoom, hideSpotFor, overheadClearance, type BuddyActivity, type BuddyHideKind, type BuddyHideSpot, type BuddyPath, type BuddyPathKind,
   type BuddyPropKind, type BuddyStop, type BuddyZone,
 } from './buddyMap'
+import {
+  BACKFLIP_LAND_SEC,
+  BACKFLIP_TAKEOFF_SEC,
+  BUDDY_MOVES,
+  MOVE_COOLDOWN_SEC,
+  PLAIN_WALK_STYLE,
+  RECENT_MOVES_LIMIT,
+  blendWalkStyle,
+  cloneWalkStyle,
+  copyWalkStyle,
+  createMovePose,
+  createWalkPose,
+  easeWalkStyle,
+  evaluateWalkPose,
+  fadeMovePose,
+  isBuddyMoveId,
+  normalizeMoveAngles,
+  pickFeelingMove,
+  resetMovePose,
+  type BuddyMoveId,
+  type BuddyMoveSpec,
+} from './buddyMoves'
 import { addHitbox } from './hitbox'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
 import {
@@ -151,8 +173,14 @@ export interface DeskBuddy {
   setSpeaking(speaking: boolean): void
   /** Disables gestures and added oscillation while keeping still face and posture changes. */
   setReducedMotion(enabled: boolean): void
+  /** Tells PIP whether the turntable record is spinning so it treadmills or grooves accordingly. */
+  setMusicPlaying(playing: boolean): void
   /** Currently playing small feeling gesture, or null. */
   gesture(): BuddyGestureKind | null
+  /** Plays a body move right now if PIP is free (in the dock, only moves that stay inside it). */
+  perform(id: BuddyMoveId, nowSec: number): boolean
+  /** Currently playing body move, or null. */
+  move(): BuddyMoveId | null
   emotion(): PipMoodId
   emotion3d(): Pip3DEmotionId
   /** Syncs PIP's battery (0..1): <20% slows walking, <10% sends PIP back to dock until 100% charged. */
@@ -230,6 +258,8 @@ const HOP = 0.5
 const HOP_HEIGHT = 0.035
 const CROUCH = 0.22
 const LAND = 0.26
+/** Single gravity (m/s^2) for every jump arc so flight time follows height consistently. */
+const JUMP_GRAVITY = 5.5
 /** Points of interest PIP will not head for again until it has been to this many others. */
 const RECENT = 4
 /** How long PIP keeps still after the pointer was last on it, in seconds. */
@@ -264,8 +294,35 @@ interface PlayPose {
   bob: number
   lift: number
   antenna: number
+  /** Forward (+) or back (-) antenna pitch (radians). */
+  antennaPitch: number
   /** Extra forward swing of the arms, + left / - right alternating for a groove. */
   arms: number
+  /** Independent arm rotations (added on top of walk/jump/reach). */
+  armLX: number
+  armLZ: number
+  armRX: number
+  armRZ: number
+  /** Symmetric floating arm reach offsets in torso drawn units (used when grabbing shelf edges). */
+  armOffY: number
+  armOffZ: number
+  /** Extra torso squash/stretch scale deltas. */
+  torsoScaleX: number
+  torsoScaleY: number
+  /** Independent foot offsets & pitch (drawn units / radians) for sitting, kicking, and air tuck. */
+  footLY: number
+  footLZ: number
+  footLPitch: number
+  footRY: number
+  footRZ: number
+  footRPitch: number
+  /** Extra yaw applied to the torso (head turn / shake). */
+  headYaw: number
+  /** Optional expression boosts. */
+  smile: number
+  cheek: number
+  /** Allows torso & feet to drop below pos.y (sitting on the Porsche bonnet with legs over the side). */
+  allowLowTorso: boolean
   /** At most this open. */
   eyes: number
   /** 0 to 1: slower, deeper breaths. */
@@ -280,7 +337,83 @@ interface PlayPose {
   side: number
   back: number
 }
-const STILL: PlayPose = { pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, arms: 0, eyes: 1, calm: 0, reach: 0, swipe: 0, wide: 1, side: 0, back: 0 }
+const STILL: PlayPose = {
+  pitch: 0, roll: 0, bob: 0, lift: 0, antenna: 0, antennaPitch: 0, arms: 0,
+  armLX: 0, armLZ: 0, armRX: 0, armRZ: 0, armOffY: 0, armOffZ: 0,
+  torsoScaleX: 0, torsoScaleY: 0,
+  footLY: 0, footLZ: 0, footLPitch: 0, footRY: 0, footRZ: 0, footRPitch: 0,
+  headYaw: 0, smile: 0, cheek: 0, allowLowTorso: false,
+  eyes: 1, calm: 0, reach: 0, swipe: 0, wide: 1, side: 0, back: 0,
+}
+
+function resetPlayPose(out: PlayPose): void {
+  out.pitch = 0; out.roll = 0; out.bob = 0; out.lift = 0; out.antenna = 0; out.antennaPitch = 0
+  out.arms = 0; out.armLX = 0; out.armLZ = 0; out.armRX = 0; out.armRZ = 0
+  out.armOffY = 0; out.armOffZ = 0; out.torsoScaleX = 0; out.torsoScaleY = 0
+  out.footLY = 0; out.footLZ = 0; out.footLPitch = 0; out.footRY = 0; out.footRZ = 0; out.footRPitch = 0
+  out.headYaw = 0; out.smile = 0; out.cheek = 0; out.allowLowTorso = false
+  out.eyes = 1; out.calm = 0; out.reach = 0; out.swipe = 0; out.wide = 1; out.side = 0; out.back = 0
+}
+
+/** Computes constant-gravity flight time, parabola rise, and apex fraction in place. */
+function computeJumpArc(y0: number, y1: number, apexClearance: number, out: { flight: number; rise: number; pPeak: number }): void {
+  const yPeak = Math.max(y0, y1) + Math.max(0.01, apexClearance)
+  const tUp = Math.sqrt((2 * Math.max(0.005, yPeak - y0)) / JUMP_GRAVITY)
+  const tDown = Math.sqrt((2 * Math.max(0.005, yPeak - y1)) / JUMP_GRAVITY)
+  const flight = tUp + tDown
+  out.flight = flight
+  out.rise = 0.125 * JUMP_GRAVITY * flight * flight
+  out.pPeak = tUp / flight
+}
+
+/** Smooth crouch-then-spring anticipation envelope (peaks at k ~ 0.65, springs out toward takeoff). */
+function crouchEnvelope(k: number): number {
+  const c = Math.min(1, Math.max(0, k))
+  if (c < 0.7) return Math.sin((c / 0.7) * (Math.PI / 2))
+  return 1 - 0.55 * smoothstep((c - 0.7) / 0.3)
+}
+
+/** Writes stretch-on-ascent, tuck-at-apex, and reach-on-descent into `out` (zero allocation). */
+function fillJumpAirPose(p: number, pPeak: number, out: PlayPose): void {
+  const peak = Math.max(0.1, Math.min(0.9, pPeak))
+  const ascent = p < peak ? Math.sin((Math.PI * p) / peak) : 0
+  const stretch = ascent * (1 - 0.45 * (p / peak))
+  const dPeak = (p - peak) / 0.22
+  const tuck = Math.exp(-dPeak * dPeak) * Math.sin(Math.PI * p)
+  const descent = p > peak ? Math.sin((Math.PI * (p - peak)) / (1 - peak)) : 0
+  // Residual spring from the end of crouch fades cleanly over the first 12% of flight.
+  const launchFade = p < 0.12 ? 1 - smoothstep(p / 0.12) : 0
+  out.torsoScaleY = 0.09 * stretch - 0.05 * tuck - 0.05 * launchFade
+  out.torsoScaleX = -0.04 * stretch + 0.02 * tuck + 0.02 * launchFade
+  out.pitch = -0.1 * stretch + 0.11 * tuck + 0.07 * descent + 0.08 * launchFade
+  out.footLY = 3.8 * tuck + 1.2 * stretch
+  out.footRY = 3.8 * tuck + 1.2 * stretch
+  out.footLZ = -1.8 * stretch + 3.2 * descent
+  out.footRZ = -1.8 * stretch + 3.2 * descent
+  out.footLPitch = 0.24 * tuck - 0.26 * descent
+  out.footRPitch = 0.24 * tuck - 0.26 * descent
+  out.armLX = 0.42 * stretch - 0.35 * descent + 0.25 * launchFade
+  out.armRX = 0.42 * stretch - 0.35 * descent + 0.25 * launchFade
+}
+
+/** Porsche climb & bonnet coordinates in room space (kept in front of bookcase edge x -3.301 on ascent/descent). */
+const PO_BACKOFF: V3 = [-2.58, 0.006, 1.4]
+const PO_TAKEOFF: V3 = [-2.98, 0.006, 1.4]
+const PO_HANG: V3 = [-3.208, 1.005, 1.4]
+const PO_HEAVE1_Y = 1.105
+const PO_TOP_Y = 1.215
+const PO_LAND: V3 = [-3.12, 0.006, 1.4]
+const PO_FACE_SHELF = -Math.PI / 2
+const PO_SIT_YAW = 1.18
+/** Turntable facing angle toward the visitor when grooving, bowing, or recovering balance. */
+const TT_VISITOR_YAW = 1.38
+/** Heading to walk against the clockwise-spinning front half of the record (surface moves +z). */
+const TT_TREADMILL_YAW = Math.PI
+/** Smootherstep (C2) for crisp pirouette and climb ease without velocity spikes. */
+const smootherstep = (k: number) => {
+  const c = Math.min(1, Math.max(0, k))
+  return c * c * c * (c * (c * 6 - 15) + 10)
+}
 
 /** Mischief, seconds: the swipe (it touches at SWIPE_TOUCH of it), the startled jump back, face hidden, the guilty glance. */
 const SWIPE = 0.5
@@ -306,15 +439,12 @@ const NAP_STARTLE = 0.35
 const NAP_STRETCH = 1.2
 /** Asleep on its back, rolled this far onto its side (0 … 1), curled up a little. */
 const SLEEP_ROLL = 0.18
-/** The arc of its jump onto the seat: high enough to clear an armrest. */
-const SEAT_RISE = 0.4
 /** The chair stood still this long: PIP gets down. */
 const SEAT_STILL = 0.3
-/** A shock, seconds: gazing up, hanging on, the jolt, the fall, dazed, up again, shaking it off; the smoke. */
+/** A shock, seconds: gazing up, hanging on, the jolt, dazed, up again, shaking it off; the smoke. */
 const ZAP_GAZE = 1.4
 const ZAP_HANG = 0.35
 const ZAP_JOLT = 1.1
-const ZAP_FALL = 0.6
 const ZAP_DAZED = 2.6
 const ZAP_UP = 0.7
 const ZAP_SHAKE = 0.9
@@ -341,6 +471,7 @@ interface Antic {
   jumpTo: T.Vector3
   flight: number
   rise: number
+  pPeak: number
   /** On the seat: where it was and the chair's yaw last frame (PIP rides along), when it last moved, and PIP's heading there. */
   seat: T.Vector3 | null
   seatYaw: number
@@ -427,10 +558,11 @@ interface Leg {
   t0: number
   /** Where the leg (or, for a jump, the flight) starts. */
   from: T.Vector3
-  /** A jump's heading, flight time and the arc's rise above the straight line. */
+  /** A jump's heading, flight time, parabola rise and apex fraction. */
   heading: number
   flight: number
   rise: number
+  pPeak: number
   /** Walked backwards: into the dock, facing out. */
   reverse: boolean
   /** Optional quadratic Bézier control point for gentle curved free-roam walking. */
@@ -529,15 +661,23 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   glow.visible = false
   glow.raycast = () => {}
   torso.add(eyeL, eyeR, lidL, lidR, cheekL, cheekR, blushL, blushR, mouth, mouthL, mouthR, antenna, armL, armR, glow)
-  // The feet and everything above them: it lies down (on its side, or its back) as one.
+  // The feet and everything above them: it lies down (on its side, or its back) as one, and
+  // pivots round its middle (y = 33.5 drawn units) for whole-body flips while the shadow stays down
+  // and `frame` keeps its local origin at (0, 0, 0).
   const frame = new T.Group()
   frame.add(footL, footR, torso)
-  root.add(frame)
+  const flipOffset = new T.Group()
+  flipOffset.position.set(0, -33.5, 0)
+  flipOffset.add(frame)
+  const flipPivot = new T.Group()
+  flipPivot.position.set(0, 33.5, 0)
+  flipPivot.add(flipOffset)
+  root.add(flipPivot)
   const named: [T.Object3D, string][] = [
     [footL, 'foot-l'], [footR, 'foot-r'], [torso, 'torso'], [eyeL, 'eye-l'], [eyeR, 'eye-r'],
     [lidL, 'lid-l'], [lidR, 'lid-r'], [cheekL, 'cheek-l'], [cheekR, 'cheek-r'],
     [blushL, 'blush-l'], [blushR, 'blush-r'], [mouth, 'mouth'], [mouthL, 'mouth-l'], [mouthR, 'mouth-r'],
-    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [glow, 'zap-glow'],
+    [antenna, 'antenna'], [armL, 'arm-l'], [armR, 'arm-r'], [shadow, 'shadow'], [frame, 'body'], [flipPivot, 'pivot'], [glow, 'zap-glow'],
   ]
   for (const [part, name] of named) part.name = `pip-${name}`
 
@@ -572,8 +712,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   const rand = seeded(seed)
-  // Separate RNG so feeling gestures never disturb walk pace, route choice, or blink cadence.
+  // Separate RNGs so feeling gestures and body moves never disturb walk pace, route choice, or blink cadence.
   const gestureRand = seeded((seed ^ 0x9e3779b9) >>> 0)
+  const moveRand = seeded((seed ^ 0x517cc1b7) >>> 0)
   // The graph: neighbours with the cost of getting there (a jump costs a little extra).
   const links = stops.map(() => [] as { to: number; kind: BuddyPathKind; cost: number }[])
   for (const { a, b, kind } of paths) {
@@ -651,19 +792,44 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let hurry = false
   /** A nap or a shock under way. */
   let antic: Antic | null = null
-  /** A dedicated room-prop interaction (turntable spin, speaker groove, lamp doze, Porsche drive). */
+  type PropPhase =
+    | 'travel' | 'active'
+    | 'tt-prep' | 'tt-crouch' | 'tt-leap' | 'tt-land' | 'tt-active' | 'tt-down-aim' | 'tt-down-crouch' | 'tt-down-leap' | 'tt-down-land'
+    | 'po-look' | 'po-backoff' | 'po-runup' | 'po-crouch' | 'po-leap' | 'po-hang' | 'po-heave1' | 'po-heave2' | 'po-climb' | 'po-drive'
+    | 'po-slide' | 'po-lower' | 'po-dismount-hang' | 'po-drop' | 'po-land' | 'po-shake' | 'po-return'
+  /** A dedicated room-prop interaction (turntable treadmill, speaker groove, lamp doze, Porsche climb & drive). */
   let propPlay: {
     kind: Exclude<BuddyPropKind, 'plant' | 'guitar'>
     stop: number
-    phase: 'travel' | 'mount' | 'active' | 'dismount'
+    phase: PropPhase
     t0: number
     duration: number
+    phaseDur: number
     from: T.Vector3
+    jumpTo: T.Vector3
     perch: T.Vector3 | null
     lookAt: V3
-    spinYaw: number
+    fromYaw: number
+    jumpYaw: number
+    flight: number
+    rise: number
+    pPeak: number
+    started: boolean
+    abort: boolean
+    queuedStop: number | null
+    queuedHide: { spot: BuddyHideSpot; onHidden?: () => void } | null
+    queuedProp: { kind: BuddyPropKind; opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void } } | null
+    queuedReact: { kind: DeskBuddyReaction; faceYaw?: number } | null
+    spinMix: number
+    treadmillPhase: number
     onStart?: (kind: BuddyPropKind, nowSec: number) => void
   } | null = null
+  let musicPlaying = true
+  // Scratch vectors & poses reused every frame so prop and jump updates allocate nothing.
+  const arcScratch = { flight: 0.6, rise: 0.2, pPeak: 0.5 }
+  const propPoseScratch: PlayPose = { ...STILL }
+  const legAirPoseScratch: PlayPose = { ...STILL }
+  const propGoalVec = new T.Vector3()
   let startleUntil = -Infinity
   let startleYaw: number | null = null
   /** The last few points of interest visited, latest last. */
@@ -757,8 +923,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const amp = baseAmp * scaleAmp
       const cx = mx + nx * amp, cz = mz + nz * amp
       let ok = true
-      for (let i = 1; i <= 9; i++) {
-        const u = i / 10
+      for (let i = 1; i <= 19; i++) {
+        const u = i / 20
         const inv = 1 - u
         const px = inv * inv * fromPos.x + 2 * inv * u * cx + u * u * toStop.at[0]
         const pz = inv * inv * fromPos.z + 2 * inv * u * cz + u * u * toStop.at[2]
@@ -795,7 +961,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (recentEdges.length > 10) recentEdges.shift()
     }
     leg = {
-      kind, to, path, phase: 'turn', t0: nowSec, from: fromPos, heading, flight: 0, rise: 0, reverse,
+      kind, to, path, phase: 'turn', t0: nowSec, from: fromPos, heading, flight: 0, rise: 0, pPeak: 0.5, reverse,
       ctrl, arcLen, progress: 0, pace, pauseAt, pauseUntil: 0, pausedOnce: false,
     }
     at = null
@@ -819,16 +985,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     if (trip.length) return
     if (propPlay && propPlay.phase === 'travel' && at === propPlay.stop) {
-      if (propPlay.perch) {
-        propPlay.phase = 'mount'
-        propPlay.t0 = nowSec
-        propPlay.from.copy(pos)
-      } else {
-        propPlay.phase = 'active'
-        propPlay.t0 = nowSec
-        propPlay.spinYaw = heading
-        propPlay.onStart?.(propPlay.kind, nowSec)
-      }
+      beginPropAtStop(propPlay, nowSec)
       play = null
       nextAction = Infinity
       return
@@ -858,6 +1015,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       nextAction = Infinity
     } else {
       if (stops[at].zone === 'shelf') recent = [...recent.filter(i => i !== at), at].slice(-RECENT)
+      pendingStopMove = at !== 0
       nextAction = Math.max(nextAction, nowSec + 1 + rand() * 2)
     }
   }
@@ -967,6 +1125,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let reducedMotion = false
   const targetProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
   const currentProfile = cloneProfile(EMOTION_PROFILES[defaultEmotion])
+  const targetWalkStyle = cloneWalkStyle(PLAIN_WALK_STYLE)
+  const currentWalkStyle = cloneWalkStyle(PLAIN_WALK_STYLE)
+  const walkPose = createWalkPose()
   const motionPhases = createMotionPhases()
   let upbeatOn = false
   let blushOn = false
@@ -982,8 +1143,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
   let nextGestureAt = 0
   const gesturePose = createGesturePose()
+  let activeMove: { id: BuddyMoveId; t0: number; duration: number; side: 1 | -1; finishing: boolean; fromClick: boolean } | null = null
+  let lastMoveEndedAt = -Infinity
+  let nextIdleMoveAt = 0
+  let pendingStopMove = false
+  const recentMoves: BuddyMoveId[] = []
+  const movePose = createMovePose()
   const combinedPlay: PlayPose = { ...STILL }
   const labelProbScratch: Record<Pip3DEmotionId, number> = {
+    happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0,
+  }
+  const moveProbScratch: Record<Pip3DEmotionId, number> = {
     happy: 0, sad: 0, sulky: 0, excited: 0, shy: 0, sleepy: 0,
   }
 
@@ -1025,6 +1195,100 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (gesturePose.headYaw !== 0) headTarget = 0
   }
 
+  function activeMoveProbs(): Readonly<Record<Pip3DEmotionId, number>> {
+    if (storedFeelings !== null && labelOverride === null) return storedFeelings.p
+    moveProbScratch.happy = 0
+    moveProbScratch.sad = 0
+    moveProbScratch.sulky = 0
+    moveProbScratch.excited = 0
+    moveProbScratch.shy = 0
+    moveProbScratch.sleepy = 0
+    if (labelOverride !== null) {
+      moveProbScratch[TO_3D_EMOTION[labelOverride]] = 1
+    } else {
+      // Neutral default before feelings arrive: gentle mix of happy, excited, and calm moves.
+      moveProbScratch.happy = 0.5
+      moveProbScratch.excited = 0.3
+      moveProbScratch.shy = 0.2
+    }
+    return moveProbScratch
+  }
+
+  function zoneNow(): BuddyZone {
+    if (at !== null) return stops[at].zone
+    if (stranded) return stops[stranded[0]].zone
+    return pos.y < 0.3 ? 'floor' : 'desk'
+  }
+
+  function canFitMove(spec: BuddyMoveSpec): boolean {
+    if (at === 0 || tuckAt() > 0.05) return spec.dockSafe
+    if (spec.needsSpace || spec.needsHeadroom) {
+      return hasMoveRoom(pos.x, pos.y, pos.z, zoneNow(), {
+        needsSpace: spec.needsSpace,
+        needsHeadroom: spec.needsHeadroom,
+        isWalkClear,
+      })
+    }
+    return true
+  }
+
+  function isMoveAirborne(nowSec: number): boolean {
+    if (!activeMove) return false
+    if (activeMove.id === 'backflip') {
+      const elapsed = nowSec - activeMove.t0
+      return elapsed >= BACKFLIP_TAKEOFF_SEC && elapsed < BACKFLIP_LAND_SEC
+    }
+    return movePose.lift > 0.002
+  }
+
+  /**
+   * Breaks a running move off. Returns true if PIP is currently airborne (backflip or hop)
+   * and must land first before the interrupting action starts walking away.
+   */
+  function breakMove(nowSec: number): boolean {
+    pendingStopMove = false
+    if (!activeMove) return false
+    if (isMoveAirborne(nowSec)) {
+      activeMove.finishing = true
+      return true
+    }
+    normalizeMoveAngles(movePose)
+    activeMove = null
+    lastMoveEndedAt = nowSec
+    return false
+  }
+
+  function startMove(id: BuddyMoveId, nowSec: number, fromClick = false): boolean {
+    const spec = BUDDY_MOVES[id]
+    clearGesture()
+    activeMove = {
+      id,
+      t0: nowSec,
+      duration: spec.duration,
+      side: moveRand() < 0.5 ? -1 : 1,
+      finishing: false,
+      fromClick,
+    }
+    recentMoves.push(id)
+    if (recentMoves.length > RECENT_MOVES_LIMIT) recentMoves.shift()
+    headTarget = 0
+    lookUntil = 0
+    return true
+  }
+
+  function perform(id: BuddyMoveId, nowSec: number): boolean {
+    if (reducedMotion || !isBuddyMoveId(id)) return false
+    if (routine === 'sleep' || routine === 'away' || dozing !== null) return false
+    if (speaking || leg !== null || trip.length > 0 || antic !== null || oops !== null || hiding !== null || propPlay !== null || activeMove !== null) {
+      return false
+    }
+    if (play !== null && play.kind !== 'dock') return false
+    const spec = BUDDY_MOVES[id]
+    if (!canFitMove(spec)) return false
+    pendingStopMove = false
+    return startMove(id, nowSec, false)
+  }
+
   function applyStillPose() {
     pose({
       nowSec: Math.max(0, last),
@@ -1046,14 +1310,18 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function refreshTargetProfile() {
     if (labelOverride !== null) {
       blendFeelings(labelOverride, targetProfile)
+      blendWalkStyle(labelOverride, targetWalkStyle)
     } else if (storedFeelings !== null) {
       blendFeelings(storedFeelings, targetProfile)
+      blendWalkStyle(storedFeelings, targetWalkStyle)
     } else {
       blendFeelings(defaultEmotion, targetProfile)
+      blendWalkStyle(defaultEmotion, targetWalkStyle)
     }
     // Before the first frame or under reduced motion there is no motion to ease from.
     if (last < 0 || reducedMotion) {
       copyProfile(currentProfile, targetProfile)
+      copyWalkStyle(currentWalkStyle, targetWalkStyle)
       upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
       blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
       upbeatMix = upbeatOn ? 1 : 0
@@ -1192,60 +1460,86 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const emCalm = em ? Math.min(1, p.calm + em.calm) : p.calm
     const emAntenna = (em ? em.antennaBase + (still ? 0 : Math.sin(motionPhases.antenna) * em.antennaAmp) : 0) + reactAntenna
 
-    const rootY = pos.y + hopY + p.lift
+    const walkStyleMix = still || leg?.reverse ? 0 : (1 - tuck)
+    evaluateWalkPose(currentWalkStyle, stepPhase, walkAmount, walkStyleMix, walkPose)
+
+    const rootY = pos.y + hopY + p.lift + walkPose.lift + movePose.lift
     root.position.set(pos.x, rootY, pos.z)
-    root.rotation.y = heading
-    const lift = (phase: number) => Math.max(0, Math.sin(phase)) * 3 * walkAmount
-    footL.position.y = lift(stepPhase) + air * 2
-    footR.position.y = lift(stepPhase + Math.PI) + air * 2
+    root.rotation.y = heading + movePose.bodyYaw
+    flipPivot.rotation.set(movePose.bodyPitch, 0, 0)
+
+    const footLPitch = walkPose.footLPitch + movePose.footLPitch + p.footLPitch
+    const footRPitch = walkPose.footRPitch + movePose.footRPitch + p.footRPitch
+    const rawFootLY = walkPose.footLY + air * 2 + movePose.footLY + p.footLY
+    const rawFootRY = walkPose.footRY + air * 2 + movePose.footRY + p.footRY
+    const footLY = p.allowLowTorso ? rawFootLY : Math.max(0, Math.max(rawFootLY, 11 * Math.abs(Math.sin(footLPitch))))
+    const footRY = p.allowLowTorso ? rawFootRY : Math.max(0, Math.max(rawFootRY, 11 * Math.abs(Math.sin(footRPitch))))
+    footL.position.set(-13.5 + movePose.footLX, footLY, 2 + walkPose.footLZ + movePose.footLZ + p.footLZ)
+    footR.position.set(13.5 + movePose.footRX, footRY, 2 + walkPose.footRZ + movePose.footRZ + p.footRZ)
+    footL.rotation.set(footLPitch, 0, 0)
+    footR.rotation.set(footRPitch, 0, 0)
+
     const breathe = still ? 0 : Math.sin(motionPhases.breathe) * (1 + 0.8 * emCalm)
     const give = crouch * 0.13 + squash * 0.16
     const grumbleHead = isGrumbling ? Math.sin(nowSec * 18) * 0.12 : 0
-    const safeHeadYaw = (headYaw + grumbleHead) * (1 - tuck * 0.55)
-    const rx = crouch * 0.18 - air * 0.08 + p.pitch + emPitch
-    const rz = Math.sin(stepPhase) * 0.05 * walkAmount + p.roll + emRoll
-    const sx = 1 + give * 0.4
-    const sy = (1 + breathe * 0.012) * (1 - give)
-    const sz = 1 + give * 0.4
-    let torsoY = 8 + Math.abs(Math.sin(stepPhase)) * 1.4 * walkAmount - crouch * 3 - squash * 3 + p.bob + emBob
-    // Keep the lower edge of the shell at or above the feet whenever PIP leans in a feeling or gesture.
-    if (!hiding && !propPlay && p.side === 0 && p.back === 0 && crouch === 0 && squash === 0) {
+    const safeHeadYaw = (headYaw + p.headYaw + grumbleHead + walkPose.torsoYaw) * (1 - tuck * 0.55) + movePose.torsoYaw * (1 - tuck * 0.35)
+    const rx = crouch * 0.18 - air * 0.08 + p.pitch + emPitch + walkPose.torsoPitch + movePose.torsoPitch
+    const rz = walkPose.torsoRoll + p.roll + emRoll + movePose.torsoRoll
+    const sx = 1 + give * 0.4 + movePose.torsoScaleX + p.torsoScaleX
+    const sy = (1 + breathe * 0.012) * (1 - give) + movePose.torsoScaleY + p.torsoScaleY
+    const sz = 1 + give * 0.4 + movePose.torsoScaleZ + p.torsoScaleX
+    let torsoY = 8 + walkPose.torsoY - crouch * 3 - squash * 3 + p.bob + emBob + movePose.torsoY
+    // Keep the lower edge of the shell at or above the feet (or seated within ~8 mm of the bonnet when allowLowTorso is set).
+    if (!hiding && p.side === 0 && p.back === 0 && Math.abs(movePose.bodyPitch) < 0.05) {
       const sinX = Math.sin(rx), cosX = Math.cos(rx)
       const sinY = Math.sin(safeHeadYaw), cosY = Math.cos(safeHeadYaw)
       const sinZ = Math.sin(rz), cosZ = Math.cos(rz)
       const mYx = cosX * sinZ + sinX * sinY * cosZ
       const mYz = -sinX * cosY
       const shellFloorY = 31 * sx * Math.abs(mYx) + 22 * sz * Math.abs(mYz)
-      if (torsoY < shellFloorY) torsoY = shellFloorY
+      const minY = p.allowLowTorso ? shellFloorY - 2.5 : shellFloorY
+      if (torsoY < minY) torsoY = minY
     }
-    torso.position.y = torsoY
+    torso.position.set(movePose.torsoX, torsoY, movePose.torsoZ)
     torso.rotation.set(rx, safeHeadYaw, rz)
     torso.scale.set(sx, sy, sz)
     const idleAntennaSway = still ? 0 : Math.sin(nowSec * 1.7) * 0.06
     // The antenna trails the jump: it leans back on the way up and flicks forward on the way down.
     antenna.rotation.set(
-      Math.max(-0.5, Math.min(0.5, -rise * 0.5)) + squash * 0.3 + (em ? em.antennaBase * 0.5 : 0),
+      Math.max(-0.5, Math.min(0.5, -rise * 0.45)) + squash * 0.25 + (em ? em.antennaBase * 0.5 : 0) + walkPose.antennaPitch + movePose.antennaPitch + p.antennaPitch,
       0,
-      idleAntennaSway - headYaw * 0.25 + Math.sin(stepPhase) * 0.12 * walkAmount + p.antenna + emAntenna,
+      idleAntennaSway - (headYaw + p.headYaw) * 0.25 + walkPose.antennaRoll + p.antenna + emAntenna + movePose.antennaRoll,
     )
-    const swing = Math.sin(stepPhase) * 0.45 * walkAmount
     const fling = air * 0.9 + hopArms * 1.2
-    const raise = Math.max(fling, wave * (2.2 + Math.sin(nowSec * 11) * 0.35))
+    const raise = Math.max(fling, wave * (2.2 + Math.sin(nowSec * 11) * 0.35 * wave))
     // Out in the room the arms fling out to the sides; in the dock they swing forward instead.
     const side = 1 - tuck
-    // A negative x turn swings an arm forward.
-    armL.rotation.set(swing + crouch * 0.6 - fling * tuck + p.arms - p.reach + emArms, 0, -fling * side)
-    armR.rotation.set(-swing * (1 - wave) + crouch * 0.6 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave), 0, raise * side)
+    const moveSide = tuck > 0 ? 0.45 : 1
+    // A negative x turn swings an arm forward; offsets let cartoon hands reach cleanly in front of the shell.
+    armL.position.set(-34.5 + movePose.armLOffX, 32 + movePose.armLOffY + p.armOffY, movePose.armLOffZ + p.armOffZ)
+    armR.position.set(34.5 + movePose.armROffX, 32 + movePose.armROffY + p.armOffY, movePose.armROffZ + p.armOffZ)
+    armL.rotation.set(
+      walkPose.armLX + crouch * 0.65 - fling * tuck + p.arms - p.reach + emArms + movePose.armLX + p.armLX,
+      movePose.armLY,
+      -fling * side + walkPose.armLZ * side + movePose.armLZ * moveSide + p.armLZ * side,
+    )
+    const armRZMove = movePose.armRZ * moveSide + p.armRZ * side
+    const armRZCombined = armRZMove >= 0 ? Math.max(raise * side, armRZMove) : raise * side + armRZMove
+    armR.rotation.set(
+      walkPose.armRX * (1 - wave) + crouch * 0.65 - raise * tuck - p.arms * (1 - wave) - p.reach - p.swipe + emArms * (1 - wave) + movePose.armRX + p.armRX,
+      movePose.armRY,
+      armRZCombined + walkPose.armRZ * side,
+    )
 
-    const gaze = Math.max(-3.0, Math.min(3.0, headYaw * 5))
+    const gaze = Math.max(-3.0, Math.min(3.0, headYaw * 5 + movePose.gazeX))
     const wideMult = isStartled ? 1.55 : 1
     const eyeScaleYMult = isStartled ? 1.25 : isTickled ? 0.72 : isGrumbling ? 0.76 : isAnnoyed || isPouting ? 0.78 : isLowBat ? 0.78 : 1
-    const eyeY = em ? em.eyeY : 29
+    const eyeY = Math.max(26.5, Math.min(31.5, (em ? em.eyeY : 29) + movePose.gazeY))
     const maxEyeScaleY = Math.max(0.1, Math.min(eyeY - 21.4, 41.8 - eyeY) / 7)
-    const eyeLSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeL[0] : 1))
-    const eyeRSx = Math.min(1.85, p.wide * wideMult * (em ? em.eyeR[0] : 1))
-    const eyeLSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * eyeScaleYMult)
-    const eyeRSy = Math.min(maxEyeScaleY, eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * eyeScaleYMult)
+    const eyeLSx = Math.max(0.45, Math.min(1.85, p.wide * wideMult * (em ? em.eyeL[0] : 1) * movePose.eyeScaleL))
+    const eyeRSx = Math.max(0.45, Math.min(1.85, p.wide * wideMult * (em ? em.eyeR[0] : 1) * movePose.eyeScaleR))
+    const eyeLSy = Math.min(maxEyeScaleY, eyeOpen * movePose.eyeOpen * p.wide * (em ? em.eyeL[1] : 1) * movePose.eyeScaleL * eyeScaleYMult)
+    const eyeRSy = Math.min(maxEyeScaleY, eyeOpen * movePose.eyeOpen * p.wide * (em ? em.eyeR[1] : 1) * movePose.eyeScaleR * eyeScaleYMult)
     const eyeLX = -11 + gaze
     const eyeRX = 11 + gaze
     eyeL.position.set(eyeLX, eyeY, 22.6)
@@ -1254,11 +1548,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeR.scale.set(eyeRSx, eyeRSy, 1)
 
     const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : routine === 'sleep' ? 1 : 0
-    let effLid = em ? em.lid : 0
-    let effBrow = em ? em.brow : 0
-    let effCheek = em ? em.cheek : 0
-    let effSmile = em ? em.smile : 0
-    let effSmirk = em ? em.smirk : 0
+    const keepBaseFace = 1 - Math.max(0, Math.min(1, movePose.faceSuppress))
+    let effLid = Math.max(0, Math.min(0.92, (em ? em.lid * keepBaseFace : 0) + movePose.lid))
+    let effBrow = Math.max(-0.35, Math.min(0.38, (em ? em.brow * keepBaseFace : 0) + movePose.brow))
+    let effCheek = Math.max(0, Math.min(0.95, (em ? em.cheek * keepBaseFace : 0) + movePose.cheek + p.cheek))
+    let effSmile = Math.max(-1, Math.min(1, (em ? em.smile * keepBaseFace : 0) + movePose.smile + p.smile))
+    let effSmirk = em ? em.smirk * keepBaseFace : 0
 
     if (isStartled) {
       effLid = 0
@@ -1307,14 +1602,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     blushL.visible = showBlush
     blushR.visible = showBlush
     if (showBlush) {
-      const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost) / 0.5)
+      const blushStrength = Math.min(1, Math.max(currentProfile.blush, gesturePose.blushBoost, movePose.blush) / 0.5)
       blushMat.opacity = 0.72 * Math.max(0.35, blushStrength) * (1 - sleepFade)
       blushL.position.set(-17.5 + gaze * 0.5, 19.4, 22.65)
       blushR.position.set(17.5 + gaze * 0.5, 19.4, 22.65)
     }
 
-    const mouthSx = Math.max(0.5, Math.min(1.5, isStartled ? 0.75 : isGrumbling ? 1.32 : isAnnoyed ? 1.25 : isPouting ? 0.85 : em ? em.mouth[0] : 1))
-    const mouthSy = Math.max(0.4, Math.min(1.75, isStartled ? 1.65 : isGrumbling ? 0.62 : isAnnoyed || isPouting ? 0.68 : isTickled ? 1.45 : em ? em.mouth[1] : 1))
+    const baseMouthSx = isStartled ? 0.75 : isGrumbling ? 1.32 : isAnnoyed ? 1.25 : isPouting ? 0.85 : em ? em.mouth[0] : 1
+    const baseMouthSy = isStartled ? 1.65 : isGrumbling ? 0.62 : isAnnoyed || isPouting ? 0.68 : isTickled ? 1.45 : em ? em.mouth[1] : 1
+    const mouthSx = Math.max(0.5, Math.min(1.5, baseMouthSx + movePose.mouthScaleX))
+    const mouthSy = Math.max(0.4, Math.min(1.75, baseMouthSy + movePose.mouthScaleY))
     const mw = 8 * mouthSx
     const mh = 3 * mouthSy
     const cornerW = 2.4
@@ -1349,6 +1646,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       nextAction = nowSec + 2 + rand() * 3
       blinkAt = nowSec + 1.2 + rand() * 2
       nextGestureAt = nowSec + 4 + gestureRand() * 2
+      nextIdleMoveAt = nowSec + 7 + moveRand() * 3
     }
     const dt = Math.min(Math.max(nowSec - last, 0), 0.1)
     last = nowSec
@@ -1358,6 +1656,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const prevAntFreq = currentProfile.antennaFreq
     const prevCalm = currentProfile.calm
     if (!reducedMotion && easeProfile(currentProfile, targetProfile, dt)) {
+      active = true
+    }
+    if (!reducedMotion && easeWalkStyle(currentWalkStyle, targetWalkStyle, dt)) {
       active = true
     }
     upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
@@ -1374,11 +1675,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       lookUntil = 0
     }
     if (play && play.t0 !== null && nowSec - play.t0 >= play.length) {
+      const wasPoi = play.kind !== 'dock'
       play = null
       headTarget = 0
-      // A breather where it played (1.5–2.9 s) before it heads off: the bench's far side is a longer
-      // walk round the arm's base now, and PIP still rests a good share of the time.
-      nextAction = nowSec + 1.5 + rand() * 1.4
+      if (wasPoi) pendingStopMove = true
+      // A breather where it played (2.2–3.6 s) before it heads off so PIP still rests a calm share of the time.
+      nextAction = nowSec + 2.2 + rand() * 1.4
     }
     // Hidden long enough with nobody making it safe: out it comes.
     if (hiding && !antic && nowSec >= hiding.until) unhide(nowSec)
@@ -1397,11 +1699,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     // Critically low battery (<10%): automatically return to dock and stay charging until 100% full.
     if (mustChargeFull && routine === 'free') {
-      if ((at !== 0 || leg || antic) && !headingHome()) {
+      if ((at !== 0 || leg || antic || propPlay) && !headingHome()) {
         clearGesture()
+        breakMove(nowSec)
         if (antic) {
           antic.queued = 0
           if (antic.nap) wake(nowSec)
+        } else if (abortPropPlay(nowSec, { stop: 0 })) {
+          // Elevated prop scene comes down via its safe dismount path before routing home.
         } else if (leg && (leg.phase === 'air' || leg.phase === 'land')) {
           trip = [leg.to]
           homeAfterLanding = true
@@ -1436,6 +1741,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       hiding !== null ||
       antic !== null ||
       propPlay !== null ||
+      activeMove !== null ||
       nowSec < attentionUntil ||
       nowSec < tickleUntil ||
       nowSec < annoyedUntil ||
@@ -1469,7 +1775,61 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
 
-    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && nowSec >= attentionUntil
+    const busyForRunningMove =
+      reducedMotion ||
+      speaking ||
+      routine === 'sleep' ||
+      routine === 'away' ||
+      dozing !== null ||
+      leg !== null ||
+      oops !== null ||
+      hiding !== null ||
+      antic !== null ||
+      propPlay !== null ||
+      nowSec < tickleUntil ||
+      nowSec < annoyedUntil ||
+      nowSec < poutUntil ||
+      nowSec < grumbleUntil ||
+      nowSec < startleUntil ||
+      (nowSec >= waveStart && nowSec - waveStart < WAVE) ||
+      (!activeMove?.fromClick && play !== null && play.kind !== 'dock')
+
+    if (activeMove && !activeMove.finishing && busyForRunningMove) {
+      breakMove(nowSec)
+    }
+
+    const busyForSpontaneousMove =
+      busyForGesture ||
+      gesture !== null ||
+      hopBusy ||
+      mustChargeFull ||
+      at === 0
+
+    if (!activeMove && !busyForSpontaneousMove) {
+      if (pendingStopMove) {
+        pendingStopMove = false
+        if (nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC && moveRand() < 0.6) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          if (picked) {
+            startMove(picked, nowSec, false)
+            nextAction = Math.max(nextAction, nowSec + BUDDY_MOVES[picked].duration + 1.8 + rand() * 1.2)
+          }
+        }
+      } else if (nowSec >= nextIdleMoveAt && nowSec - lastMoveEndedAt >= MOVE_COOLDOWN_SEC) {
+        nextIdleMoveAt = nowSec + 7 + moveRand() * 4
+        if (moveRand() < 0.6) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand)
+          if (picked) {
+            startMove(picked, nowSec, false)
+            if (routine === 'free') {
+              nextAction = Math.max(nextAction, nowSec + BUDDY_MOVES[picked].duration + 1.5)
+            }
+          }
+        }
+      }
+    }
+
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && !activeMove && nowSec >= attentionUntil
     if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
@@ -1484,7 +1844,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       nextAction = nowSec + 2 + rand() * 2
     }
-    if (!leg && trip.length) startLeg(nowSec)
+    if (!leg && !activeMove && trip.length) startLeg(nowSec)
     if (routine === 'sleep' && at === 0 && !leg && !antic) {
       play = null
       headTarget = 0
@@ -1504,6 +1864,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     let stepping = false
     let crouch = 0, air = 0, squash = 0, rise = 0
+    let lockHeading = false
+    let legAirPose: PlayPose | null = null
     if (leg) {
       active = true
       const end = stops[leg.to].at
@@ -1520,8 +1882,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         }
         if (Math.hypot(tx, tz) > 0.002) facing = Math.atan2(tx, tz) + (leg.reverse ? Math.PI : 0)
         const off = Math.abs(shortestAngle(facing - heading))
-        // A jump, or reversing into the dock, waits until PIP is square to it.
-        if (leg.phase === 'turn' && (dist <= 0.002 || off < (leg.kind === 'jump' || leg.reverse ? 0.08 : 0.5))) {
+        // A jump turns square to its landing point before crouching so PIP never turns in mid-air.
+        const turnTol = leg.kind === 'jump' ? 0.05 : leg.reverse ? 0.08 : 0.5
+        if (leg.phase === 'turn' && (dist <= 0.002 || off < turnTol)) {
           leg.phase = leg.kind === 'jump' ? 'crouch' : 'go'
           leg.t0 = nowSec
           leg.heading = facing
@@ -1568,19 +1931,36 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       if (leg?.phase === 'crouch') {
         facing = leg.heading
+        // Finish aligning during anticipation crouch so heading is exact at takeoff.
+        const rem = shortestAngle(leg.heading - heading)
+        heading += Math.max(-18 * dt, Math.min(18 * dt, rem * (1 - Math.exp(-dt * 24))))
+        lockHeading = true
         const k = (nowSec - leg.t0) / CROUCH
-        crouch = Math.sin(Math.min(1, k) * Math.PI / 2)
+        crouch = crouchEnvelope(k)
         if (k >= 1) {
-          const drop = end[1] - pos.y
+          heading = leg.heading
           const across = Math.hypot(dx, dz)
           leg.phase = 'air'
           leg.t0 = nowSec
           leg.from.copy(pos)
-          leg.flight = 0.5 + 0.3 * Math.abs(drop) + 0.35 * across
-          leg.rise = 0.1 + 0.45 * Math.abs(drop) + 0.1 * across
+          // Cap apex clearance when jumping to or from a shelf compartment so the antenna never touches the board above.
+          const startAt = stops[leg.path[0]].at
+          const ceilA = startAt[1] + overheadClearance(startAt[0], startAt[1], startAt[2])
+          const ceilB = end[1] + overheadClearance(end[0], end[1], end[2])
+          const minCeil = Math.min(ceilA, ceilB)
+          const hiY = Math.max(pos.y, end[1])
+          const defaultClearance = 0.15 + 0.05 * Math.min(1, across)
+          const maxClearance = minCeil - height - 0.019 - hiY
+          const clearance = Math.min(defaultClearance, Math.max(0.03, maxClearance))
+          computeJumpArc(pos.y, end[1], clearance, arcScratch)
+          leg.flight = arcScratch.flight
+          leg.rise = arcScratch.rise
+          leg.pPeak = arcScratch.pPeak
         }
       } else if (leg?.phase === 'air') {
         facing = leg.heading
+        heading = leg.heading
+        lockHeading = true
         const p = Math.min(1, (nowSec - leg.t0) / leg.flight)
         const { from } = leg
         pos.x = from.x + (end[0] - from.x) * p
@@ -1589,6 +1969,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         // Upward speed in body heights per second, for the antenna's lag.
         rise = ((end[1] - from.y) + 4 * leg.rise * (1 - 2 * p)) / leg.flight / height
         air = Math.sin(Math.PI * p)
+        resetPlayPose(legAirPoseScratch)
+        fillJumpAirPose(p, leg.pPeak, legAirPoseScratch)
+        legAirPose = legAirPoseScratch
         if (p >= 1) {
           pos.set(...end)
           leg.phase = 'land'
@@ -1596,6 +1979,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         }
       } else if (leg?.phase === 'land') {
         facing = leg.heading
+        heading = leg.heading
+        lockHeading = true
         const k = (nowSec - leg.t0) / LAND
         squash = Math.max(0, 1 - k) * Math.min(1, k * 6)
         if (k >= 1) arrive(nowSec)
@@ -1603,7 +1988,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
 
     // Mischief, or hiding after it, or an antic: its own heading and pose, over any play.
-    let mischiefPose: PlayPose | null = null
+    let mischiefPose: PlayPose | null = legAirPose
     let perched: number | undefined
     if (antic && !leg) {
       const step = anticStep(nowSec, dt)
@@ -1615,113 +2000,19 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       rise = step.rise ?? 0
       perched = step.ground
       mischiefPose = step.pose
+      if (step.lockHeading) lockHeading = true
       active = true
     } else if (propPlay && propPlay.phase !== 'travel' && !leg) {
-      const pp = propPlay
-      const s = nowSec - pp.t0
-      if (pp.phase === 'mount' && pp.perch) {
-        const k = Math.min(1, s / 0.42)
-        pos.lerpVectors(pp.from, pp.perch, k)
-        pos.y += 4 * 0.08 * k * (1 - k)
-        air = Math.sin(Math.PI * k)
-        facing = Math.atan2(pp.perch.x - pp.from.x, pp.perch.z - pp.from.z)
-        perched = pp.perch.y
-        if (k >= 1) {
-          pos.copy(pp.perch)
-          pp.phase = 'active'
-          pp.t0 = nowSec
-          pp.spinYaw = heading
-          pp.onStart?.(pp.kind, nowSec)
-        }
-      } else if (pp.phase === 'active') {
-        const k = Math.max(0, Math.min(1, s / 0.35, (pp.duration - s) / 0.35))
-        if (pp.kind === 'turntable' && pp.perch) {
-          // Sitting on the spinning vinyl platter: rotates smoothly with the record, arms balancing.
-          pos.copy(pp.perch)
-          perched = pp.perch.y
-          pp.spinYaw = (pp.spinYaw - dt * 3.49) % (Math.PI * 2)
-          heading = pp.spinYaw
-          facing = pp.spinYaw
-          crouch = 0.46 * k
-          mischiefPose = {
-            ...STILL,
-            roll: Math.sin(s * 5.2) * 0.14 * k,
-            pitch: -0.06 * k,
-            arms: Math.sin(s * 6.5) * 0.38 * k,
-            antenna: Math.sin(s * 12) * 0.32 * k,
-            wide: 1.15,
-          }
-        } else if (pp.kind === 'speakers') {
-          // Grooving enthusiastically beside the speakers: lively beat bounce, swinging arms, happy head nod.
-          const beat = Math.abs(Math.sin(Math.PI * s * 2.4))
-          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
-          mischiefPose = {
-            ...STILL,
-            lift: 0.016 * beat * k,
-            bob: -1.8 * (1 - beat) * k,
-            roll: Math.sin(Math.PI * s * 1.2) * 0.2 * k,
-            pitch: -0.08 * beat * k,
-            arms: Math.sin(Math.PI * s * 2.4) * 0.72 * k,
-            antenna: Math.sin(Math.PI * s * 2.4) * 0.36 * k,
-          }
-        } else if (pp.kind === 'lamp') {
-          // Nodding off under the warm lamp: slow heavy droop followed by sleepy head-bob recovery.
-          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
-          const cycle = (s % 2.2) / 2.2
-          const droop = cycle < 0.78 ? smoothstep(cycle / 0.78) : 1 - smoothstep((cycle - 0.78) / 0.22)
-          crouch = 0.32 * k
-          mischiefPose = {
-            ...STILL,
-            pitch: (0.1 + 0.34 * droop) * k,
-            roll: 0.09 * droop * k,
-            bob: (-1.4 - 1.2 * droop) * k,
-            eyes: Math.max(0.06, 0.55 - 0.49 * droop),
-            calm: k,
-            antenna: (0.28 + 0.25 * droop) * k,
-          }
-        } else if (pp.kind === 'porsche' && pp.perch) {
-          // Test-driving the Porsche 911: seated racing lean, steering wheel grip, steering side-to-side, engine rev bob.
-          pos.copy(pp.perch)
-          perched = pp.perch.y
-          facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
-          const steer = Math.sin(s * 5.6)
-          crouch = 0.42 * k
-          mischiefPose = {
-            ...STILL,
-            pitch: 0.22 * k,
-            roll: steer * 0.22 * k,
-            bob: Math.sin(s * 34) * 0.45 * k,
-            reach: 1.45 * k,
-            arms: steer * 0.28 * k,
-            antenna: -0.25 * k + Math.sin(s * 24) * 0.14 * k,
-            wide: 1.18,
-          }
-        }
-        if (s >= pp.duration) {
-          if (pp.perch) {
-            pp.phase = 'dismount'
-            pp.t0 = nowSec
-            pp.from.copy(pos)
-          } else {
-            propPlay = null
-            nextAction = nowSec + 1.2
-          }
-        }
-      } else if (pp.phase === 'dismount') {
-        const back = new T.Vector3(...stops[pp.stop].at)
-        const k = Math.min(1, s / 0.42)
-        pos.lerpVectors(pp.from, back, k)
-        pos.y += 4 * 0.08 * k * (1 - k)
-        air = Math.sin(Math.PI * k)
-        facing = Math.atan2(back.x - pp.from.x, back.z - pp.from.z)
-        if (k >= 1) {
-          pos.copy(back)
-          at = pp.stop
-          stranded = null
-          propPlay = null
-          nextAction = nowSec + 1.2
-        }
-      }
+      const step = stepPropPlay(nowSec, dt)
+      facing = step.facing
+      stepping = step.stepping
+      crouch = step.crouch
+      air = step.air
+      squash = step.squash
+      rise = step.rise
+      perched = step.ground
+      mischiefPose = step.pose
+      if (step.lockHeading) lockHeading = true
       active = true
     } else if (oops && !leg) {
       const step = mischiefStep(nowSec, dt)
@@ -1797,6 +2088,34 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       active = true
     }
 
+    if (!activeMove && fadeMovePose(movePose, dt)) active = true
+    if (activeMove) {
+      const elapsed = nowSec - activeMove.t0
+      const spec = BUDDY_MOVES[activeMove.id]
+      if (activeMove.finishing) {
+        spec.pose(elapsed, activeMove.side, movePose)
+        const landed =
+          activeMove.id === 'backflip'
+            ? elapsed >= BACKFLIP_LAND_SEC
+            : movePose.lift <= 0.001 || elapsed >= activeMove.duration
+        if (landed) {
+          normalizeMoveAngles(movePose)
+          activeMove = null
+          lastMoveEndedAt = nowSec
+          nextAction = Math.max(nextAction, nowSec + 0.8)
+        }
+        active = true
+      } else if (elapsed >= activeMove.duration) {
+        activeMove = null
+        lastMoveEndedAt = nowSec
+        resetMovePose(movePose)
+        nextAction = Math.max(nextAction, nowSec + 1.5)
+      } else {
+        active = true
+        spec.pose(elapsed, activeMove.side, movePose)
+      }
+    }
+
     if (!gesture && fadeGesturePose(gesturePose, dt)) active = true
     if (gesture) {
       const elapsed = nowSec - gesture.t0
@@ -1818,9 +2137,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
 
-    const turn = shortestAngle(facing - heading)
-    heading += turn * (1 - Math.exp(-dt * 7))
-    if (Math.abs(turn) > 0.003) active = true
+    if (!lockHeading) {
+      const turn = shortestAngle(facing - heading)
+      const stepTurn = turn * (1 - Math.exp(-dt * 7))
+      // Cap turn rate below 0.30 rad/frame at 60 fps so heading reversals never snap past 0.35 rad/frame.
+      const maxTurn = 18 * dt
+      heading += stepTurn > maxTurn ? maxTurn : stepTurn < -maxTurn ? -maxTurn : stepTurn
+      if (Math.abs(turn) > 0.003) active = true
+    }
     // Play starts once PIP faces what it came for.
     if (play && play.t0 === null && !leg) {
       const toward = play.stop === 0 ? homeYaw : stops[play.stop].yaw ?? viewYaw
@@ -1834,7 +2158,26 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     combinedPlay.bob = played.bob + gesturePose.bob
     combinedPlay.lift = played.lift
     combinedPlay.antenna = played.antenna + gesturePose.antenna
+    combinedPlay.antennaPitch = played.antennaPitch
     combinedPlay.arms = played.arms + gesturePose.arms
+    combinedPlay.armLX = played.armLX
+    combinedPlay.armLZ = played.armLZ
+    combinedPlay.armRX = played.armRX
+    combinedPlay.armRZ = played.armRZ
+    combinedPlay.armOffY = played.armOffY
+    combinedPlay.armOffZ = played.armOffZ
+    combinedPlay.torsoScaleX = played.torsoScaleX
+    combinedPlay.torsoScaleY = played.torsoScaleY
+    combinedPlay.footLY = played.footLY
+    combinedPlay.footLZ = played.footLZ
+    combinedPlay.footLPitch = played.footLPitch
+    combinedPlay.footRY = played.footRY
+    combinedPlay.footRZ = played.footRZ
+    combinedPlay.footRPitch = played.footRPitch
+    combinedPlay.headYaw = played.headYaw
+    combinedPlay.smile = played.smile
+    combinedPlay.cheek = played.cheek
+    combinedPlay.allowLowTorso = played.allowLowTorso
     combinedPlay.eyes = Math.min(played.eyes, gesturePose.eyes)
     combinedPlay.calm = Math.min(1, played.calm + gesturePose.calm)
     combinedPlay.reach = played.reach
@@ -1872,7 +2215,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     let wave = 0
     const sinceWave = nowSec - waveStart
     if (sinceWave >= 0 && sinceWave < WAVE) {
-      wave = Math.min(1, sinceWave / 0.25, (WAVE - sinceWave) / 0.25)
+      wave = smoothstep(sinceWave / 0.4) * smoothstep((WAVE - sinceWave) / 0.34)
       eyeOpen = Math.min(eyeOpen, 1 - 0.45 * wave)
       active = true
     }
@@ -1896,7 +2239,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       const midCalm = Math.min(1, combinedPlay.calm + 0.5 * (prevCalm + currentProfile.calm))
       stepMotionPhases(motionPhases, midBobFreq, midAntFreq, midCalm, dt)
     }
-    blushOn = hysteresisSwitch(blushOn, Math.max(currentProfile.blush, gesturePose.blushBoost), BLUSH_HIGH, BLUSH_LOW)
+    blushOn = hysteresisSwitch(blushOn, Math.max(currentProfile.blush, gesturePose.blushBoost, movePose.blush), BLUSH_HIGH, BLUSH_LOW)
 
     if (!reducedMotion && (nowSec < tickleUntil || nowSec < annoyedUntil || nowSec < poutUntil || nowSec < grumbleUntil || nowSec < startleUntil)) active = true
     eyeOpen = Math.min(eyeOpen, combinedPlay.eyes)
@@ -1908,14 +2251,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function attend(nowSec: number, faceYaw?: number) {
     // Napping or shocked, PIP is in no state to look round; put to sleep or away, it does not.
     if (antic || routine === 'sleep' || routine === 'away') return
+    if (activeMove && !activeMove.fromClick) breakMove(nowSec)
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
     if (faceYaw !== undefined) attentionYaw = faceYaw
   }
 
-  const headingHome = () => homeAfterLanding || antic?.queued === 0 || (trip.length > 0 && trip[trip.length - 1] === 0)
+  const headingHome = () => homeAfterLanding || antic?.queued === 0 || propPlay?.queuedStop === 0 || (trip.length > 0 && trip[trip.length - 1] === 0)
   function status(): 'docked' | 'returning' | 'out' {
-    if (at === 0 && !leg && !antic) return 'docked'
+    if (at === 0 && !leg && !antic && !propPlay) return 'docked'
     return headingHome() ? 'returning' : 'out'
   }
 
@@ -1926,8 +2270,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (antic.nap) wake(nowSec)
       return 'returning'
     }
+    // Up on the turntable or Porsche: come down the safe way first, then head home.
+    if (abortPropPlay(nowSec, { stop: 0 })) return 'returning'
     // The dock's switch outranks whatever PIP was up to, and whoever was pointing at it.
     clearGesture()
+    breakMove(nowSec)
     dropMischief()
     play = null
     attentionUntil = 0
@@ -1971,11 +2318,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     if (routine === 'sleep' || routine === 'away') return
+    if (propPlay) {
+      // Hover lets PIP keep performing on a shelf prop; any click or stronger reaction cancels or dismounts safely.
+      if (kind === 'hover' && isElevatedProp()) return
+      if (abortPropPlay(nowSec, { react: { kind, faceYaw } })) return
+    }
     clearGesture()
+    const airMove = breakMove(nowSec)
     if (kind === 'startle') {
       startleUntil = nowSec + 1.45
       startleYaw = faceYaw ?? Math.atan2(BUDDY_PROPS.guitar.lookAt[0] - pos.x, BUDDY_PROPS.guitar.lookAt[2] - pos.z)
-      if (leg?.phase !== 'air' && leg?.phase !== 'land') {
+      if (!airMove && leg?.phase !== 'air' && leg?.phase !== 'land') {
         hopScale = 1
         hopStart = nowSec
       }
@@ -2010,13 +2363,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       trip = []
     }
     if (kind === 'click') {
-      if (!jumping) {
-        hopScale = 1
-        hopStart = nowSec
+      if (!jumping && !airMove) {
+        if (!reducedMotion && moveRand() < 0.5) {
+          const picked = pickFeelingMove(activeMoveProbs(), recentMoves, canFitMove, moveRand, { upbeatOnly: true })
+          if (picked) {
+            startMove(picked, nowSec, true)
+            attentionUntil = Math.max(attentionUntil, nowSec + BUDDY_MOVES[picked].duration + 0.4)
+            nextAction = Math.max(nextAction, attentionUntil)
+          } else {
+            hopScale = 1
+            hopStart = nowSec
+          }
+        } else {
+          hopScale = 1
+          hopStart = nowSec
+        }
       }
     } else if (kind === 'tickle') {
       tickleUntil = nowSec + 1.25
-      if (!jumping) {
+      if (!jumping && !airMove) {
         hopScale = 1
         hopStart = nowSec
       }
@@ -2028,7 +2393,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       attentionUntil = Math.max(attentionUntil, nowSec + 5.2)
       nextAction = Math.max(nextAction, attentionUntil)
       attentionYaw = (faceYaw ?? viewYaw) + Math.PI
-    } else if (nowSec - waveStart > WAVE + 1) waveStart = nowSec
+    } else if (nowSec - waveStart > WAVE + 1) {
+      // If the right arm is folded inward (e.g. hmph), let it unfold first before raising the wave.
+      waveStart = movePose.armRZ < -0.15 ? nowSec + 0.65 : nowSec
+    }
   }
 
   function rest() {
@@ -2038,7 +2406,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     resetGesturePose(gesturePose)
     for (const k of BUDDY_GESTURE_KINDS) lastGestureAt[k] = -Infinity
     nextGestureAt = 0
-    dropMischief()
+    activeMove = null
+    lastMoveEndedAt = -Infinity
+    nextIdleMoveAt = 0
+    pendingStopMove = false
+    recentMoves.length = 0
+    resetMovePose(movePose)
+    copyWalkStyle(currentWalkStyle, targetWalkStyle)
+    dropMischief(true)
     if (antic) notifyNapWake(antic, last >= 0 ? last : 0)
     antic = null
     fx.hide()
@@ -2174,6 +2549,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function mischief(plan: BuddyMischief, nowSec: number) {
     if (leg || antic || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
+    if (breakMove(nowSec)) return false
     play = null
     trip = []
     attentionUntil = 0
@@ -2191,6 +2567,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (antic || routine === 'sleep' || routine === 'away') return false
     if (!Number.isInteger(spot.stop) || spot.stop < 0 || spot.stop >= stops.length) return false
     if (leg && (leg.phase === 'air' || leg.phase === 'land')) return false
+    if (abortPropPlay(nowSec, { hide: { spot, onHidden } })) return true
+    if (breakMove(nowSec)) return false
     if (leg) {
       stranded = leg.path
       leg = null
@@ -2249,6 +2627,910 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (hid) hopStart = nowSec
   }
 
+  /** True while PIP is off its floor stop on the turntable or Porsche scene and must dismount safely. */
+  function isElevatedProp(): boolean {
+    if (!propPlay) return false
+    if (propPlay.kind !== 'turntable' && propPlay.kind !== 'porsche') return false
+    return propPlay.phase !== 'travel' && propPlay.phase !== 'tt-prep' && propPlay.phase !== 'tt-crouch' && propPlay.phase !== 'po-look'
+  }
+
+  function beginPropAtStop(pp: NonNullable<typeof propPlay>, nowSec: number) {
+    pp.t0 = nowSec
+    pp.from.copy(pos)
+    pp.fromYaw = heading
+    if (pp.kind === 'turntable' && pp.perch) {
+      pp.phase = 'tt-prep'
+      pp.jumpYaw = Math.atan2(pp.perch.x - pos.x, pp.perch.z - pos.z)
+    } else if (pp.kind === 'porsche' && pp.perch) {
+      pp.phase = 'po-look'
+      pp.jumpYaw = PO_FACE_SHELF
+    } else {
+      pp.phase = 'active'
+      pp.started = true
+      pp.onStart?.(pp.kind, nowSec)
+    }
+  }
+
+  /**
+   * Aborts an elevated turntable/Porsche scene without teleporting: PIP finishes any airborne jump,
+   * then runs its normal safe dismount back to the floor stop before executing the queued request.
+   * Returns true if PIP must come down safely first; false if it was already safe on a stop.
+   */
+  function abortPropPlay(
+    nowSec: number,
+    queue?: {
+      stop?: number
+      hide?: { spot: BuddyHideSpot; onHidden?: () => void }
+      prop?: { kind: BuddyPropKind; opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void } }
+      react?: { kind: DeskBuddyReaction; faceYaw?: number }
+    },
+  ): boolean {
+    const pp = propPlay
+    if (!pp) return false
+    if (!isElevatedProp()) {
+      // Still standing right on the floor stop (or travelling on graph): cancel directly without teleporting.
+      if (pp.phase !== 'travel') {
+        at = pp.stop
+        stranded = null
+      }
+      propPlay = null
+      nextAction = nowSec
+      return false
+    }
+    pp.abort = true
+    if (queue) {
+      pp.queuedStop = queue.stop ?? null
+      pp.queuedHide = queue.hide ?? null
+      pp.queuedProp = queue.prop ?? null
+      pp.queuedReact = queue.react ?? null
+    }
+    const ph = pp.phase
+    if (pp.kind === 'turntable') {
+      if (ph === 'tt-land' || ph === 'tt-active') {
+        pp.phase = 'tt-down-aim'
+        pp.t0 = nowSec
+        pp.jumpYaw = Math.atan2(stops[pp.stop].at[0] - pos.x, stops[pp.stop].at[2] - pos.z)
+      }
+      // tt-leap finishes landing then immediately enters tt-down-aim; tt-down-* is already coming down.
+      return true
+    }
+    // Porsche: pick the safe return transition matching PIP's current elevation with zero position step.
+    if (ph === 'po-backoff' || ph === 'po-runup' || ph === 'po-crouch' || ph === 'po-shake') {
+      pp.phase = 'po-return'
+      pp.t0 = nowSec
+    } else if (ph === 'po-hang') {
+      pp.from.copy(pos)
+      pp.jumpTo.set(...PO_LAND)
+      computeJumpArc(pp.from.y, pp.jumpTo.y, 0.01, arcScratch)
+      pp.flight = arcScratch.flight
+      pp.rise = arcScratch.rise
+      pp.pPeak = arcScratch.pPeak
+      pp.phase = 'po-drop'
+      pp.t0 = nowSec
+    } else if (ph === 'po-heave1' || ph === 'po-heave2') {
+      pp.from.copy(pos)
+      pp.phaseDur = Math.max(0.14, (0.45 * Math.abs(pos.y - PO_HANG[1])) / Math.max(0.05, PO_TOP_Y - PO_HANG[1]))
+      pp.phase = 'po-lower'
+      pp.t0 = nowSec
+    } else if (ph === 'po-climb' || ph === 'po-drive') {
+      pp.from.copy(pos)
+      pp.fromYaw = heading
+      const dist = Math.hypot(pos.x - PO_HANG[0], pos.z - PO_HANG[2])
+      pp.phaseDur = Math.max(0.18, (0.65 * dist) / 0.2)
+      pp.phase = 'po-slide'
+      pp.t0 = nowSec
+    }
+    // po-leap, po-slide, po-lower, po-dismount-hang, po-drop, po-land, po-return already complete safely.
+    return true
+  }
+
+  function finishPropPlay(nowSec: number) {
+    const pp = propPlay
+    if (!pp) return
+    pos.set(...stops[pp.stop].at)
+    at = pp.stop
+    stranded = null
+    propPlay = null
+    nextAction = nowSec + 1.2
+    if (pp.queuedStop !== null) {
+      nextAction = nowSec
+      if (pp.queuedStop !== at) planTrip(pp.queuedStop)
+      return
+    }
+    if (pp.queuedHide) {
+      hideBehind(pp.queuedHide.spot, nowSec, pp.queuedHide.onHidden)
+      return
+    }
+    if (pp.queuedProp) {
+      interactProp(pp.queuedProp.kind, nowSec, pp.queuedProp.opts)
+      return
+    }
+    if (pp.queuedReact) {
+      react(pp.queuedReact.kind, nowSec, pp.queuedReact.faceYaw)
+      return
+    }
+    if ((mustChargeFull && routine === 'free') || homeward) {
+      if (at !== 0) {
+        nextAction = nowSec
+        planTrip(0)
+      }
+    }
+  }
+
+  interface PropStepOut {
+    facing: number
+    stepping: boolean
+    crouch: number
+    air: number
+    squash: number
+    rise: number
+    ground: number | undefined
+    pose: PlayPose
+    lockHeading: boolean
+  }
+  const propStepOut: PropStepOut = {
+    facing: 0, stepping: false, crouch: 0, air: 0, squash: 0, rise: 0, ground: undefined, pose: propPoseScratch, lockHeading: false,
+  }
+
+  /** One frame of an active room-prop scene (turntable, Porsche, speakers, lamp); zero allocations. */
+  function stepPropPlay(nowSec: number, dt: number): PropStepOut {
+    const pp = propPlay!
+    const s = nowSec - pp.t0
+    const p = propPoseScratch
+    resetPlayPose(p)
+    const out = propStepOut
+    out.facing = heading
+    out.stepping = false
+    out.crouch = 0
+    out.air = 0
+    out.squash = 0
+    out.rise = 0
+    out.ground = undefined
+    out.pose = p
+    out.lockHeading = false
+
+    const setPhase = (phase: PropPhase) => {
+      pp.phase = phase
+      pp.t0 = nowSec
+    }
+
+    // ---- Speakers & lamp (stay on their graph stop)
+    if (pp.phase === 'active') {
+      const k = Math.max(0, Math.min(1, s / 0.35, (pp.duration - s) / 0.35))
+      if (pp.kind === 'speakers') {
+        const beat = Math.abs(Math.sin(Math.PI * s * 2.4))
+        out.facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
+        p.lift = 0.016 * beat * k
+        p.bob = -1.8 * (1 - beat) * k
+        p.roll = Math.sin(Math.PI * s * 1.2) * 0.2 * k
+        p.pitch = -0.08 * beat * k
+        p.arms = Math.sin(Math.PI * s * 2.4) * 0.72 * k
+        p.antenna = Math.sin(Math.PI * s * 2.4) * 0.36 * k
+      } else if (pp.kind === 'lamp') {
+        out.facing = Math.atan2(pp.lookAt[0] - pos.x, pp.lookAt[2] - pos.z)
+        const cycle = (s % 2.2) / 2.2
+        const droop = cycle < 0.78 ? smoothstep(cycle / 0.78) : 1 - smoothstep((cycle - 0.78) / 0.22)
+        out.crouch = 0.32 * k
+        p.pitch = (0.1 + 0.34 * droop) * k
+        p.roll = 0.09 * droop * k
+        p.bob = (-1.4 - 1.2 * droop) * k
+        p.eyes = Math.max(0.06, 0.55 - 0.49 * droop)
+        p.calm = k
+        p.antenna = (0.28 + 0.25 * droop) * k
+      }
+      if (s >= pp.duration) {
+        propPlay = null
+        nextAction = nowSec + 1.2
+      }
+      return out
+    }
+
+    // ---- Turntable scene (floor -> front half of record -> treadmill / groove -> jump forwards down)
+    if (pp.kind === 'turntable' && pp.perch) {
+      switch (pp.phase) {
+        case 'tt-prep': {
+          out.facing = pp.jumpYaw
+          const env = smoothstep(s / 0.22)
+          p.pitch = -0.32 * env
+          p.roll = Math.sin(s * 14) * 0.14 * env
+          p.antenna = Math.sin(s * 18) * 0.28 * env
+          p.smile = 0.55 * env
+          if (s >= 0.72 && Math.abs(shortestAngle(pp.jumpYaw - heading)) < 0.04) {
+            setPhase('tt-crouch')
+          }
+          return out
+        }
+        case 'tt-crouch': {
+          out.facing = pp.jumpYaw
+          const rem = shortestAngle(pp.jumpYaw - heading)
+          heading += Math.max(-14 * dt, Math.min(14 * dt, rem * (1 - Math.exp(-dt * 20))))
+          out.lockHeading = true
+          const k = s / CROUCH
+          out.crouch = crouchEnvelope(k)
+          p.pitch = -0.1 * (1 - smoothstep(k / 0.5))
+          if (k >= 1) {
+            heading = pp.jumpYaw
+            at = null
+            stranded = [pp.stop, pp.stop]
+            pp.from.copy(pos)
+            pp.jumpTo.copy(pp.perch)
+            computeJumpArc(pp.from.y, pp.jumpTo.y, 0.14, arcScratch)
+            pp.flight = arcScratch.flight
+            pp.rise = arcScratch.rise
+            pp.pPeak = arcScratch.pPeak
+            setPhase('tt-leap')
+          }
+          return out
+        }
+        case 'tt-leap': {
+          out.facing = pp.jumpYaw
+          heading = pp.jumpYaw
+          out.lockHeading = true
+          const pr = Math.min(1, s / pp.flight)
+          pos.x = pp.from.x + (pp.jumpTo.x - pp.from.x) * pr
+          pos.z = pp.from.z + (pp.jumpTo.z - pp.from.z) * pr
+          pos.y = pp.from.y + (pp.jumpTo.y - pp.from.y) * pr + 4 * pp.rise * pr * (1 - pr)
+          out.rise = ((pp.jumpTo.y - pp.from.y) + 4 * pp.rise * (1 - 2 * pr)) / pp.flight / height
+          out.air = Math.sin(Math.PI * pr)
+          fillJumpAirPose(pr, pp.pPeak, p)
+          if (pr >= 1) {
+            pos.copy(pp.perch)
+            if (pp.abort) {
+              pp.jumpYaw = Math.atan2(stops[pp.stop].at[0] - pos.x, stops[pp.stop].at[2] - pos.z)
+              setPhase('tt-down-aim')
+            } else {
+              if (!pp.started) {
+                pp.started = true
+                pp.onStart?.('turntable', nowSec)
+              }
+              setPhase('tt-land')
+            }
+          }
+          return out
+        }
+        case 'tt-land': {
+          pos.copy(pp.perch)
+          out.ground = pp.perch.y
+          const targetYaw = musicPlaying ? TT_TREADMILL_YAW : TT_VISITOR_YAW
+          // First 0.24 s: landing squash; 0.24..0.54 s: arms out to balance & wobble while facing -x; 0.54..0.76 s: fold arms and turn.
+          if (s < 0.24) {
+            const k = s / 0.24
+            out.squash = Math.max(0, 1 - k) * Math.min(1, k * 6)
+            out.facing = pp.jumpYaw
+            p.armLZ = -0.65 * Math.sin(Math.PI * k)
+            p.armRZ = 0.65 * Math.sin(Math.PI * k)
+          } else if (s < 0.54) {
+            const u = (s - 0.24) / 0.3
+            const bal = Math.sin(Math.PI * u)
+            const wob = musicPlaying ? 0.16 : 0.06
+            out.facing = pp.jumpYaw
+            p.roll = Math.sin((s - 0.24) * 18) * wob * bal
+            p.armLZ = -0.85 * bal
+            p.armRZ = 0.85 * bal
+            p.antenna = Math.sin((s - 0.24) * 20) * 0.28 * bal
+            p.wide = musicPlaying ? 1 + 0.15 * bal : 1
+          } else {
+            out.facing = targetYaw
+          }
+          // Compact posture whenever sideways or diagonal to the bookcase so the dust cover clears even the full AABB.
+          const backMix = Math.max(Math.abs(Math.cos(heading)), Math.abs(Math.sin(2 * heading)) * 0.85)
+          p.bob -= 4.5 * backMix
+          p.torsoScaleY -= 0.07 * backMix
+          p.antennaPitch += 1.15 * backMix
+          if (s >= 0.76) {
+            pp.spinMix = musicPlaying ? 1 : 0
+            pp.treadmillPhase = 0
+            setPhase('tt-active')
+          }
+          return out
+        }
+        case 'tt-active': {
+          pos.copy(pp.perch)
+          out.ground = pp.perch.y
+          const spinTarget = musicPlaying ? 1 : 0
+          pp.spinMix += (spinTarget - pp.spinMix) * (1 - Math.exp(-dt * 8))
+          const sm = pp.spinMix
+          if (sm > 0.05) {
+            // Turning record: treadmill walk -> speed up -> near-slip whirl -> proud pirouette -> little bow.
+            if (s < 3.5) {
+              out.facing = TT_TREADMILL_YAW
+              const speedUp = smoothstep((s - 2.1) / 1.1)
+              pp.treadmillPhase += dt * (19 + 10 * speedUp)
+              const ph = pp.treadmillPhase
+              const stride = 5.2 + 1.4 * speedUp
+              const sinP = Math.sin(ph), cosP = Math.cos(ph)
+              p.footLZ = sinP * stride * sm
+              p.footRZ = -sinP * stride * sm
+              p.footLY = Math.max(0, cosP) * 3.6 * sm
+              p.footRY = Math.max(0, -cosP) * 3.6 * sm
+              p.footLPitch = -Math.max(0, cosP) * 0.22 * sm
+              p.footRPitch = -Math.max(0, -cosP) * 0.22 * sm
+              p.armLX = -sinP * (0.52 + 0.24 * speedUp) * sm
+              p.armRX = sinP * (0.52 + 0.24 * speedUp) * sm
+              p.headYaw = -0.62 * smoothstep(s / 0.45) * sm
+              p.pitch = (0.08 + 0.08 * speedUp) * sm
+              p.roll = Math.sin(ph) * 0.05 * sm
+              p.wide = 1 + 0.1 * speedUp * sm
+              p.smile = 0.65 * sm
+              p.cheek = 0.4 * sm
+            } else if (s < 4.7) {
+              // Nearly loses footing once: turns toward visitor so whirling arms sweep along +-z, then catches itself.
+              out.facing = TT_VISITOR_YAW
+              const u = (s - 3.5) / 1.2
+              const whirl = smoothstep(u / 0.16) * (1 - smoothstep((u - 0.58) / 0.2)) * sm
+              const catchEnv = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.66) / 0.34))) * sm
+              p.pitch = -0.14 * whirl + 0.12 * catchEnv
+              p.roll = Math.sin(u * 22) * 0.22 * whirl
+              p.armLX = (-1.1 + Math.sin(u * 30) * 1.1) * whirl
+              p.armRX = (-1.1 - Math.sin(u * 30) * 1.1) * whirl
+              p.armLZ = -0.78 * whirl
+              p.armRZ = 0.78 * whirl
+              p.footLZ = Math.sin(u * 26) * 3.2 * whirl
+              p.footRZ = -Math.sin(u * 26) * 3.2 * whirl
+              p.wide = 1 + 0.34 * whirl
+              p.antenna = Math.sin(u * 34) * 0.42 * whirl
+              out.squash = 0.55 * catchEnv
+              p.smile = 0.6 * catchEnv
+            } else if (s < 6.0) {
+              // One proud pirouette on the spot (2*pi rad over 0.90 s, peak ~0.22 rad/frame).
+              const u = s - 4.7
+              if (u < 0.22) {
+                const w = Math.sin((Math.PI * u) / 0.22)
+                out.facing = TT_VISITOR_YAW - 0.2 * w
+                out.crouch = 0.45 * w * sm
+              } else if (u < 1.12) {
+                const spinK = smootherstep((u - 0.22) / 0.9)
+                heading = TT_VISITOR_YAW + Math.PI * 2 * spinK
+                out.facing = heading
+                out.lockHeading = true
+                const spinEnv = Math.sin(Math.PI * spinK)
+                // Arms swept gracefully forward/up (not wide into -x) during the spin.
+                p.armLX = -0.85 * spinEnv * sm
+                p.armRX = -0.85 * spinEnv * sm
+                p.antenna = -0.3 * spinEnv * sm
+                p.smile = 0.85 * sm
+                p.cheek = 0.75 * sm
+              } else {
+                heading = TT_VISITOR_YAW
+                out.facing = TT_VISITOR_YAW
+                out.lockHeading = true
+                p.smile = 0.85 * sm
+                p.cheek = 0.7 * sm
+              }
+            } else {
+              // Little bow facing the visitor.
+              out.facing = TT_VISITOR_YAW
+              const u = (s - 6.0) / Math.max(0.2, pp.duration - 6.0)
+              const bow = smoothstep(u / 0.28) * smoothstep((1 - u) / 0.28) * sm
+              p.pitch = 0.36 * bow
+              p.armLX = -0.42 * bow
+              p.armRX = -0.42 * bow
+              p.armLZ = -0.52 * bow
+              p.armRZ = 0.52 * bow
+              p.antennaPitch = 0.32 * bow
+              p.smile = 0.9 * bow
+              p.cheek = 0.8 * bow
+            }
+          } else {
+            // Record standing still: stand on it facing the visitor and groove gently.
+            out.facing = TT_VISITOR_YAW
+            const env = smoothstep(s / 0.35) * smoothstep((pp.duration - s) / 0.35)
+            const beat = Math.sin(s * 5.2)
+            p.roll = beat * 0.14 * env
+            p.bob = -1.4 * Math.abs(beat) * env
+            p.arms = beat * 0.48 * env
+            p.antenna = beat * 0.25 * env
+            p.smile = 0.6 * env
+            p.cheek = 0.35 * env
+          }
+          // Keep max.y below the inclined dust cover whenever sideways or diagonal to the bookcase.
+          const backMix = Math.max(Math.abs(Math.cos(heading)), Math.abs(Math.sin(2 * heading)) * 0.85)
+          if (backMix > 0.05) {
+            p.bob = Math.min(p.bob, -4.5 * backMix)
+            p.torsoScaleY = Math.min(p.torsoScaleY, -0.07 * backMix)
+            p.antennaPitch = Math.max(p.antennaPitch, 1.15 * backMix)
+          }
+          if (s >= pp.duration) {
+            pp.jumpYaw = Math.atan2(stops[pp.stop].at[0] - pos.x, stops[pp.stop].at[2] - pos.z)
+            setPhase('tt-down-aim')
+          }
+          return out
+        }
+        case 'tt-down-aim': {
+          pos.copy(pp.perch)
+          out.ground = pp.perch.y
+          out.facing = pp.jumpYaw
+          const backMix = Math.max(Math.abs(Math.cos(heading)), Math.abs(Math.sin(2 * heading)) * 0.85)
+          if (backMix > 0.05) {
+            p.bob = -4.5 * backMix
+            p.torsoScaleY = -0.07 * backMix
+            p.antennaPitch = 1.15 * backMix
+          }
+          if (Math.abs(shortestAngle(pp.jumpYaw - heading)) < 0.04 || s >= 0.7) {
+            setPhase('tt-down-crouch')
+          }
+          return out
+        }
+        case 'tt-down-crouch': {
+          pos.copy(pp.perch)
+          out.ground = pp.perch.y
+          out.facing = pp.jumpYaw
+          const rem = shortestAngle(pp.jumpYaw - heading)
+          heading += Math.max(-14 * dt, Math.min(14 * dt, rem * (1 - Math.exp(-dt * 20))))
+          out.lockHeading = true
+          const k = s / CROUCH
+          out.crouch = crouchEnvelope(k)
+          if (k >= 1) {
+            heading = pp.jumpYaw
+            pp.from.copy(pos)
+            pp.jumpTo.set(...stops[pp.stop].at)
+            computeJumpArc(pp.from.y, pp.jumpTo.y, 0.14, arcScratch)
+            pp.flight = arcScratch.flight
+            pp.rise = arcScratch.rise
+            pp.pPeak = arcScratch.pPeak
+            setPhase('tt-down-leap')
+          }
+          return out
+        }
+        case 'tt-down-leap': {
+          out.facing = pp.jumpYaw
+          heading = pp.jumpYaw
+          out.lockHeading = true
+          const pr = Math.min(1, s / pp.flight)
+          pos.x = pp.from.x + (pp.jumpTo.x - pp.from.x) * pr
+          pos.z = pp.from.z + (pp.jumpTo.z - pp.from.z) * pr
+          pos.y = pp.from.y + (pp.jumpTo.y - pp.from.y) * pr + 4 * pp.rise * pr * (1 - pr)
+          out.rise = ((pp.jumpTo.y - pp.from.y) + 4 * pp.rise * (1 - 2 * pr)) / pp.flight / height
+          out.air = Math.sin(Math.PI * pr)
+          fillJumpAirPose(pr, pp.pPeak, p)
+          if (pr >= 1) {
+            pos.copy(pp.jumpTo)
+            setPhase('tt-down-land')
+          }
+          return out
+        }
+        case 'tt-down-land': {
+          out.facing = pp.jumpYaw
+          heading = pp.jumpYaw
+          out.lockHeading = true
+          const k = s / LAND
+          out.squash = Math.max(0, 1 - k) * Math.min(1, k * 6)
+          if (k >= 1) finishPropPlay(nowSec)
+          return out
+        }
+      }
+    }
+
+    // ---- Porsche scene (look up -> back off -> run up -> leap in front -> hang & kick -> 2 heaves -> climb onto bonnet -> drive -> slide -> hang -> drop -> deep squash -> head shake -> return)
+    if (pp.kind === 'porsche' && pp.perch) {
+      switch (pp.phase) {
+        case 'po-look': {
+          out.facing = PO_FACE_SHELF
+          const env = smoothstep(s / 0.25)
+          p.pitch = -0.38 * env
+          p.antenna = Math.sin(s * 12) * 0.22 * env
+          p.wide = 1 + 0.12 * env
+          if (s >= 0.65 && Math.abs(shortestAngle(PO_FACE_SHELF - heading)) < 0.04) {
+            at = null
+            stranded = [pp.stop, pp.stop]
+            pp.from.copy(pos)
+            setPhase('po-backoff')
+          }
+          return out
+        }
+        case 'po-backoff': {
+          // Step backwards while keeping eyes locked up on the upper shelf.
+          out.facing = PO_FACE_SHELF
+          const k = Math.min(1, s / 0.65)
+          const e = smoothstep(k)
+          pos.x = pp.from.x + (PO_BACKOFF[0] - pp.from.x) * e
+          pos.z = pp.from.z + (PO_BACKOFF[2] - pp.from.z) * e
+          pos.y = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, FLOOR_Y_HINT)
+          out.stepping = k < 0.98
+          p.pitch = -0.25 * (1 - k * 0.5)
+          if (k >= 1) {
+            pp.from.copy(pos)
+            setPhase('po-runup')
+          }
+          return out
+        }
+        case 'po-runup': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const k = Math.min(1, s / 0.82)
+          const e = k * k * (2 - k) // accelerates into takeoff
+          pos.x = pp.from.x + (PO_TAKEOFF[0] - pp.from.x) * e
+          pos.z = pp.from.z + (PO_TAKEOFF[2] - pp.from.z) * e
+          pos.y = groundUnder(surfaceBelow, pos.x, pos.z, heading, scale, FLOOR_Y_HINT)
+          out.stepping = k < 0.98
+          p.pitch = 0.14 * Math.sin(Math.PI * k)
+          p.antennaPitch = 0.22 * Math.sin(Math.PI * k)
+          if (k >= 1) {
+            pos.set(...PO_TAKEOFF)
+            setPhase('po-crouch')
+          }
+          return out
+        }
+        case 'po-crouch': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const k = s / CROUCH
+          out.crouch = crouchEnvelope(k)
+          p.pitch = -0.12 * (1 - smoothstep(k / 0.5))
+          if (k >= 1) {
+            pp.from.copy(pos)
+            pp.jumpTo.set(...PO_HANG)
+            computeJumpArc(pp.from.y, pp.jumpTo.y, 0.035, arcScratch)
+            pp.flight = arcScratch.flight
+            pp.rise = arcScratch.rise
+            pp.pPeak = arcScratch.pPeak
+            setPhase('po-leap')
+          }
+          return out
+        }
+        case 'po-leap': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const pr = Math.min(1, s / pp.flight)
+          pos.x = pp.from.x + (pp.jumpTo.x - pp.from.x) * pr
+          pos.z = pp.from.z + (pp.jumpTo.z - pp.from.z) * pr
+          pos.y = pp.from.y + (pp.jumpTo.y - pp.from.y) * pr + 4 * pp.rise * pr * (1 - pr)
+          out.rise = ((pp.jumpTo.y - pp.from.y) + 4 * pp.rise * (1 - 2 * pr)) / pp.flight / height
+          const grabK = smoothstep((pr - 0.68) / 0.32)
+          out.air = Math.sin(Math.PI * pr) * (1 - grabK)
+          fillJumpAirPose(pr, pp.pPeak, p)
+          // Blend into overhead edge-catch grip as hands reach upper board y 1.168 at x -3.301.
+          p.armLX = p.armLX * (1 - grabK) - 2.45 * grabK
+          p.armRX = p.armRX * (1 - grabK) - 2.45 * grabK
+          p.armOffZ = 14 * grabK
+          p.armOffY = 6 * grabK
+          if (pr >= 1) {
+            pos.copy(pp.jumpTo)
+            setPhase(pp.abort ? 'po-dismount-hang' : 'po-hang')
+          }
+          return out
+        }
+        case 'po-hang': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const catchSag = Math.sin(Math.PI * Math.min(1, s / 0.2)) * 0.008
+          pos.set(PO_HANG[0], PO_HANG[1] - catchSag, PO_HANG[2])
+          p.armLX = -2.45
+          p.armRX = -2.45
+          p.armOffZ = 14
+          p.armOffY = 6
+          // Kicking feet cleanly in front of the shelf boards.
+          const kick = Math.sin(s * 17)
+          p.footLPitch = 0.42 * kick
+          p.footRPitch = -0.42 * kick
+          p.footLZ = -4.2 * kick
+          p.footRZ = 4.2 * kick
+          p.footLY = 2.4 + 2.4 * Math.max(0, kick)
+          p.footRY = 2.4 + 2.4 * Math.max(0, -kick)
+          p.roll = Math.sin(s * 8.5) * 0.06
+          p.wide = 1.15
+          if (s >= 0.7) setPhase('po-heave1')
+          return out
+        }
+        case 'po-heave1': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const u = Math.min(1, s / 0.5)
+          const pull = smoothstep(u / 0.78) - 0.1 * smoothstep((u - 0.78) / 0.22)
+          pos.set(PO_HANG[0], PO_HANG[1] + (PO_HEAVE1_Y - PO_HANG[1]) * pull, PO_HANG[2])
+          p.armLX = -2.45 + 0.9 * pull
+          p.armRX = -2.45 + 0.9 * pull
+          // Pull arm offset back as the arm swings horizontal so hands stay right on the front lip of the board.
+          p.armOffZ = 14 - 7 * pull
+          p.armOffY = 6 - 7 * pull
+          p.eyes = 0.65
+          p.roll = Math.sin(s * 14) * 0.07
+          const kick = Math.sin(s * 14) * (1 - 0.4 * u)
+          p.footLPitch = 0.3 * kick
+          p.footRPitch = -0.3 * kick
+          p.footLY = 2 + 2 * Math.max(0, kick)
+          p.footRY = 2 + 2 * Math.max(0, -kick)
+          if (u >= 1) setPhase('po-heave2')
+          return out
+        }
+        case 'po-heave2': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const u = Math.min(1, s / 0.55)
+          const k = smoothstep(u)
+          const startY = PO_HANG[1] + (PO_HEAVE1_Y - PO_HANG[1]) * 0.9
+          pos.set(PO_HANG[0], startY + (PO_TOP_Y - startY) * k, PO_HANG[2])
+          p.armLX = -1.55 + 1.15 * k
+          p.armRX = -1.55 + 1.15 * k
+          p.armOffZ = 7.7 + 1.3 * k
+          p.armOffY = -0.3 - 7.7 * k
+          p.pitch = 0.08 * Math.sin(Math.PI * k)
+          p.eyes = 0.7 + 0.3 * k
+          if (u >= 1) {
+            pp.from.copy(pos)
+            pp.fromYaw = heading
+            setPhase('po-climb')
+          }
+          return out
+        }
+        case 'po-climb': {
+          const u = Math.min(1, s / 0.75)
+          const k = smoothstep(u)
+          pos.x = pp.from.x + (pp.perch.x - pp.from.x) * k
+          pos.y = pp.from.y + (pp.perch.y - pp.from.y) * k
+          pos.z = pp.from.z + (pp.perch.z - pp.from.z) * k
+          // Counterclockwise turn from -pi/2 to +1.18 so PIP always faces outward into the room.
+          const deltaYaw = PO_SIT_YAW - pp.fromYaw
+          heading = pp.fromYaw + deltaYaw * k
+          out.facing = heading
+          out.lockHeading = true
+          out.ground = pp.perch.y
+          p.allowLowTorso = true
+          // Lower body and bend antenna early before crossing x -3.301 so the ceiling (y 1.448) stays clear.
+          const sitK = smoothstep(u / 0.6)
+          p.bob = -5.0 * sitK
+          p.torsoScaleY = -0.05 * sitK
+          p.antennaPitch = 0.72 * smoothstep(u / 0.45)
+          p.footLY = -2.6 * k
+          p.footRY = -2.6 * k
+          p.footLZ = 11 * k
+          p.footRZ = 11 * k
+          p.footLPitch = -0.52 * k
+          p.footRPitch = -0.52 * k
+          p.armLX = -0.4 - 0.95 * k
+          p.armRX = -0.4 - 0.95 * k
+          p.armLZ = 0.18 * k
+          p.armRZ = -0.18 * k
+          p.armOffZ = 7.8 * (1 - k)
+          p.armOffY = -8 * (1 - k)
+          if (u >= 1) {
+            pos.copy(pp.perch)
+            heading = PO_SIT_YAW
+            if (!pp.started) {
+              pp.started = true
+              pp.onStart?.('porsche', nowSec)
+            }
+            setPhase('po-drive')
+          }
+          return out
+        }
+        case 'po-drive': {
+          pos.copy(pp.perch)
+          heading = PO_SIT_YAW
+          out.facing = PO_SIT_YAW
+          out.lockHeading = true
+          out.ground = pp.perch.y
+          p.allowLowTorso = true
+          // Seated base: body lowered onto bonnet, legs dangling over the +x side, hands on invisible wheel.
+          p.bob = -5.0 + Math.sin(s * 34) * 0.24
+          p.torsoScaleY = -0.05
+          p.footLY = -2.6
+          p.footRY = -2.6
+          p.footLZ = 11
+          p.footRZ = 11
+          p.footLPitch = -0.52
+          p.footRPitch = -0.52
+          p.armLX = -1.35
+          p.armRX = -1.35
+          p.armLZ = 0.18
+          p.armRZ = -0.18
+          p.antennaPitch = 0.78
+
+          // 1. Pulls away: head thrown back.
+          if (s < 1.0) {
+            const p1 = smoothstep(s / 0.22) * (1 - smoothstep((s - 0.65) / 0.35))
+            p.pitch = -0.14 * p1
+            p.antennaPitch = 0.78 * (1 - p1) - 0.92 * p1
+            p.wide = 1 + 0.2 * p1
+            p.smile = 0.7 * p1
+          } else if (s < 2.2) {
+            // 2. Left bend.
+            const p2 = smoothstep((s - 1.0) / 0.26) * (1 - smoothstep((s - 1.85) / 0.35))
+            p.roll = -0.22 * p2
+            p.bob += 2.2 * p2
+            p.headYaw = 0.18 * p2
+            p.armLX -= 0.3 * p2
+            p.armRX += 0.3 * p2
+            p.footLPitch -= 0.1 * p2
+            p.footRPitch += 0.1 * p2
+            p.antenna = -0.25 * p2
+          } else if (s >= 2.2 && s < 3.3) {
+            // 3. Right bend + duck low (pivot up slightly as torso tilts so the seat stays on the bonnet).
+            const p3 = smoothstep((s - 2.2) / 0.24) * (1 - smoothstep((s - 2.95) / 0.35))
+            p.roll = 0.22 * p3
+            p.pitch = 0.3 * p3
+            p.bob += 3.6 * p3
+            p.torsoScaleY -= 0.06 * p3
+            p.armLX += 0.3 * p3
+            p.armRX -= 0.3 * p3
+            p.antennaPitch = 0.78 + 0.42 * p3
+            p.eyes = 1 - 0.32 * p3
+          } else if (s >= 3.3 && s < 4.4) {
+            // 4. Bounce on a bump (antenna bends further so top stays well under ceiling 1.448).
+            const up = smoothstep((s - 3.3) / 0.18) * (1 - smoothstep((s - 3.62) / 0.24))
+            const down = smoothstep((s - 3.74) / 0.12) * (1 - smoothstep((s - 3.96) / 0.38))
+            p.lift = 0.011 * up
+            p.bob -= 0.8 * down
+            p.torsoScaleY -= 0.07 * down
+            p.pitch = -0.05 * up + 0.1 * down
+            p.antennaPitch = 0.78 + 0.42 * up
+            p.wide = 1 + 0.25 * up
+            p.armLX -= 0.16 * up
+            p.armRX -= 0.16 * up
+          } else if (s >= 4.4 && s < 5.1) {
+            // 5. Quick chicane & brake.
+            const u5 = (s - 4.4) / 0.7
+            const env5 = Math.sin(Math.PI * u5)
+            const sway = Math.sin(u5 * Math.PI * 2) * 0.22 * env5
+            p.roll = sway
+            p.bob += 2.6 * env5
+            p.armLX -= sway * 1.1
+            p.armRX += sway * 1.1
+            p.pitch = 0.14 * env5
+          } else if (s >= 5.1) {
+            // 6. One hand up in triumph!
+            const p6 = smoothstep((s - 5.1) / 0.24) * (1 - smoothstep((s - Math.max(5.5, pp.duration - 0.25)) / 0.25))
+            p.armRX = -1.35 - 0.85 * p6
+            p.armRZ = -0.18 + 1.32 * p6
+            p.roll = -0.08 * p6
+            p.pitch = -0.05 * p6
+            p.antenna = Math.sin(s * 16) * 0.22 * p6
+            p.smile = 0.9 * p6
+            p.cheek = 0.8 * p6
+          }
+
+          if (s >= pp.duration) {
+            pp.from.copy(pos)
+            pp.fromYaw = heading
+            pp.phaseDur = 0.65
+            setPhase('po-slide')
+          }
+          return out
+        }
+        case 'po-slide': {
+          const u = Math.min(1, s / Math.max(0.15, pp.phaseDur))
+          const k = smoothstep(u)
+          pos.x = pp.from.x + (PO_HANG[0] - pp.from.x) * k
+          pos.y = pp.from.y + (PO_TOP_Y - pp.from.y) * k
+          pos.z = pp.from.z + (PO_HANG[2] - pp.from.z) * k
+          const deltaYaw = shortestAngle(PO_FACE_SHELF - pp.fromYaw)
+          heading = pp.fromYaw + deltaYaw * k
+          out.facing = heading
+          out.lockHeading = true
+          // Keep crouched & antenna bent until body has cleared x -3.301 so ceiling 1.448 stays clear.
+          const riseOut = smoothstep((u - 0.5) / 0.5)
+          p.allowLowTorso = riseOut < 0.95
+          p.bob = -5.0 * (1 - riseOut)
+          p.torsoScaleY = -0.05 * (1 - riseOut)
+          p.antennaPitch = 0.78 * (1 - riseOut)
+          p.footLY = -2.6 * (1 - k)
+          p.footRY = -2.6 * (1 - k)
+          p.footLZ = 11 * (1 - k)
+          p.footRZ = 11 * (1 - k)
+          p.footLPitch = -0.52 * (1 - k)
+          p.footRPitch = -0.52 * (1 - k)
+          const edgeK = smoothstep((u - 0.45) / 0.55)
+          p.armLX = -1.35 + 0.95 * k
+          p.armRX = -1.35 + 0.95 * k
+          p.armOffZ = 9 * edgeK
+          p.armOffY = -8 * edgeK
+          if (u >= 1) {
+            pp.from.copy(pos)
+            pp.phaseDur = 0.45
+            setPhase('po-lower')
+          }
+          return out
+        }
+        case 'po-lower': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const u = Math.min(1, s / Math.max(0.12, pp.phaseDur))
+          const k = smoothstep(u)
+          pos.set(PO_HANG[0], pp.from.y + (PO_HANG[1] - pp.from.y) * k, PO_HANG[2])
+          p.armLX = -0.4 - 2.05 * k
+          p.armRX = -0.4 - 2.05 * k
+          // Tuck armOffZ briefly as arm passes horizontal (-1.55) so hands stay on the board's front lip.
+          p.armOffZ = 9 + 5 * k - 4.2 * Math.sin(Math.PI * k)
+          p.armOffY = -8 + 14 * k
+          if (u >= 1) {
+            pos.set(...PO_HANG)
+            setPhase('po-dismount-hang')
+          }
+          return out
+        }
+        case 'po-dismount-hang': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const dur = pp.abort ? 0.14 : 0.45
+          pos.set(PO_HANG[0], PO_HANG[1] - 0.005 * Math.sin(s * 10), PO_HANG[2])
+          p.armLX = -2.45
+          p.armRX = -2.45
+          p.armOffZ = 14
+          p.armOffY = 6
+          p.pitch = 0.04 * smoothstep(s / 0.18)
+          p.roll = Math.sin(s * 8) * 0.05
+          if (s >= dur) {
+            pp.from.copy(pos)
+            pp.jumpTo.set(...PO_LAND)
+            computeJumpArc(pp.from.y, pp.jumpTo.y, 0.01, arcScratch)
+            pp.flight = arcScratch.flight
+            pp.rise = arcScratch.rise
+            pp.pPeak = arcScratch.pPeak
+            setPhase('po-drop')
+          }
+          return out
+        }
+        case 'po-drop': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const pr = Math.min(1, s / pp.flight)
+          pos.x = pp.from.x + (pp.jumpTo.x - pp.from.x) * pr
+          pos.z = pp.from.z + (pp.jumpTo.z - pp.from.z) * pr
+          pos.y = pp.from.y + (pp.jumpTo.y - pp.from.y) * pr + 4 * pp.rise * pr * (1 - pr)
+          out.rise = ((pp.jumpTo.y - pp.from.y) + 4 * pp.rise * (1 - 2 * pr)) / pp.flight / height
+          const rel = 1 - smoothstep(pr / 0.16)
+          out.air = Math.sin(Math.PI * pr) * (1 - rel)
+          p.armLX = -2.45 * rel - 0.45 * (1 - rel)
+          p.armRX = -2.45 * rel - 0.45 * (1 - rel)
+          p.armOffZ = 14 * rel
+          p.armOffY = 6 * rel
+          p.footLPitch = -0.26 * Math.sin(Math.PI * pr)
+          p.footRPitch = -0.26 * Math.sin(Math.PI * pr)
+          p.footLZ = 2.8 * Math.sin(Math.PI * pr)
+          p.footRZ = 2.8 * Math.sin(Math.PI * pr)
+          if (pr >= 1) {
+            pos.copy(pp.jumpTo)
+            setPhase('po-land')
+          }
+          return out
+        }
+        case 'po-land': {
+          out.facing = PO_FACE_SHELF
+          heading = PO_FACE_SHELF
+          out.lockHeading = true
+          const k = s / 0.38
+          // Deep landing squash from the upper shelf drop; shellFloorY keeps torso above the floor.
+          out.squash = 1.35 * Math.max(0, 1 - k) * Math.min(1, k * 5.5)
+          p.pitch = 0.14 * Math.max(0, 1 - k)
+          if (k >= 1) setPhase(pp.abort ? 'po-return' : 'po-shake')
+          return out
+        }
+        case 'po-shake': {
+          out.facing = PO_FACE_SHELF
+          const k = Math.min(1, s / 0.55)
+          const env = 1 - smoothstep((k - 0.45) / 0.55)
+          p.headYaw = Math.sin(s * 26) * 0.42 * env
+          p.roll = Math.sin(s * 26) * 0.08 * env
+          p.antenna = Math.sin(s * 30) * 0.36 * env
+          p.eyes = 0.55 + 0.45 * k
+          if (k >= 1) setPhase('po-return')
+          return out
+        }
+        case 'po-return': {
+          propGoalVec.set(...stops[pp.stop].at)
+          const w = walkToward(propGoalVec, dt)
+          out.facing = w.facing
+          out.stepping = w.stepping
+          if (w.there) finishPropPlay(nowSec)
+          return out
+        }
+      }
+    }
+
+    return out
+  }
+
+  const FLOOR_Y_HINT = 0.05
+
   function interactProp(kind: BuddyPropKind, nowSec: number, opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void }) {
     if (routine === 'sleep' || routine === 'away') return false
     if (kind === 'guitar') {
@@ -2262,6 +3544,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (antic || (leg && (leg.phase === 'air' || leg.phase === 'land'))) return false
     const spec = BUDDY_PROPS[kind]
     if (!spec || spec.stop < 0 || spec.stop >= stops.length) return false
+    if (abortPropPlay(nowSec, { prop: { kind, opts } })) return true
+    if (breakMove(nowSec)) return false
     dropMischief()
     if (leg) {
       stranded = leg.path
@@ -2281,34 +3565,38 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       phase: 'travel',
       t0: nowSec,
       duration: spec.duration,
+      phaseDur: 0.5,
       from: pos.clone(),
+      jumpTo: new T.Vector3(),
       perch: spec.perch ? new T.Vector3(...spec.perch) : null,
       lookAt: spec.lookAt,
-      spinYaw: heading,
+      fromYaw: heading,
+      jumpYaw: heading,
+      flight: 0.6,
+      rise: 0.2,
+      pPeak: 0.5,
+      started: false,
+      abort: false,
+      queuedStop: null,
+      queuedHide: null,
+      queuedProp: null,
+      queuedReact: null,
+      spinMix: musicPlaying ? 1 : 0,
+      treadmillPhase: 0,
       onStart: opts?.onStart,
     }
     if (at === spec.stop) {
-      if (propPlay.perch) {
-        propPlay.phase = 'mount'
-        propPlay.from.copy(pos)
-      } else {
-        propPlay.phase = 'active'
-        propPlay.onStart?.(kind, nowSec)
-      }
+      beginPropAtStop(propPlay, nowSec)
     } else {
       if (at === 0) hopStart = nowSec
       planTrip(spec.stop)
-      if (!trip.length) {
-        propPlay.phase = propPlay.perch ? 'mount' : 'active'
-        propPlay.from.copy(pos)
-        if (!propPlay.perch) propPlay.onStart?.(kind, nowSec)
-      }
+      if (!trip.length) beginPropAtStop(propPlay, nowSec)
     }
     return true
   }
 
-  /** Whatever the user, the dock or a visit asks of PIP, mischief stops for it. */
-  function dropMischief() {
+  /** Whatever the user, the dock or a visit asks of PIP, mischief stops for it (elevated shelf props never teleport). */
+  function dropMischief(forceReset = false) {
     if (oops || hiding || propPlay) nextAction = 0
     if (hiding?.spot && (hiding.tuckPhase === 'in' || hiding.tuckPhase === 'peek' || hiding.tuckPhase === 'out')) {
       // Return cleanly to the nearest stop so PIP never strands behind an obstacle.
@@ -2316,14 +3604,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       at = hiding.stop
       stranded = null
     }
-    if (propPlay && propPlay.phase !== 'travel') {
-      pos.set(...stops[propPlay.stop].at)
-      at = propPlay.stop
-      stranded = null
+    if (propPlay) {
+      if (forceReset || !isElevatedProp()) {
+        if (!forceReset && propPlay.phase !== 'travel') {
+          at = propPlay.stop
+          stranded = null
+        }
+        propPlay = null
+      }
     }
     oops = null
     hiding = null
-    propPlay = null
     hurry = false
   }
 
@@ -2332,6 +3623,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   /** Off its stop on an antic, from where it stands: false if it is busy or between stops. */
   function startAntic(nowSec: number, plan: { nap?: BuddyNap; zap?: BuddyZap }): Antic | null {
     if (leg || antic || oops || hiding || at === null || at === 0 || trip.length) return null
+    if (breakMove(nowSec)) return null
     play = null
     attentionUntil = 0
     attentionYaw = null
@@ -2340,7 +3632,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     nextAction = Infinity
     return {
       nap: plan.nap ?? null, zap: plan.zap ?? null, phase: 'out', t0: nowSec, stop: at, spot: pos.clone(),
-      jumpFrom: new T.Vector3(), jumpTo: new T.Vector3(), flight: 1, rise: 0,
+      jumpFrom: new T.Vector3(), jumpTo: new T.Vector3(), flight: 1, rise: 0, pPeak: 0.5,
       seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, slept: false, woken: false, hopped: false,
       zappedAt: null, landedAt: null, queued: null,
     }
@@ -2408,11 +3700,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return (e.y - f.y + 4 * a.rise * (1 - 2 * p)) / a.flight / height
   }
 
-  function jump(a: Antic, to: T.Vector3, flight: number, rise: number, phase: AnticPhase, nowSec: number) {
+  function jump(a: Antic, to: T.Vector3, apexClearance: number, phase: AnticPhase, nowSec: number) {
     a.jumpFrom.copy(pos)
     a.jumpTo.copy(to)
-    a.flight = flight
-    a.rise = rise
+    computeJumpArc(pos.y, to.y, apexClearance, arcScratch)
+    a.flight = arcScratch.flight
+    a.rise = arcScratch.rise
+    a.pPeak = arcScratch.pPeak
     a.phase = phase
     a.t0 = nowSec
   }
@@ -2463,6 +3757,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     rise?: number
     /** Standing on a seat, at this height. */
     ground?: number
+    lockHeading?: boolean
   }
 
   /** Square to the shelf's edge: from where it hangs toward the jack. */
@@ -2509,7 +3804,12 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       case 'crouch': {
         const k = Math.min(1, s / (a.zap ? 0.3 : CROUCH))
-        if (a.zap) p.pitch = -0.2
+        if (a.zap) {
+          p.pitch = -0.2
+          const targetFacing = wallward(a.zap)
+          const rem = shortestAngle(targetFacing - heading)
+          heading += Math.max(-14 * dt, Math.min(14 * dt, rem * (1 - Math.exp(-dt * 20))))
+        }
         if (k >= 1) {
           if (a.nap) {
             const seat = a.nap.seat()
@@ -2517,10 +3817,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
               next('back')
               return { facing: heading, stepping: false, pose: p }
             }
-            jump(a, seatNow.set(...seat.at), 0.75, SEAT_RISE, 'leap', nowSec)
-          } else jump(a, seatNow.set(...a.zap!.grab), 0.55, 0.08, 'leap', nowSec)
+            jump(a, seatNow.set(...seat.at), 0.24, 'leap', nowSec)
+          } else {
+            heading = wallward(a.zap!)
+            jump(a, seatNow.set(...a.zap!.grab), 0.08, 'leap', nowSec)
+          }
         }
-        return { facing: heading, stepping: false, pose: p, crouch: Math.sin((k * Math.PI) / 2) }
+        return { facing: heading, stepping: false, pose: p, crouch: crouchEnvelope(k), lockHeading: Boolean(a.zap) }
       }
       case 'leap': {
         // Onto the seat (it may be on the move), or up at the shelf, arms reaching for its edge.
@@ -2528,16 +3831,19 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (seat) a.jumpTo.set(...seat.at)
         const k = Math.min(1, s / a.flight)
         const rise = arcAt(a, k)
-        if (a.zap) p.reach = HANG_REACH * Math.min(1, k * 1.6)
+        fillJumpAirPose(k, a.pPeak, p)
+        if (a.zap) {
+          p.armLX = 0
+          p.armRX = 0
+          p.reach = HANG_REACH * Math.min(1, k * 1.6)
+        }
         if (k >= 1) {
           if (a.nap) {
             a.seat = null
             next('land')
           } else next('hang')
         }
-        // Up at the shelf it turns square to the wall, to catch its edge with both hands.
-        const facing = a.zap ? wallward(a.zap) : heading
-        return { facing, stepping: false, pose: p, air: a.zap ? 0 : Math.sin(Math.PI * Math.min(1, k * 1.4)), rise }
+        return { facing: heading, stepping: false, pose: p, air: a.zap ? 0 : Math.sin(Math.PI * Math.min(1, k * 1.4)), rise, lockHeading: true }
       }
       case 'land': {
         ride(a, nowSec)
@@ -2627,15 +3933,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         const k = Math.min(1, s / CROUCH)
         if (k >= 1) {
           a.seat = null
-          jump(a, a.spot, 0.6, 0.15, 'off-leap', nowSec)
+          jump(a, a.spot, 0.14, 'off-leap', nowSec)
         }
-        return { facing: heading, stepping: false, pose: p, crouch: Math.sin((k * Math.PI) / 2), ground: pos.y }
+        return { facing: heading, stepping: false, pose: p, crouch: crouchEnvelope(k), ground: pos.y }
       }
       case 'off-leap': {
         const k = Math.min(1, s / a.flight)
         const rise = arcAt(a, k)
+        fillJumpAirPose(k, a.pPeak, p)
         if (k >= 1) next('off-land')
-        return { facing: heading, stepping: false, pose: p, air: Math.sin(Math.PI * Math.min(1, k * 1.4)), rise }
+        return { facing: heading, stepping: false, pose: p, air: Math.sin(Math.PI * Math.min(1, k * 1.4)), rise, lockHeading: true }
       }
       case 'off-land': {
         const k = s / LAND
@@ -2667,7 +3974,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         p.antenna = 0.35 * Math.sin(s * 90)
         if (s >= ZAP_JOLT) {
           const land = seatNow.set(...z.land)
-          jump(a, land, ZAP_FALL, 0.05, 'fall', nowSec)
+          jump(a, land, 0.05, 'fall', nowSec)
         }
         return { facing: wallward(z), stepping: false, pose: p, air: 0.5 + 0.3 * Math.sin(s * 60), ground: z.grab[1] - 0.6 }
       }
@@ -2791,8 +4098,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (antic.nap) wake(nowSec)
       return true
     }
+    if (abortPropPlay(nowSec, { stop: goal })) return true
     if (at === goal && !leg) return false
     clearGesture()
+    breakMove(nowSec)
     dropMischief()
     play = null
     attentionUntil = 0
@@ -2833,6 +4142,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     homeward = next !== 'free'
+    if (next === 'sleep') breakMove(last)
+    if (homeward && propPlay) abortPropPlay(last, { stop: 0 })
     // Woken, or free to go: a moment before it sets off.
     if (was !== 'free') nextAction = last + 1.5
   }
@@ -2874,7 +4185,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function setSpeaking(next: boolean) {
     speaking = next
-    if (next) clearGesture()
+    if (next) {
+      clearGesture()
+      if (last >= 0) breakMove(last)
+    }
   }
 
   function setReducedMotion(enabled: boolean) {
@@ -2883,12 +4197,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (enabled) {
       clearGesture()
       resetGesturePose(gesturePose)
+      activeMove = null
+      pendingStopMove = false
+      resetMovePose(movePose)
       copyProfile(currentProfile, targetProfile)
+      copyWalkStyle(currentWalkStyle, targetWalkStyle)
       upbeatOn = hysteresisSwitch(upbeatOn, currentProfile.upbeat, UPBEAT_HIGH, UPBEAT_LOW)
       blushOn = hysteresisSwitch(blushOn, currentProfile.blush, BLUSH_HIGH, BLUSH_LOW)
       upbeatMix = upbeatOn ? 1 : 0
-      applyStillPose()
+      // If PIP is up on a shelf prop when reduced motion flips on mid-run, bring it down safely instead of freezing it perched.
+      if (propPlay && abortPropPlay(last >= 0 ? last : 0)) {
+        // Safe dismount runs to completion.
+      } else {
+        applyStillPose()
+      }
     }
+  }
+
+  function setMusicPlaying(playing: boolean) {
+    musicPlaying = playing
   }
 
   const nowSecStartled = () => last >= 0 && last < startleUntil
@@ -2907,7 +4234,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     setWanderMood,
     setSpeaking,
     setReducedMotion,
+    setMusicPlaying,
     gesture: () => gesture?.kind ?? null,
+    perform,
+    move: () => activeMove?.id ?? null,
     emotion: () => wanderMoodNow(),
     emotion3d: () => emotion3dNow(),
     setBattery,
@@ -2918,9 +4248,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       charging: isChargingDocked() || batteryCharging,
       mustCharge: mustChargeFull,
     }),
-    docked: () => at === 0 && !leg && !antic,
+    docked: () => at === 0 && !leg && !antic && !propPlay,
     activity: () => (play && play.t0 !== null ? play.kind : null),
-    standingAt: () => (leg || antic ? null : at),
+    standingAt: () => (leg || antic || isElevatedProp() ? null : at),
   }
 }
 

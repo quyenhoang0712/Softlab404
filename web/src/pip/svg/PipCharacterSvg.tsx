@@ -212,6 +212,9 @@ export function PipCharacterSvg({
   const recoil = expression === 'embarrassed' ? -2 : 0
   const moodTilt = visualMood === 'curious' ? 4 : visualMood === 'bored' ? -3 : visualMood === 'tired' ? 3 : 0
   const bodyTransform = `translate(${(pose.bodyX + pose.glitchOffset + recoil).toFixed(2)} ${(pose.bodyY + bounce).toFixed(2)}) translate(50 52) rotate(${(pose.bodyRotate + moodTilt).toFixed(2)}) scale(${pose.bodyScaleX.toFixed(3)} ${pose.bodyScaleY.toFixed(3)}) translate(-50 -52)`
+  // Keep secondary antenna lag within natural tilt bounds during full 360° body turns so it never flips into the torso.
+  const wrappedBodyTilt = ((pose.bodyRotate + 180) % 360 + 360) % 360 - 180
+  const antennaBodyTilt = Math.max(-28, Math.min(28, wrappedBodyTilt))
 
   const leftArmTransform = `translate(18 ${(44 + pose.leftEarY).toFixed(2)}) rotate(${(pose.leftEarRotate * (folded ? 0.08 : 1)).toFixed(2)}) translate(-18 -44)`
   const rightArmTransform = `translate(82 ${(44 + pose.rightEarY).toFixed(2)}) rotate(${(pose.rightEarRotate * (folded ? 0.08 : 1)).toFixed(2)}) translate(-82 -44)`
@@ -269,7 +272,7 @@ export function PipCharacterSvg({
         <g opacity={solidOpacity} fill={bodyStroke}>
           <g className="pip-part-left-foot" transform={leftFootTransform}><path d="M32 72h12v12H29v-6h3z" /></g>
           <g className="pip-part-right-foot" transform={rightFootTransform}><path transform={`translate(0 ${-stomp})`} d="M56 72h12v6h3v6H56z" /></g>
-          <g className="pip-part-antenna" transform={`rotate(${pose.bodyRotate + pose.leftEarRotate * 0.28 + (expression === 'surprised' ? pulse * 9 : 0)} 52 29)`}>
+          <g className="pip-part-antenna" transform={`rotate(${antennaBodyTilt + pose.leftEarRotate * 0.28 + (expression === 'surprised' ? pulse * 9 : 0)} 52 29)`}>
             <path d="M50 29V15h4v14z" /><path fill={bodyFill} d="M47 10h10v8H47z" />
           </g>
           <g className="pip-part-body"><path fill={bodyFill} stroke={bodyStroke} strokeWidth="2" d="M28 25h44v4h6v6h3v31h-4v7h-6v3H29v-3h-6v-7h-4V35h3v-6h6z" /></g>
