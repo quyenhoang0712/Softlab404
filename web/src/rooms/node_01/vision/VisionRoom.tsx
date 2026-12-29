@@ -21,6 +21,7 @@ import { usePinchZoom } from './usePinchZoom'
 import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
+import { isStudying } from '../../../pip/studySession'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { playPipEmotionSound } from './pipVoice'
@@ -327,7 +328,7 @@ function VisionRoomShell({
   /** Whether PIP may do something nobody asked for now: the room is in view, the visitor is not typing, and PIP is free to. */
   const canPipAct = useCallback(() => {
     const now = Date.now()
-    if (!speakGateRef.current || tourActiveRef.current || !pipActsAlone(getPipPresence())) return false
+    if (!speakGateRef.current || tourActiveRef.current || isStudying() || !pipActsAlone(getPipPresence())) return false
     if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
     return true
   }, [])

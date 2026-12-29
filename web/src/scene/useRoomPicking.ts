@@ -7,6 +7,7 @@ import type { PokeStage } from '../pip'
 import { reportMischief } from '../pip/labMischief'
 import { getPipBattery } from '../pip/moodBridge'
 import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../pip/presence'
+import { isStudying, watchStudying } from '../pip/studySession'
 import type { ReconstructionStage } from '../transition/types'
 import { createBuddyDriver, type BuddyMode } from './deskBuddy'
 import { findInteractiveTarget, targetAlong, type InteractiveTarget } from './hitbox'
@@ -107,11 +108,14 @@ export function useRoomPicking({
   // Hidden, asleep or told to stay put (the visitor's settings, from either Terminal): PIP does so here too.
   useEffect(() => {
     const sync = () => {
-      buddy.setRoutine(pipRoutine(getPipPresence()))
+      const routine = pipRoutine(getPipPresence())
+      // While the visitor works by the timer, PIP keeps to its dock and does not distract.
+      buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
       invalidate()
     }
     sync()
-    return watchPipPresence(sync)
+    const unwatch = [watchPipPresence(sync), watchStudying(sync)]
+    return () => unwatch.forEach(stop => stop())
   }, [buddy, invalidate])
 
   // Sync subtle 3D highlight when activeHotspotId changes (hover or keyboard focus)

@@ -1,6 +1,7 @@
 import type { Lang } from '../../i18n'
 import { PIP_ANIMATION_IDS } from '../types'
 import { INTERACTIVE_LESSONS } from '../tutor/lessons'
+import { STUDY_MINUTES } from '../studySession'
 
 export interface HelpGroup {
   name: string
@@ -49,6 +50,7 @@ export const commands = [
   entry('interact', 'interact explore', 'explore', 'Đi khám phá', 'Explore'),
   entry('interact', 'interact follow', 'follow', 'Bật/tắt đi theo', 'Toggle follow mode'),
   entry('interact', 'interact play', 'play', 'Phát hoạt ảnh hoặc nhập list', 'Play an animation or enter list', ['list', ...PIP_ANIMATION_IDS]),
+  entry('interact', 'interact focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
   entry('interact', 'interact sleep', 'sleep', 'Cho PIP ngủ', 'Put PIP to sleep'),
   entry('interact', 'interact wake', 'wake', 'Đánh thức PIP', 'Wake PIP'),
   entry('settings', 'settings mute', 'mute', 'Tắt lời thoại','Mute dialogue'),

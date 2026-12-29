@@ -1,6 +1,7 @@
 import type { Lang } from '../../../i18n'
 import { isPipAnimationId } from '../../animation/animations'
 import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove, type BuddyMoveId } from '../../labMischief'
+import { isStudyMinutes, requestStudy, stopStudy, STUDY_MINUTES } from '../../studySession'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
@@ -181,6 +182,23 @@ const play: PipCommandHandler = ({ args, lang, pip }) => {
   ]
 }
 
+const focus: PipCommandHandler = ({ arg1, lang, pip }) => {
+  if (arg1 === 'stop') {
+    return [stopStudy()
+      ? say(lang, '[ OK ] nghỉ học nha. bữa khác mình học tiếp.', "[ OK ] that's it for now. we'll pick it up another time.", 'sage')
+      : say(lang, "tụi mình có đang học đâu. 'pip focus 25' là bắt đầu.", "we're not studying yet. 'pip focus 25' gets us going.", 'muted')]
+  }
+  const minutes = arg1 === undefined ? 25 : Number(arg1)
+  if (!isStudyMinutes(minutes)) {
+    return [say(lang, `chọn ${STUDY_MINUTES.join(', ')} phút nha, ví dụ 'pip focus 25'.`, `pick ${STUDY_MINUTES.join(', ')} minutes, e.g. 'pip focus 25'.`, 'error')]
+  }
+  const answer = requestStudy(minutes)
+  if (answer === 'running') return [say(lang, "đang học dở mà! 'pip focus stop' nếu muốn nghỉ.", "we're already at it! 'pip focus stop' if you want out.", 'amber')]
+  if (answer === 'started') return [say(lang, `[ OK ] ${minutes} phút bắt đầu. tui ngồi yên học chung, hứa không quậy.`, `[ OK ] ${minutes} minutes, starting now. I'll sit still and study too, promise.`, 'sage')]
+  pip.proposeSuggestion('join lab', 0.95, 'prior')
+  return [say(lang, `[ OK ] ${minutes} phút nha. gõ 'join lab', vô tới nơi là đồng hồ chạy liền.`, `[ OK ] ${minutes} minutes it is. type 'join lab' and the clock starts as you walk in.`, 'sage')]
+}
+
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
   pip.setMuted(mute)
   return [{ text: (lang === 'vi' ? 'Lời thoại PIP' : 'PIP dialogue') + ' · ' + (mute ? 'off' : 'on'), tone: 'sage' }]
@@ -223,6 +241,7 @@ export const companionHandlers: Record<string, PipCommandHandler> = {
   explore,
   follow,
   play,
+  focus,
   mute: dialogue(true),
   unmute: dialogue(false),
   sleep,

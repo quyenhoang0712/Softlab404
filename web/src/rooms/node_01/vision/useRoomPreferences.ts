@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { softlabCore } from '../../../core'
 import { track } from '../../../analytics/events'
 import { localDaypart, type LightingMode } from '../../../scene/lighting'
 import { PIP_LIGHTING_EVENT } from '../../../pip/PipContext'
-import { changeLighting, getRoomState, resetTimer, settleLamps, tickTimer, updateRoomState, watchRoomState } from './roomState'
+import { requestMove } from '../../../pip/labMischief'
+import { attachStudyTimer, setStudying } from '../../../pip/studySession'
+import { changeLighting, getRoomState, resetTimer, setWorkMinutes, settleLamps, startTimer, tickTimer, updateRoomState, watchRoomState } from './roomState'
 import type { LightingState } from './visionModel'
 
 // A minute-aligned check also picks up local clock and time-zone adjustments.
@@ -67,6 +69,27 @@ export function useRoomPreferences() {
     const id = window.setInterval(() => tickTimer(), 250)
     return () => window.clearInterval(id)
   }, [running])
+  // PIP studies along: still and quiet while the work runs, a cheer when it is done.
+  const working = running && timer.phase === 'work'
+  useEffect(() => {
+    setStudying(working)
+    return () => setStudying(false)
+  }, [working])
+  const cheered = useRef(focusMoment)
+  useEffect(() => {
+    if (cheered.current === focusMoment) return
+    cheered.current = focusMoment
+    if (focusMoment === 'done') requestMove('victory')
+    else if (focusMoment === 'breakOver') requestMove('big_stretch')
+  }, [focusMoment])
+  useEffect(() => attachStudyTimer({
+    start: minutes => {
+      resetTimer()
+      setWorkMinutes(minutes)
+      startTimer()
+    },
+    stop: resetTimer,
+  }), [])
   // Leaving for the Terminal ends it: nothing would be left to keep its time.
   useEffect(() => () => {
     resetTimer()

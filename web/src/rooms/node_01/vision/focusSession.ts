@@ -1,8 +1,9 @@
+import { STUDY_MINUTES, type StudyMinutes } from '../../../pip/studySession.ts'
 import type { LightingState } from './visionModel'
 
 /** How long a stretch of work may be, in minutes; a break is always five. */
-export const WORK_MINUTES = [15, 25, 50] as const
-export type WorkMinutes = (typeof WORK_MINUTES)[number]
+export const WORK_MINUTES = STUDY_MINUTES
+export type WorkMinutes = StudyMinutes
 export const BREAK_MINUTES = 5
 
 /** The desk clock's timer: work, then a break. It runs while `endsAt` is set; at rest `leftMs` is what is left. */
