@@ -116,6 +116,9 @@ export const BOND_EVENT_KINDS = [
   'workspace_open',
   'command_ok',
   'room_enter',
+  'hands_game',
+  'study_done',
+  'book_lesson',
 ] as const
 
 export type BondEventKind = (typeof BOND_EVENT_KINDS)[number]
@@ -127,6 +130,9 @@ const POSITIVE_BASE_GAIN: Partial<Record<BondEventKind, number>> = {
   head_pat: 0.014,
   say_love: 0.014,
   lesson_pass: 0.014,
+  study_done: 0.014,
+  book_lesson: 0.012,
+  hands_game: 0.012,
   found_hiding: 0.014,
   say_praise: 0.012,
   mischief_righted: 0.012,

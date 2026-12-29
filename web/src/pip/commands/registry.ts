@@ -48,6 +48,7 @@ export const commands = [
   entry('tutor', 'tutor skills', 'skills', 'Xem kỹ năng', 'View skills'),
   entry('interact', 'interact feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
   entry('interact', 'interact us', 'us', 'Tình bạn giữa bạn và PIP', 'Your friendship with PIP'),
+  entry('interact', 'interact diary', 'diary', 'Đọc nhật ký của PIP', 'Read PIP’s diary', ['list']),
   entry('interact', 'interact home', 'home', 'Về nóc Terminal', 'Return home'),
   entry('interact', 'interact explore', 'explore', 'Đi khám phá', 'Explore'),
   entry('interact', 'interact follow', 'follow', 'Bật/tắt đi theo', 'Toggle follow mode'),
@@ -88,6 +89,9 @@ const readCmd = paths.get('read')!
 for (const alias of ['doc', 'đọc', 'interact doc', 'interact đọc']) paths.set(alias, readCmd)
 const bondCmd = paths.get('us')!
 for (const alias of ['bond', 'ban be', 'bạn bè', 'interact bond', 'interact ban be', 'interact bạn bè']) paths.set(alias, bondCmd)
+
+const diaryCmd = paths.get('diary')!
+for (const alias of ['nhat ky', 'nhật ký', 'interact nhat ky', 'interact nhật ký']) paths.set(alias, diaryCmd)
 
 const longestPath = Math.max(...[...paths.keys()].map(path => path.split(' ').length))
 

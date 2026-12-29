@@ -568,6 +568,53 @@
   }
 }
 
+/* PIP, reading along: under the bookcase where that stands beside the book, else in the corner by the controls. */
+.reading-pip {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  left: 18px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: calc(var(--book-left, 0px) - 36px);
+  min-width: 72px;
+  pointer-events: none;
+}
+
+.reading-pip > svg {
+  flex: none;
+}
+
+.reading-pip-says {
+  box-sizing: border-box;
+  margin: 0 0 30px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: rgb(23 20 16 / 0.92);
+  color: var(--text-primary);
+  font: 500 13px/1.45 var(--font-sans);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.reading-pip-says.is-on {
+  opacity: 1;
+}
+
+/* No column beside the book: no room for words that would not lie on the page. */
+@media (max-width: 1099px) {
+  .reading-pip-says {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .reading-pip {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .book-stage {
     animation: book-arrive 0.55s var(--ease-out) backwards;

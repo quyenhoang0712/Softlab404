@@ -73,9 +73,17 @@ interface PendingReturn {
   tzOffsetMin?: number
 }
 
+/** What the store tells of as it happens, for PIP's diary. */
+export type BondStoreEvent =
+  | { type: 'visit'; atMs: number; awayDays: number; stageReached: BondStageIndex | null }
+  | { type: 'event'; kind: BondEventKind; atMs: number; stageReached: BondStageIndex | null }
+  | { type: 'reset' }
+
 export interface PipBondStore {
   getState(): Readonly<PipBondState>
   subscribe(listener: () => void): () => void
+  /** Every visit, every event, and the visitor's reset, after the store took it. */
+  watchEvents(watch: (event: BondStoreEvent) => void): () => void
   /** True when valid bond data existed on disk before this session (used to skip legacy migration). */
   hadPersistedData(): boolean
   startOrResumeVisit(nowMs?: number, tzOffsetMin?: number): VisitTransition
@@ -109,6 +117,10 @@ export function createPipBondStore(adapter: BondPersistenceAdapter = createBrows
 
   let pendingReturn: PendingReturn | null = null
   const listeners = new Set<() => void>()
+  const eventWatchers = new Set<(event: BondStoreEvent) => void>()
+  const tell = (event: BondStoreEvent) => {
+    for (const watch of [...eventWatchers]) watch(event)
+  }
 
   const notify = () => {
     for (const fn of [...listeners]) fn()
@@ -143,6 +155,13 @@ export function createPipBondStore(adapter: BondPersistenceAdapter = createBrows
       }
     },
 
+    watchEvents(watch) {
+      eventWatchers.add(watch)
+      return () => {
+        eventWatchers.delete(watch)
+      }
+    },
+
     hadPersistedData() {
       return loadedFromDisk
     },
@@ -153,12 +172,14 @@ export function createPipBondStore(adapter: BondPersistenceAdapter = createBrows
         pendingReturn = { awayMs: res.awayMs, awayDays: res.awayDays, atMs: nowMs, tzOffsetMin }
       }
       setState(res.state)
+      tell({ type: 'visit', atMs: nowMs, awayDays: res.awayDays, stageReached: res.stageReached })
       return res
     },
 
     recordEvent(kind, nowMs = Date.now(), tzOffsetMin?: number) {
       const res = applyBondEvent(state, kind, nowMs, tzOffsetMin)
       setState(res.state)
+      tell({ type: 'event', kind, atMs: nowMs, stageReached: res.stageReached })
       return res
     },
 
@@ -180,6 +201,7 @@ export function createPipBondStore(adapter: BondPersistenceAdapter = createBrows
         pendingReturn = { awayMs: res.awayMs, awayDays: res.awayDays, atMs: nowMs, tzOffsetMin }
       }
       setState(res.state)
+      tell({ type: 'visit', atMs: nowMs, awayDays: res.awayDays, stageReached: null })
       return true
     },
 
@@ -220,6 +242,7 @@ export function createPipBondStore(adapter: BondPersistenceAdapter = createBrows
       pendingReturn = null
       adapter.remove()
       setState(createInitialBondState(), false)
+      tell({ type: 'reset' })
     },
   }
 }

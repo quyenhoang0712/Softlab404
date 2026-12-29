@@ -10,8 +10,10 @@ import {
   markLessonOpened,
   subscribeReadingProgress,
 } from '../../../../pip/library/readingProgress'
+import { lessonsRead, type LessonPage, type ReadingMoment } from '../../../../pip/library/readAlong'
 import { type Lesson } from './lessons'
 import type { Block, Inline } from './markdown'
+import { ReadingPip } from './ReadingPip'
 import './lessonBook.css'
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -86,6 +88,10 @@ export default function LessonBook({
   const [leaving, setLeaving] = useState(false)
   const focusFlowRef = useRef<number | null>(null)
   const appliedRequestRef = useRef<string | null>(null)
+  /** The lesson being read, for PIP reading along; and whether it has seen the book open yet. */
+  const readingDayRef = useRef<number | null>(null)
+  const greetedRef = useRef(false)
+  const [moment, setMoment] = useState<ReadingMoment | null>(null)
 
   useLayoutEffect(() => {
     const stage = stageRef.current
@@ -152,20 +158,30 @@ export default function LessonBook({
   // Record bookmark and finished lessons whenever the reader lands on a measured lesson page.
   useEffect(() => {
     if (!measured || turn || !isBookId(book.id)) return
-    const visibleIndices = spread && shown + 1 <= last ? [shown, shown + 1] : [shown]
-    for (const pageIdx of visibleIndices) {
-      const slot = pages[pageIdx]
-      if (!slot) continue
-      const item = flows[slot.flow]
-      if (item?.kind !== 'lesson') continue
-      const flowLen = counts[slot.flow] ?? 1
-      if (slot.k >= flowLen - 1) {
-        markLessonCompleted(book.id, item.lesson.day)
-      } else {
-        markLessonOpened(book.id, item.lesson.day)
-      }
+    const open = (spread ? [shown, shown + 1] : [shown]).flatMap((index): LessonPage[] => {
+      const slot = pages[index]
+      const item = slot && flows[slot.flow]
+      return item?.kind === 'lesson' ? [{ day: item.lesson.day, k: slot.k, of: counts[slot.flow] ?? 1 }] : []
+    })
+    const id = book.id
+    const before = getReadingProgress().books[id]
+    // Begun in this sitting or the last: a lesson opened months ago and skipped past is not finished by its last page.
+    const { opened: begun, finished } = lessonsRead(open, new Set(before.lastLesson === null ? [] : [before.lastLesson]))
+    for (const day of begun) markLessonOpened(id, day)
+    const newly = finished.filter(day => !before.completed.includes(day))
+    for (const day of finished) markLessonCompleted(id, day)
+    // The bookmark goes to what is being read, not to what has just ended.
+    const now = begun.at(-1)
+    if (now !== undefined) markLessonOpened(id, now)
+    if (newly.length) setMoment({ kind: 'finished' })
+    else if (now !== undefined && now !== readingDayRef.current) setMoment({ kind: 'lesson', book: id, day: now })
+    else if (now === undefined && readingDayRef.current === null && before.lastLesson !== null && !greetedRef.current) {
+      const lesson = lessons.find(l => l.day === before.lastLesson)
+      if (lesson) setMoment({ kind: 'open', bookmark: numbered(lang, book, lesson).toLowerCase() })
     }
-  }, [measured, turn, book.id, spread, shown, last, pages, flows, counts])
+    greetedRef.current = true
+    if (now !== undefined) readingDayRef.current = now
+  }, [measured, turn, book, lang, lessons, spread, shown, pages, flows, counts])
 
   const go = useCallback((page: number) => {
     const to = startOf(page)
@@ -432,6 +448,8 @@ export default function LessonBook({
           <span className="book-label">{vi ? 'Mục lục' : 'Contents'}</span>
         </button>
       </nav>
+
+      <ReadingPip lang={lang} moment={moment} page={shown} />
 
       {/* Every flow laid out once, out of sight, to count its pages. */}
       <div ref={measureRef} className="book-measure" aria-hidden="true" inert>

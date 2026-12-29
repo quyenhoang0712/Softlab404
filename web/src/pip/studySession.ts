@@ -68,3 +68,15 @@ export function attachStudyTimer(next: StudyTimer, now = Date.now()): () => void
     if (timer === next) timer = null
   }
 }
+
+const doneWatchers = new Set<(minutes: number) => void>()
+
+/** The room's timer ran a stretch of work to its end. */
+export function reportStudyDone(minutes: number): void {
+  for (const watch of [...doneWatchers]) watch(minutes)
+}
+
+export function watchStudyDone(watch: (minutes: number) => void): () => void {
+  doneWatchers.add(watch)
+  return () => { doneWatchers.delete(watch) }
+}

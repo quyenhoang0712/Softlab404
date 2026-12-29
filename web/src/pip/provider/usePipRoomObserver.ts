@@ -3,6 +3,9 @@ import { softlabCore, type CoreEvent, type CoreEventMap } from '../../core'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import { watchHandsMoment } from '../hands/bridge'
 import { watchMischief } from '../labMischief'
+import { pipDiary } from '../diary'
+import { watchLessonsFinished } from '../library/readingProgress'
+import { watchStudyDone } from '../studySession'
 import { getPipPresence } from '../presence'
 import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
@@ -243,6 +246,8 @@ export function usePipRoomObserver(
       refs.lastActivityMs.current = now
       // Use existing feelings events only, once per meaningful moment (never per round).
       if (moment.kind === 'match_played') {
+        engines.bond.recordEvent('hands_game', now)
+        pipDiary.count(moment.winner === 'pip' ? 'rpsPip' : 'rpsYou', now)
         const next = engines.internal.onInteraction('gesture_ok')
         engines.emotion.recordActivity({ kind: 'prop_play', detail: `rps_${moment.winner}`, nowMs: now }, next)
       } else if (moment.kind === 'wave') {
@@ -255,9 +260,20 @@ export function usePipRoomObserver(
       schedulePersist()
       syncSnapshot()
     })
+    // What the two of them did for longer: a stretch of work sat through, a lesson read to its last page.
+    const unsubStudy = watchStudyDone(minutes => {
+      pipDiary.studied(minutes)
+      if (!getPipPresence().asleep) engines.bond.recordEvent('study_done')
+    })
+    const unsubBooks = watchLessonsFinished((bookId, day) => {
+      pipDiary.lesson(`${bookId}:${day}`)
+      if (!getPipPresence().asleep) engines.bond.recordEvent('book_lesson')
+    })
     return () => {
       unsub()
       unsubMischief()
+      unsubStudy()
+      unsubBooks()
       unsubHands()
       if (persistTimer) window.clearTimeout(persistTimer)
     }

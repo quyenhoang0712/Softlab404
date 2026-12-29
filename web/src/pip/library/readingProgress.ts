@@ -177,6 +177,16 @@ export function getLastBookmark(): { bookId: BookId; day: number } | null {
   return null
 }
 
+const finishedWatchers = new Set<(bookId: BookId, day: number) => void>()
+
+/** Told of each lesson the first time it is read to its last page. */
+export function watchLessonsFinished(watch: (bookId: BookId, day: number) => void): () => void {
+  finishedWatchers.add(watch)
+  return () => {
+    finishedWatchers.delete(watch)
+  }
+}
+
 function updateBook(
   bookId: BookId,
   day: number,
@@ -216,6 +226,7 @@ function updateBook(
   cached = next
   saveToStorage(next)
   notify()
+  if (!alreadyCompleted) for (const watch of [...finishedWatchers]) watch(bookId, validDay)
   return next
 }
 

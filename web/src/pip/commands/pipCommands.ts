@@ -4,6 +4,7 @@ import type { PipContextValue } from '../PipContext'
 import { buildPipHelpLines, groups, paths, resolvePipPath, PIP_SUBCOMMANDS } from './registry'
 import { damerauLevenshteinDistance } from './commandDistance'
 import { companionHandlers } from './handlers/companion'
+import { diaryHandlers } from './handlers/diary'
 import { insightHandlers } from './handlers/insight'
 import { readHandlers } from './handlers/read'
 import { tutorHandlers } from './handlers/tutor'
@@ -13,7 +14,7 @@ import { rousePip } from '../presence'
 export { buildPipHelpLines, autocompletePipCommand, PIP_SUBCOMMANDS } from './registry'
 
 /** Every action a 'pip …' path resolves to (registry.ts), each answered by one handler. */
-const HANDLERS: Readonly<Record<string, PipCommandHandler>> = { ...companionHandlers, ...readHandlers, ...tutorHandlers, ...insightHandlers }
+const HANDLERS: Readonly<Record<string, PipCommandHandler>> = { ...companionHandlers, ...readHandlers, ...tutorHandlers, ...insightHandlers, ...diaryHandlers }
 
 function unknown(input: string, candidates: string[], lang: Lang): LineOut[] {
   const closest = candidates.filter(path => Math.abs(path.length - input.length) <= 2 || path.startsWith(input)).map(path => ({ path, distance: damerauLevenshteinDistance(input, path) }))

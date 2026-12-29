@@ -5,6 +5,7 @@ import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import type { LegacyBondInput } from '../bond/bondModel'
+import { pipDiary } from '../diary'
 import { isMoodVisiblyUnchanged, publishPipBattery, publishPipMood, publishPipRoomVisits, registerPipMoodRefresh } from '../moodBridge'
 import { getPipPresence, watchPipPresence } from '../presence'
 import type { SerializedTutorState } from '../tutor/tutorEngine'
@@ -47,6 +48,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const top3d = nextMood.emotion3d?.emotion
     if (top3d && top3d !== engines.bond.getState().currentEndingFeeling) {
       engines.bond.syncEndingFeeling(top3d)
+      pipDiary.feeling(top3d)
     }
     const isCharging = chargingRef.current && nextInternal.energy < 1
     setSnapshot(model.getSnapshot(Date.now(), storage.backend))

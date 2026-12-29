@@ -4,7 +4,7 @@ import { track } from '../../../analytics/events'
 import { localDaypart, type LightingMode } from '../../../scene/lighting'
 import { PIP_LIGHTING_EVENT } from '../../../pip/PipContext'
 import { requestMove } from '../../../pip/labMischief'
-import { attachStudyTimer, setStudying } from '../../../pip/studySession'
+import { attachStudyTimer, reportStudyDone, setStudying } from '../../../pip/studySession'
 import { changeLighting, getRoomState, resetTimer, setWorkMinutes, settleLamps, startTimer, tickTimer, updateRoomState, watchRoomState } from './roomState'
 import type { LightingState } from './visionModel'
 
@@ -79,8 +79,10 @@ export function useRoomPreferences() {
   useEffect(() => {
     if (cheered.current === focusMoment) return
     cheered.current = focusMoment
-    if (focusMoment === 'done') requestMove('victory')
-    else if (focusMoment === 'breakOver') requestMove('big_stretch')
+    if (focusMoment === 'done') {
+      requestMove('victory')
+      reportStudyDone(getRoomState().timer.minutes)
+    } else if (focusMoment === 'breakOver') requestMove('big_stretch')
   }, [focusMoment])
   useEffect(() => attachStudyTimer({
     start: minutes => {

@@ -202,7 +202,7 @@ const stats: PipCommandHandler = ({ lang, pip, snap }) => {
 }
 
 const reset: PipCommandHandler = ({ lang, pip }) => {
-  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML, tiến độ bài học và ký ức tình bạn của PIP trên trình duyệt này?' : 'Erase PIP’s learned data, lesson progress, and friendship memory in this browser?')) {
+  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML, tiến độ bài học, ký ức tình bạn và nhật ký của PIP trên trình duyệt này?' : 'Erase PIP’s learned data, lesson progress, friendship memory and diary in this browser?')) {
     return [say(lang, 'Đã hủy.', 'Reset cancelled.')]
   }
   void pip.resetModel()
