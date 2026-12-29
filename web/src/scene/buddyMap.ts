@@ -197,6 +197,7 @@ export const topObstacles: readonly Footprint[] = [
 /** What stands on the shelves: checked only at each shelf's own surface so stacked shelves don't block each other. */
 export const shelfObstacles: readonly (Footprint & { surface: string })[] = [
   { surface: 'wall-shelf', name: 'oscilloscope', rect: rectAround([wallRack.x + wallRack.scope.x, 0, wallRack.face + 0.11], 0.15, 0.1) },
+  { surface: 'wall-shelf', name: 'bench-psu', rect: rectAround([wallRack.x + 0.2, 0, wallRack.face + 0.1], 0.08, 0.085) },
   { surface: 'side-shelf-lower', name: 'turntable-deck', rect: rectAround([sideBookcasePosition[0] + 0.04, 0, sideBookcasePosition[2]], 0.11, 0.12) },
   { surface: 'side-shelf-upper', name: 'porsche-car', rect: rectAround([sideBookcasePosition[0] + 0.04, 0, sideBookcasePosition[2]], 0.11, 0.12) },
   { surface: 'back-shelf', name: 'jersey-frame', rect: { x0: backBookcaseX - 0.12, x1: backBookcaseX + 0.12, z0: roomFloor.z0, z1: roomFloor.z0 + 0.14 } },
@@ -280,7 +281,7 @@ const stopList: BuddyStop[] = [
   // In front of the right speaker, the main display half-turned to it; and the free strip between
   // the mug and the MacBook, at the desk's other end, reached only from the floor.
   stop('cv-screen', -3.0, -1.5, deskHeight, undefined, { kind: 'cv-screen', look: monitorWorldPosition }),
-  stop('macbook', -3.0, -0.08, deskHeight, undefined, { kind: 'macbook', look: [...deskToWorld(laptopFoot)].map((v, i) => (i === 1 ? deskHeight + 0.12 : v)) as V3 }),
+  stop('macbook', -3.0, -0.1, deskHeight, undefined, { kind: 'macbook', look: [...deskToWorld(laptopFoot)].map((v, i) => (i === 1 ? deskHeight + 0.12 : v)) as V3 }),
 
   // The floor, south: the aisle's end under the wall rack, the glass board, the gap between the
   // bench's end and the plant (the two leave a passage at z -2.13), and the door.
@@ -292,7 +293,8 @@ const stopList: BuddyStop[] = [
   stop('door', -0.35, -2.2, FLOOR_Y, undefined, {
     kind: 'door-plant', look: [doorCenterX, 1.1, roomFloor.z0], also: [floorPlantPosition[0], 0.45, floorPlantPosition[2]],
   }),
-  stop('back-bookcase-floor', backBookcaseX, -2.12, FLOOR_Y),
+  // Further out from the back bookcase so the jump arc up to shelf 1 clears both shelf 1 and shelf 2's underside.
+  stop('back-bookcase-floor', backBookcaseX - 0.135, -1.96, FLOOR_Y),
   // The rug in front of the bench, and the open floor round it.
   stop('rug-south', -0.5, -1.6, FLOOR_Y),
   stop('rug-west', -0.55, -0.95, FLOOR_Y),
@@ -321,20 +323,17 @@ const stopList: BuddyStop[] = [
   stop('bench-west', -1.64, -1.3, bench),
   stop('robot-arm', -0.95, -1.77, bench, undefined, { kind: 'robot-arm', look: onBench(0.82, 0.05, 0.4) }),
   stop('bench-east', -0.95, -1.15, bench),
-  // By the protractor at the mat's near edge, looking at the green board, then
-  // round at the robot arm's gripper.
-  stop('bench-middle', ...benchToWorld(0.3, 0.3), bench, undefined, {
+  // By the protractor at the mat's near edge (2 cm further from the parts tray so turning to jump stays clear),
+  // looking at the green board, then round at the robot arm's gripper.
+  stop('bench-middle', ...benchToWorld(0.28, 0.31), bench, undefined, {
     kind: 'pcb-solder', look: onBench(-0.02, -0.08, 0.03), also: onBench(0.56, 0.05, 0.16),
   }),
   stop('bench-solder', ...benchToWorld(-0.95, 0.25), bench, undefined, { kind: 'pcb-solder', look: onBench(-0.51, 0.21, 0.1) }),
 
-  // Shelves: left bookcase (turntable lower shelf & Porsche upper shelf), wall rack shelf, back bookcase shelf.
-  shelfStop('shelf-turntable', -3.51, 1.77, SHELF_HEIGHTS.sideLower, buddyViewYaw),
-  shelfStop('shelf-porsche', -3.51, 1.77, SHELF_HEIGHTS.sideUpper, buddyViewYaw),
-  shelfStop('wall-shelf-mid', -3.06, -2.68, SHELF_HEIGHTS.wall, buddyViewYaw),
-  shelfStop('wall-shelf-east', -2.85, -2.68, SHELF_HEIGHTS.wall, buddyViewYaw),
-  shelfStop('back-shelf-left', backBookcaseX - 0.16, -2.53, SHELF_HEIGHTS.backMid, buddyViewYaw),
-  shelfStop('back-shelf-right', backBookcaseX + 0.16, -2.53, SHELF_HEIGHTS.backMid, buddyViewYaw),
+  // Back bookcase middle shelf: clear of the side panels, the framed jersey, and the upper board during the jump.
+  // Left bookcase props (turntable, Porsche) are reached from floor stops in front; the wall shelf has no room past the PSU.
+  shelfStop('back-shelf-left', backBookcaseX - 0.155, -2.515, SHELF_HEIGHTS.backMid, buddyViewYaw),
+  shelfStop('back-shelf-right', backBookcaseX + 0.155, -2.515, SHELF_HEIGHTS.backMid, buddyViewYaw),
 ]
 export const buddyStops: readonly BuddyStop[] = stopList
 
@@ -396,9 +395,7 @@ export const buddyPaths: readonly BuddyPath[] = [
   // Round the arm's base and along the mat's near edge; the space between the lamp and the arm
   // (the parts tray, under the gripper) is not walked through.
   walk('bench-end', 'bench-west'), walk('bench-end', 'robot-arm'), walk('robot-arm', 'bench-east'), walk('bench-east', 'bench-middle'),
-  // Up onto and along the shelves (left bookcase, wall-rack shelf, back bookcase).
-  jump('north-bookcase', 'shelf-turntable'), jump('shelf-turntable', 'shelf-porsche'),
-  jump('desk-front', 'wall-shelf-east'), walk('wall-shelf-east', 'wall-shelf-mid'),
+  // Up onto and along the back bookcase shelf (left bookcase props launch from floor stops; wall shelf is blocked by its PSU).
   jump('back-bookcase-floor', 'back-shelf-left'), walk('back-shelf-left', 'back-shelf-right'),
 ]
 
@@ -706,10 +703,11 @@ const benchLampWorld = benchToWorld(-0.1, 0.22)
 export const BUDDY_PROPS: Record<BuddyPropKind, BuddyPropSpec> = {
   turntable: {
     kind: 'turntable',
-    stop: at('shelf-turntable'),
-    perch: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideLower + 0.052, sideBookcasePosition[2]],
-    lookAt: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideLower + 0.05, sideBookcasePosition[2]],
-    duration: 5.2,
+    stop: at('north-bookcase'),
+    // Front half of the vinyl record (centre x -3.4565, z 1.562, top y 0.589), clear of the open dust cover and tonearm.
+    perch: [-3.345, 0.589, 1.585],
+    lookAt: [-3.4565, 0.589, 1.562],
+    duration: 7.2,
   },
   speakers: {
     kind: 'speakers',
@@ -731,10 +729,11 @@ export const BUDDY_PROPS: Record<BuddyPropKind, BuddyPropSpec> = {
   },
   porsche: {
     kind: 'porsche',
-    stop: at('shelf-porsche'),
-    perch: [sideBookcasePosition[0] + 0.04, SHELF_HEIGHTS.sideUpper + 0.125, sideBookcasePosition[2]],
-    lookAt: [sideBookcasePosition[0] + 0.6, SHELF_HEIGHTS.sideUpper + 0.12, sideBookcasePosition[2] - 0.1],
-    duration: 5.0,
+    stop: at('bookcase'),
+    // Front bonnet of the 911 (z 1.39, y 1.242) so seated PIP stays well under the upper board ceiling (y 1.448).
+    perch: [-3.42, 1.242, 1.39],
+    lookAt: [-2.7, 1.24, 1.85],
+    duration: 6.2,
   },
   guitar: {
     kind: 'guitar',

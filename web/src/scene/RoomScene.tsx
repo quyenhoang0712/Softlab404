@@ -244,8 +244,9 @@ function SceneContent({
     invalidate()
   }, [parts.turntable, currentTrack, invalidate])
   useEffect(() => {
+    parts.buddy.setMusicPlaying(musicPlaying)
     invalidate()
-  }, [musicPlaying, invalidate])
+  }, [parts.buddy, musicPlaying, invalidate])
   useEffect(() => {
     if (trackPipBubble) invalidate()
   }, [trackPipBubble, invalidate])

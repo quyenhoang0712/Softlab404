@@ -146,7 +146,7 @@ test('Mood shapes 3D PIP destinations: tired favors chair/home, bored wanders op
 
 test('PIP walks and jumps across floor, desk, bench, and shelves without clipping or floating', () => {
   const b = make(29, 'curious')
-  const shelfNames = ['shelf-turntable', 'shelf-porsche', 'wall-shelf-east', 'wall-shelf-mid', 'back-shelf-left', 'back-shelf-right']
+  const shelfNames = ['back-shelf-left', 'back-shelf-right']
   let t = 0
   for (const name of shelfNames) {
     const idx = map.buddyStops.findIndex(s => s.name === name)

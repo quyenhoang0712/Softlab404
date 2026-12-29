@@ -183,7 +183,7 @@ test('the stroll map: desk, bench and floor stops, every walk in clear floor, ev
     const table = tableAt(x, y, z)
     levels[table ? levelOf(table) : 'floor'].push(name)
   }
-  assert.ok(levels.desk.length >= 3 && levels.bench.length >= 2 && levels.floor.length >= 10 && levels.shelf.length >= 4, JSON.stringify(levels))
+  assert.ok(levels.desk.length >= 3 && levels.bench.length >= 2 && levels.floor.length >= 10 && levels.shelf.length >= 2, JSON.stringify(levels))
   // The rug, the plant and door, the left bookcase and the aisle between the desks are all visited.
   const rug = surfaceNamed('rug')
   assert.ok(map.buddyStops.some(s => inside(rug, s.at[0], s.at[2])))
@@ -297,9 +297,9 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
 
 test('the room’s graph branches: jumps between all four levels (floor, desk, bench, shelf), and more than one way between stops', () => {
   const jumps = map.buddyPaths.filter(p => p.kind === 'jump')
-  assert.equal(jumps.length, 12)
+  assert.equal(jumps.length, 9)
   const zones = jumps.map(({ a, b }) => [map.buddyStops[a].zone, map.buddyStops[b].zone].sort().join('↔'))
-  assert.deepEqual([...new Set(zones)].sort(), ['bench↔floor', 'desk↔floor', 'desk↔shelf', 'floor↔shelf', 'shelf↔shelf'])
+  assert.deepEqual([...new Set(zones)].sort(), ['bench↔floor', 'desk↔floor', 'floor↔shelf'])
   assert.equal(zones.filter(z => z === 'desk↔floor').length, 3)
   // Take away any one walk on the floor and every stop is still reachable: the floor is a loop.
   const floorWalks = map.buddyPaths.filter(p => p.kind === 'walk' && map.buddyStops[p.a].zone === 'floor')

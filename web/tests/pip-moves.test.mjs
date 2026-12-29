@@ -419,7 +419,7 @@ test('backflip turns round the middle of the body (not the feet), feet & arms go
   }
 
   // 2. Refused on/under every shelf stop (low headroom and narrow shelf)
-  for (const name of ['shelf-turntable', 'shelf-porsche', 'wall-shelf-mid', 'wall-shelf-east', 'back-shelf-left', 'back-shelf-right']) {
+  for (const name of ['back-shelf-left', 'back-shelf-right']) {
     const idx = stopIndex(name)
     const b = makeBuddy(12)
     const t = placeAtStop(b, idx, 0)
