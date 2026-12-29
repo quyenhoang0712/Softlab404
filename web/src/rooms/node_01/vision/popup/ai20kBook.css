@@ -1,0 +1,582 @@
+/*
+ * The AI20K book, open in front of the shelf: a cover that opens, paper pages, and a leaf that turns from one to the next.
+ * Page sizes come from Ai20kBook.tsx (--pw, --ph; the text's --tw, --th and margin --px): a lesson runs on as columns
+ * of the text's width, a page each.
+ */
+.book-stage {
+  --ink: #2b2620;
+  --paper: #f4ecdb;
+  --gold: #c9a86a;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px + var(--book-top, 0px)) 0 calc(env(safe-area-inset-bottom, 0px) + 8px) var(--book-left, 0px);
+  box-sizing: border-box;
+  overflow: hidden;
+  perspective: 2400px;
+  perspective-origin: 50% 30%;
+}
+
+.book3d {
+  position: relative;
+  flex: none;
+  width: calc(var(--pw) * 2);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  transform: rotateX(7deg);
+  touch-action: pan-y;
+}
+
+.book3d.is-single {
+  width: var(--pw);
+}
+
+.book-board {
+  position: absolute;
+  inset: -9px -11px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 30% 20%, #3c5545, #26362c 75%);
+  box-shadow: 0 34px 70px rgb(0 0 0 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  transform: translateZ(-4px);
+}
+
+.book3d.is-spread:not(.is-open) .book-board {
+  left: calc(var(--pw) - 11px);
+}
+
+.book-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--pw);
+  height: var(--ph);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.book-page.is-left {
+  border-radius: 4px 0 0 4px;
+  background: linear-gradient(to left, rgb(60 40 20 / 0.16), transparent 9%), var(--paper);
+  box-shadow: -1px 1px 0 #e2d6bc, -3px 3px 0 #d4c5a7, -4px 4px 0 #c9b998;
+}
+
+.book-page.is-right {
+  left: var(--pw);
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(to right, rgb(60 40 20 / 0.16), transparent 9%), var(--paper);
+  box-shadow: 1px 1px 0 #e2d6bc, 3px 3px 0 #d4c5a7, 4px 4px 0 #c9b998;
+}
+
+.book-page.is-single {
+  border-radius: 2px 4px 4px 2px;
+  background: linear-gradient(to right, rgb(60 40 20 / 0.14), transparent 6%), var(--paper);
+  box-shadow: 1px 1px 0 #e2d6bc, 3px 3px 0 #d4c5a7, 4px 4px 0 #c9b998;
+}
+
+.book3d.is-spread:not(.is-open) > .book-page.is-left {
+  visibility: hidden;
+}
+
+.book-page-clip {
+  position: absolute;
+  top: 30px;
+  left: var(--px);
+  width: var(--tw);
+  height: var(--th);
+  overflow: hidden;
+}
+
+.book-page-number {
+  position: absolute;
+  bottom: 14px;
+  color: #8a7d66;
+  font: 500 11px var(--font-mono);
+}
+
+.book-page.is-left .book-page-number {
+  left: var(--px);
+}
+
+.book-page:is(.is-right, .is-single) .book-page-number {
+  right: var(--px);
+}
+
+/* A lesson, run on as columns a page wide. */
+.book-flow {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--tw);
+  height: var(--th);
+  column-width: var(--tw);
+  column-gap: calc(var(--px) * 2);
+  column-fill: auto;
+  font: 15px/1.6 var(--font-sans);
+  overflow-wrap: break-word;
+}
+
+.book-flow.is-title {
+  column-width: auto;
+  columns: auto;
+}
+
+.book-measure {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.book-measure > .book-flow {
+  overflow: hidden;
+}
+
+.book-flow :is(h2, h3, h4, h5, h6) {
+  break-after: avoid;
+  font-family: var(--font-sans);
+}
+
+.book-flow h2 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.book-flow h2:focus {
+  outline: none;
+}
+
+.book-flow h3 {
+  margin: 1.1em 0 0.35em;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.book-flow :is(h4, h5, h6) {
+  margin: 1em 0 0.3em;
+  font-size: 0.95rem;
+}
+
+.book-flow :is(p, ul, ol, blockquote, pre, .book-table) {
+  margin: 0 0 0.8em;
+}
+
+.book-flow :is(ul, ol) {
+  padding-left: 1.3em;
+}
+
+.book-flow li + li {
+  margin-top: 0.25em;
+}
+
+.book-flow li > :is(ul, ol, p) {
+  margin: 0.25em 0 0;
+}
+
+.book-flow :is(li, blockquote, pre, .book-table, header) {
+  break-inside: avoid;
+}
+
+.book-flow blockquote {
+  padding: 8px 12px;
+  border-left: 3px solid #b4795c;
+  border-radius: 0 6px 6px 0;
+  background: #ebe0c8;
+}
+
+.book-flow blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.book-flow code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #e5d9bf;
+  font: 0.86em var(--font-mono);
+}
+
+.book-flow pre {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #2b2620;
+  color: #f1e7d2;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.book-flow pre code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.book-flow a {
+  color: #7a3f1f;
+  text-underline-offset: 2px;
+}
+
+.book-flow hr {
+  margin: 1.1em 0;
+  border: 0;
+  border-top: 1px solid #d4c5a7;
+}
+
+.book-table {
+  overflow-x: auto;
+}
+
+.book-table table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.book-table :is(th, td) {
+  padding: 5px 8px;
+  border: 1px solid #d4c5a7;
+  text-align: left;
+  vertical-align: top;
+}
+
+.book-table th {
+  background: #ebe0c8;
+}
+
+.book-lesson header {
+  margin-bottom: 12px;
+}
+
+.book-day,
+.book-contents-day {
+  color: #8a6a3b;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.book-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.book-title-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: var(--th);
+  text-align: center;
+}
+
+.book-title-page p {
+  max-width: 30ch;
+  margin: 0;
+}
+
+.book-title-name {
+  color: #2f4337;
+  font: 700 clamp(34px, calc(var(--pw) / 8), 52px) / 1 var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.book-title-rule {
+  width: 64px;
+  height: 2px;
+  background: var(--gold);
+}
+
+.book-title-turn {
+  color: #8a7d66;
+  font-size: 13px;
+}
+
+.book-contents ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-contents li {
+  break-inside: avoid;
+}
+
+.book-contents button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  width: 100%;
+  padding: 7px 4px;
+  border: 0;
+  border-bottom: 1px dotted #c9b998;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.book-contents button:hover,
+.book-contents button:focus-visible {
+  background: #ebe0c8;
+}
+
+.book-contents-day {
+  grid-column: 1;
+}
+
+.book-contents-title {
+  grid-column: 1;
+}
+
+.book-contents-page {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: #8a7d66;
+  font: 500 12px var(--font-mono);
+}
+
+.book-empty {
+  color: #6b604f;
+}
+
+/* The cover, and the leaf that turns, each a sheet with two faces. */
+.book-cover,
+.book-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  transform-origin: left center;
+}
+
+.book3d.is-spread .book-cover {
+  left: var(--pw);
+}
+
+.book-cover-front,
+.book-cover-back,
+.book-leaf-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.book-cover-back,
+.book-leaf-face.is-back {
+  transform: rotateY(180deg);
+}
+
+.book-cover-back,
+.book-leaf-face {
+  border-radius: 4px;
+}
+
+.book-cover-back {
+  background: var(--paper);
+}
+
+.book-cover-back > .book-page,
+.book-leaf-face > .book-page {
+  left: 0;
+}
+
+.book-cover-front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  inset: -9px -11px -9px 0;
+  border-radius: 3px 7px 7px 3px;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.07) 4%, transparent 9%),
+    radial-gradient(circle at 70% 22%, #4f6b58, #2c3f33 72%);
+  box-shadow: inset 0 0 0 14px transparent, inset 0 0 0 16px var(--gold);
+}
+
+.book-cover-name {
+  color: #f0d79f;
+  font: 700 clamp(38px, calc(var(--pw) / 6.5), 68px) / 1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.4);
+}
+
+.book-cover-note {
+  color: #d9c79d;
+  font: 500 15px var(--font-sans);
+}
+
+.book-leaf {
+  z-index: 2;
+}
+
+.book-leaf.is-forward {
+  transform: translateZ(1px);
+}
+
+.book3d.is-spread .book-leaf.is-forward {
+  left: var(--pw);
+}
+
+.book3d.is-spread .book-leaf.is-back {
+  transform-origin: right center;
+}
+
+/* The corner of a page, to turn it by. */
+.book-corner {
+  position: absolute;
+  bottom: 0;
+  z-index: 3;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(135deg, transparent 50%, #d8cbb0 50%, #f6efe1 64%, transparent 64%);
+  opacity: 0.75;
+  transform: translateZ(2px);
+  cursor: pointer;
+}
+
+.book-corner.is-on {
+  right: 0;
+}
+
+.book-corner.is-back {
+  left: 0;
+  background: linear-gradient(225deg, transparent 50%, #d8cbb0 50%, #f6efe1 64%, transparent 64%);
+}
+
+.book-corner:hover {
+  opacity: 1;
+}
+
+.book-controls {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+}
+
+.book-controls .popup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.book-controls .popup-btn.is-icon {
+  width: 44px;
+}
+
+.book-controls .popup-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.book-turns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.book-where {
+  min-width: 11ch;
+  color: var(--text-secondary);
+  font: 500 12px var(--font-mono);
+  text-align: center;
+}
+
+/* On a phone the controls keep to one row: their icons, named for the screen reader. */
+@media (max-width: 520px) {
+  .book-label {
+    display: none;
+  }
+
+  .book-controls .popup-btn:not(.is-icon) {
+    width: 44px;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .book-stage {
+    animation: book-arrive 0.55s var(--ease-out) backwards;
+  }
+
+  .book-stage.is-leaving {
+    animation: book-leave 0.38s ease-in forwards;
+  }
+
+  .book3d.is-spread:not(.is-open) {
+    animation: book-center 1s 0.45s var(--ease-out) both;
+    transform: rotateX(7deg) translateX(calc(var(--pw) / -2));
+  }
+
+  .book-cover {
+    animation: book-cover-open 1s 0.45s ease-in-out forwards;
+  }
+
+  .book-leaf.is-forward {
+    animation: book-leaf-on 0.75s ease-in-out forwards;
+  }
+
+  .book-leaf.is-back {
+    animation: book-leaf-back 0.75s ease-in-out forwards;
+  }
+
+  .book-leaf.is-single.is-back {
+    transform-origin: left center;
+    animation: book-leaf-return 0.75s ease-in-out forwards;
+  }
+}
+
+@keyframes book-arrive {
+  from { opacity: 0; transform: translateY(10vh) scale(0.5) rotateY(-16deg); }
+}
+
+@keyframes book-leave {
+  to { opacity: 0; transform: translateY(8vh) scale(0.55) rotateY(-12deg); }
+}
+
+@keyframes book-center {
+  to { transform: rotateX(7deg) translateX(0); }
+}
+
+@keyframes book-cover-open {
+  from { transform: translateZ(2px) rotateY(0); }
+  to { transform: translateZ(2px) rotateY(-180deg); }
+}
+
+@keyframes book-leaf-on {
+  from { transform: translateZ(1px) rotateY(0); }
+  to { transform: translateZ(1px) rotateY(-180deg); }
+}
+
+@keyframes book-leaf-back {
+  from { transform: translateZ(1px) rotateY(0); }
+  to { transform: translateZ(1px) rotateY(180deg); }
+}
+
+@keyframes book-leaf-return {
+  from { transform: translateZ(1px) rotateY(-180deg); }
+  to { transform: translateZ(1px) rotateY(0); }
+}

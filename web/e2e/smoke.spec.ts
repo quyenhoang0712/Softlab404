@@ -221,6 +221,13 @@ test('join lab opens the room, and objects drawn by their models take hover and 
       await expect(dialogs).toHaveCount(0)
       continue
     }
+    if (OBJECT_PANELS[id] === 'library') {
+      // No popup window: a bookshelf comes out of the room (its own test is further on).
+      await expect(page.getByRole('dialog', { name: name.en, exact: true }).getByRole('group', { name: name.en })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialogs).toHaveCount(0)
+      continue
+    }
     const popup = await expectPopup(page, OBJECT_PANELS[id] === 'lights' ? 'Lights' : name.en)
     if (OBJECT_PANELS[id] === 'lights') {
       await expect(popup.getByRole('listitem')).toHaveCount(3)
@@ -414,10 +421,44 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(notebook.getByLabel('Solder the servo board')).toBeChecked()
   await page.keyboard.press('Escape')
 
-  // The bookshelf credits every model, as their licences ask.
+  // The bookshelf comes out of the room, a bookshelf and no popup window: a book to each chapter, the AI20K book face out,
+  // and a plaque that credits every model, as their licences ask.
   await press(page, 'Bookshelf')
-  const bookshelf = await expectPopup(page, 'Bookshelf')
-  await bookshelf.getByText('3D model credits').click()
+  const bookshelf = page.getByRole('dialog', { name: 'Bookshelf', exact: true })
+  const shelf = bookshelf.getByRole('group', { name: 'Bookshelf' })
+  await expect(shelf).toBeVisible()
+  await expect(bookshelf.locator('.popup-tab')).toHaveCount(0)
+  const chapter = shelf.getByRole('button', { name: 'Pixels, Tensors & Image Representation' })
+  await chapter.click()
+  const card = bookshelf.getByRole('region', { name: 'Pixels, Tensors & Image Representation' })
+  await expect(card).toContainText('Digital images')
+  await card.getByRole('button', { name: 'Put it back' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(chapter).toBeFocused()
+  // Taken from the shelf, the AI20K book opens: its contents, and the days, a page at a time; or a word that it is still being written.
+  await shelf.getByRole('button', { name: 'Open the AI20K book' }).click()
+  const book = bookshelf.getByRole('region', { name: 'AI20K' })
+  await expect(book).toBeVisible()
+  await expect(book.locator('.book-cover')).toHaveCount(0)
+  const contents = book.locator('.book-page:not(.is-copy) .book-contents')
+  await expect(contents).toBeVisible()
+  const days = contents.getByRole('button')
+  if (await days.count()) {
+    await days.first().click()
+    // The day's title on its first page, where it is in sight.
+    await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', '2')
+    await expect(book.getByRole('heading', { level: 2 })).toHaveCount(1)
+    const source = book.locator('.book-page:not(.is-copy)').getByRole('link', { name: 'Source' })
+    if (await source.count()) await expect(source).toHaveAttribute('target', '_blank')
+    await bookshelf.getByRole('button', { name: 'Contents' }).click()
+    await expect(contents).toBeVisible()
+  } else await expect(contents).toContainText('as soon as it is done')
+  await bookshelf.getByRole('button', { name: 'Put the book back' }).click()
+  await expect(book).toHaveCount(0)
+  await expect(shelf.getByRole('button', { name: 'Open the AI20K book' })).toBeFocused()
+  // The shelf comes back from aside: a click waits for it to be in place, not only still (software GL can hold a transition's start a while).
+  await expect.poll(() => bookshelf.locator('.shelf-scene').evaluate(el => el.getAnimations().length)).toBe(0)
+  await shelf.getByRole('button', { name: '3D model credits' }).click()
   const credits = bookshelf.locator('.popup-credits').getByRole('listitem')
   await expect(credits).toHaveCount(MODEL_CREDITS.length)
   for (const { author, license, url } of MODEL_CREDITS) {

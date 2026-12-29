@@ -2264,16 +2264,6 @@ button:disabled {
   flex-wrap: nowrap;
 }
 
-.popup-library summary {
-  padding: 3px 0;
-  cursor: pointer;
-}
-
-.popup-library details > p {
-  padding: 2px 0 8px;
-  color: var(--text-secondary);
-}
-
 .popup-credits {
   color: var(--text-secondary);
 }

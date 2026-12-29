@@ -1,23 +1,20 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { Plus } from 'lucide-react'
-import { track } from '../../../../analytics/events'
-import { TOPICS } from '../../../../config/libraryTopics'
-import { usePublicControls } from '../../../../config/publicControls'
 import { getPipBattery, watchPipBattery } from '../../../../pip/moodBridge'
 import { getPipPresence, pipMayTalk, updatePipPresence, watchPipPresence } from '../../../../pip/presence'
 import { FOCUS_LINES } from '../focusSession'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId, type PanelId } from '../interactions'
 import { PipBattery } from '../PipBattery'
 import { useVision } from '../VisionContext'
-import { ModelCredits } from './ModelCredits'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
 
-const PANELS: Record<PanelId, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip, library: Library }
+/** The library is no panel but the bookshelf that comes out of the room (BookshelfStage). */
+const PANELS: Record<Exclude<PanelId, 'library'>, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights, pip: Pip }
 
 /** What is in an object's popup; nothing yet for some. */
 export function Panel({ object }: { object: InteractiveId }) {
   const id = OBJECT_PANELS[object]
-  const Content = id && PANELS[id]
+  const Content = id && id !== 'library' && PANELS[id]
   return Content && <Content object={object} />
 }
 
@@ -140,25 +137,5 @@ function Pip() {
         </button>
       </div>
     </>
-  )
-}
-
-function Library() {
-  const { lang } = useVision()
-  const { controls } = usePublicControls()
-  const topics = TOPICS.filter(topic => controls[`chapter-${topic.id}`]?.published !== false)
-  return (
-    <div className="popup-library">
-      {topics.map(topic => (
-        <details key={topic.id} onToggle={e => { if (e.currentTarget.open) track('library_chapter_opened', topic.id) }}>
-          <summary>{(controls[`chapter-${topic.id}`]?.title ?? topic.title)[lang]}</summary>
-          <p>{topic.summary[lang]}</p>
-        </details>
-      ))}
-      <details>
-        <summary>{lang === 'vi' ? 'Ghi công mô hình 3D' : '3D model credits'}</summary>
-        <ModelCredits lang={lang} />
-      </details>
-    </div>
   )
 }
