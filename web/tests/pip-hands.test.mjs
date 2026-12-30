@@ -344,11 +344,12 @@ test('RPS state machine runs countdown, 700ms steadiest-sign window, friendly re
   now += 500
   assert.equal(game.tick().beat, 1)
   now += 500
-  assert.equal(game.tick().beat, 2)
-  now += 500
   snap = game.tick()
+  assert.equal(snap.beat, 2)
   assert.equal(snap.phase, 'window')
   assert.equal(snap.windowRemainingMs, 700)
+  assert.ok(snap.pipSign, 'PIP throws on the last beat, not after the player')
+  assert.equal(snap.playerSign, null)
 
   // Nothing seen in window -> friendly retry, not a loss, learner not updated.
   now += 700
@@ -360,10 +361,10 @@ test('RPS state machine runs countdown, 700ms steadiest-sign window, friendly re
   assert.equal(game.learner.exportSnapshot().totalRounds, 0)
 
   // Next round: mixed frames inside the 700 ms window -> steadiest sign wins.
-  now += 1500
+  now += 2000
   snap = game.tick()
   assert.equal(snap.phase, 'countdown')
-  now += 1500 // enter window
+  now += 1000 // enter window
   game.tick()
   game.observeHand('rock', 0.9, now + 50)
   game.observeHand('rock', 0.9, now + 100)
@@ -424,7 +425,7 @@ test('PIP commits to its choice BEFORE the capture window opens and never change
       const done = game.tick(now + 1200)
       revealedPipSigns.push(done.pipSign)
     } else {
-      now += 1200 // window opens
+      now += 800 // window opens
       game.tick(now)
       for (let f = 0; f < 5; f++) {
         game.observeHand(scenario, 0.92, now + f * 60)
@@ -767,10 +768,19 @@ test('PIP counts every round: a sign picked early waits for the last beat and ca
   assert.equal(snap.pipSign, null)
   now = 1500
   assert.equal(game.submitChoice('paper').chosenSign, 'paper')
-  now = 2399
-  assert.equal(game.tick().phase, 'countdown')
+  now = 1599
+  assert.equal(game.tick().pipSign, null)
+  // On the last beat both are out at once, and neither changes any more.
+  now = 1600
+  snap = game.tick()
+  assert.equal(snap.beat, 2)
+  assert.equal(snap.chosenSign, 'paper')
+  const pips = snap.pipSign
+  assert.ok(pips)
+  assert.equal(game.submitChoice('rock').chosenSign, 'paper')
   now = 2400
   snap = game.tick()
+  assert.equal(snap.pipSign, pips)
   assert.equal(snap.playerSign, 'paper')
   assert.equal(snap.chosenSign, null)
   // The next round, too, is counted from the first beat.
@@ -788,39 +798,66 @@ test('a hand is read only once it has settled and holds its sign: the fist of th
   game.startMatch()
   let snap
   const show = (sign, until) => { for (; now < until; now += 33) snap = game.observeHand(sign, 0.9, now) }
-  show('rock', 2400 + 800) // still a fist well after the last beat
+  show('rock', 1600 + 800) // still a fist well after the last beat
   assert.equal(snap.phase, 'window')
-  show('scissors', 2400 + 1400)
+  const pips = snap.pipSign
+  assert.ok(pips, 'PIP has long thrown')
+  show('scissors', 1600 + 1400)
   assert.equal(snap.phase, 'window')
   assert.equal(snap.seenSign, 'scissors')
-  show('scissors', 2400 + 1600)
+  show('scissors', 1600 + 1600)
   assert.notEqual(snap.phase, 'window')
   assert.equal(snap.playerSign, 'scissors')
+  assert.equal(snap.pipSign, pips)
 })
 
-test('without a camera a round waits for a press, and nobody there does not play on forever', () => {
+test('ten seconds without a throw pause the game, with or without a camera, and the score stands', () => {
+  for (const camera of [true, false]) {
+    let now = 0
+    const game = createRpsGame({ clock: () => now, random: () => 0.5 })
+    game.setCamera(camera)
+    game.startMatch()
+    game.submitChoice('rock')
+    now = 2550
+    const before = game.tick()
+    assert.equal(before.phase, 'reveal')
+    game.nextRound()
+    const throwAt = now + 1700
+    while (now < throwAt + 9900) { now += 50; assert.notEqual(game.tick().phase, 'paused') }
+    if (!camera) assert.equal(game.getSnapshot().pipSign, null, 'shown before the press it would be a free answer')
+    now += 150
+    let snap = game.tick()
+    assert.equal(snap.phase, 'paused')
+    assert.equal(game.isTimed(), false)
+    assert.equal(snap.pipSign, null)
+    assert.deepEqual([snap.pipScore, snap.playerScore], [before.pipScore, before.playerScore])
+    now += 600_000
+    assert.equal(game.tick().phase, 'paused')
+    // Goes on by a hand held up, or by a press, and is counted from the first beat.
+    if (camera) {
+      assert.equal(game.observeHand('unsure', 0.9, now).phase, 'paused')
+      assert.equal(game.observeHand('paper', 0.9, now += 50).phase, 'paused')
+      snap = game.observeHand('paper', 0.9, now += 750)
+    } else snap = game.submitChoice('paper')
+    assert.equal(snap.phase, 'countdown')
+    assert.equal(snap.beat, 0)
+    assert.deepEqual([snap.pipScore, snap.playerScore], [before.pipScore, before.playerScore])
+  }
+})
+
+test('a double press is one choice', () => {
   let now = 0
   const game = createRpsGame({ clock: () => now, random: () => 0.5 })
   game.setCamera(false)
   game.startMatch()
-  now = 60_000
+  now = 3000
   assert.equal(game.tick().phase, 'window')
-  assert.equal(game.isTimed(), false)
-  assert.notEqual(game.submitChoice('rock').outcome, 'retry')
-  const round = game.getSnapshot().round
+  const { round, outcome } = game.submitChoice('rock')
+  assert.notEqual(outcome, 'retry')
   now += 100
-  assert.equal(game.submitChoice('rock').round, round, 'a double press is one choice')
+  assert.equal(game.submitChoice('rock').round, round)
   now += 60_000
-  assert.equal(game.tick().round, round)
-
-  const seen = createRpsGame({ clock: () => now, random: () => 0.5 })
-  seen.startMatch()
-  let retries = 0
-  for (let i = 0; i < 600; i++) { now += 100; seen.tick() }
-  retries = seen.getSnapshot().resultSeq
-  assert.equal(retries, 2)
-  assert.equal(seen.isTimed(), false)
-  assert.equal(seen.nextRound().phase, 'countdown')
+  assert.equal(game.tick().round, round, 'without a camera the next round waits to be asked')
 })
 
 test('PIP asks for a game after a look around, not on and on, waits after a "later", and wants a rematch', async () => {

@@ -1,7 +1,8 @@
 /**
  * Pure rock-paper-scissors state machine with injected clock and RNG.
  * Best of 5 (first to 3 wins), "oẳn - tù - tì" / "rock - paper - scissors" countdown,
- * then a capture window that ends once a hand has held its sign, or on the steadiest seen (friendly retry if none),
+ * both throwing on the last beat: PIP shows its hand there, never after yours. The capture window opens on that beat and
+ * ends once a hand has held its sign, or on the steadiest seen (friendly retry if none),
  * and strict pre-window commitment so PIP never peeks at or cheats against the player's hand.
  */
 
@@ -33,7 +34,7 @@ export {
   type StorageLike,
 } from './rpsLearner.ts'
 
-export type RpsPhase = 'idle' | 'countdown' | 'window' | 'reveal' | 'match_over'
+export type RpsPhase = 'idle' | 'countdown' | 'window' | 'reveal' | 'paused' | 'match_over'
 export type RpsOutcome = RpsRoundResult | 'retry'
 export type RpsBeatIndex = 0 | 1 | 2
 
@@ -53,7 +54,7 @@ export interface RpsConfig {
   bestOf?: number
   /** Duration of each countdown beat in ms. */
   beatMs?: number
-  /** Longest the hand is read after the last beat, in ms. */
+  /** Longest the hand is read, from the last beat on, in ms. */
   windowMs?: number
   /** From the last beat, ms in which the hand is still changing and is not read. */
   settleMs?: number
@@ -61,6 +62,8 @@ export interface RpsConfig {
   holdMs?: number
   /** Pause showing the round outcome before auto-advancing or manual next. */
   revealMs?: number
+  /** From the first last beat nobody threw on, ms until the game pauses. */
+  idleMs?: number
 }
 
 export interface RpsCommitment {
@@ -84,7 +87,7 @@ export interface RpsSnapshot {
   readonly playerSign: RpsSign | null
   readonly outcome: RpsOutcome | null
   readonly matchWinner: 'pip' | 'player' | null
-  /** Picked with a button or key while PIP still counts; it is played on the last beat. */
+  /** Picked with a button or key while PIP still counts; it is thrown on the last beat. */
   readonly chosenSign: RpsSign | null
   /** Live candidate seen inside the capture window (for subtle UI feedback). */
   readonly seenSign: RpsSign | null
@@ -110,11 +113,13 @@ export interface CreateRpsGameOptions {
 const DEFAULT_BEST_OF = 5
 const DEFAULT_BEAT_MS = 850
 const DEFAULT_WINDOW_MS = 3000
-const DEFAULT_SETTLE_MS = 350
+const DEFAULT_SETTLE_MS = 600
 const DEFAULT_HOLD_MS = 700
 const DEFAULT_REVEAL_MS = 3600
-/** Rounds in a row without a hand before the game waits to be asked: nobody may be there. */
-const MAX_RETRIES = 2
+/** From the first last beat nobody threw on, ms until the game pauses. */
+const DEFAULT_IDLE_MS = 10_000
+/** A round without a hand is counted again after this. */
+const RETRY_REVEAL_MS = 2000
 /** A second press this soon after a result is the first one's echo, not the next round's choice. */
 const ECHO_MS = 350
 
@@ -129,6 +134,7 @@ export class RpsGame {
   private readonly settleMs: number
   private readonly holdMs: number
   private readonly revealMs: number
+  private readonly idleMs: number
 
   private phase: RpsPhase = 'idle'
   private round = 0
@@ -149,7 +155,8 @@ export class RpsGame {
   private outcome: RpsOutcome | null = null
   private resultSeq = 0
   private handsSeen = true
-  private retries = 0
+  /** Since when a throw is awaited, or null while none is. */
+  private waitingSince: number | null = null
 
   // Capture-window voting state: steadiest sign (longest streak, then confidence sum) wins.
   private tallies: Record<RpsSign, WindowTally> = {
@@ -175,6 +182,7 @@ export class RpsGame {
     this.settleMs = Math.max(0, cfg.settleMs ?? DEFAULT_SETTLE_MS)
     this.holdMs = Math.max(0, cfg.holdMs ?? DEFAULT_HOLD_MS)
     this.revealMs = Math.max(400, cfg.revealMs ?? DEFAULT_REVEAL_MS)
+    this.idleMs = Math.max(1000, cfg.idleMs ?? DEFAULT_IDLE_MS)
   }
 
   /** Whether a camera reads the hand. Without one a round waits for a press, and the next does not begin by itself. */
@@ -189,8 +197,12 @@ export class RpsGame {
   /** Whether time alone will change anything. */
   isTimed(): boolean {
     if (this.phase === 'countdown') return true
-    if (this.phase === 'window') return this.handsSeen
-    return this.phase === 'reveal' && this.handsSeen && this.retries < MAX_RETRIES
+    if (this.phase === 'window') return true
+    return this.phase === 'reveal' && this.handsSeen
+  }
+
+  private beatsEndAt(): number {
+    return this.phaseStartedAt + this.beatMs * 3
   }
 
   /** Starts a fresh best-of-5 match and immediately begins round 1 countdown. */
@@ -198,7 +210,7 @@ export class RpsGame {
     this.pipScore = 0
     this.playerScore = 0
     this.round = 0
-    this.retries = 0
+    this.waitingSince = null
     this.matchWinner = null
     this.lastHabit = null
     this.learner.resetSessionHistory()
@@ -212,6 +224,7 @@ export class RpsGame {
 
   /** Returns to idle without mutating learned counts. */
   stop(): RpsSnapshot {
+    this.waitingSince = null
     this.phase = 'idle'
     this.committedPipSign = null
     this.revealedPipSign = null
@@ -221,10 +234,10 @@ export class RpsGame {
     return this.getSnapshot()
   }
 
-  /** Starts the next round (or retries the same round after a 'retry'). */
+  /** Starts the next round (after a 'retry' or a pause, too; the score stands). */
   nextRound(now = this.clock()): RpsSnapshot {
     if (this.phase === 'match_over') return this.startMatch(now)
-    this.retries = 0
+    this.waitingSince = null
     return this.beginRound(now)
   }
 
@@ -232,7 +245,7 @@ export class RpsGame {
     this.round += 1
     this.phase = 'countdown'
     this.phaseStartedAt = now
-    this.windowOpensAt = now + this.beatMs * 3
+    this.windowOpensAt = now + this.beatMs * 2
     this.windowEndsAt = this.handsSeen ? this.windowOpensAt + this.windowMs : Infinity
 
     // Fair play: PIP chooses and locks its sign BEFORE the capture window ever opens.
@@ -261,7 +274,16 @@ export class RpsGame {
    */
   observeHand(sign: HandSign, confidence: number, now = this.clock()): RpsSnapshot {
     this.tick(now)
-    if (this.phase !== 'window' || now < this.windowOpensAt + this.settleMs) return this.getSnapshot(now)
+    if (this.phase === 'paused') {
+      // A sign held up to the camera asks to go on: the keyboard may be out of reach.
+      const held = handSignToRps(sign)
+      if (held !== this.currentStreakSign) {
+        this.currentStreakSign = held
+        this.currentStreakSince = now
+      } else if (held && now - this.currentStreakSince >= this.holdMs) return this.nextRound(now)
+      return this.getSnapshot(now)
+    }
+    if (this.phase !== 'window' || this.chosenSign || now < this.windowOpensAt + this.settleMs) return this.getSnapshot(now)
 
     const rps = handSignToRps(sign)
     const safeConf = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0
@@ -272,6 +294,7 @@ export class RpsGame {
     }
 
     this.lastSeenSign = rps
+    this.waitingSince = now
     if (this.currentStreakSign === rps) {
       this.currentStreakLen += 1
     } else {
@@ -299,36 +322,48 @@ export class RpsGame {
     if ((this.phase === 'reveal' || this.phase === 'match_over') && now - this.phaseStartedAt < ECHO_MS) return this.getSnapshot(now)
     if (this.phase === 'idle' || this.phase === 'match_over') {
       this.startMatch(now)
-    } else if (this.phase === 'reveal') {
+    } else if (this.phase === 'reveal' || this.phase === 'paused') {
       this.beginRound(now)
     }
+    this.waitingSince = null
     // At this point phase is 'countdown' or 'window' and PIP's sign is already committed.
     if (this.phase === 'countdown') this.chosenSign = sign
-    else this.resolveWithPlayerSign(sign, now)
+    else if (!this.chosenSign) this.resolveWithPlayerSign(sign, now)
     return this.getSnapshot(now)
   }
 
   /** Advances phase timers deterministically based on `now`. */
   tick(now = this.clock()): RpsSnapshot {
     if (this.phase === 'countdown') {
-      if (this.chosenSign && now >= this.windowOpensAt) {
-        this.resolveWithPlayerSign(this.chosenSign, now)
-      } else if (now >= this.windowEndsAt) {
+      if (now >= this.windowOpensAt) {
         this.phase = 'window'
-        this.finishWindow(now)
-      } else if (now >= this.windowOpensAt) {
-        this.phase = 'window'
-      }
-    } else if (this.phase === 'window') {
-      if (now >= this.windowEndsAt) {
-        this.finishWindow(now)
+        if (!this.chosenSign) this.waitingSince ??= this.windowOpensAt
       }
     } else if (this.phase === 'reveal') {
-      if (this.isTimed() && now - this.phaseStartedAt >= this.revealMs) {
+      if (this.isTimed() && now - this.phaseStartedAt >= (this.outcome === 'retry' ? RETRY_REVEAL_MS : this.revealMs)) {
         this.beginRound(now)
       }
     }
+    if (this.phase === 'window') {
+      // Both hands are out on the last beat; a picked one is judged when the beat has sounded.
+      if (this.chosenSign) {
+        if (now >= this.beatsEndAt()) this.resolveWithPlayerSign(this.chosenSign, now)
+      } else if (now >= this.windowEndsAt) this.finishWindow(now)
+    }
+    if (this.waitingSince !== null && !this.chosenSign && now - this.waitingSince >= this.idleMs) this.pause(now)
     return this.getSnapshot(now)
+  }
+
+  /** Nobody is throwing: the round is called off, and the score waits with PIP. */
+  private pause(now: number): void {
+    this.phase = 'paused'
+    this.phaseStartedAt = now
+    this.waitingSince = null
+    this.committedPipSign = null
+    this.revealedPipSign = null
+    this.playerSign = null
+    this.outcome = null
+    this.resetWindowTallies()
   }
 
   private pickSteadiestSign(): RpsSign | null {
@@ -362,7 +397,6 @@ export class RpsGame {
       this.playerSign = null
       this.revealedPipSign = null
       this.outcome = 'retry'
-      this.retries += 1
       this.phase = 'reveal'
       this.phaseStartedAt = now
       this.resultSeq += 1
@@ -378,7 +412,7 @@ export class RpsGame {
     this.revealedPipSign = pip
     this.playerSign = player
     this.outcome = result
-    this.retries = 0
+    this.waitingSince = null
     this.resultSeq += 1
     this.learner.observeRound(player, result)
 
@@ -399,12 +433,12 @@ export class RpsGame {
   }
 
   /**
-   * Read-only view of the current game state. During countdown/window `pipSign` stays null
-   * (hidden until reveal), while `commitment.locked` confirms PIP has already committed.
+   * Read-only view of the current game state. `pipSign` stays null while PIP counts and shows from the last beat on.
+   * Where nobody throws with it (no camera, nothing picked yet) it waits for the press, which would else be a free answer.
    */
   getSnapshot(now = this.clock()): RpsSnapshot {
     let beat: RpsBeatIndex | null = null
-    if (this.phase === 'countdown') {
+    if (this.phase === 'countdown' || (this.phase === 'window' && now < this.beatsEndAt())) {
       const elapsed = Math.max(0, now - this.phaseStartedAt)
       const idx = Math.min(2, Math.floor(elapsed / this.beatMs))
       beat = idx as RpsBeatIndex
@@ -437,11 +471,13 @@ export class RpsGame {
       windowProgress,
       pipScore: this.pipScore,
       playerScore: this.playerScore,
-      pipSign: this.phase === 'reveal' || this.phase === 'match_over' ? this.revealedPipSign : null,
+      pipSign: this.phase === 'reveal' || this.phase === 'match_over'
+        ? this.revealedPipSign
+        : this.phase === 'window' && (this.handsSeen || this.chosenSign) ? this.committedPipSign : null,
       playerSign: this.playerSign,
       outcome: this.outcome,
       matchWinner: this.matchWinner,
-      chosenSign: this.phase === 'countdown' ? this.chosenSign : null,
+      chosenSign: this.phase === 'countdown' || this.phase === 'window' ? this.chosenSign : null,
       seenSign: this.phase === 'window' ? this.lastSeenSign : null,
       commitment,
       habit: this.lastHabit,

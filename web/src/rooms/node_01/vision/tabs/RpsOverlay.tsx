@@ -261,6 +261,15 @@ export function StudioHandsLayer() {
     }
   }, [rpsOpen, snap, triggerAnim])
 
+  // Paused: PIP has nothing more to say of the last round.
+  useEffect(() => {
+    if (snap.phase !== 'paused') return
+    setReaction(null)
+    setHabitLine(null)
+    setAnnouncement(langRef.current === 'vi' ? 'Trò chơi tạm dừng vì chưa thấy bạn ra tay.' : 'The game is paused: no hand was seen.')
+    triggerAnim('head_tilt')
+  }, [snap.phase, triggerAnim])
+
   // Stop any lingering match state when closing the game; dismiss friendly toast when opening it.
   useEffect(() => {
     if (rpsOpen) {
@@ -294,7 +303,7 @@ export function StudioHandsLayer() {
       syncSnap(game.tick())
       // Nothing more comes of time alone: a press or the camera goes on from here.
       if (!game.isTimed()) window.clearInterval(id)
-    }, 90)
+    }, 40)
     return () => window.clearInterval(id)
   }, [timedPhase, snap.phase, snap.round, cameraReady, syncSnap])
 
@@ -388,13 +397,13 @@ export function StudioHandsLayer() {
 
   // PIP counts: a hop and a note on each beat.
   useEffect(() => {
-    if (snap.phase !== 'countdown' || snap.beat === null) return
+    if (snap.beat === null) return
     // What it said of the last round makes way for the count, also where the next round began by itself.
     setReaction(null)
     setHabitLine(null)
     triggerAnim('bounce')
     playPipBeat(snap.beat)
-  }, [snap.phase, snap.round, snap.beat, triggerAnim])
+  }, [snap.round, snap.beat, triggerAnim])
 
   const { pose, timeSec } = useTransientPipPose(pipAnim, reducedMotion)
   const activeFace: Pip3DEmotionId =
@@ -421,12 +430,14 @@ export function StudioHandsLayer() {
     )
   }
 
-  const counting = snap.phase === 'countdown' && snap.beat !== null ? RPS_BEATS[lang][snap.beat] : null
+  const counting = snap.beat !== null ? RPS_BEATS[lang][snap.beat] : null
   const over = snap.phase === 'reveal' || snap.phase === 'match_over'
   // Large over the player's side: the count, then how the round went.
   const callText = counting
     ?? (snap.phase === 'window'
-      ? (vi ? 'Ra tay!' : 'Show!')
+      ? (cameraReady ? (vi ? 'Giữ yên tay…' : 'Hold still…') : (vi ? 'Ra tay!' : 'Show!'))
+      : snap.phase === 'paused'
+        ? (vi ? 'Tạm dừng' : 'Paused')
       : snap.phase === 'match_over'
         ? snap.matchWinner === 'player'
           ? (vi ? 'Bạn thắng!' : 'You won!')
@@ -442,7 +453,7 @@ export function StudioHandsLayer() {
                 : (vi ? 'Sẵn sàng chưa?' : 'Ready?'))
 
   const hintText = cameraReady
-    ? (vi ? 'Chờ PIP đếm xong rồi giơ tay và giữ yên một chút · hoặc bấm 1 2 3' : 'Wait for the count, then hold your sign still for a moment · or press 1 2 3')
+    ? (vi ? 'Ra tay đúng lúc PIP hô “Tì!” rồi giữ yên một chút · hoặc bấm 1 2 3' : 'Throw on PIP’s “Scissors!” and hold your sign still for a moment · or press 1 2 3')
     : live && telemetry.modelStatus === 'loading'
       ? (vi ? 'Đang tải nhận diện tay · chơi trước bằng nút hoặc phím 1 2 3' : 'Hand model loading · play with the buttons or keys 1 2 3 meanwhile')
       : (vi ? 'Bấm nút hoặc phím 1 2 3 để chơi' : 'Play with the buttons or keys 1 2 3')
@@ -450,8 +461,12 @@ export function StudioHandsLayer() {
   const playerSign = snap.seenSign ?? snap.chosenSign ?? (over ? snap.playerSign : null)
   const speech = counting
     ?? (snap.phase === 'window'
-      ? (vi ? 'Ra tay đi!' : 'Show me your hand!')
-      : reaction?.text ?? (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa? Tui đếm xong thì ra tay nha!' : 'Ready for a best-of-5 match? Throw when I finish counting!'))
+      ? (snap.pipSign
+          ? (vi ? `Tui ra ${RPS_SIGN_LABELS[snap.pipSign].vi} rồi nè, giữ yên tay nha!` : `I threw ${RPS_SIGN_LABELS[snap.pipSign].en}. Hold your hand still!`)
+          : (vi ? 'Ra tay đi!' : 'Show me your hand!'))
+      : snap.phase === 'paused'
+        ? (vi ? 'Không thấy bạn ra tay nên tui tạm dừng, tỉ số còn nguyên. Giơ tay lên hoặc bấm “Chơi tiếp” nha!' : 'I saw no hand, so I paused. The score stands. Hold up a hand or press “Resume”!')
+      : reaction?.text ?? (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa? Tui hô “Tì!” là hai đứa cùng ra tay nha!' : 'Ready for a best-of-5 match? We both throw on “Scissors!”'))
   const pipCommitted = snap.phase === 'countdown' || snap.phase === 'window'
   const cameraNote = live
     ? null
@@ -528,6 +543,12 @@ export function StudioHandsLayer() {
             <button type="button" className="rps-primary-btn" onClick={handleStartOrRematch}>
               <Play size={13} aria-hidden="true" />
               <span>{vi ? 'Bắt đầu' : 'Start round'}</span>
+            </button>
+          )}
+          {snap.phase === 'paused' && (
+            <button type="button" className="rps-primary-btn" onClick={handleNextRound}>
+              <Play size={13} aria-hidden="true" />
+              <span>{vi ? 'Chơi tiếp' : 'Resume'}</span>
             </button>
           )}
           {snap.phase === 'reveal' && (
