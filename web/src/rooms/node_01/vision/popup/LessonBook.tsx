@@ -88,6 +88,8 @@ export default function LessonBook({
   const [leaving, setLeaving] = useState(false)
   const focusFlowRef = useRef<number | null>(null)
   const appliedRequestRef = useRef<string | null>(null)
+  /** Where the reader went last: the page of its flow, which stays true when the pages are counted anew. */
+  const placeRef = useRef<{ flow: number; k: number } | null>(null)
   /** The lesson being read, for PIP reading along; and whether it has seen the book open yet. */
   const readingDayRef = useRef<number | null>(null)
   const greetedRef = useRef(false)
@@ -136,6 +138,14 @@ export default function LessonBook({
   }, [last, spread])
   const shown = startOf(at)
 
+  // Counted anew (its fonts came in, the window changed size), the book stays at the same place in the same lesson.
+  useEffect(() => {
+    const place = placeRef.current
+    if (!place) return
+    setTurn(null)
+    setAt((firstPage[place.flow] ?? 0) + Math.min(place.k, (counts[place.flow] ?? 1) - 1))
+  }, [firstPage, counts])
+
   // Jump once to the requested lesson (or contents) after page counts are measured, e.g. from 'pip read python 4'.
   useEffect(() => {
     if (!measured || initialDay === undefined) return
@@ -143,6 +153,7 @@ export default function LessonBook({
     if (appliedRequestRef.current === reqKey) return
     appliedRequestRef.current = reqKey
     if (initialDay === null) {
+      placeRef.current = { flow: 1, k: 0 }
       setTurn(null)
       setAt(startOf(firstPage[1] ?? 0))
       return
@@ -151,6 +162,7 @@ export default function LessonBook({
     if (idx === -1) return
     const targetFlow = idx + 2
     focusFlowRef.current = targetFlow
+    placeRef.current = { flow: targetFlow, k: 0 }
     setTurn(null)
     setAt(startOf(firstPage[targetFlow] ?? 0))
   }, [measured, book.id, initialDay, requestSeq, lessons, firstPage, startOf])
@@ -185,10 +197,12 @@ export default function LessonBook({
 
   const go = useCallback((page: number) => {
     const to = startOf(page)
-    if (to === shown || turn) return
+    if (turn) return
+    placeRef.current = pages[page] ?? null
+    if (to === shown) return
     if (still()) setAt(to)
     else setTurn({ from: shown, to, forward: to > shown })
-  }, [shown, startOf, turn])
+  }, [pages, shown, startOf, turn])
   const finishTurn = useCallback(() => {
     if (!turn) return
     setAt(turn.to)

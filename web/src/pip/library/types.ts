@@ -1,4 +1,4 @@
-export type BookId = 'ai20k' | 'python'
+export type BookId = 'ai20k' | 'python' | 'cv'
 
 export type PassageSectionKind = 'intro' | 'body' | 'pitfalls' | 'summary'
 

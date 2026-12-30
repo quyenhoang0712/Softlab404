@@ -31,7 +31,7 @@ export interface CommandCorrectionResult {
   answeredQuestion?: boolean
   /** Classifier output when the line was understood as a question, so the tutor can format the same answer as 'pip ask'. */
   intentPrediction?: IntentPrediction
-  /** Book search match when the line is answered from the two books on the shelf. */
+  /** Book search match when the line is answered from the books on the shelf. */
   bookResult?: LibrarySearchResult
   /** Set when classification was skipped only because the intent model is not loaded yet. */
   needsIntentModel?: boolean

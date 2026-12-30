@@ -189,6 +189,8 @@ export function splitLessonIntoPassages(book: ShelfBook, lesson: Lesson): BookPa
 
   const passages: BookPassage[] = []
   sections.forEach((sec, idx) => {
+    // A list of links, or of questions to test yourself with, explains nothing.
+    if (/^(?:doc them|muoi cau tu kiem)$/.test(foldVietnamese(sec.heading).trim())) return
     const proseParts: string[] = []
     const sentences: string[] = []
     const boldTerms: string[] = []

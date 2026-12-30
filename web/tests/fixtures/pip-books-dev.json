@@ -19,7 +19,7 @@
   {"q": "tf-idf với scikit-learn dùng sao", "style": "vi_acc", "category": "book", "expected": ["python:18"]},
   {"q": "train_test_split stratify để làm gì", "style": "vi_acc", "category": "book", "expected": ["python:18"]},
   {"q": "iou tính sao", "style": "vi_acc", "category": "book", "expected": ["ai20k:2"]},
-  {"q": "how to calculate intersection over union", "style": "en", "category": "book", "expected": ["ai20k:2"]},
+  {"q": "how to calculate intersection over union", "style": "en", "category": "book", "expected": ["ai20k:2", "cv:24"]},
   {"q": "nms la gi trong yolo", "style": "vi_plain", "category": "book", "expected": ["ai20k:2"]},
   {"q": "backbone neck head trong object detection", "style": "slang_half", "category": "book", "expected": ["ai20k:2"]},
   {"q": "map50 khác gì map50-95", "style": "vi_acc", "category": "book", "expected": ["ai20k:2"]},

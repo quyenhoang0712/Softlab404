@@ -1,5 +1,6 @@
 import { SHELF_BOOKS } from '../../../config/shelfBooks'
 import {
+  BOOK_IDS,
   BOOK_LESSON_NUMBERS,
   getBookMeta,
   hasLesson,
@@ -24,8 +25,8 @@ function listBooksLines(lang: 'en' | 'vi'): LineOut[] {
   const rows: LineOut[] = [
     say(
       lang,
-      'Trên kệ trong lab có hai cuốn sách nè (bạn chưa đọc bài nào):',
-      'There are two books on the lab shelf (no bookmark yet):',
+      `Trên kệ trong lab có ${SHELF_BOOKS.length} cuốn sách nè (bạn chưa đọc bài nào):`,
+      `There are ${SHELF_BOOKS.length} books on the lab shelf (no bookmark yet):`,
       'sand',
     ),
   ]
@@ -34,8 +35,8 @@ function listBooksLines(lang: 'en' | 'vi'): LineOut[] {
     const count = BOOK_LESSON_NUMBERS[id].length
     rows.push({
       text: vi
-        ? `  ${book.name.padEnd(7)} ${book.title.vi} (${count} ${book.unit.vi.toLowerCase()})  ·  pip read ${id} 1`
-        : `  ${book.name.padEnd(7)} ${book.title.en} (${count} ${book.unit.en.toLowerCase()}s)  ·  pip read ${id} 1`,
+        ? `  ${book.name.padEnd(15)} ${book.title.vi} (${count} ${book.unit.vi.toLowerCase()})  ·  pip read ${id} 1`
+        : `  ${book.name.padEnd(15)} ${book.title.en} (${count} ${book.unit.en.toLowerCase()}s)  ·  pip read ${id} 1`,
       tone: 'sage',
     })
   }
@@ -96,8 +97,8 @@ const read: PipCommandHandler = ({ args, lang, pip }) => {
     return [
       say(
         lang,
-        `Không thấy cuốn '${rest[0]}' trên kệ. Hiện có hai cuốn: 'ai20k' và 'python' (vd: pip read python 4).`,
-        `No book named '${rest[0]}' on the shelf. Try 'ai20k' or 'python' (e.g. pip read python 4).`,
+        `Không thấy cuốn '${rest[0]}' trên kệ. Hiện có: ${BOOK_IDS.join(', ')} (vd: pip read python 4).`,
+        `No book named '${rest[0]}' on the shelf. Try one of: ${BOOK_IDS.join(', ')} (e.g. pip read python 4).`,
         'error',
       ),
     ]
@@ -118,8 +119,8 @@ const read: PipCommandHandler = ({ args, lang, pip }) => {
     return [
       say(
         lang,
-        "cú pháp: 'pip read [ai20k|python] [số bài]' (vd: pip read python 4)",
-        "usage: 'pip read [ai20k|python] [lesson]' (e.g. pip read python 4)",
+        `cú pháp: 'pip read [${BOOK_IDS.join('|')}] [số bài]' (vd: pip read python 4)`,
+        `usage: 'pip read [${BOOK_IDS.join('|')}] [lesson]' (e.g. pip read python 4)`,
         'error',
       ),
     ]

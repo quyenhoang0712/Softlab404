@@ -32,6 +32,7 @@ export const APP_COMMANDS: readonly { title: Words; commands: readonly AppComman
     commands: [
       { run: 'read ai20k', label: { vi: 'Mở sách AI20K', en: 'Open the AI20K book' } },
       { run: 'read python', label: { vi: 'Mở sách Python', en: 'Open the Python book' } },
+      { run: 'read cv', label: { vi: 'Mở sách Computer Vision', en: 'Open the Computer Vision book' } },
       { run: 'focus 25', label: { vi: 'Ngồi học chung 25 phút', en: 'Study together for 25 minutes' } },
       { run: 'focus stop', label: { vi: 'Nghỉ học', en: 'Stop studying' } },
     ],

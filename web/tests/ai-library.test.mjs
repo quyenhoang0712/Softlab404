@@ -43,35 +43,41 @@ const setup = (lang = 'en') => {
 const boxOf = o => new T.Box3().setFromObject(o, true)
 const looking = (x, y) => new T.Raycaster(new T.Vector3(x, y, 5), new T.Vector3(0, 0, -1))
 
-test('two books are on the shelf, and every lesson of each is there, in order, with no question at its end', () => {
-  assert.deepEqual(SHELF_BOOKS.map(b => b.id), ['ai20k', 'python'])
-  for (const [id, count] of [['ai20k', 24], ['python', 26]]) {
+test('three books are on the shelf, and every lesson of each is there, in order, with no question at its end', () => {
+  assert.deepEqual(SHELF_BOOKS.map(b => b.id), ['ai20k', 'python', 'cv'])
+  for (const [id, count] of [['ai20k', 24], ['python', 26], ['cv', 50]]) {
     const folder = `src/content/${id}/`
     const lessons = lessonsOf(Object.fromEntries(readdirSync(folder).filter(f => f.endsWith('.md')).map(f => [folder + f, readFileSync(folder + f, 'utf8')])))
     assert.equal(lessons.length, count, id)
-    // The course had days without a lesson; the Python book has no gaps.
-    if (id === 'python') assert.deepEqual(lessons.map(l => l.day), lessons.map((_, i) => i + 1))
+    // The course had days without a lesson; the other books have no gaps.
+    if (id !== 'ai20k') assert.deepEqual(lessons.map(l => l.day), lessons.map((_, i) => i + 1))
     for (const { day, title, blocks } of lessons) {
       assert.ok(title, `${id} ${day} has a title`)
       const headings = blocks.filter(b => b.type === 'heading').map(b => JSON.stringify(b.text))
-      assert.ok(headings.at(-1).includes('Nhớ nhanh'), `${id} ${day} ends with what to remember`)
+      // The vision book puts its links after that.
+      const last = id === 'cv' ? headings.at(-2) : headings.at(-1)
+      assert.ok(last.includes('Nhớ nhanh'), `${id} ${day} ends with what to remember`)
+      if (id === 'cv') assert.ok(headings.at(-1).includes('Đọc thêm'), `${id} ${day} says where to read on`)
     }
   }
 })
 
-test('the case has one compartment, and both books stand on its one board, clear of each other', () => {
+test('the case has one compartment, and all the books stand on its one board, clear of each other', () => {
   const { library, books } = setup()
   const whole = boxOf(library.group)
   assert.equal(books.size, SHELF_BOOKS.length)
-  const [left, right] = SHELF_BOOKS.map(b => boxOf(books.get(b.id)))
-  for (const box of [left, right]) {
+  const boxes = SHELF_BOOKS.map(b => boxOf(books.get(b.id)))
+  for (const box of boxes) {
     assert.ok(box.min.x > whole.min.x + 0.017 && box.max.x < whole.max.x - 0.017)
     assert.ok(box.max.y < whole.max.y - 0.017)
   }
-  assert.ok(Math.abs(left.min.y - right.min.y) < 0.001)
-  assert.ok(right.min.x > left.max.x)
+  for (const [i, box] of boxes.entries()) {
+    if (!i) continue
+    assert.ok(Math.abs(boxes[0].min.y - box.min.y) < 0.001)
+    assert.ok(box.min.x > boxes[i - 1].max.x)
+  }
   // Nothing under them but the foot of the case: no second shelf.
-  assert.ok(left.min.y - whole.min.y < 0.1)
+  assert.ok(boxes[0].min.y - whole.min.y < 0.1)
   library.dispose()
 })
 

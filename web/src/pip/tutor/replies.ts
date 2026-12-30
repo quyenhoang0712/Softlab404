@@ -238,7 +238,7 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("Ơ, câu này làm ăng-ten tui rối. Hỏi ngắn hơn chút được không? 'pip help' cũng có gợi ý đó.", "Hm, that tangled my antenna. A shorter version maybe? 'pip help' has hints too."),
   ],
 
-  // Answers pulled straight from the two books on the shelf (EN notes plainly that the books are in Vietnamese).
+  // Answers pulled straight from the books on the shelf (EN notes plainly that the books are in Vietnamese).
   'book:found': [
     say('À, món này trong sách trên kệ có nè:', "Got it! The books on the shelf are in Vietnamese, so here's the passage as written:"),
     say('Đợi tui lật đúng trang cho bạn coi nha:', "Found the right page. The books are in Vietnamese, so here's the exact excerpt:"),

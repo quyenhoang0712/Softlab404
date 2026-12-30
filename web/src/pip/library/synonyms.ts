@@ -4,7 +4,7 @@ import type { LibraryQueryKind } from './types'
 export { foldVietnamese, hasDiacritics, normalizeExact } from './textFold'
 
 /**
- * Readable bidirectional VI <-> EN concept equivalents grounded in the two books on the shelf.
+ * Readable bidirectional VI <-> EN concept equivalents grounded in the books on the shelf.
  * Each entry is a group of equivalent phrases (folded); when a query contains one phrase,
  * the other phrases in the same group are added as discounted expansion terms.
  */
@@ -96,6 +96,18 @@ export const CONCEPT_SYNONYMS: readonly (readonly string[])[] = [
   ['augmentation', 'data augmentation', 'bien doi anh', 'copy-paste', 'test-time augmentation'],
   ['data centric', 'data-centric', 'coverage matrix', 'ma tran phu', 'hard negative', 'odd'],
   ['greedy matching', 'ghep tham lam', 'slice', 'lat du lieu', 'dot loi'],
+  // Computer Vision
+  ['optical flow', 'luong quang hoc'],
+  ['receptive field', 'vung nhin'],
+  ['bundle adjustment', 'chinh bo tia'],
+  ['super resolution', 'super-resolution', 'sieu phan giai'],
+  ['segment anything', 'phan doan theo goi y'],
+  ['monocular depth', 'depth from one image', 'doan do sau', 'do sau tu mot anh'],
+  ['self-supervised learning', 'self supervised', 'hoc tu giam sat', 'hoc khong can nhan'],
+  ['contrastive learning', 'hoc doi chieu', 'infonce'],
+  ['transfer learning', 'hoc chuyen giao', 'fine-tuning', 'tinh chinh'],
+  ['quantization', 'luong tu hoa'],
+  ['adversarial example', 'vi du doi khang'],
 ]
 
 /** Exact-diacritic Vietnamese stopwords so e.g. 'tối' (night) isn't swallowed by 'tôi' (I), or 'nay' (today) by 'này' (this). */

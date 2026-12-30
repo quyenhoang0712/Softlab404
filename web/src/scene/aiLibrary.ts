@@ -8,7 +8,7 @@ import { seeded, texture } from './artwork'
 // visitor asks for it and thrown away when it has gone back (useHeldObject). Metres, its front toward +z, its middle at 0.
 
 /** Outer width and depth, and the thickness of its boards. */
-const WIDTH = 0.446
+const WIDTH = 0.638
 const DEPTH = 0.158
 const BOARD = 0.017
 const FOOT = 0.03
@@ -23,8 +23,9 @@ const SHELF_Y = FOOT + PLINTH
 
 /** Thickness, height, depth and binding of each book, and where it stands. */
 const VOLUMES: Record<string, { t: number; h: number; d: number; leather: boolean; x: number; ribbon: string }> = {
-  ai20k: { t: 0.046, h: 0.25, d: 0.172, leather: false, x: -0.1, ribbon: '#a5352c' },
-  python: { t: 0.04, h: 0.238, d: 0.164, leather: true, x: 0.096, ribbon: '#d9a441' },
+  ai20k: { t: 0.046, h: 0.25, d: 0.172, leather: false, x: -0.198, ribbon: '#a5352c' },
+  python: { t: 0.04, h: 0.238, d: 0.164, leather: true, x: -0.002, ribbon: '#d9a441' },
+  cv: { t: 0.052, h: 0.258, d: 0.172, leather: false, x: 0.194, ribbon: '#c9b27a' },
 }
 /** How far each is turned from facing you, so that its spine shows too. */
 const TURNED = 0.36
@@ -271,6 +272,29 @@ function paintCode(ctx: CanvasRenderingContext2D, cx: number, w: number, h: numb
   })
 }
 
+/** An eye, found: the four corners of a detector's box around it. */
+function paintEye(ctx: CanvasRenderingContext2D, cx: number, w: number, h: number) {
+  const cy = h * 0.25, reach = w * 0.2, up = w * 0.15, corner = w * 0.06
+  ctx.lineWidth = w * 0.012
+  ctx.lineCap = ctx.lineJoin = 'round'
+  ctx.beginPath()
+  for (const x of [-1, 1]) for (const y of [-1, 1]) {
+    ctx.moveTo(cx + x * (reach - corner), cy + y * up)
+    ctx.lineTo(cx + x * reach, cy + y * up)
+    ctx.lineTo(cx + x * reach, cy + y * (up - corner))
+  }
+  ctx.moveTo(cx - w * 0.14, cy)
+  ctx.quadraticCurveTo(cx, cy - w * 0.155, cx + w * 0.14, cy)
+  ctx.quadraticCurveTo(cx, cy + w * 0.155, cx - w * 0.14, cy)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(cx, cy, w * 0.047, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(cx, cy, w * 0.019, 0, Math.PI * 2)
+  ctx.fill()
+}
+
 /** The front board: its cloth or leather, blocked in gold. */
 function paintFront(ctx: CanvasRenderingContext2D, w: number, h: number, book: ShelfBook, lang: Lang, leather: boolean, grain: CanvasImageSource) {
   laidCloth(ctx, w, h, book.color, grain, leather ? 128 : 64)
@@ -285,11 +309,15 @@ function paintFront(ctx: CanvasRenderingContext2D, w: number, h: number, book: S
   const cx = w * 0.55
   ctx.strokeStyle = ctx.fillStyle = GOLD
   if (book.id === 'python') paintCode(ctx, cx, w, h)
+  else if (book.id === 'cv') paintEye(ctx, cx, w, h)
   else paintNetwork(ctx, cx, w, h)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  fit(ctx, book.name, px => `700 ${px}px ${MONO}`, w * 0.2, w * 0.7)
-  ctx.fillText(book.name, cx, h * 0.55)
+  // A name of two words stands on two lines, as large as the longer one allows.
+  const lines = book.name.split(' ')
+  const longest = lines.reduce((a, b) => (b.length > a.length ? b : a))
+  const px = fit(ctx, longest, size => `700 ${size}px ${MONO}`, w * 0.2, w * 0.7)
+  lines.forEach((line, i) => ctx.fillText(line, cx, h * 0.55 + (i - (lines.length - 1)) * px * 1.05))
   ctx.fillRect(cx - w * 0.08, h * 0.625, w * 0.16, Math.max(2, h * 0.003))
   fit(ctx, book.title[lang], px => `500 ${px}px ${SANS}`, w * 0.072, w * 0.72)
   ctx.fillText(book.title[lang], cx, h * 0.68)

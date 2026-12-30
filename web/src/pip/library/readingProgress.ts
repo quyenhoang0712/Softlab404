@@ -35,6 +35,7 @@ function emptySnapshot(): ReadingProgressSnapshot {
     books: {
       ai20k: emptyBookState(),
       python: emptyBookState(),
+      cv: emptyBookState(),
     },
   }
 }
@@ -83,6 +84,7 @@ export function parseReadingProgress(raw: unknown): ReadingProgressSnapshot {
   const books: Record<BookId, BookReadingState> = {
     ai20k: sanitizeBookState(booksSource.ai20k),
     python: sanitizeBookState(booksSource.python),
+    cv: sanitizeBookState(booksSource.cv),
   }
 
   let lastBook: BookId | null =

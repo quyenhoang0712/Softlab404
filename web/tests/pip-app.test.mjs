@@ -30,7 +30,7 @@ const app = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[
 
 // The books come in through Vite; here, straight from disk.
 const files = {}
-for (const book of ['ai20k', 'python']) {
+for (const book of ['ai20k', 'python', 'cv']) {
   for (const file of fs.readdirSync(`src/content/${book}`).filter(f => f.endsWith('.md'))) {
     files[`/src/content/${book}/${file}`] = fs.readFileSync(`src/content/${book}/${file}`, 'utf8')
   }
@@ -77,7 +77,7 @@ test('a message is a command only when it is one; talk to PIP by name stays talk
 test('PIP answers in its box, not through the Terminal’s PIP, and a book it proposes becomes a button', async () => {
   const pip = fakePip()
   const rag = await app.askPip('RAG là gì?', 'vi', () => pip)
-  assert.match(rag.command, /^pip read (ai20k|python) \d+$/)
+  assert.match(rag.command, /^pip read (ai20k|python|cv) \d+$/)
   assert.ok(rag.text.length > 40 && !rag.text.includes(rag.command), rag.text)
   assert.ok(!pip.calls.some(([name]) => ['playAnimation', 'proposeSuggestion', 'moveToAndSpeak'].includes(name)))
   assert.deepEqual(pip.calls.filter(([n]) => n === 'record' || n === 'observe').map(c => c[1]), ['pip ask RAG là gì?', 'pip ask RAG là gì?'])

@@ -43,7 +43,7 @@ const mod = await import(
 
 function loadAllBookFiles() {
   const files = {}
-  for (const bookId of ['ai20k', 'python']) {
+  for (const bookId of ['ai20k', 'python', 'cv']) {
     const dir = path.resolve(process.cwd(), 'src/content', bookId)
     for (const file of fs.readdirSync(dir).sort()) {
       if (!file.endsWith('.md')) continue
@@ -98,7 +98,7 @@ function makeMockPip() {
 }
 
 test('bookCatalog lesson numbers match all Markdown files on disk', () => {
-  for (const bookId of ['ai20k', 'python']) {
+  for (const bookId of ['ai20k', 'python', 'cv']) {
     const dir = path.resolve(process.cwd(), 'src/content', bookId)
     const files = Object.fromEntries(
       fs.readdirSync(dir)
@@ -115,6 +115,7 @@ test('bookCatalog lesson numbers match all Markdown files on disk', () => {
   assert.deepEqual(mod.nearestLessons('ai20k', 15), [14, 16])
   assert.deepEqual(mod.nearestLessons('ai20k', 25), [24, 27])
   assert.deepEqual(mod.nearestLessons('python', 99), [26])
+  assert.deepEqual(mod.nearestLessons('cv', 99), [50])
 })
 
 test('passages split at ## headings, omit fenced code from prose, keep code identifiers searchable, and avoid string literals', () => {
@@ -193,12 +194,12 @@ test('dev set (>= 150 questions, >= 50 non-book): >= 90% right lesson first, >= 
 
   for (const item of bookQs) {
     const res = tutor.ask(item.q, 'vi')
-    const match = res.suggestedCommand?.match(/^pip read (ai20k|python) (\d+)$/)
+    const match = res.suggestedCommand?.match(/^pip read (ai20k|python|cv) (\d+)$/)
     const got = match ? `${match[1]}:${match[2]}` : null
     if (got && item.expected.includes(got)) routedTop1++
 
     const bare = mod.analyzeAndCorrectCommand(item.q)
-    const bMatch = bare.suggestedCommand?.match(/^pip read (ai20k|python) (\d+)$/)
+    const bMatch = bare.suggestedCommand?.match(/^pip read (ai20k|python|cv) (\d+)$/)
     const bGot = bMatch ? `${bMatch[1]}:${bMatch[2]}` : null
     if (bGot && item.expected.includes(bGot)) bareTop1++
   }
@@ -225,6 +226,16 @@ test('dev set (>= 150 questions, >= 50 non-book): >= 90% right lesson first, >= 
   assert.ok(bareTop1Rate >= 0.9, `bare prompt top-1 ${(bareTop1Rate * 100).toFixed(1)}% < 90%`)
   assert.ok(routedWrongRate <= 0.05, `pip ask wrongly answered ${(routedWrongRate * 100).toFixed(1)}% > 5%`)
   assert.ok(bareWrongRate <= 0.05, `bare prompt wrongly answered ${(bareWrongRate * 100).toFixed(1)}% > 5%`)
+})
+
+test('the Computer Vision book answers its own questions: >= 85% right lesson first, and no wrong lesson for the rest', () => {
+  const rows = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'tests/fixtures/pip-books-vision.json'), 'utf8'))
+  assert.ok(rows.length >= 50)
+  const lessonOf = hit => hit && `${hit.passage.bookId}:${hit.passage.day}`
+  const answers = rows.map(row => ({ ...row, got: lessonOf(runtime.search(row.q).hit) }))
+  const right = answers.filter(row => row.expected.includes(row.got))
+  assert.ok(right.length / rows.length >= 0.85, `${right.length} of ${rows.length}`)
+  assert.deepEqual(answers.filter(row => row.got && !row.expected.includes(row.got)).map(row => row.q), [])
 })
 
 test('PIP Terminal book answers follow voice, verbatim excerpt, plain source, English notice, and non-repeating openings', () => {
@@ -277,9 +288,9 @@ test('pip read (and aliases interact read / doc / đọc), bookChannel TTL, and 
   assert.equal(mod.resolvePipPath(['đọc'])?.command.action, 'read')
   assert.equal(mod.resolvePipPath(['interact', 'read'])?.command.action, 'read')
 
-  // Bare 'pip read' with no bookmark lists both books and queues nothing.
+  // Bare 'pip read' with no bookmark lists every book and queues nothing.
   const emptyList = mod.executePipCommand(['read'], 'vi', pip).map(l => l.text).join('\n')
-  assert.ok(emptyList.includes('AI20K') && emptyList.includes('Python'))
+  assert.ok(['AI20K', 'Python', 'Computer Vision'].every(name => emptyList.includes(name)))
   assert.equal(mod.peekPendingBookRequest(), null)
 
   // Missing lesson suggests nearest existing lessons (AI20K has gap at 15).

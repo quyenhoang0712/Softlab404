@@ -31,6 +31,14 @@ export const SHELF_BOOKS: readonly ShelfBook[] = [
     about: { en: 'lessons, from the first line of code to an AI assistant that runs.', vi: 'bài, từ dòng code đầu tiên tới một trợ lý AI chạy được.' },
     color: '#355069',
   },
+  {
+    id: 'cv',
+    name: 'Computer Vision',
+    title: { en: 'From pixels to 3D', vi: 'Từ pixel tới 3D' },
+    unit: { en: 'Lesson', vi: 'Bài' },
+    about: { en: 'lessons on how machines see: from one pixel, through deep networks, to 3D and pictures made up.', vi: 'bài về cách máy nhìn: từ một pixel, qua mạng học sâu, tới 3D và máy tự vẽ ảnh.' },
+    color: '#6b2f3a',
+  },
 ]
 
 export const shelfBook = (id: string) => SHELF_BOOKS.find(book => book.id === id)

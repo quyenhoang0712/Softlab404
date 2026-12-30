@@ -55,7 +55,7 @@ export const commands = [
   entry('interact', 'interact play', 'play', 'Phát hoạt ảnh hoặc nhập list', 'Play an animation or enter list', ['list', ...PIP_ANIMATION_IDS]),
   entry('interact', 'interact focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
   entry('interact', 'interact game', 'game', 'Chơi oẳn tù tì với PIP trong lab', 'Play rock-paper-scissors with PIP in the lab'),
-  entry('interact', 'interact read', 'read', 'Mở sách trên kệ để đọc (ai20k, python)', 'Open a book from the shelf (ai20k, python)', BOOK_IDS),
+  entry('interact', 'interact read', 'read', 'Mở sách trên kệ để đọc (ai20k, python, cv)', 'Open a book from the shelf (ai20k, python, cv)', BOOK_IDS),
   entry('interact', 'interact sleep', 'sleep', 'Cho PIP ngủ', 'Put PIP to sleep'),
   entry('interact', 'interact wake', 'wake', 'Đánh thức PIP', 'Wake PIP'),
   entry('settings', 'settings mute', 'mute', 'Tắt lời thoại','Mute dialogue'),
@@ -130,9 +130,9 @@ export function autocompletePipCommand(raw: string) {
       match = pipCompletions.find(cmd => cmd === normalized) ?? pipCompletions.find(cmd => cmd.startsWith(normalized))
     }
     // Complete valid lesson numbers after 'pip [interact] read|doc|đọc <book> [num]'.
-    const readPrefix = prefix.match(/^((?:interact )?(?:read|doc|đọc) )(ai20k|python) (\d*)$/)
+    const readPrefix = prefix.match(/^((?:interact )?(?:read|doc|đọc) )(ai20k|python|cv) (\d*)$/)
     if (readPrefix) {
-      const bookId = readPrefix[2] as 'ai20k' | 'python'
+      const bookId = readPrefix[2] as (typeof BOOK_IDS)[number]
       const numPrefix = readPrefix[3]
       const foundDay = BOOK_LESSON_NUMBERS[bookId].map(String).find(n => n.startsWith(numPrefix))
       if (foundDay) match = `${readPrefix[1]}${bookId} ${foundDay}`

@@ -9,7 +9,7 @@ export const DIARY_DAYS_KEPT = 30
 const MAX_LESSONS = 12
 const MAX_COUNT = 999
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
-const LESSON = /^(ai20k|python):\d{1,3}$/
+const LESSON = /^(ai20k|python|cv):\d{1,3}$/
 const FEELINGS: ReadonlySet<string> = new Set<Pip3DEmotionId>(['happy', 'sad', 'sulky', 'excited', 'shy', 'sleepy'])
 
 /** What a day keeps count of. */

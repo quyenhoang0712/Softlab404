@@ -11,9 +11,10 @@ export const BOOK_LESSON_NUMBERS: Readonly<Record<BookId, readonly number[]>> = 
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
     14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
   ],
+  cv: Array.from({ length: 50 }, (_, i) => i + 1),
 }
 
-export const BOOK_IDS: readonly BookId[] = ['ai20k', 'python']
+export const BOOK_IDS: readonly BookId[] = ['ai20k', 'python', 'cv']
 
 const BOOK_ALIASES: Readonly<Record<string, BookId>> = {
   ai20k: 'ai20k',
@@ -22,10 +23,13 @@ const BOOK_ALIASES: Readonly<Record<string, BookId>> = {
   'ai-20k': 'ai20k',
   python: 'python',
   py: 'python',
+  cv: 'cv',
+  vision: 'cv',
+  'computer-vision': 'cv',
 }
 
 export function isBookId(id: string): id is BookId {
-  return id === 'ai20k' || id === 'python'
+  return (BOOK_IDS as readonly string[]).includes(id)
 }
 
 export function resolveBookId(raw: string | undefined): BookId | null {

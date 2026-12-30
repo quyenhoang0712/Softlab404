@@ -284,6 +284,15 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   expect(problems.console).toEqual([])
 })
 
+test('pip read opens the book at the lesson asked for, and a window of another size keeps it there', async ({ page }) => {
+  await openTerminal(page)
+  await run(page, 'pip read cv 40')
+  const title = page.locator('.book-page:not(.is-copy) .book-lesson h2:not([aria-hidden])')
+  await expect(title.filter({ hasText: 'Cứu ảnh' }).first()).toBeInViewport({ timeout: 30_000 })
+  await page.setViewportSize({ width: 1180, height: 760 })
+  await expect(title.filter({ hasText: 'Cứu ảnh' }).first()).toBeInViewport()
+})
+
 test('what comes out of the room turns under the hand, and the car and the arm come apart', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)
@@ -455,17 +464,17 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(notebook.getByLabel('Solder the servo board')).toBeChecked()
   await page.keyboard.press('Escape')
 
-  // The bookcase comes out of the room and stands still, its name under it with a way back; two books are on it.
+  // The bookcase comes out of the room and stands still, its name under it with a way back; three books are on it.
   await press(page, 'Bookshelf')
   const bookshelf = page.getByRole('region', { name: 'Bookshelf', exact: true })
   await expect(page.locator('.lab.view-focused')).toBeVisible()
   await expect(dialogs).toHaveCount(0)
-  await expect(bookshelf.getByRole('button', { name: /^Open / })).toHaveCount(2)
+  await expect(bookshelf.getByRole('button', { name: /^Open / })).toHaveCount(3)
   // AI20K, on the left, pressed on the shelf itself: found with the pointer, which names it.
   const canvas = page.locator('.scene-viewport canvas:not(.room-behind)')
   await expect(async () => {
     const { x, y, width, height } = (await canvas.boundingBox())!
-    await page.mouse.move(x + width * 0.4, y + height * 0.5)
+    await page.mouse.move(x + width * 0.28, y + height * 0.5)
     await expect(bookshelf.getByText('AI20K · AI, day by day', { exact: true })).toBeVisible({ timeout: 1500 })
     await page.mouse.down()
     await page.mouse.up()

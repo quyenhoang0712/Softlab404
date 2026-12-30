@@ -89,7 +89,7 @@ const END: Record<Pip3DEmotionId, readonly Say[]> = {
   sulky: [['Viết xong rồi mà vẫn còn hơi quạu. Hứ.', 'Done writing and still a bit grumpy. Hmph.'], ['Tui gấp sổ hơi mạnh tay. Có lý do hết đó.', 'I shut the book rather hard. I have my reasons.']],
 }
 
-const BOOKS = { ai20k: ['AI20K ngày ', 'AI20K day '], python: ['Python bài ', 'Python lesson '] } as const
+const BOOKS = { ai20k: ['AI20K ngày ', 'AI20K day '], python: ['Python bài ', 'Python lesson '], cv: ['Computer Vision bài ', 'Computer Vision lesson '] } as const
 
 /** 'Python bài 4, 5 và AI20K ngày 2'. */
 function lessonNames(lessons: readonly string[], vi: boolean): string {

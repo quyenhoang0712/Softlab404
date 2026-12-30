@@ -31,8 +31,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'bookshelf',
     covers: ['bookshelf', 'porsche-911'],
-    vi: 'Kệ sách có AI20K với cuốn dạy Python. Con Porsche trên kệ cũng bấm được.',
-    en: 'The bookshelf holds AI20K and a book on Python. The Porsche on it clicks too.',
+    vi: 'Kệ có AI20K, Python với Computer Vision. Con Porsche trên đó cũng bấm được.',
+    en: 'The shelf holds AI20K, Python and Computer Vision. The Porsche on it clicks too.',
   },
   {
     focus: 'compute_node',
@@ -108,7 +108,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Bàn này có ngăn kéo mở được đó, bấm thử coi có gì.', en: 'This desk has a drawer that opens. Click to peek inside.' },
   { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Sổ tay trên bàn: bấm vô ghi việc cần làm nha.', en: 'The notebook on the desk: click to jot down your tasks.' },
   { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Đèn bàn kìa: bấm là chỉnh sáng tối được.', en: 'The desk lamp: click to set it.' },
-  { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ sách này có AI20K với cuốn dạy Python, bấm vô đọc nha.', en: 'This bookshelf holds AI20K and a book on Python. Click to read.' },
+  { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ sách này có AI20K, Python với Computer Vision, bấm vô đọc nha.', en: 'This bookshelf holds AI20K, Python and Computer Vision. Click to read.' },
   { id: 'turntable', near: ['bookcase'], vi: 'Mâm đĩa than nè, bấm vô lấy ra coi đĩa quay.', en: 'The turntable: click to pick it up and watch it spin.' },
   { id: 'electric-guitar', near: ['bookcase', 'aisle-north'], vi: 'Đàn guitar của tui đó, ngầu hông? Bấm vô nghe thử một phát!', en: 'My guitar. Cool, huh? Click it and hear it sing!' },
   { id: 'porsche-911', near: ['bookcase'], vi: 'Con Porsche trên kệ kìa, bấm vô lấy ra xoay coi.', en: 'The Porsche on the shelf: click to pick it up and turn it.' },

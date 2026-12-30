@@ -125,8 +125,8 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 90,
     name: { en: 'Bookshelf', vi: 'Kệ sách' },
     description: {
-      en: 'Two books: AI20K, and Python for AI engineers',
-      vi: 'Hai cuốn sách: AI20K và Python cho AI Engineer',
+      en: 'Three books: AI20K, Python for AI engineers, and Computer Vision',
+      vi: 'Ba cuốn sách: AI20K, Python cho AI Engineer và Computer Vision',
     },
     tooltip: { en: 'Open Bookshelf', vi: 'Mở Kệ sách' },
   },

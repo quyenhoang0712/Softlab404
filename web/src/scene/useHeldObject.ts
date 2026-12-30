@@ -332,6 +332,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     let area = freeArea(size, insets, covered)
     const library = libraryRef.current
     if (library) {
+      // As wide as three books, it leaves the button that closes it a place at the side.
+      area = { ...area, left: area.left + area.width * 0.07, width: area.width * 0.86 }
       const { near, out: taken, open, aside } = shelfRef.current
       if (aside) {
         const { left, top } = canvas.getBoundingClientRect()

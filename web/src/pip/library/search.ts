@@ -19,7 +19,7 @@ import type { BookPassage, LibraryQueryKind, LibrarySearchHit, LibrarySearchResu
  * Calibrated on the 181-question dev set (121 book + 60 out-of-domain/command/small-talk)
  * so real book questions sit cleanly above it while passing body-only mentions stay below it.
  */
-export const LIBRARY_CONFIDENCE_THRESHOLD = 0.5
+export const LIBRARY_CONFIDENCE_THRESHOLD = 0.51
 
 /** Maximum character budget for the verbatim prose excerpt shown in Terminal. */
 export const MAX_EXCERPT_CHARS = 320
@@ -305,7 +305,8 @@ export class BookLibraryIndex {
   }
 
   private buildQueryTerms(rawQuery: string): { terms: QueryTerm[]; originalConceptCount: number; hasConceptTerms: boolean; queryUsesDiacritics: boolean } {
-    const exactNorm = normalizeExact(rawQuery)
+    // "X hoạt động sao" asks about X; the verb names no concept.
+    const exactNorm = normalizeExact(rawQuery).replace(/hoạt động|hoat dong/g, ' ')
     const foldedFull = foldVietnamese(exactNorm)
     const queryUsesDiacritics = hasDiacritics(exactNorm)
     const seqWords = exactNorm.match(/[\p{L}\p{N}_-]+/gu) ?? []
