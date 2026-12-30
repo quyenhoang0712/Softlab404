@@ -14,7 +14,7 @@ import type { FallenItem } from '../../../scene/useLabMischief'
 import type { GlbProgress } from '../../../scene/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../../transition/types'
 import { getRoom } from '../../registry'
-import { INTERACTIVE_REGISTRY, LOOK_AT, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
 import { PipBattery } from './PipBattery'
 import { FixBoxes } from './FixBoxes'
 import { usePinchZoom } from './usePinchZoom'
@@ -22,7 +22,8 @@ import { usePipRoomTour } from './usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './WorkspaceModal'
 import { isStudying } from '../../../pip/studySession'
-import { openWishedGame } from '../../../pip/hands/bridge'
+import { openWishedGame, requestHandsGame, watchHandsMoment } from '../../../pip/hands/bridge'
+import { gameInviter, macbookInviter } from '../../../pip/invite'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { playPipEmotionSound } from './pipVoice'
@@ -177,7 +178,7 @@ function VisionRoomShell({
   // While the pointer is on PIP, its label rides on PIP's head (canvas pixels) instead of the pointer.
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
-  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId | Pip3DEmotionId; lines: string[]; action?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
+  const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId | Pip3DEmotionId; lines: string[]; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
@@ -195,8 +196,6 @@ function VisionRoomShell({
   const idleBudgetRef = useRef(new PipIdleBudget(IDLE_AFTER_MS))
   const lastScrollAtRef = useRef(0)
   const lastKeyAtRef = useRef(0)
-  const recentErrorsRef = useRef(0)
-  const cmdStreakRef = useRef(0)
   const recentRoomClicksRef = useRef<{ id: InteractiveId; at: number }[]>([])
   const greetedRoomRef = useRef(false)
   const prevMusicPlayingRef = useRef(false)
@@ -403,7 +402,7 @@ function VisionRoomShell({
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
 
-  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; focus?: InteractiveId }) => {
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction; focus?: InteractiveId }) => {
     // Drop lines while the tour owns the bubble or the room is out of view; held lines wait in heldLineRef.
     if (!speakGateRef.current || tourActiveRef.current || !pipMayTalk(getPipPresence())) return false
     const now = Date.now()
@@ -415,7 +414,7 @@ function VisionRoomShell({
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
     const mood = seq.tone ? seq.mood : faceWhileSaying(seq.mood, getPipMood().feelings)
-    setPipSpeech({ id: pipSpeechIdRef.current, mood, lines, action: opts?.action, focus: opts?.focus })
+    setPipSpeech({ id: pipSpeechIdRef.current, mood, lines, action: opts?.action, secondary: opts?.secondary, focus: opts?.focus })
     return true
   }, [])
 
@@ -641,34 +640,16 @@ function VisionRoomShell({
     const now = Date.now()
     const seq = pipDialogueRef.current.speakSpontaneous(state.feelings, lang, {
       nowMs: now,
-      recentErrors: recentErrorsRef.current,
       allowChain: true,
     })
     emitPipSequence(seq, { minGapMs: ROOM_MOOD_SPEECH_GAP_MS })
   }), [lang, canPipSpeakFreely, emitPipSequence])
 
-  // Situational 3D comments from Core Event Bus (workspace visits, camera, lighting, terminal streaks/errors)
+  // Situational 3D comments from Core Event Bus (workspace visits, camera, lighting)
   useEffect(() => softlabCore.readOnlyEvents.onAny(event => {
     const dlg = pipDialogueRef.current
     if (!dlg) return
     const now = event.timestamp
-    if (event.type === 'terminal.command.executed') {
-      const p = event.payload as CoreEventMap['terminal.command.executed']
-      if (p.ok) {
-        recentErrorsRef.current = 0
-        cmdStreakRef.current += 1
-        if (cmdStreakRef.current >= 3 && canPipSpeakFreely()) {
-          emitPipSequence(dlg.speakSituation('cmd_streak', lang, { nowMs: now, allowChain: true }), { minGapMs: 16_000 })
-        }
-      } else {
-        cmdStreakRef.current = 0
-        recentErrorsRef.current += 1
-        if (canPipSpeakFreely()) {
-          emitPipSequence(dlg.speakSituation('cmd_error', lang, { nowMs: now, recentErrors: recentErrorsRef.current }), { minGapMs: 12_000 })
-        }
-      }
-      return
-    }
     if (event.type === 'room.workspace.closed') {
       const p = event.payload as CoreEventMap['room.workspace.closed']
       dlg.rememberEvent({
@@ -697,7 +678,7 @@ function VisionRoomShell({
           const upbeat = !feelings || isPositiveTone(toneFor(feelings).tone)
           if (turnedOff && !upbeat) return
           const seq = turnedOff
-            ? dlg.speakTease('lights_off', lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+            ? dlg.speakTease('lights_off', lang, { nowMs: now })
             : dlg.speakSituation('lighting_change', lang, { nowMs: now })
           emitPipSequence(seq, { minGapMs: 11_000 })
         }
@@ -782,6 +763,58 @@ function VisionRoomShell({
     }
   }, [ready, visible, failed, speechClear, lang, canPipSpeakFreely, emitPipSequence])
 
+  // PIP asks the visitor into its MacBook and to a game of rock-paper-scissors, in a quiet moment.
+  useEffect(() => watchHandsMoment(moment => {
+    if (moment.kind === 'match_played') gameInviter.finished(Date.now(), moment.winner)
+  }), [])
+  useEffect(() => { if (vision.rpsOpen) gameInviter.opened(Date.now()) }, [vision.rpsOpen])
+  useEffect(() => { if (vision.openedObject && OBJECT_PANELS[vision.openedObject] === 'pip') macbookInviter.done() }, [vision.openedObject])
+  useEffect(() => {
+    if (!ready || !visible || failed) return
+    const vi = lang === 'vi'
+    const invitations = [
+      {
+        id: 'macbook_invite', inviter: macbookInviter, focus: 'macbook' as InteractiveId | undefined,
+        possible: () => isShownRef.current('macbook'),
+        label: vi ? 'Mở MacBook' : 'Open the MacBook', accept: () => openFromPip('macbook'),
+      },
+      {
+        id: 'game_invite', inviter: gameInviter, focus: undefined,
+        possible: () => toolAvailable(controlsRef.current, 'vision_workspace'),
+        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); requestHandsGame() },
+      },
+    ]
+    for (const { inviter } of invitations) inviter.arrive(Date.now())
+    const timer = window.setInterval(() => {
+      const now = Date.now()
+      const invitation = invitations.find(({ inviter, possible }) => inviter.due(now) && possible())
+      if (!invitation || !canPipSpeakFreely() || pipSpeechActiveRef.current || now - lastPipSpokeAtRef.current < 10_000) return
+      const { id, inviter, focus, label, accept } = invitation
+      const feelings = getPipMood().feelings
+      const face = feelings ? faceForTone(toneFor(feelings).tone, feelings) : 'excited'
+      const said = emitPipSequence(
+        { lineId: id, mood: face, style: 'tease', lines: [inviter.line(lang, feelings)] },
+        {
+          urgent: true,
+          focus,
+          action: { label, onClick: accept },
+          secondary: {
+            label: vi ? 'Để sau' : 'Later',
+            onClick: () => {
+              setPipSpeech(null)
+              inviter.later(Date.now())
+            },
+          },
+        },
+      )
+      if (!said) return
+      inviter.asked(now)
+      playPipEmotionSound(face)
+      requestMove('wiggle')
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
+
   // Gentle idle / late-night check when user sits still in the 3D room
   useEffect(() => {
     if (!ready || !visible || failed) return
@@ -815,7 +848,7 @@ function VisionRoomShell({
       }
       const seq = late && isPositiveTone(tone)
         ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now })
-        : pipDialogueRef.current.speakSpontaneous(feelings, lang, { nowMs: now, recentErrors: recentErrorsRef.current })
+        : pipDialogueRef.current.speakSpontaneous(feelings, lang, { nowMs: now })
       emitPipSequence(seq, { minGapMs: ROOM_IDLE_SPEECH_GAP_MS })
     }, 20_000)
     return () => window.clearInterval(id)
@@ -861,7 +894,6 @@ function VisionRoomShell({
       const linesBySpot = {
         shelf: vi ? 'Tui núp sau kệ sách đây, ló đầu nhìn trộm bạn chút thôi!' : 'Hiding behind the shelf—just peeking my head out!',
         chair: vi ? 'Trốn sau cái ghế xoay nè, đố bạn tìm thấy tui!' : 'Ducked behind the chair—bet you can’t spot me!',
-        curtain: vi ? 'Núp sát rèm cửa sổ cho kín, chỉ ló mắt coi bạn làm gì thôi!' : 'Tucked behind the blind—just peeking out to watch!',
         plant: vi ? 'Trốn sau chậu cây lưỡi hổ rồi, tui tàng hình luôn nha!' : 'Hiding behind the snake plant—totally invisible now!',
       } as const
       emitPipSequence(
@@ -1033,13 +1065,13 @@ function VisionRoomShell({
       if (sameCount >= 3) {
         recentRoomClicksRef.current = []
         emitPipSequence(
-          pipDialogueRef.current.speakTease('rapid_toggling', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          pipDialogueRef.current.speakTease('rapid_toggling', lang, { nowMs: clickNow }),
           { minGapMs: 10_000 },
         )
       } else if (uniqueCount >= 4 || recent.length >= 5) {
         recentRoomClicksRef.current = []
         emitPipSequence(
-          pipDialogueRef.current.speakTease('random_clicking', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+          pipDialogueRef.current.speakTease('random_clicking', lang, { nowMs: clickNow }),
           { minGapMs: 10_000 },
         )
       }
@@ -1048,7 +1080,7 @@ function VisionRoomShell({
     const reaction = sceneReact.current?.(id) ?? null
     if (reaction?.kind === 'blind' && reaction.closure >= 0.9 && pipDialogueRef.current && canPipSpeakFreely() && clickUpbeat) {
       emitPipSequence(
-        pipDialogueRef.current.speakTease('lights_off', lang, { nowMs: clickNow, recentErrors: recentErrorsRef.current }),
+        pipDialogueRef.current.speakTease('lights_off', lang, { nowMs: clickNow }),
         { minGapMs: 10_000 },
       )
     }
@@ -1402,7 +1434,7 @@ function VisionRoomShell({
             <Pip3DBubble
               {...(tour.bubble
                 ? { ...tour.bubble, sticky: true }
-                : { mood: pipSpeech!.mood, lines: pipSpeech!.lines, sequenceId: pipSpeech!.id, action: pipSpeech!.action })}
+                : { mood: pipSpeech!.mood, lines: pipSpeech!.lines, sequenceId: pipSpeech!.id, action: pipSpeech!.action, secondary: pipSpeech!.secondary })}
               key={tour.bubble ? 'tour' : 'speech'}
               battery={showPipBattery ? <PipBattery battery={pipBattery} lang={lang} /> : undefined}
               pos={pipBubblePos}

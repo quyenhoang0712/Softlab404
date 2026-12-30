@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowUp, Volume2, VolumeX } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { ArrowUp, ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '../../../../pip'
 import { PIP_MOVE_CATALOG } from '../../../../pip/commands/handlers/companion'
 import { loadBookLibrary } from '../../../../pip/library/libraryLoader'
@@ -15,6 +15,7 @@ import { playPipEmotionSound } from '../pipVoice'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
 import { useVision } from '../VisionContext'
 import { APP_COMMANDS, askPip, commandLabel, readMessage, STARTERS, type PipReply } from './pipChat'
+import { useRoomy } from './roomy'
 
 const MESSAGE_MAX = 300
 
@@ -23,8 +24,11 @@ const feltFace = (): Pip3DEmotionId => {
   return mood.emotion3d?.emotion ?? mood.feelings?.top ?? 'happy'
 }
 
-/** PIP's own app on the MacBook: its commands on one side; on the other PIP itself, to talk to. */
-export function PipApp() {
+/**
+ * PIP's own app on the MacBook: PIP large in front of the blurred room, a small panel under it to talk to it, and its
+ * commands in a card on the left. `tab` names the app and closes it.
+ */
+export function PipApp({ tab }: { tab: ReactNode }) {
   const { lang, focusMoment } = useVision()
   const vi = lang === 'vi'
   const pip = usePip()
@@ -37,6 +41,11 @@ export function PipApp() {
   const [mood, setMood] = useState(getPipMood)
   useEffect(() => watchPipMood(() => setMood(getPipMood())), [])
   const reducedMotion = usePrefersReducedMotion()
+
+  // The card is out where there is room for it, until it is put away; elsewhere it comes when asked for, over PIP.
+  const roomy = useRoomy()
+  const [cardAsked, setCardAsked] = useState<boolean | null>(null)
+  const card = cardAsked ?? roomy
 
   const [asked, setAsked] = useState<string | null>(null)
   const [answer, setAnswer] = useState<(PipReply & { id: number; face: Pip3DEmotionId }) | null>(null)
@@ -73,14 +82,23 @@ export function PipApp() {
     playPipEmotionSound(face)
   }, [lang])
 
+  const proposed = answer ? answer.command : focusMoment ? null : 'pip game'
   const out = !presence.visible || presence.asleep
   const greeting = focusMoment
     ? FOCUS_LINES[focusMoment][lang]
-    : (vi ? 'Tui ở đây nè! Hỏi gì cũng được, hoặc bấm mấy lệnh bên trái nha.' : 'Right here! Ask me anything, or pick a command on the left.')
+    : (vi ? 'Tui ở đây nè! Hỏi gì cũng được, mà làm trận oẳn tù tì với tui trước hông? Cá là bạn thua!' : 'Right here! Ask me anything… or rock-paper-scissors first? Bet you lose!')
 
   return (
     <div className="pip-app">
-      <Commands presence={presence} onRun={run => void send(`pip ${run}`)} />
+      {card && (
+        <Commands
+          presence={presence}
+          onRun={run => {
+            if (!roomy) setCardAsked(false)
+            void send(`pip ${run}`)
+          }}
+        />
+      )}
       <section className="pip-chat" aria-label={vi ? 'Nói chuyện với PIP' : 'Talk to PIP'}>
         <div className="pip-chat-says">
           {thinking ? (
@@ -97,9 +115,9 @@ export function PipApp() {
               battery={<PipBattery battery={battery} lang={lang} />}
               onTyping={setTyping}
             >
-              {answer?.command && (
-                <button type="button" className="pip-3d-bubble-action" onClick={() => void send(answer.command!)}>
-                  {answer.command.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : answer.command}
+              {proposed && (
+                <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
+                  {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed === 'pip game' ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
                 </button>
               )}
             </PipSpeechBox>
@@ -129,7 +147,20 @@ export function PipApp() {
               ))}
             </div>
           )}
-        <Composer muted={presence.muted} onSend={message => void send(message)} />
+        <div className="pip-chat-panel">
+          <header className="popup-strip">
+            {tab}
+            <div className="turntable-drawers">
+              <button type="button" className="popup-btn" aria-expanded={card} onClick={() => setCardAsked(!card)}>
+                {vi ? 'Lệnh' : 'Commands'}
+                {card ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+              </button>
+            </div>
+          </header>
+          <div className="popup-page">
+            <Composer muted={presence.muted} onSend={message => void send(message)} />
+          </div>
+        </div>
       </section>
     </div>
   )

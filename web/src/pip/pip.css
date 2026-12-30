@@ -1019,10 +1019,19 @@
   pointer-events: auto;
 }
 
+/* A long answer scrolls inside the box, which is as tall as its place allows. */
 .pip-3d-bubble.is-standing .pip-3d-bubble-text {
   display: block;
-  overflow: visible;
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden auto;
   white-space: pre-wrap;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 188, 122, 0.4) transparent;
+}
+
+.pip-3d-bubble.is-standing .pip-3d-bubble-text > span {
+  display: block;
 }
 
 .pip-3d-bubble.is-thinking {

@@ -2742,33 +2742,66 @@ button:disabled {
   }
 }
 
-/* PIP's app: its commands on one side, PIP to talk to on the other. */
+/* PIP's app: no window. PIP floats over the blurred room as the clock does, a small panel under it, its commands in a card. */
 .popup.is-pip {
-  width: min(1020px, calc(100vw - 48px));
+  width: 100vw;
+  height: 100dvh;
 }
 
-.popup.is-pip .popup-window {
-  height: min(700px, calc(100dvh - 48px));
+.popup.is-pip::backdrop {
+  background: none;
+  backdrop-filter: none;
 }
 
-.popup.is-pip .popup-page {
-  padding: 0;
-  overflow: hidden;
+/* As the room is behind an object held out of it: see useHeldObject. */
+.lab .scene-viewport {
+  transition: filter 0.3s var(--ease-out), opacity 0.3s var(--ease-out);
+}
+
+.lab:has(.popup.is-pip) .scene-viewport {
+  filter: blur(9px);
+  opacity: 0.6;
+}
+
+/* In sight but out of reach until the app is closed. */
+.lab:has(.popup.is-pip) :is(.topbar, .control-bar) {
+  opacity: 0.4;
 }
 
 .pip-app {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 76px 24px 24px;
 }
 
 .pip-commands {
-  min-height: 0;
-  padding: 16px 12px 20px;
-  border-right: 1px solid var(--popup-line);
+  position: absolute;
+  z-index: 2;
+  top: 84px;
+  bottom: 84px;
+  left: clamp(12px, 2vw, 40px);
+  box-sizing: border-box;
+  width: 280px;
+  height: fit-content;
+  max-height: min(600px, calc(100% - 168px));
+  margin-block: auto;
+  padding: 14px 8px 16px;
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--popup-line) transparent;
+}
+
+/* Over PIP, where there is no room beside it (see roomy.ts): clear of the panel below. */
+@media not all and (min-width: 1180px) and (min-aspect-ratio: 4/3) {
+  .pip-commands {
+    bottom: 190px;
+    max-height: calc(100% - 274px);
+  }
 }
 
 .pip-commands section + section {
@@ -2827,6 +2860,10 @@ button:disabled {
   cursor: pointer;
 }
 
+.pip-chat-starters button {
+  background: var(--popup-tile);
+}
+
 .pip-moves button:hover,
 .pip-chat-starters button:hover {
   border-color: var(--text-secondary);
@@ -2834,38 +2871,41 @@ button:disabled {
 }
 
 .pip-chat {
-  min-width: 0;
-  min-height: 0;
+  width: min(560px, 100%);
+  height: 100%;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 18px 24px 20px;
 }
 
 /* The box grows up from PIP's head; a long answer scrolls inside its share. */
 .pip-chat-says {
   flex: none;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   width: 100%;
   min-height: 74px;
-  max-height: 46%;
-  align-items: flex-end;
+  max-height: 50%;
 }
 
-.pip-chat-says .pip-3d-bubble {
+/* As a grid it keeps its rows inside its own height, whatever they hold. */
+.pip-chat-says .pip-3d-bubble:not(.is-thinking) {
   box-sizing: border-box;
-  max-width: min(620px, 100%);
-  max-height: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  max-width: 100%;
   font-size: 0.78rem;
   line-height: 1.5;
 }
 
-.pip-chat-says .pip-3d-bubble-text {
-  min-height: 0;
-  max-height: 260px;
-  overflow: auto;
+.pip-chat-says .pip-3d-bubble-actions {
+  grid-column: 1 / -1;
 }
 
 .pip-chat-stage {
@@ -2873,6 +2913,13 @@ button:disabled {
   flex: 1;
   width: 100%;
   min-height: 120px;
+}
+
+/* Wider than the panel, so that a move does not cut PIP at the sides. */
+.pip-chat-stage .pip-stage {
+  position: absolute;
+  inset: 0 -120px;
+  width: auto;
 }
 
 .pip-chat-call {
@@ -2886,26 +2933,40 @@ button:disabled {
   justify-content: center;
 }
 
-.popup-page .pip-chat-asked {
+.pip-chat-asked {
+  margin: 0;
   align-self: flex-end;
   max-width: 75%;
   max-height: 4.5em;
   padding: 6px 12px;
+  border: 1px solid var(--popup-line);
   border-radius: 14px;
-  background: var(--popup-screen);
-  font-size: var(--text-sm);
+  background: var(--popup-tile);
+  font: var(--text-sm) / 1.4 var(--font-sans);
   overflow: hidden auto;
   overflow-wrap: anywhere;
+}
+
+.pip-chat-panel {
+  flex: none;
+  width: 100%;
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+  overflow: hidden;
+}
+
+.pip-chat-panel .popup-page {
+  padding: 12px;
 }
 
 .pip-composer {
   flex: none;
   box-sizing: border-box;
   width: 100%;
-  max-width: 640px;
-  padding: 12px 12px 10px 16px;
+  padding: 10px 10px 8px 14px;
   border: 1px solid var(--popup-line);
-  border-radius: 20px;
+  border-radius: 14px;
   background: var(--popup-screen);
 }
 

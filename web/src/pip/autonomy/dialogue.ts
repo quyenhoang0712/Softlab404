@@ -35,6 +35,9 @@ export { VOICE_LINE_BANK, type ToneVoicePools, type VoiceCategory, type VoiceLin
 const WORKSPACE_NAMES: Record<string, { en: string; vi: string }> = Object.fromEntries([
   ...INTERACTIVE_LIST.map(meta => [meta.workspace, meta.name] as const),
   ...TOOL_REGISTRY.map(tool => [tool.id, tool.title] as const),
+  // The tools behind these two are gone from the room; what stands there is the thing itself.
+  ['dev_terminal', { en: 'the MacBook', vi: 'MacBook' }],
+  ['vehicle_vision', { en: 'the Mac Studio', vi: 'Mac Studio' }],
 ])
 
 export function isLateNightHour(nowMs = Date.now()): boolean {
@@ -79,7 +82,7 @@ export function workspaceToSituation(workspaceId: string): PipSituationId {
     case 'music_player': return 'workspace_music_player'
     case 'clock_panel': return 'workspace_clock_panel'
     case 'porsche_gallery': return 'workspace_porsche_gallery'
-    case 'dev_terminal': return 'workspace_dev_terminal'
+    case 'dev_terminal': return 'workspace_macbook'
     case 'hidden_archive': return 'workspace_hidden_archive'
     default: return 'workspace_other'
   }
@@ -155,16 +158,13 @@ const SITUATION_MOOD: Record<PipSituationId, PipMoodId | Pip3DEmotionId> = {
   workspace_music_player: 'happy',
   workspace_clock_panel: 'curious',
   workspace_porsche_gallery: 'curious',
-  workspace_dev_terminal: 'happy',
+  workspace_macbook: 'happy',
   workspace_hidden_archive: 'excited',
   workspace_other: 'curious',
   camera_start: 'excited',
   lighting_change: 'curious',
   music_play: 'excited',
   late_night: 'sleepy',
-  cmd_error: 'curious',
-  cmd_error_care: 'curious',
-  cmd_streak: 'excited',
 }
 
 /** What one PipDialogue has said lately, kept across page loads so a new visit doesn't open on the same line. */
@@ -327,12 +327,10 @@ export class PipDialogue {
       return this.speakVoice('hello', ctx.feelings, lang, { ...ctx, allowChain: false })
     }
     const now = ctx.nowMs ?? Date.now()
-    const effectiveSituation: PipSituationId =
-      situation === 'cmd_error' && (ctx.recentErrors ?? 0) >= 2 ? 'cmd_error_care' : situation
     const gentle = (ctx.recentErrors ?? 0) >= 2 || (ctx.isLateNight ?? isLateNightHour(now))
-    const pool = SITUATION_DIALOGUE_BANK[effectiveSituation]
+    const pool = SITUATION_DIALOGUE_BANK[situation]
     const chosen = this.pickFromPool(pool, gentle)
-    return this.buildSequence(chosen, SITUATION_MOOD[effectiveSituation], lang, now, ctx)
+    return this.buildSequence(chosen, SITUATION_MOOD[situation], lang, now, ctx)
   }
 
   speakPoke(stage: PokeStage, lang: Lang, ctx: SpeakContext = {}): SpokenSequence {

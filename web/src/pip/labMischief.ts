@@ -16,7 +16,7 @@ export type MischiefItem = 'mug' | 'tape'
 /** PIP's antics: a nap on the desk chair, a shock off the oscilloscope's probe. */
 export type PipAntic = 'nap' | 'zap'
 /** Room objects PIP can run behind and peek out from. */
-export type PipHideKind = 'shelf' | 'chair' | 'curtain' | 'plant'
+export type PipHideKind = 'shelf' | 'chair' | 'plant'
 /** Room props with dedicated PIP reactions. */
 export type PipPropKind = 'turntable' | 'speakers' | 'lamp' | 'plant' | 'porsche' | 'guitar'
 
@@ -35,7 +35,7 @@ export type MischiefEvent =
   | { kind: 'antic'; antic: PipAntic; source: 'command' | 'stroll' }
   /** Woke up from a chair nap (on its own, by "Wake", or when leaving the room). */
   | { kind: 'woke' }
-  /** Now behind an object (shelf, chair, curtain, or plant), peeking out. */
+  /** Now behind an object (shelf, chair or plant), peeking out. */
   | { kind: 'hide'; spot: PipHideKind; source: 'command' | 'stroll' }
   /** Discovered while hiding behind an object. */
   | { kind: 'found'; spot: PipHideKind }
@@ -110,7 +110,7 @@ export function takeMoveWish(): BuddyMoveId | null {
   return wish && Date.now() - wish.at < MOVE_WISH_KEPT ? wish.id : null
 }
 
-/** Asks 3D PIP to run behind an object (shelf, chair, curtain, or plant) and peek out. */
+/** Asks 3D PIP to run behind an object (shelf, chair or plant) and peek out. */
 export function requestHide(spot?: PipHideKind): KnockAnswer {
   if (prefersStill()) return 'still'
   if (!room?.hide) return 'away'

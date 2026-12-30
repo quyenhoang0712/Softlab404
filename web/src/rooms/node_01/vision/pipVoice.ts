@@ -42,7 +42,18 @@ export function playPipEmotionSound(emotion: Pip3DEmotionId, nowMs = Date.now())
   const ctx = audioContext()
   if (!ctx) return false
   lastPlayedAt = nowMs
-  const spec = PIP_EMOTION_SOUNDS[emotion]
+  playNotes(ctx, PIP_EMOTION_SOUNDS[emotion])
+  return true
+}
+
+/** PIP counting: a short note on each beat, the last one higher and longer. */
+export function playPipBeat(beat: 0 | 1 | 2): void {
+  if (!pipMayTalk(getPipPresence())) return
+  const ctx = audioContext()
+  if (ctx) playNotes(ctx, { wave: 'triangle', notes: [beat === 2 ? 783.99 : 523.25], stepSec: beat === 2 ? 0.26 : 0.12, gain: 0.08 })
+}
+
+function playNotes(ctx: AudioContext, spec: EmotionSoundSpec) {
   const start = ctx.currentTime
   spec.notes.forEach((freq, i) => {
     const at = start + i * spec.stepSec
@@ -58,5 +69,4 @@ export function playPipEmotionSound(emotion: Pip3DEmotionId, nowMs = Date.now())
     osc.start(at)
     osc.stop(at + spec.stepSec * 1.2)
   })
-  return true
 }

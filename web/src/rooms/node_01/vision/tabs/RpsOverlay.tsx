@@ -27,7 +27,7 @@ import { PipCharacterSvg } from '../../../../pip/svg/PipCharacterSvg'
 import type { PipAnimationId, PipPose } from '../../../../pip/types'
 import { PipSpeechBox } from '../PipSpeechBox'
 import { PipStage } from '../PipStage'
-import { playPipEmotionSound } from '../pipVoice'
+import { playPipBeat, playPipEmotionSound } from '../pipVoice'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
 import { useVision } from '../VisionContext'
 
@@ -122,6 +122,7 @@ function snapshotVisiblyChanged(a: RpsSnapshot, b: RpsSnapshot): boolean {
     a.playerSign !== b.playerSign ||
     a.outcome !== b.outcome ||
     a.seenSign !== b.seenSign ||
+    a.chosenSign !== b.chosenSign ||
     a.resultSeq !== b.resultSeq ||
     Math.round(a.windowProgress * 10) !== Math.round(b.windowProgress * 10)
   )
@@ -162,12 +163,13 @@ interface FriendlyToastState {
 
 /**
  * Vision Studio's hand-interaction layer:
- * - While the RPS game is open: renders the compact game overlay, handles keys 1/2/3 and camera hand reads.
+ * - While the RPS game is open: PIP on the left third and the player's side over the camera on the right; handles
+ *   keys 1/2/3 and camera hand reads.
  * - Outside the game while the camera is live: watches for a friendly wave or thumbs-up (max once per 20 s,
  *   never while drawing) and responds with PIP waving or reacting happily.
  */
 export function StudioHandsLayer() {
-  const { lang, webcam, telemetry, settings, rpsOpen, setRpsOpen, registerHandSampleListener } = useVision()
+  const { lang, t, webcam, telemetry, settings, rpsOpen, setRpsOpen, registerHandSampleListener } = useVision()
   // Not an external store to React: each read of the mood is a new object.
   const [mood, setMood] = useState(getPipMood)
   useEffect(() => watchPipMood(() => setMood(getPipMood())), [])
@@ -182,7 +184,6 @@ export function StudioHandsLayer() {
     gameRef.current = createRpsGame({
       clock: () => performance.now(),
       learner: loadRpsLearner(),
-      config: { revealMs: 2400 },
     })
   }
   const pickerRef = useRef<ReturnType<typeof createHandsDialoguePicker> | null>(null)
@@ -385,10 +386,15 @@ export function StudioHandsLayer() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [rpsOpen, handleChoose])
 
-  // A hop on each beat of the count.
+  // PIP counts: a hop and a note on each beat.
   useEffect(() => {
-    if (snap.phase === 'countdown' && snap.beat !== null) triggerAnim('bounce')
-  }, [snap.phase, snap.beat, triggerAnim])
+    if (snap.phase !== 'countdown' || snap.beat === null) return
+    // What it said of the last round makes way for the count, also where the next round began by itself.
+    setReaction(null)
+    setHabitLine(null)
+    triggerAnim('bounce')
+    playPipBeat(snap.beat)
+  }, [snap.phase, snap.round, snap.beat, triggerAnim])
 
   const { pose, timeSec } = useTransientPipPose(pipAnim, reducedMotion)
   const activeFace: Pip3DEmotionId =
@@ -415,38 +421,45 @@ export function StudioHandsLayer() {
     )
   }
 
-  const beatText =
-    snap.phase === 'countdown' && snap.beat !== null
-      ? RPS_BEATS[lang][snap.beat]
-      : snap.phase === 'window'
-        ? (vi ? 'Ra tay!' : 'Show!')
-        : snap.phase === 'match_over'
-          ? snap.matchWinner === 'player'
-            ? (vi ? 'Bạn thắng!' : 'You won!')
-            : (vi ? 'PIP thắng!' : 'PIP won!')
-          : snap.outcome === 'retry'
-            ? (vi ? 'Thử lại' : 'Retry')
-            : snap.outcome === 'player_win'
-              ? (vi ? 'Bạn +1' : 'You +1')
-              : snap.outcome === 'pip_win'
-                ? 'PIP +1'
-                : snap.outcome === 'draw'
-                  ? (vi ? 'Hòa!' : 'Draw!')
-                  : 'VS'
+  const counting = snap.phase === 'countdown' && snap.beat !== null ? RPS_BEATS[lang][snap.beat] : null
+  const over = snap.phase === 'reveal' || snap.phase === 'match_over'
+  // Large over the player's side: the count, then how the round went.
+  const callText = counting
+    ?? (snap.phase === 'window'
+      ? (vi ? 'Ra tay!' : 'Show!')
+      : snap.phase === 'match_over'
+        ? snap.matchWinner === 'player'
+          ? (vi ? 'Bạn thắng!' : 'You won!')
+          : (vi ? 'PIP thắng!' : 'PIP won!')
+        : snap.outcome === 'retry'
+          ? (vi ? 'Chưa thấy tay bạn' : 'No hand seen')
+          : snap.outcome === 'player_win'
+            ? (vi ? 'Bạn +1' : 'You +1')
+            : snap.outcome === 'pip_win'
+              ? 'PIP +1'
+              : snap.outcome === 'draw'
+                ? (vi ? 'Hòa!' : 'Draw!')
+                : (vi ? 'Sẵn sàng chưa?' : 'Ready?'))
 
   const hintText = cameraReady
-    ? (vi ? 'Giơ Búa / Bao / Kéo sau "Tì!" · hoặc bấm 1 2 3' : 'Show Rock / Paper / Scissors after "Scissors!" · or press 1 2 3')
+    ? (vi ? 'Chờ PIP đếm xong rồi giơ tay và giữ yên một chút · hoặc bấm 1 2 3' : 'Wait for the count, then hold your sign still for a moment · or press 1 2 3')
     : live && telemetry.modelStatus === 'loading'
-      ? (vi ? 'Đang tải nhận diện tay · chơi ngay bằng nút hoặc phím 1 2 3' : 'Hand model loading · play right away with buttons or keys 1 2 3')
-      : (vi ? 'Chưa bật camera · dùng 3 nút hoặc phím 1 2 3 để chơi ngay' : 'No camera needed · use the 3 buttons or keys 1 2 3 to play')
+      ? (vi ? 'Đang tải nhận diện tay · chơi trước bằng nút hoặc phím 1 2 3' : 'Hand model loading · play with the buttons or keys 1 2 3 meanwhile')
+      : (vi ? 'Bấm nút hoặc phím 1 2 3 để chơi' : 'Play with the buttons or keys 1 2 3')
 
-  const displayedPlayerSign = snap.phase === 'window' ? snap.seenSign : snap.playerSign
-  const speech = reaction
-    ? reaction.text
-    : snap.phase === 'countdown' || snap.phase === 'window'
-      ? (vi ? 'Tui chọn xong rồi nha, tới lượt bạn đó!' : 'My sign is locked in—your move!')
-      : (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa?' : 'Ready for a best-of-5 match with me?')
+  const playerSign = snap.seenSign ?? snap.chosenSign ?? (over ? snap.playerSign : null)
+  const speech = counting
+    ?? (snap.phase === 'window'
+      ? (vi ? 'Ra tay đi!' : 'Show me your hand!')
+      : reaction?.text ?? (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa? Tui đếm xong thì ra tay nha!' : 'Ready for a best-of-5 match? Throw when I finish counting!'))
   const pipCommitted = snap.phase === 'countdown' || snap.phase === 'window'
+  const cameraNote = live
+    ? null
+    : webcam.state.status === 'error'
+      ? t.camera.errors[webcam.state.errorKey]
+      : webcam.state.status === 'requesting'
+        ? t.camera.awaitingHint
+        : (vi ? 'Bật camera ở dưới để giơ tay chơi với PIP.' : 'Start the camera below to play with your hand.')
 
   return (
     <section
@@ -457,102 +470,58 @@ export function StudioHandsLayer() {
         {announcement}
       </div>
 
-      <div className="rps-top">
-        <div className="rps-title-wrap">
-          <strong className="rps-title">{vi ? 'Oẳn tù tì · PIP' : 'RPS · PIP'}</strong>
-          <span className="rps-best-of">{vi ? `Chạm ${snap.winsNeeded}` : `First to ${snap.winsNeeded}`}</span>
+      <div className="rps-pip">
+        <div className="rps-top">
+          <div className="rps-title-wrap">
+            <strong className="rps-title">{vi ? 'Oẳn tù tì' : 'Rock-paper-scissors'}</strong>
+            <span className="rps-best-of">{vi ? `Chạm ${snap.winsNeeded}` : `First to ${snap.winsNeeded}`}</span>
+          </div>
+          <button
+            type="button"
+            className="rps-close"
+            onClick={() => setRpsOpen(false)}
+            aria-label={vi ? 'Đóng trò chơi' : 'Close game'}
+            title={vi ? 'Đóng trò chơi' : 'Close game'}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
         <div className="rps-score" aria-label={vi ? `Tỉ số Bạn ${snap.playerScore} - PIP ${snap.pipScore}` : `Score You ${snap.playerScore} to PIP ${snap.pipScore}`}>
-          <span>{vi ? 'Bạn' : 'You'} <b>{snap.playerScore}</b></span>
+          <span>PIP <b>{snap.pipScore}</b></span>
           <span className="rps-score-sep" aria-hidden="true">:</span>
-          <span><b>{snap.pipScore}</b> PIP</span>
+          <span><b>{snap.playerScore}</b> {vi ? 'Bạn' : 'You'}</span>
         </div>
-        <button
-          type="button"
-          className="rps-close"
-          onClick={() => setRpsOpen(false)}
-          aria-label={vi ? 'Đóng trò chơi' : 'Close game'}
-          title={vi ? 'Đóng trò chơi' : 'Close game'}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
 
-      <PipSpeechBox key={speech} face={activeFace} text={speech} lang={lang} reducedMotion={reducedMotion} />
-      <div className="rps-stage">
-        <PipStage
-          routine="stay"
-          feelings={mood.feelings}
-          face={reaction?.face ?? null}
-          reducedMotion={reducedMotion}
+        <div className="rps-says">
+          <PipSpeechBox key={`${snap.round}:${speech}`} face={activeFace} text={speech} lang={lang} reducedMotion={reducedMotion} />
+        </div>
+        <div className="rps-stage">
+          <PipStage
+            routine="stay"
+            feelings={mood.feelings}
+            face={reaction?.face ?? null}
+            reducedMotion={reducedMotion}
+            sign={snap.pipSign}
+            act={pipAnim}
+            fallback={
+              <PipCharacterSvg
+                pose={pose}
+                feelings={mood.feelings}
+                emotion3d={activeFace}
+                timeSec={timeSec}
+                theme="night"
+                reducedMotion={reducedMotion}
+                size={160}
+                decorative
+              />
+            }
+          />
+        </div>
+        <SignChip
           sign={snap.pipSign}
-          act={pipAnim}
-          fallback={
-            <PipCharacterSvg
-              pose={pose}
-              feelings={mood.feelings}
-              emotion3d={activeFace}
-              timeSec={timeSec}
-              theme="night"
-              reducedMotion={reducedMotion}
-              size={110}
-              decorative
-            />
-          }
+          label={snap.pipSign ? `PIP: ${RPS_SIGN_LABELS[snap.pipSign][lang]}` : pipCommitted ? (vi ? 'PIP đã chọn' : 'PIP is ready') : 'PIP'}
         />
-      </div>
-
-      <div className="rps-arena">
-        <div className="rps-side">
-          <div className={`rps-visitor-badge ${snap.pipSign ? 'has-sign' : ''}`}>
-            {snap.pipSign ? <RpsSignIcon sign={snap.pipSign} size={24} /> : <span className="rps-placeholder" aria-hidden="true">?</span>}
-          </div>
-          <div className={`rps-sign-chip ${snap.pipSign ? 'is-revealed' : ''}`}>
-            <span>{snap.pipSign ? RPS_SIGN_LABELS[snap.pipSign][lang] : pipCommitted ? (vi ? 'PIP đã chọn' : 'PIP is ready') : 'PIP'}</span>
-          </div>
-        </div>
-
-        <div className="rps-center">
-          <span className={`rps-beat ${snap.phase === 'window' ? 'is-window' : ''}`}>{beatText}</span>
-          {snap.phase === 'window' && cameraReady && (
-            <div className="rps-window-bar" aria-hidden="true">
-              <div className="rps-window-fill" style={{ width: `${Math.round((1 - snap.windowProgress) * 100)}%` }} />
-            </div>
-          )}
-        </div>
-
-        <div className="rps-side">
-          <div className={`rps-visitor-badge ${displayedPlayerSign ? 'has-sign' : ''}`}>
-            {displayedPlayerSign ? (
-              <RpsSignIcon sign={displayedPlayerSign} size={24} />
-            ) : (
-              <span className="rps-placeholder" aria-hidden="true">?</span>
-            )}
-          </div>
-          <div className={`rps-sign-chip ${displayedPlayerSign ? 'is-revealed' : ''}`}>
-            <span>{displayedPlayerSign ? RPS_SIGN_LABELS[displayedPlayerSign][lang] : (vi ? 'Tay bạn' : 'Your sign')}</span>
-          </div>
-        </div>
-      </div>
-
-      {habitLine && <p className="rps-habit">{habitLine}</p>}
-
-      <div className="rps-actions">
-        <div className="rps-choice-row" role="group" aria-label={vi ? 'Chọn Búa, Bao hoặc Kéo' : 'Choose Rock, Paper, or Scissors'}>
-          {(['rock', 'paper', 'scissors'] as const).map((sign, idx) => (
-            <button
-              key={sign}
-              type="button"
-              className={`rps-choice-btn ${snap.playerSign === sign && (snap.phase === 'reveal' || snap.phase === 'match_over') ? 'is-selected' : ''}`}
-              aria-keyshortcuts={String(idx + 1)}
-              onClick={() => handleChoose(sign)}
-            >
-              <kbd>{idx + 1}</kbd>
-              <RpsSignIcon sign={sign} size={15} />
-              <span>{RPS_SIGN_LABELS[sign][lang]}</span>
-            </button>
-          ))}
-        </div>
+        {habitLine && <p className="rps-habit">{habitLine}</p>}
 
         <div className="rps-flow-row">
           {snap.phase === 'idle' && (
@@ -573,9 +542,54 @@ export function StudioHandsLayer() {
               <span>{vi ? 'Chơi lại' : 'Rematch'}</span>
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="rps-you">
+        <div className="rps-call">
+          <span key={`${snap.phase}:${callText}`} className={`rps-beat ${snap.phase === 'window' ? 'is-window' : ''}`}>{callText}</span>
+          {snap.phase === 'window' && cameraReady && (
+            <div className="rps-window-bar" aria-hidden="true">
+              <div className="rps-window-fill" style={{ width: `${Math.round((1 - snap.windowProgress) * 100)}%` }} />
+            </div>
+          )}
+        </div>
+        <div className="rps-you-view">
+          {cameraNote && <p className="rps-camera-note">{cameraNote}</p>}
+          <SignChip
+            sign={playerSign}
+            label={`${vi ? 'Bạn' : 'You'}${playerSign ? `: ${RPS_SIGN_LABELS[playerSign][lang]}` : ''}`}
+          />
+        </div>
+        <div className="rps-actions">
+          <div className="rps-choice-row" role="group" aria-label={vi ? 'Chọn Búa, Bao hoặc Kéo' : 'Choose Rock, Paper, or Scissors'}>
+            {(['rock', 'paper', 'scissors'] as const).map((sign, idx) => (
+              <button
+                key={sign}
+                type="button"
+                className={`rps-choice-btn ${playerSign === sign ? 'is-selected' : ''}`}
+                aria-keyshortcuts={String(idx + 1)}
+                onClick={() => handleChoose(sign)}
+              >
+                <kbd>{idx + 1}</kbd>
+                <RpsSignIcon sign={sign} size={15} />
+                <span>{RPS_SIGN_LABELS[sign][lang]}</span>
+              </button>
+            ))}
+          </div>
           <span className="rps-hint">{hintText}</span>
         </div>
       </div>
     </section>
+  )
+}
+
+/** Whose sign it is, and which once it shows. */
+function SignChip({ sign, label }: { sign: RpsSign | null; label: string }) {
+  return (
+    <div className={`rps-sign-chip ${sign ? 'is-revealed' : ''}`}>
+      {sign && <RpsSignIcon sign={sign} size={20} />}
+      <span>{label}</span>
+    </div>
   )
 }

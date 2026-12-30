@@ -124,7 +124,7 @@ export interface DeskBuddy {
    */
   mischief(plan: BuddyMischief, nowSec: number): boolean
   /**
-   * Runs behind a room object (shelf, chair, curtain, or plant), tucks its body down behind cover,
+   * Runs behind a room object (shelf, chair or plant), tucks its body down behind cover,
    * and peeks only its head out to watch the visitor until `unhide` (or timeout). Never hides in
    * the centre of the screen.
    */
@@ -2105,7 +2105,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       mischiefPose = step.pose
       active = true
     } else if (hiding && hiding.tuckPhase === 'in' && hiding.tuckBase && !leg) {
-      // Stepping snugly behind the cover object (shelf, chair, curtain, or plant).
+      // Stepping snugly behind the cover object (shelf, chair or plant).
       const w = walkToward(hiding.tuckBase, dt)
       facing = w.facing
       stepping = w.stepping

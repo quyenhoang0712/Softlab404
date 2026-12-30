@@ -38,10 +38,11 @@ test('Gentle care guardrail activates on consecutive errors or late night', () =
   assert.equal(isLateNightHour(new Date(2026, 0, 1, 2, 15).getTime()), true)
   assert.equal(isLateNightHour(new Date(2026, 0, 1, 14, 0).getTime()), false)
 
-  // Consecutive errors switch cmd_error to caring cmd_error_care
-  const errSeq = dlg.speakSituation('cmd_error', 'vi', { recentErrors: 2, isLateNight: false })
-  assert.equal(errSeq.style, 'care')
-  assert.ok(errSeq.lineId.startsWith('sit_errc_'))
+  // After errors in a row PIP does not tease
+  for (let i = 0; i < 6; i++) {
+    const seq = dlg.speakTease('lights_off', 'vi', { recentErrors: 2, isLateNight: false })
+    assert.ok(seq.style !== 'tease' && seq.style !== 'sulky', `after errors picked ${seq.style}`)
+  }
 
   // Late night tease avoids harsh tease/sulky styles
   for (let i = 0; i < 6; i++) {
@@ -67,7 +68,9 @@ test('Preference learning adjusts style weights and chained banter remembers rec
 
   // Situational coverage & duration scaling
   assert.equal(workspaceToSituation('cv_library'), 'workspace_cv_library')
-  assert.ok(Object.keys(SITUATION_DIALOGUE_BANK).length >= 18)
+  assert.equal(workspaceToSituation('dev_terminal'), 'workspace_macbook')
+  assert.doesNotMatch(JSON.stringify(SITUATION_DIALOGUE_BANK), /Terminal|gõ lệnh/i)
+  assert.ok(Object.values(SITUATION_DIALOGUE_BANK).every(pool => pool.length >= 2))
   assert.ok(computeBubbleDurationMs('Hi') < computeBubbleDurationMs('Đây là một câu dài hơn nhiều để kiểm tra thời gian hiển thị!'))
 })
 

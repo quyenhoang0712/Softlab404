@@ -176,7 +176,7 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
         ? 'CAMERA …'
         : 'CAMERA OFF'
 
-  return <div className="hand-camera">
+  return <div className={`hand-camera${studio && rpsOpen ? ' is-rps' : ''}`}>
     <div className="hand-viewport">
       {live && <canvas ref={attach} aria-label={vi ? 'Camera và khung xương bàn tay' : 'Camera and hand skeletons'} />}
       {live && telemetry.modelStatus === 'loading' && (

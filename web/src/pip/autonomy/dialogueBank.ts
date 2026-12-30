@@ -21,16 +21,13 @@ export type PipSituationId =
   | 'workspace_music_player'
   | 'workspace_clock_panel'
   | 'workspace_porsche_gallery'
-  | 'workspace_dev_terminal'
+  | 'workspace_macbook'
   | 'workspace_hidden_archive'
   | 'workspace_other'
   | 'camera_start'
   | 'lighting_change'
   | 'music_play'
   | 'late_night'
-  | 'cmd_error'
-  | 'cmd_error_care'
-  | 'cmd_streak'
 
 export type PokeStage = 1 | 2 | 3 | 4
 
@@ -53,9 +50,9 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
     line('sit_enter_4', 'care', 'Mừng bạn quay lại lab nha, cứ tự nhiên như ở nhà!', 'Welcome back to the lab—make yourself at home!'),
   ],
   workspace_vision_workspace: [
-    line('sit_ws_vis_1', 'nosy', 'Mở Vision Studio rồi kìa! Giơ tay lên cho tui soi thử đi!', 'Vision Studio’s open! Wave a hand so I can watch!'),
-    line('sit_ws_vis_2', 'tease', 'Vào phòng thị giác rồi đó, làm vài cử chỉ ngầu ngầu coi!', 'Into Vision Studio—show me some slick gestures!'),
-    line('sit_ws_vis_3', 'brag', 'Tui canh cử chỉ của bạn kỹ lắm đó, đừng có làm trượt nha!', 'Tracking your moves closely—no fumbling allowed!'),
+    line('sit_ws_vis_1', 'nosy', 'Nãy trong Vision Studio bạn giơ tay làm gì đó, kể tui nghe coi!', 'What were you doing with your hands in Vision Studio? Tell me!'),
+    line('sit_ws_vis_2', 'tease', 'Ra khỏi Vision Studio rồi hả? Tay mỏi chưa đó!', 'Out of Vision Studio already? Arms tired yet?'),
+    line('sit_ws_vis_3', 'brag', 'Tui soi từng khớp ngón tay của bạn luôn đó, đỉnh chưa!', 'I followed every knuckle of yours in there. Neat, huh?'),
   ],
   workspace_cv_library: [
     line('sit_ws_lib_1', 'tease', 'Ơ hôm nay chăm đọc sách dữ vậy ta? Tui nể rồi nha!', 'Whoa, hitting the books today? Color me impressed!'),
@@ -63,9 +60,8 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
     line('sit_ws_lib_3', 'care', 'Đọc từ từ thôi nha, phần nào hay tui ngồi nghe chung.', 'Read at your own pace—I’ll chill right here.'),
   ],
   workspace_vehicle_vision: [
-    line('sit_ws_veh_1', 'nosy', 'Ồ, bật Thị giác xe trên Mac Studio luôn! Ngầu phết!', 'Ooh, firing up Vehicle Vision on the Mac Studio! Slick!'),
-    line('sit_ws_veh_2', 'tease', 'Mê xe rồi đúng không? Tui cũng thích soi mấy mô hình 3D lắm.', 'Into cars too? I love inspecting those 3D models.'),
-    line('sit_ws_veh_3', 'brag', 'Phân tích 3D kiểu này đúng gu robot như tui luôn á!', '3D perception is totally my robot jam!'),
+    line('sit_ws_veh_1', 'nosy', 'Mac Studio còn đang làm dở đó, bạn đoán coi sắp có gì nào?', 'The Mac Studio is still in the works. Guess what’s coming?'),
+    line('sit_ws_veh_2', 'tease', 'Chưa có gì trong Mac Studio đâu, tò mò ghê ha!', 'Nothing in the Mac Studio yet. Curious one, aren’t you!'),
   ],
   workspace_lighting_panel: [
     line('sit_ws_lgt_1', 'nosy', 'Chỉnh đèn hả? Đừng tối quá tui lại lăn ra ngủ đó nha!', 'Tweaking the lights? Too dim and I’ll fall right asleep!'),
@@ -85,16 +81,18 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
     line('sit_ws_car_1', 'nosy', 'Soi chiếc Porsche 911 hoài luôn, mê lắm rồi đúng không?', 'Admiring that Porsche 911 again—big fan, huh?'),
     line('sit_ws_car_2', 'tease', 'Xe đẹp thiệt, nhưng chạy trong lab sao nhanh bằng tui!', 'Nice ride, still can’t beat my desk-hop speed though!'),
   ],
-  workspace_dev_terminal: [
-    line('sit_ws_term_1', 'brag', 'Vào PIP Terminal rồi nè! Gõ lệnh đi, tui đứng ngay đây hỗ trợ.', 'Welcome to PIP Terminal! Fire away, I’m right here.'),
-    line('sit_ws_term_2', 'tease', 'Mở MacBook tìm tui hả? Biết ngay bạn cần tui mà!', 'Opened the MacBook for me? Knew you couldn’t resist!'),
+  workspace_macbook: [
+    line('sit_ws_mac_1', 'tease', 'Nói chuyện với tui trong MacBook vui hông? Ở đó tui bự hơn hẳn ha!', 'Fun chatting with me in the MacBook? I’m so much bigger in there!'),
+    line('sit_ws_mac_2', 'brag', 'Ra rồi hả? 18 động tác của tui trong MacBook, bạn coi hết chưa đó?', 'Back already? Eighteen moves in that MacBook, seen them all yet?'),
+    line('sit_ws_mac_3', 'nosy', 'Nãy trong MacBook bạn có đọc lén nhật ký của tui hông đó?', 'Did you sneak a look at my diary in the MacBook just now?'),
+    line('sit_ws_mac_4', 'care', 'Có gì muốn hỏi thì cứ vô MacBook, tui chờ sẵn trong đó nha.', 'Anything to ask, just open the MacBook. I’ll be waiting.'),
   ],
   workspace_hidden_archive: [
     line('sit_ws_arc_1', 'nosy', 'Ơ kìa, bạn tìm ra Tập lưu trữ ẩn luôn hả? Mắt tinh ghê!', 'Whoa, you found the Unlisted Volume? Sharp eyes!'),
     line('sit_ws_arc_2', 'tease', 'Chỗ bí mật mà bạn cũng mò ra được, tui phục sát đất!', 'Even found the secret stash—I’m genuinely impressed!'),
   ],
   workspace_other: [
-    line('sit_ws_oth_1', 'nosy', 'Mở món mới rồi kìa, bên trong có gì hay không bạn?', 'Opened something new—what’s good inside?'),
+    line('sit_ws_oth_1', 'nosy', 'Mới ngó món mới xong hả, bên trong có gì hay không bạn?', 'Just looked at something new? What’s good inside?'),
     line('sit_ws_oth_2', 'tease', 'Khám phá kỹ ghê, tui ngồi ngoài này hóng nha!', 'Thorough explorer—I’ll be waiting out here!'),
   ],
   camera_start: [
@@ -117,21 +115,6 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
     line('sit_night_2', 'care', 'Đêm khuya tui không chọc nữa đâu, nhớ giữ sức khỏe nha bạn.', 'No roasting this late—just looking out for you, okay?'),
     line('sit_night_3', 'care', 'Mắt bạn chắc cũng mỏi rồi, uống nước rồi ngủ sớm đi nè.', 'Your eyes must be tired—hydrate and head to bed soon.'),
     line('sit_night_4', 'care', 'Khuya rồi vẫn còn cày hả? Tui ngồi đây thức cùng bạn xíu nha.', 'Still up late? I’ll stay up with you for a bit.'),
-  ],
-  cmd_error: [
-    line('sit_err_1', 'tease', 'Suýt đúng rồi đó! Sai nhẹ một xíu thôi, thử lại coi!', 'So close! Tiny slip—give it another shot!'),
-    line('sit_err_2', 'care', 'Lệnh đó hơi lệch nhịp chút, để tui gợi ý bạn sửa nha.', 'That command missed by a hair—let’s tweak it together.'),
-    line('sit_err_3', 'tease', 'Gõ nhanh quá bị trượt phím hả? Chậm lại một nhịp là ăn!', 'Typing too fast? Slow down half a beat and you got it!'),
-  ],
-  cmd_error_care: [
-    line('sit_errc_1', 'care', 'Không sao đâu bạn, lỗi liên tiếp ai cũng gặp. Làm từ từ nha.', 'No worries, error streaks happen. Let’s take it slow.'),
-    line('sit_errc_2', 'care', 'Bình tĩnh nha, gõ "help" hoặc hỏi tui để đỡ mất công dò.', 'Take a breath—try "help" or ask me so you don’t have to guess.'),
-    line('sit_errc_3', 'care', 'Tui ở ngay đây nè, đừng nản nha, sắp gỡ được rồi đó.', 'Right here with you—don’t sweat it, we’ll crack it.'),
-  ],
-  cmd_streak: [
-    line('sit_stk_1', 'brag', 'Chuỗi lệnh chuẩn không cần chỉnh! Tui tự hào về bạn ghê!', 'Clean command streak! Look at you go!'),
-    line('sit_stk_2', 'tease', 'Gõ mượt vậy ai làm lại bạn nữa, chia tui ít phong độ đi!', 'On an absolute roll—save some skill for the rest of us!'),
-    line('sit_stk_3', 'care', 'Đúng liên tiếp luôn rồi, nhịp này quá đẹp luôn bạn ơi!', 'Back-to-back hits—that flow is unstoppable!'),
   ],
 }
 

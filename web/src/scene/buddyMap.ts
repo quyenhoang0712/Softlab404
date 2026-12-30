@@ -6,8 +6,8 @@ import {
 import { shelfLevels } from './library'
 import {
   PIP_DOCK, PIP_DOCK_TIERS, buddyDeskStops, buddyYaw, chairWorldPosition, deskBack, deskFront, deskHeight, deskLeft, deskPieceScale, deskRight,
-  deskToWorld, deskYaw, dockPosition, keyboardPosition, coffeePosition, laptopFoot, lampPosition, miniPosition, notebookPosition,
-  monitorWorldPosition, roomViewYaw, speakerLeft, speakerRight,
+  deskToWorld, deskYaw, dockPosition, keyboardPosition, coffeePosition, laptopFoot, lampPosition, miniPosition, monitorPosition, notebookPosition,
+  monitorWorldPosition, riserLeft, riserRight, roomViewYaw, speakerLeft, speakerRight,
 } from './workstationLayout'
 
 /**
@@ -163,6 +163,8 @@ export const topObstacles: readonly Footprint[] = [
   // home ─ dock-door path); the walk in and out is checked against its back lip, mesh by mesh.
   { name: 'pip-dock', box: dockBox },
   { name: 'mac-studio', rect: rectAround(w(miniPosition), (0.304 * K) / 2, (0.304 * K) / 2) },
+  // The walnut riser under the display, as deep as it is built (workstation.ts).
+  { name: 'riser', rect: rectOf(w([riserLeft, 0, monitorPosition[2] - 0.175]), w([riserRight, 0, monitorPosition[2] + 0.105])) },
   { name: 'speaker-right', rect: rectAround(w(speakerRight), 0.1, 0.1) },
   { name: 'speaker-left', rect: rectAround(w(speakerLeft), 0.1, 0.1) },
   // The keys and the mouse: the pad under them is flat cloth.
@@ -420,7 +422,7 @@ export const NAP_REACH = 0.45
 const CHAIR_BASE = 0.38
 
 /** How far (x, z) is outside a footprint: negative inside it. */
-function gapTo(f: Footprint, x: number, z: number) {
+export function gapTo(f: Footprint, x: number, z: number) {
   if ('circle' in f) return Math.hypot(x - f.circle.x, z - f.circle.z) - f.circle.r
   if ('rect' in f) {
     const dx = Math.max(f.rect.x0 - x, 0, x - f.rect.x1), dz = Math.max(f.rect.z0 - z, 0, z - f.rect.z1)
@@ -573,9 +575,9 @@ export const BUDDY_ZAP = {
 
 // ------------------------------------------------------------------ hiding behind furniture
 
-/** The four room objects PIP can run behind and peek out from: shelf, chair, curtain/blind, plant. */
-export type BuddyHideKind = 'shelf' | 'chair' | 'curtain' | 'plant'
-export const HIDE_KINDS: readonly BuddyHideKind[] = ['shelf', 'chair', 'curtain', 'plant']
+/** The room objects PIP can run behind and peek out from. Not the window blind: nothing on the desk under it leaves PIP room to stand. */
+export type BuddyHideKind = 'shelf' | 'chair' | 'plant'
+export const HIDE_KINDS: readonly BuddyHideKind[] = ['shelf', 'chair', 'plant']
 
 export interface BuddyHideSpot {
   kind: BuddyHideKind
@@ -609,15 +611,6 @@ const STATIC_HIDE_SPOTS: Record<Exclude<BuddyHideKind, 'chair'>, BuddyHideSpot> 
     at: [-3.09, surfaceBelow(-3.09, 1.73, FLOOR_Y), 1.73],
     peekOffset: [0.065, 0, -0.055],
     cover: [sideBookcasePosition[0], 0.5, sideBookcasePosition[2]],
-    peekYaw: buddyViewYaw,
-  },
-  // Tucked right against the window blind on wall A along the back edge of the CV desk.
-  curtain: {
-    kind: 'curtain',
-    stop: at('macbook'),
-    at: [-3.52, surfaceBelow(-3.52, -0.45, deskHeight), -0.45],
-    peekOffset: [0.065, 0, 0.04],
-    cover: [-3.655, 1.1, -0.45],
     peekYaw: buddyViewYaw,
   },
   // Tucked behind the snake plant's leafy canopy on the back wall.
@@ -671,7 +664,7 @@ export function hideSpotBehindChair(chairSeat?: { at: V3; yaw: number } | null):
   }
 }
 
-/** Returns the hiding spot behind `kind` (shelf, chair, curtain, or plant). */
+/** Returns the hiding spot behind `kind` (shelf, chair or plant). */
 export function hideSpotFor(kind: BuddyHideKind, chairSeat?: { at: V3; yaw: number } | null): BuddyHideSpot {
   return kind === 'chair' ? hideSpotBehindChair(chairSeat) : STATIC_HIDE_SPOTS[kind]
 }

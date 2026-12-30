@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
 
 // Resolve extensionless TypeScript relative imports natively in Node without external bundlers.
 const testDir = dirname(fileURLToPath(import.meta.url))
@@ -327,7 +328,7 @@ test('RPS state machine runs countdown, 700ms steadiest-sign window, friendly re
   const game = createRpsGame({
     clock: () => now,
     random: makeRng(7),
-    config: { bestOf: 5, beatMs: 500, windowMs: 700, revealMs: 1500 },
+    config: { bestOf: 5, beatMs: 500, windowMs: 700, settleMs: 0, holdMs: 5000, revealMs: 1500 },
   })
 
   // Countdown beats 0, 1, 2 ("Oẳn…", "Tù…", "Tì!").
@@ -379,8 +380,10 @@ test('RPS state machine runs countdown, 700ms steadiest-sign window, friendly re
   // Finish best-of-5 match via keyboard/button submitChoice, then quick rematch.
   let safety = 0
   while (snap.phase !== 'match_over' && safety++ < 40) {
-    now += 100
-    snap = game.submitChoice(['rock', 'paper', 'scissors'][safety % 3], now)
+    now += 400
+    game.submitChoice(['rock', 'paper', 'scissors'][safety % 3], now)
+    now += 1500
+    snap = game.tick(now)
   }
   assert.equal(snap.phase, 'match_over')
   assert.ok(snap.pipScore === 3 || snap.playerScore === 3)
@@ -408,7 +411,7 @@ test('PIP commits to its choice BEFORE the capture window opens and never change
       clock: () => now,
       random: makeRng(seed),
       learner,
-      config: { beatMs: 400, windowMs: 700 },
+      config: { beatMs: 400, windowMs: 700, settleMs: 0, holdMs: 5000 },
     })
 
     const startSnap = game.startMatch(now)
@@ -417,7 +420,8 @@ test('PIP commits to its choice BEFORE the capture window opens and never change
     assert.equal(startSnap.pipSign, null)
 
     if (scenario === 'manual_scissors') {
-      const done = game.submitChoice('scissors', now + 200)
+      game.submitChoice('scissors', now + 200)
+      const done = game.tick(now + 1200)
       revealedPipSigns.push(done.pipSign)
     } else {
       now += 1200 // window opens
@@ -753,6 +757,47 @@ test('Zero work when idle/no camera and low measured per-frame classifier cost',
   assert.ok(usPerFrame < 250, `HandSignTracker too slow: ${usPerFrame.toFixed(1)} us/frame`)
 })
 
+test('PIP counts every round: a sign picked early waits for the last beat and can still be changed', () => {
+  let now = 0
+  const game = createRpsGame({ clock: () => now, random: () => 0.5, config: { beatMs: 800 } })
+  // From a standstill a press starts the count, and plays only at its end.
+  let snap = game.submitChoice('rock')
+  assert.equal(snap.phase, 'countdown')
+  assert.equal(snap.chosenSign, 'rock')
+  assert.equal(snap.pipSign, null)
+  now = 1500
+  assert.equal(game.submitChoice('paper').chosenSign, 'paper')
+  now = 2399
+  assert.equal(game.tick().phase, 'countdown')
+  now = 2400
+  snap = game.tick()
+  assert.equal(snap.playerSign, 'paper')
+  assert.equal(snap.chosenSign, null)
+  // The next round, too, is counted from the first beat.
+  now += 1000
+  snap = game.submitChoice('scissors')
+  assert.equal(snap.phase, 'countdown')
+  assert.equal(snap.beat, 0)
+  now += 2400
+  assert.equal(game.tick().playerSign, 'scissors')
+})
+
+test('a hand is read only once it has settled and holds its sign: the fist of the count is not taken for rock', () => {
+  let now = 0
+  const game = createRpsGame({ clock: () => now, random: () => 0.5, config: { beatMs: 800, windowMs: 3000, settleMs: 350, holdMs: 700 } })
+  game.startMatch()
+  let snap
+  const show = (sign, until) => { for (; now < until; now += 33) snap = game.observeHand(sign, 0.9, now) }
+  show('rock', 2400 + 800) // still a fist well after the last beat
+  assert.equal(snap.phase, 'window')
+  show('scissors', 2400 + 1400)
+  assert.equal(snap.phase, 'window')
+  assert.equal(snap.seenSign, 'scissors')
+  show('scissors', 2400 + 1600)
+  assert.notEqual(snap.phase, 'window')
+  assert.equal(snap.playerSign, 'scissors')
+})
+
 test('without a camera a round waits for a press, and nobody there does not play on forever', () => {
   let now = 0
   const game = createRpsGame({ clock: () => now, random: () => 0.5 })
@@ -776,4 +821,36 @@ test('without a camera a round waits for a press, and nobody there does not play
   assert.equal(retries, 2)
   assert.equal(seen.isTimed(), false)
   assert.equal(seen.nextRound().phase, 'countdown')
+})
+
+test('PIP asks for a game after a look around, not on and on, waits after a "later", and wants a rematch', async () => {
+  const { outputFiles } = await build({ entryPoints: [resolve(testDir, '../src/pip/invite.ts')], bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json' } })
+  const { GameInviter, macbookInviter } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
+  const min = 60_000
+  const pip = new GameInviter(() => 0)
+  assert.equal(pip.due(0), false)
+  pip.arrive(0)
+  assert.equal(pip.due(10_000), false)
+  assert.equal(pip.due(90_000), true)
+  const first = pip.line('vi')
+  pip.asked(60_000)
+  assert.equal(pip.due(2 * min), false)
+  assert.equal(pip.due(5 * min), true)
+  assert.notEqual(pip.line('vi'), first)
+  pip.asked(5 * min)
+  pip.later(5 * min)
+  assert.equal(pip.due(19 * min), false)
+  pip.asked(20 * min)
+  assert.equal(pip.due(500 * min), false, 'three times unanswered is enough')
+  pip.finished(500 * min, 'pip')
+  assert.equal(pip.due(505 * min), false)
+  assert.equal(pip.due(508 * min), true)
+  assert.match(pip.line('en'), /last time|trophy/)
+
+  // The MacBook comes first, and once it has been opened PIP has nothing more to ask.
+  macbookInviter.arrive(0)
+  assert.equal(macbookInviter.due(30_000), true)
+  assert.match(macbookInviter.line('vi'), /MacBook/)
+  macbookInviter.done()
+  assert.equal(macbookInviter.due(500 * min), false)
 })

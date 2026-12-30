@@ -6,17 +6,11 @@ import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
 import { musicEngine } from '../workspaces/musicEngine'
+import { useRoomy } from './roomy'
 import { SpeakerVolume } from './SpeakerVolume'
 import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
 
-/** Room beside the turntable, on the left, for a card that does not cover it. */
-const ROOMY = window.matchMedia('(min-width: 1180px) and (min-aspect-ratio: 4/3)')
-const onRoomyChange = (changed: () => void) => {
-  ROOMY.addEventListener('change', changed)
-  return () => ROOMY.removeEventListener('change', changed)
-}
-const isRoomy = () => ROOMY.matches
 const trackCount = () => musicEngine.getSnapshot().tracks.length
 
 /**
@@ -43,7 +37,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
   const speakers = object === 'speakers'
   const hasPanel = clock || turntable || speakers
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
-  const roomy = useSyncExternalStore(onRoomyChange, isRoomy)
+  const roomy = useRoomy()
   const count = useSyncExternalStore(musicEngine.subscribe, trackCount)
   // The turntable's playlist, and where there is no room for a card its Spotify too, open one at a time.
   const [open, setOpen] = useState<'playlist' | 'spotify' | null>(null)

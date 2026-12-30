@@ -183,8 +183,9 @@ test('Pixel dialogue alternates within language and keeps contexts independent',
   }
 })
 
-test('PIP names Room 01 tools exactly as TOOL_REGISTRY titles them', () => {
+test('PIP names Room 01 tools as TOOL_REGISTRY titles them, and the Mac Studio, whose tool is gone, as itself', () => {
   for (const tool of TOOL_REGISTRY.filter(t => t.id !== 'dev_terminal')) {
+    const title = tool.id === 'vehicle_vision' ? { vi: 'Mac Studio', en: 'the Mac Studio' } : tool.title
     for (const lang of ['vi', 'en']) {
       const line = buildRoom01ContextualLine({
         totalObservations: 3,
@@ -194,7 +195,7 @@ test('PIP names Room 01 tools exactly as TOOL_REGISTRY titles them', () => {
         preferences: {},
         lastWorkspace: tool.id,
       }, lang)
-      assert.ok(line.includes(tool.title[lang]), `${lang}: ${line}`)
+      assert.ok(line.includes(title[lang]), `${lang}: ${line}`)
     }
   }
 })

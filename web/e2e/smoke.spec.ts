@@ -227,7 +227,8 @@ test('join lab opens the room, and objects drawn by their models take hover and 
       await expect(popup.locator('li[aria-current]')).toHaveCount(1)
       await expect(popup.locator('li[aria-current]')).toContainText(name.en)
     }
-    if (OBJECT_PANELS[id]) await expect(popup.locator('.popup-page')).not.toBeEmpty()
+    if (OBJECT_PANELS[id] === 'pip') await expect(popup.getByLabel('Message to PIP')).toBeVisible()
+    else if (OBJECT_PANELS[id]) await expect(popup.locator('.popup-page')).not.toBeEmpty()
     else await expect(popup.locator('.popup-page')).toBeEmpty()
     await page.keyboard.press('Escape')
     await expect(dialogs).toHaveCount(0)

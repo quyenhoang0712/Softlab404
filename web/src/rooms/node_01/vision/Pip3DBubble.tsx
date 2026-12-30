@@ -89,7 +89,8 @@ export function Pip3DBubble({
     if (sticky) return
 
     const baseHold = computeBubbleDurationMs(activeText)
-    const holdMs = action ? Math.max(5400, baseHold) : baseHold
+    // A question with two answers takes longer to decide.
+    const holdMs = action ? Math.max(secondary ? 10_000 : 5400, baseHold) : baseHold
     const timer = window.setTimeout(() => {
       if (lineIdx + 1 < lines.length) {
         setLineIdx(i => i + 1)
@@ -99,7 +100,7 @@ export function Pip3DBubble({
       }
     }, holdMs)
     return () => window.clearTimeout(timer)
-  }, [activeText, charCount, lineIdx, lines, reducedMotion, action, sticky])
+  }, [activeText, charCount, lineIdx, lines, reducedMotion, action, secondary, sticky])
 
   // Measure rendered bubble dimensions so clamping is exact on desktop & mobile
   useLayoutEffect(() => {

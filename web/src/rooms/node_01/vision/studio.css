@@ -321,28 +321,53 @@
   border: 0;
 }
 
+/* The game: PIP on the left third, the player's camera on the rest, with the studio's header and dock over it. */
+.hand-camera.is-rps {
+  --rps-pip: max(340px, 33.333%);
+  --rps-above: 138px;
+  --rps-below: 138px;
+}
+.is-rps .hand-viewport {
+  position: absolute;
+  inset: var(--rps-above) 16px var(--rps-below) calc(var(--rps-pip) + 16px);
+  width: auto;
+  height: auto;
+}
+.is-rps .vision-header { left: calc(var(--rps-pip) + 16px); }
+.is-rps .vision-dock { left: calc(50% + var(--rps-pip) / 2); }
+
 .rps-overlay {
   position: absolute;
   z-index: 4;
-  left: 50%;
-  bottom: max(68px, calc(env(safe-area-inset-bottom) + 60px));
-  transform: translateX(-50%);
-  width: min(412px, calc(100% - 24px));
-  max-height: calc(100dvh - 138px);
-  overflow-y: auto;
+  inset: 0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.rps-pip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: var(--rps-pip);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-md);
-  background: rgb(23 20 16 / 0.88);
-  color: var(--text-primary);
-  backdrop-filter: blur(10px);
-  font-variant-numeric: tabular-nums;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px 20px;
+  border-right: 1px solid var(--border-soft);
+  background: var(--surface);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.rps-you {
+  position: absolute;
+  inset: 0 0 0 var(--rps-pip);
 }
 
 .rps-top {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -357,7 +382,7 @@
 }
 
 .rps-title {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   letter-spacing: 0.02em;
   color: var(--text-primary);
   white-space: nowrap;
@@ -372,17 +397,19 @@
 .rps-score {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: 10px;
+  padding: 5px 16px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
-  background: rgb(39 33 27 / 0.82);
-  font-size: 0.7rem;
+  background: var(--bg);
+  font-size: var(--text-sm);
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .rps-score b {
+  margin-inline: 4px;
+  font-size: 1.2rem;
   color: var(--accent);
   font-weight: 700;
 }
@@ -408,82 +435,82 @@
   background: rgb(53 45 37 / 0.65);
 }
 
-.rps-arena {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: rgb(33 28 23 / 0.72);
-  border: 1px solid var(--border-subtle);
-}
-
-.rps-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.rps-overlay .pip-3d-bubble {
-  align-self: center;
-}
-
-.rps-stage {
+/* The box grows up from PIP's head; room for two lines is kept, so that PIP holds still while it counts. */
+.rps-says {
   flex: none;
-  height: clamp(110px, 24dvh, 200px);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  min-height: 84px;
+  margin-top: auto;
 }
+.rps-says .pip-3d-bubble { font-size: 0.8rem; line-height: 1.5; }
 
-.rps-visitor-badge {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  border: 1px dashed var(--border-soft);
-  background: rgb(23 20 16 / 0.65);
-  color: var(--text-secondary);
-  display: grid;
-  place-items: center;
+/* Wide enough for its sign beside it. */
+.rps-stage {
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 150px;
+  max-height: 56dvh;
+  aspect-ratio: 5 / 4;
 }
-.rps-visitor-badge.has-sign {
-  border-style: solid;
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.rps-visitor-badge svg { width: 24px; height: 24px; }
-.rps-placeholder { font-size: 1.05rem; opacity: 0.55; }
+.vision-surface .rps-stage svg { width: auto; height: auto; }
 
 .rps-sign-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
+  gap: 8px;
+  padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
-  background: rgb(23 20 16 / 0.75);
-  font-size: 0.68rem;
+  background: rgb(23 20 16 / 0.85);
+  font-size: var(--text-sm);
   color: var(--text-secondary);
   white-space: nowrap;
 }
 .rps-sign-chip.is-revealed {
-  border-color: var(--border-strong);
+  border-color: var(--accent);
   color: var(--text-primary);
 }
-.rps-sign-chip svg { width: 14px; height: 14px; }
+.rps-sign-chip svg { width: 20px; height: 20px; color: var(--accent); }
 
-.rps-center {
+/* Between the studio's header and the camera. */
+.rps-call {
+  position: absolute;
+  inset: 62px 16px auto;
+  height: calc(var(--rps-above) - 70px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  min-width: 72px;
+  justify-content: center;
+  gap: 8px;
+}
+
+.rps-you-view {
+  position: absolute;
+  inset: var(--rps-above) 16px var(--rps-below);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 14px;
+}
+
+.rps-camera-note {
+  margin: auto;
+  max-width: 40ch;
   text-align: center;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 .rps-beat {
-  font-size: 0.88rem;
+  font-size: 2.3rem;
+  line-height: 1;
   font-weight: 700;
+  animation: rps-call 0.25s var(--ease-out);
   color: var(--accent);
   letter-spacing: 0.01em;
 }
@@ -491,8 +518,12 @@
   color: var(--success);
 }
 
+@keyframes rps-call {
+  from { opacity: 0; transform: scale(1.35); }
+}
+
 .rps-window-bar {
-  width: 66px;
+  width: 180px;
   height: 4px;
   border-radius: 999px;
   background: rgb(180 188 168 / 0.18);
@@ -515,13 +546,19 @@
   color: var(--accent);
 }
 
+/* Between the camera and the dock. */
 .rps-actions {
+  position: absolute;
+  inset: auto 16px max(62px, calc(env(safe-area-inset-bottom) + 54px));
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
 }
 
 .rps-choice-row {
+  width: min(420px, 100%);
+  pointer-events: auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -561,18 +598,17 @@
 }
 
 .rps-flow-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex: none;
+  min-height: 38px;
+  margin-bottom: auto;
 }
 
 .rps-primary-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 4px 11px;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 20px;
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--accent);
@@ -588,7 +624,7 @@
 }
 
 .rps-hint {
-  flex: 1 1 140px;
+  text-align: center;
   font-size: 0.66rem;
   line-height: 1.35;
   color: var(--text-secondary);
@@ -627,19 +663,6 @@
 }
 
 @media (max-width: 620px) {
-  .rps-overlay {
-    /* Under the header: the dock below wraps to two rows here. */
-    top: calc(env(safe-area-inset-top) + 108px);
-    bottom: auto;
-    width: calc(100% - 20px);
-    max-height: calc(100dvh - 290px);
-    padding: 8px 10px;
-    gap: 6px;
-  }
-  .rps-visitor-badge {
-    width: 44px;
-    height: 44px;
-  }
   .hands-friendly-toast {
     top: max(84px, calc(env(safe-area-inset-top) + 74px));
     right: 10px;
@@ -647,34 +670,8 @@
   }
 }
 
-/* Compact landscape phones (e.g. 844x390): dock overlay on the right between header & controls */
-@media (max-height: 460px) {
-  .rps-overlay {
-    left: auto;
-    right: max(12px, env(safe-area-inset-right));
-    top: max(54px, calc(env(safe-area-inset-top) + 46px));
-    bottom: auto;
-    transform: none;
-    width: min(328px, 46vw);
-    max-height: calc(100dvh - 116px);
-    padding: 7px 9px;
-    gap: 5px;
-  }
-  .rps-arena { padding: 4px 6px; gap: 6px; }
-  .rps-visitor-badge {
-    width: 38px;
-    height: 38px;
-  }
-  .rps-visitor-badge svg { width: 20px; height: 20px; }
-  .rps-choice-btn { min-height: 28px; padding: 3px 4px; font-size: 0.68rem; }
-  .rps-hint { font-size: 0.62rem; }
-  .hands-friendly-toast {
-    top: max(52px, calc(env(safe-area-inset-top) + 44px));
-    right: max(12px, env(safe-area-inset-right));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .rps-beat { animation: none; }
   .rps-window-fill,
   .rps-choice-btn {
     transition: none;

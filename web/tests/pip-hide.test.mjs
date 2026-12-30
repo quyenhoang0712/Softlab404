@@ -33,8 +33,8 @@ const make = (seed = 17) => createDeskBuddy({
   seed,
 })
 
-test('all 4 hiding spots (shelf, chair, curtain, plant) are behind furniture, on surfaces, and never in the room centre', () => {
-  assert.deepEqual([...map.HIDE_KINDS], ['shelf', 'chair', 'curtain', 'plant'])
+test('all hiding spots (shelf, chair, plant) are behind furniture, on surfaces, and never in the room centre', () => {
+  assert.deepEqual([...map.HIDE_KINDS], ['shelf', 'chair', 'plant'])
   for (const kind of map.HIDE_KINDS) {
     const poses = kind === 'chair' ? CHAIR_POSES : [CHAIR_POSES[0]]
     for (const pose of poses) {
@@ -45,6 +45,11 @@ test('all 4 hiding spots (shelf, chair, curtain, plant) are behind furniture, on
       // Stands on a valid surface (no floating)
       const ground = map.surfaceBelow(spot.at[0], spot.at[2], spot.at[1] + 0.05)
       assert.ok(Math.abs(spot.at[1] - ground) < 0.01, `${kind} floating: y=${spot.at[1]} vs ground=${ground}`)
+      // Clear of what stands there, where it crouches and where it leans out to (the chair moves about, and is checked where it is chosen)
+      const around = [...map.topObstacles, ...map.floorObstacles].filter(f => map.surfaceBelow(spot.at[0], spot.at[2]) < 0.3 ? map.floorObstacles.includes(f) : map.topObstacles.includes(f))
+      for (const f of around.filter(f => f.name !== 'chair')) {
+        assert.ok(map.gapTo(f, spot.at[0], spot.at[2]) >= 0.1, `${kind} stands in ${f.name}: ${map.gapTo(f, spot.at[0], spot.at[2]).toFixed(3)}`)
+      }
       // Has a non-zero head peek offset
       assert.ok(Math.hypot(spot.peekOffset[0], spot.peekOffset[2]) > 0.03, `${kind} needs a visible peek offset`)
       // Approach stop is valid
@@ -57,7 +62,7 @@ test('all 4 hiding spots (shelf, chair, curtain, plant) are behind furniture, on
   assert.ok(rugMiddle)
 })
 
-test('PIP runs behind each object (shelf, chair, curtain, plant), crouches low, peeks its head out, and cleanly unhides', () => {
+test('PIP runs behind each object (shelf, chair, plant), crouches low, peeks its head out, and cleanly unhides', () => {
   for (const kind of map.HIDE_KINDS) {
     const buddy = make(31)
     const seat = map.chairSeatAt(CHAIR_POSES[0].x, CHAIR_POSES[0].z, CHAIR_POSES[0].yaw)
