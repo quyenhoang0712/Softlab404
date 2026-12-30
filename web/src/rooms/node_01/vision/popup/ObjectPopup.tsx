@@ -33,11 +33,6 @@ function Popup({ object }: { object: InteractiveId }) {
     }
   }, [])
 
-  const tab = (
-    <div className="popup-tab">
-      <h1 id="popup-title">{name[lang]}</h1>
-    </div>
-  )
   return (
     <dialog
       ref={dialogRef}
@@ -55,9 +50,9 @@ function Popup({ object }: { object: InteractiveId }) {
       }}
     >
       <PopupClose onClose={closeWorkspace} autoFocus />
-      {panel === 'pip' ? <PipApp tab={tab} /> : (
+      {panel === 'pip' ? <><h1 id="popup-title" className="sr-only">{name[lang]}</h1><PipApp /></> : (
         <div className="popup-window">
-          <header className="popup-strip">{tab}</header>
+          <header className="popup-strip"><div className="popup-tab"><h1 id="popup-title">{name[lang]}</h1></div></header>
           <div className="popup-page"><Panel object={object} /></div>
         </div>
       )}

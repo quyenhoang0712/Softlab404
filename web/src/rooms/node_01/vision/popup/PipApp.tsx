@@ -26,9 +26,9 @@ const feltFace = (): Pip3DEmotionId => {
 
 /**
  * PIP's own app on the MacBook: PIP large in front of the blurred room, a small panel under it to talk to it, and its
- * commands in a card on the left. `tab` names the app and closes it.
+ * commands in a card on the left.
  */
-export function PipApp({ tab }: { tab: ReactNode }) {
+export function PipApp() {
   const { lang, focusMoment } = useVision()
   const vi = lang === 'vi'
   const pip = usePip()
@@ -147,20 +147,12 @@ export function PipApp({ tab }: { tab: ReactNode }) {
               ))}
             </div>
           )}
-        <div className="pip-chat-panel">
-          <header className="popup-strip">
-            {tab}
-            <div className="turntable-drawers">
-              <button type="button" className="popup-btn" aria-expanded={card} onClick={() => setCardAsked(!card)}>
-                {vi ? 'Lệnh' : 'Commands'}
-                {card ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
-              </button>
-            </div>
-          </header>
-          <div className="popup-page">
-            <Composer muted={presence.muted} onSend={message => void send(message)} />
-          </div>
-        </div>
+        <Composer muted={presence.muted} onSend={message => void send(message)}>
+          <button type="button" className="pip-composer-commands" aria-expanded={card} onClick={() => setCardAsked(!card)}>
+            {vi ? 'Lệnh' : 'Commands'}
+            {card ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+          </button>
+        </Composer>
       </section>
     </div>
   )
@@ -194,7 +186,8 @@ function Commands({ presence, onRun }: { presence: PipPresence; onRun: (run: str
   )
 }
 
-function Composer({ muted, onSend }: { muted: boolean; onSend: (message: string) => void }) {
+/** One line with everything in it, that grows with what is typed. */
+function Composer({ muted, onSend, children }: { muted: boolean; onSend: (message: string) => void; children: ReactNode }) {
   const vi = useVision().lang === 'vi'
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -216,6 +209,9 @@ function Composer({ muted, onSend }: { muted: boolean; onSend: (message: string)
   const sound = muted ? (vi ? 'Cho PIP nói' : 'Unmute PIP') : (vi ? 'Tắt tiếng PIP' : 'Mute PIP')
   return (
     <form className="pip-composer" onSubmit={submit}>
+      <button type="button" className="pip-composer-sound" aria-label={sound} title={sound} onClick={() => updatePipPresence({ muted: !muted })}>
+        {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+      </button>
       <textarea
         ref={inputRef}
         rows={1}
@@ -229,14 +225,10 @@ function Composer({ muted, onSend }: { muted: boolean; onSend: (message: string)
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
         }}
       />
-      <div className="pip-composer-row">
-        <button type="button" className="pip-composer-sound" aria-label={sound} title={sound} onClick={() => updatePipPresence({ muted: !muted })}>
-          {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-        </button>
-        <button type="submit" className="pip-composer-send" disabled={!ready} aria-label={vi ? 'Gửi' : 'Send'}>
-          <ArrowUp size={17} aria-hidden="true" />
-        </button>
-      </div>
+      {children}
+      <button type="submit" className="pip-composer-send" disabled={!ready} aria-label={vi ? 'Gửi' : 'Send'}>
+        <ArrowUp size={17} aria-hidden="true" />
+      </button>
     </form>
   )
 }

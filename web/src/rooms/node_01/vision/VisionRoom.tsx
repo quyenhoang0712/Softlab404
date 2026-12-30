@@ -1248,7 +1248,8 @@ function VisionRoomShell({
           <p className="room-meta">{t.room.description}</p>
         </div>
 
-        <div className="top-actions" role="toolbar" aria-label={lang === 'vi' ? 'Công cụ không gian' : 'Workspace utilities'}>
+        {/* While anything is open only its own button is in play. */}
+        <div className="top-actions" inert={viewedObject !== null || vision.openedObject !== null} role="toolbar" aria-label={lang === 'vi' ? 'Công cụ không gian' : 'Workspace utilities'}>
           <LightingSelect />
           {ready && !failed && (
             <button

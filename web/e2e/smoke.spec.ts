@@ -18,8 +18,7 @@ const press = (page: Page, object: string) => page.getByRole('button', { name: n
 async function expectPopup(page: Page, object: string) {
   const popup = page.getByRole('dialog', { name: object, exact: true })
   await expect(popup).toBeVisible()
-  await expect(popup.locator('.popup-tab')).toHaveCount(1)
-  await expect(popup.locator('.popup-tab')).toHaveText(object)
+  await expect(popup.locator('#popup-title')).toHaveText(object)
   return popup
 }
 
@@ -358,6 +357,7 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(page.getByRole('button', { name: /^Electric Guitar —/ })).toBeAttached({ timeout: 90_000 })
   await press(page, 'Electric Guitar')
   const guitar = page.getByRole('region', { name: 'Electric Guitar', exact: true })
+  await expect(page.locator('.top-actions')).toHaveAttribute('inert', '')
   await expect(guitar.getByRole('heading')).toHaveText('Electric Guitar')
   await expect(page.locator('.lab.view-focused')).toBeVisible()
   await expect(page.locator('.room-behind')).toHaveCount(0)
