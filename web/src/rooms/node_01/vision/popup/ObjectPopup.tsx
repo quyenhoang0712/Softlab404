@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
-import { X } from 'lucide-react'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId } from '../interactions'
 import { useVision } from '../VisionContext'
 import { Panel } from './panels'
 import { PipApp } from './PipApp'
+import { PopupClose } from './PopupClose'
 
 /** The popup of the object that was clicked, over the dimmed room. */
 export function ObjectPopup() {
@@ -12,7 +12,7 @@ export function ObjectPopup() {
 }
 
 /**
- * Like a browser window with one tab: the tab names the object and closes it, the page under it is the object's own.
+ * Like a browser window with one tab: the tab names the object, the page under it is the object's own.
  * PIP's app has no window: PIP floats over the blurred room, as the clock and the turntable do.
  */
 function Popup({ object }: { object: InteractiveId }) {
@@ -36,9 +36,6 @@ function Popup({ object }: { object: InteractiveId }) {
   const tab = (
     <div className="popup-tab">
       <h1 id="popup-title">{name[lang]}</h1>
-      <button type="button" className="popup-close" onClick={closeWorkspace} autoFocus aria-label={lang === 'vi' ? 'Đóng' : 'Close'}>
-        <X size={14} aria-hidden="true" />
-      </button>
     </div>
   )
   return (
@@ -57,6 +54,7 @@ function Popup({ object }: { object: InteractiveId }) {
         if (e.target === dialogRef.current && pressedOutsideRef.current) closeWorkspace()
       }}
     >
+      <PopupClose onClose={closeWorkspace} autoFocus />
       {panel === 'pip' ? <PipApp tab={tab} /> : (
         <div className="popup-window">
           <header className="popup-strip">{tab}</header>

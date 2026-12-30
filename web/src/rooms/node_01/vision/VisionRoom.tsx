@@ -2,7 +2,7 @@ import { copyTextSafely } from '../../../utils/clipboard'
 import { toolAvailable, usePublicControls } from '../../../config/publicControls'
 import type { PublicControls } from '../../../config/controlTypes'
 import { track } from '../../../analytics/events'
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../../config/system'
 import { LightingSelect } from './LightingSelect'
@@ -1234,6 +1234,7 @@ function VisionRoomShell({
     <main
       className={`lab view-${view} ${revealClass}${takenBook ? ' is-reading' : ''}`}
       data-daypart={vision.daypart}
+      style={{ '--hud-top': `${hudInsets.top}px` } as CSSProperties}
       aria-hidden={revealStage !== 'active'}
     >
       <div className="space-backdrop" aria-hidden="true" />

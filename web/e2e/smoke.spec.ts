@@ -140,7 +140,7 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await expect(dialogs).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
-  // The objects are where they were. The display's popup is still empty; its tab's button closes it, and so does a click outside.
+  // The objects are where they were. The display's popup is still empty; the button under the top bar closes it, and so does a click outside.
   await hover(page, MAIN_DISPLAY, 'Main Display')
   await page.mouse.click(MAIN_DISPLAY.x, MAIN_DISPLAY.y)
   const display = await expectPopup(page, 'Main Display')
@@ -209,7 +209,7 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await expect(page.locator('iframe')).toBeVisible()
   await expect(playlist).toHaveAttribute('aria-expanded', 'false')
   await page.setViewportSize({ width: 1440, height: 900 })
-  await deck.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await music.dispatchEvent('click')
   await expect(music).toHaveAttribute('aria-pressed', 'true')
@@ -324,7 +324,7 @@ test('what comes out of the room turns under the hand, and the car and the arm c
       await label.getByRole('button', { name: 'Put together' }).click()
       await expect(label.getByRole('status')).toHaveText('Drag to turn')
     }
-    if (leave === 'button') await label.getByRole('button', { name: 'Close' }).click()
+    if (leave === 'button') await page.getByRole('button', { name: 'Close', exact: true }).click()
     else await page.keyboard.press('Escape')
     await expect(page.locator('.lab.view-room')).toBeVisible()
     await expect(label).toHaveCount(0)
@@ -351,7 +351,7 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
     { name: 'Nujabes - Feather.mp3', mimeType: 'audio/mpeg', buffer: silentMp3() },
   ])
   await expect(deck.getByRole('button', { name: 'Playlist (1)' })).toBeVisible()
-  await deck.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
   // The guitar comes after the room is open. A click brings the camera up to it: its name and a close button, no popup, nothing held.
@@ -361,9 +361,9 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(guitar.getByRole('heading')).toHaveText('Electric Guitar')
   await expect(page.locator('.lab.view-focused')).toBeVisible()
   await expect(page.locator('.room-behind')).toHaveCount(0)
-  await expect(guitar.getByRole('button')).toHaveCount(1)
+  await expect(guitar.getByRole('button')).toHaveCount(0)
   await expect(dialogs).toHaveCount(0)
-  await guitar.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
   // The speakers come out side by side, with the volume of the music and nothing else.
@@ -372,7 +372,7 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(page.locator('.lab.view-focused')).toBeVisible()
   await expect(page.locator('.room-behind')).toHaveCount(1)
   await expect(dialogs).toHaveCount(0)
-  await expect(speakers.getByRole('button')).toHaveCount(1)
+  await expect(speakers.getByRole('button')).toHaveCount(0)
   await speakers.getByRole('slider', { name: 'Volume' }).fill('0.3')
   await expect(speakers.locator('output')).toHaveText('30%')
   expect(await page.evaluate(() => localStorage.getItem('softlab.room.volume.v1'))).toBe('0.3')
@@ -393,7 +393,7 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await clock.getByRole('button', { name: '25 min' }).click()
   await clock.getByRole('button', { name: 'Start' }).click()
   await expect(count).toHaveText(/^24:\d\d$/)
-  await clock.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await expect(music).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.pip-3d-bubble')).toContainText('I’ll watch the clock')

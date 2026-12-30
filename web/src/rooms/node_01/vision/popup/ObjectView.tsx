@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Blocks, ChevronDown, ChevronUp, Headphones, Ungroup, X } from 'lucide-react'
+import { Blocks, ChevronDown, ChevronUp, Headphones, Ungroup } from 'lucide-react'
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
 import { COMES_APART, INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../interactions'
 import type { PartName } from '../../../../scene/explode'
@@ -10,6 +10,7 @@ import { useRoomy } from './roomy'
 import { SpeakerVolume } from './SpeakerVolume'
 import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
+import { PopupClose } from './PopupClose'
 
 const trackCount = () => musicEngine.getSnapshot().tracks.length
 
@@ -82,11 +83,6 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
       {apart ? (vi ? 'Ráp lại' : 'Put together') : (vi ? 'Tách rời' : 'Take apart')}
     </button>
   )
-  const close = (
-    <button ref={closeRef} type="button" className="popup-close" onClick={onClose} aria-label={lang === 'vi' ? 'Đóng' : 'Close'}>
-      <X size={14} aria-hidden="true" />
-    </button>
-  )
   const playlistOpen = open === 'playlist'
   const spotifyOpen = open === 'spotify' && !card
   const drawers = (
@@ -119,10 +115,11 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
           <SpotifyArtist />
         </aside>
       )}
+      <PopupClose ref={closeRef} onClose={onClose} />
       <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (
           <>
-            <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2>{close}</div>{turntable ? drawers : hint}</header>
+            <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2></div>{turntable ? drawers : hint}</header>
             {clock ? (
               <Timer pipTalks={pipTalks} extra={takeApart} />
             ) : speakers ? (
@@ -143,7 +140,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
             )}
           </>
         ) : (
-          <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}{close}</>
+          <><div className="object-view-name"><h2 id="object-view-title">{name[lang]}</h2>{hint}</div>{takeApart}</>
         )}
       </section>
     </>

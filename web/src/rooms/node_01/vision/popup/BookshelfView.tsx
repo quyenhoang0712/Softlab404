@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react'
-import { X } from 'lucide-react'
 import { SHELF_BOOKS, shelfBook, type ShelfBook } from '../../../../config/shelfBooks'
 import type { Lang } from '../../../../i18n'
 import type { Area } from '../../../../scene/heldObject'
@@ -7,6 +6,7 @@ import { INTERACTIVE_REGISTRY } from '../interactions'
 import { useVision } from '../VisionContext'
 import { ModelCredits } from './ModelCredits'
 import './bookshelf.css'
+import { PopupClose } from './PopupClose'
 
 /** How long a book takes to come off the shelf before it opens, in ms. */
 const PULL_MS = 420
@@ -107,13 +107,11 @@ export function BookshelfView({ bottom, in3d, near, taken, onNear, onTake, onAsi
   const pointed = near ? shelfBook(near) : undefined
   return (
     <>
+      {!reading && <PopupClose ref={closeRef} onClose={onClose} />}
       <section ref={viewRef} className="object-view is-panel is-shelf" style={{ bottom: lift }} aria-labelledby="object-view-title" inert={reading}>
         <header className="popup-strip">
           <div className="popup-tab">
             <h2 id="object-view-title">{INTERACTIVE_REGISTRY.bookshelf.name[lang]}</h2>
-            <button ref={closeRef} type="button" className="popup-close" onClick={onClose} aria-label={vi ? 'Đóng' : 'Close'}>
-              <X size={14} aria-hidden="true" />
-            </button>
           </div>
           <span className={`object-view-hint${pointed ? ' is-part' : ''}`}>
             {pointed ? `${pointed.name} · ${pointed.title[lang]}` : vi ? 'Chọn một cuốn sách' : 'Pick a book'}

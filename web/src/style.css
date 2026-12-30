@@ -2028,7 +2028,8 @@ button:disabled {
 /* An object's popup: a browser window with one tab, over the dimmed room. */
 .popup,
 .object-view,
-.spotify-card {
+.spotify-card,
+.popup-close {
   --popup-screen: #3a3128;
   --popup-tile: #1c1915;
   --popup-line: #3d372e;
@@ -2052,7 +2053,7 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .popup[open] {
+  .popup[open] > :not(.popup-close) {
     animation: popup-open 0.2s var(--ease-out);
   }
 }
@@ -2065,7 +2066,7 @@ button:disabled {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: min(520px, calc(100dvh - 48px));
+  height: min(520px, calc(100dvh - 2 * (var(--hud-top, 60px) + 64px)));
   border: 1px solid var(--popup-line);
   border-radius: 12px;
   background: var(--popup-tile);
@@ -2084,7 +2085,8 @@ button:disabled {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 4px 6px 4px 14px;
+  min-height: 28px;
+  padding: 4px 14px;
   border-radius: 9px 9px 0 0;
   background: var(--popup-tile);
 }
@@ -2114,15 +2116,25 @@ button:disabled {
 }
 
 .popup-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
+  position: absolute;
+  z-index: 31;
+  top: calc(var(--hud-top, 60px) + 12px);
+  right: max(clamp(12px, 3.6vw, 56px), env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--popup-lit);
+  border-radius: 10px;
+  background: var(--popup-tile);
+  color: var(--text-primary);
+  font: 500 var(--text-sm) var(--font-sans);
+  cursor: pointer;
+}
+
+.popup > .popup-close {
+  position: fixed;
 }
 
 .popup-close:hover {
@@ -3141,11 +3153,6 @@ button:disabled {
 
   .popup-strip {
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
-  }
-
-  .popup-close {
-    width: 40px;
-    height: 40px;
   }
 
   .popup-page {
