@@ -43,7 +43,7 @@ test('a link is opened only when it is one: https for a page, an address for the
   const links = { github: ' https://github.com/someone ', linkedin: 'javascript:alert(1)', email: 'me@example.com' }
   assert.equal(macLink('hdmi', links), 'https://github.com/someone')
   assert.equal(macLink('ethernet', links), null)
-  assert.equal(macLink('usb', links), 'mailto:me@example.com')
+  assert.equal(macLink('usb', links), 'https://mail.google.com/mail/?view=cm&fs=1&to=me%40example.com')
   assert.equal(macLink('usb', { ...links, email: 'me@example.com?bcc=x@y.z' }), null)
   for (const port of mac.MAC_PORTS) assert.equal(macLink(port, { github: '', linkedin: '', email: '' }), null)
   // What is filled in is right.
@@ -75,8 +75,8 @@ test('a plug opens its link once it is in; an empty link opens nothing and says 
 
   pushMacPiece('usb')
   t.mock.timers.tick(PLUG_MS)
-  assert.equal(clicked[1].href, 'mailto:me@example.com')
-  assert.equal(clicked[1].target, undefined)
+  assert.match(clicked[1].href, /^https:\/\/mail\.google\.com\/.*me%40example\.com$/)
+  assert.equal(clicked[1].target, '_blank')
 
   resetMacStudio()
   pushMacPiece('hdmi')
@@ -138,12 +138,70 @@ function music(t, playing) {
 }
 
 const { getRoomState, pressMacPower, releaseMacPower, HOLD_MS } = mac
-const atRest = () => mac.updateRoomState({ sleep: null, screenOn: false })
+/** The room awake and its screen off, the Mac Studio with its power cord in (`cord`), or without. */
+function atRest(t, cord = true) {
+  mac.updateRoomState({ sleep: null, screenOn: false })
+  if (Boolean(getMacStudio().plugged.cord) === cord) return
+  pushMacPiece('cord')
+  t.mock.timers.tick(PLUG_MS)
+}
+
+test('without its power cord the button does nothing, however long it is held, and says why', t => {
+  browser(t)
+  atRest(t, false)
+  for (const ms of [0, HOLD_MS + 1]) {
+    pressMacPower()
+    t.mock.timers.tick(ms)
+    releaseMacPower()
+    assert.equal(getMacStudio().note.kind, 'noPower')
+    assert.equal(getRoomState().screenOn, false)
+    assert.equal(getRoomState().sleep, null)
+  }
+})
+
+test('the power cord stays in while the Mac Studio is put back; pulled out, the screen goes dark and a room asleep sleeps on', t => {
+  browser(t)
+  atRest(t, false)
+  pushMacPiece('hdmi')
+  pushMacPiece('cord')
+  t.mock.timers.tick(PLUG_MS)
+  pressMacPower()
+  releaseMacPower()
+  assert.equal(getRoomState().screenOn, true)
+  resetMacStudio()
+  assert.deepEqual(getMacStudio().plugged, { cord: true })
+  pushMacPiece('cord')
+  assert.equal(getRoomState().screenOn, false)
+  assert.equal(getMacStudio().note.kind, 'cut')
+  pushMacPiece('cord')
+  t.mock.timers.tick(PLUG_MS)
+  assert.equal(getMacStudio().note.kind, 'power')
+  // Pulled out under a held button, nothing is left to put the room to sleep.
+  pressMacPower()
+  pushMacPiece('cord')
+  t.mock.timers.tick(HOLD_MS)
+  releaseMacPower()
+  assert.equal(getRoomState().sleep, null)
+  // Asleep, it takes the cord and the button to wake it.
+  pushMacPiece('cord')
+  t.mock.timers.tick(PLUG_MS)
+  pressMacPower()
+  t.mock.timers.tick(HOLD_MS)
+  pushMacPiece('cord')
+  pressMacPower()
+  releaseMacPower()
+  assert.ok(getRoomState().sleep)
+  pushMacPiece('cord')
+  t.mock.timers.tick(PLUG_MS)
+  pressMacPower()
+  releaseMacPower()
+  assert.equal(getRoomState().sleep, null)
+})
 
 test('a short press of the power button turns the computer-vision screen on, and the next one off', t => {
   browser(t)
   const heard = music(t, true)
-  atRest()
+  atRest(t)
   for (const kind of ['screenOn', 'screenOff']) {
     pressMacPower()
     assert.equal(getMacStudio().pressing, true)
@@ -165,6 +223,7 @@ test('a short press of the power button turns the computer-vision screen on, and
 test('PIP is told of each thing as it happens: the side seen, a cable and whether it leads anywhere, the card, the screen', async t => {
   browser(t)
   const before = { ...OWNER_LINKS }
+  atRest(t, false)
   const told = []
   const stop = mac.watchMacStudio(event => told.push(event))
   globalThis.fetch = async () => ({ ok: true, headers: new Headers({ 'content-type': 'text/html' }) })
@@ -183,25 +242,33 @@ test('PIP is told of each thing as it happens: the side seen, a cable and whethe
   pushMacPiece('card')
   t.mock.timers.tick(PLUG_MS)
   await new Promise(resolve => setImmediate(resolve))
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 4; i++) {
+    // The first press without the cord, the last two with it.
+    if (i === 1) pushMacPiece('cord')
+    t.mock.timers.tick(PLUG_MS)
+    if (i === 1) continue
     mac.pressMacPower()
     mac.releaseMacPower()
   }
+  pushMacPiece('cord')
   resetMacStudio()
   assert.deepEqual(told, [
     { kind: 'turned', side: 'back' },
     { kind: 'plugged', port: 'hdmi', ready: true },
     { kind: 'plugged', port: 'ethernet', ready: false },
     { kind: 'cv', ready: false },
+    { kind: 'noPower' },
+    { kind: 'power', on: true },
     { kind: 'screen', on: true },
     { kind: 'screen', on: false },
+    { kind: 'power', on: false },
   ])
 })
 
 test('held for two seconds the whole room sleeps, and a press wakes it as it was', t => {
   browser(t)
   const heard = music(t, true)
-  atRest()
+  atRest(t)
   const { lighting } = getRoomState()
   pressMacPower()
   t.mock.timers.tick(HOLD_MS)
@@ -227,7 +294,7 @@ test('held for two seconds the whole room sleeps, and a press wakes it as it was
 test('what was quiet stays quiet; a lamp switched on, or the timer started, wakes the room; put away in mid press, it stays awake', t => {
   browser(t)
   const heard = music(t, false)
-  atRest()
+  atRest(t)
   mac.sleepRoom()
   mac.changeLighting({ deskLampLevel: 0.5 })
   assert.equal(getRoomState().sleep, null)
@@ -244,7 +311,7 @@ test('what was quiet stays quiet; a lamp switched on, or the timer started, wake
   // Sleep ends with the visit.
   mac.sleepRoom()
   assert.equal(mac.loadRoomState().sleep, null)
-  atRest()
+  atRest(t)
 })
 
 test('the room darkens and lights up again little by little, or at once when motion is reduced', () => {
@@ -282,7 +349,7 @@ test('the cables are at the back, can be taken only from there, and slide home',
   const rest = getMacStudio()
   rig.step(0.016, rest, -1, null, 'off')
   root.updateMatrixWorld(true)
-  for (const port of mac.MAC_PORTS) {
+  for (const port of [...mac.MAC_PORTS, 'cord']) {
     const { from, to } = rig.slot(port)
     assert.ok(to.z < -0.09 && from.z < to.z - 0.02, `${port} waits behind the back`)
     assert.ok(to.y > 0 && to.y < 0.05, `${port} is low on the back`)

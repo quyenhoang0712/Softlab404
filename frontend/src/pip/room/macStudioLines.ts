@@ -25,7 +25,7 @@ const OUT: readonly Say[] = [
 
 const TURNED_BACK: readonly Say[] = [
   ['HDMI là GitHub, dây mạng là LinkedIn, USB gửi mail. Cắm thử đi bạn!', 'HDMI is GitHub, network cable is LinkedIn, USB is email. Plug one in!'],
-  ['Nút nguồn bấm nhẹ bật màn hình, giữ 2 giây là cả phòng đi ngủ luôn á!', 'Short press toggles the screen; hold the power button 2s to sleep the room!'],
+  ['Cắm dây nguồn rồi bấm nút: màn hình sáng. Giữ 2 giây là cả phòng ngủ á!', 'Power cord in, press the button: screen on. Hold it 2s: the room sleeps!'],
   ['Cổng sau đủ đồ nghề: HDMI GitHub, mạng LinkedIn, USB mail, nút nguồn nữa.', 'All the ports live back here: HDMI GitHub, Ethernet LinkedIn, USB email.'],
   ['Coi chừng giữ nút nguồn 2 giây nha, tắt hết đèn nhạc là tui đi ngủ liền.', 'Careful holding that power button 2s—lights out, music off, nap time for me!'],
 ]
@@ -70,6 +70,24 @@ const CV_EMPTY: readonly Say[] = [
   ['Thẻ trống trơn à! casablanca. chưa bỏ file CV vô đây đâu bạn.', 'Blank card! casablanca. hasn’t put a CV file in here yet.'],
   ['Chưa có gì tải xuống hết, casablanca. chưa chép CV vô thẻ này.', 'Nothing downloaded—casablanca. hasn’t loaded the CV onto this card yet.'],
   ['Đẩy thẻ kêu đã tai thôi chứ casablanca. chưa gắn CV vô đây nha.', 'Satisfying click, empty slot—casablanca. hasn’t added the CV yet.'],
+]
+
+const POWER_IN: readonly Say[] = [
+  ['Có điện rồi! Giờ bấm nút nguồn coi, giữ 2 giây là cả phòng ngủ luôn.', 'We have power! Try the button now—hold it 2s and the whole room sleeps.'],
+  ['Cắm cái rụp, đèn nút sáng rồi kìa. Bấm thử đi bạn!', 'Plugged in, and the button’s lit. Go on, press it!'],
+  ['Ngon, máy có cơm ăn rồi. Bấm nút nguồn bật màn hình bự đi!', 'Lunch is served to the Mac. Press power for the big screen!'],
+]
+
+const POWER_OUT: readonly Say[] = [
+  ['Ê rút điện ngang vậy hả! Lỡ nó đang nghĩ dở thì sao?', 'Hey, pulling the plug just like that? What if it was mid-thought?'],
+  ['Rút nguồn rồi, máy tắt ngúm. Đừng có rút dây dock của tui nha!', 'Power’s out, all dark. Don’t you dare touch my dock’s cable!'],
+  ['Cúp điện! Muốn bật lại thì cắm dây nguồn vô nha.', 'Blackout! Plug the power cord back in to bring it back.'],
+]
+
+const NO_POWER: readonly Say[] = [
+  ['Chưa cắm nguồn thì sao bật máy, trời ơi! Cắm dây nguồn vô đã.', 'It’s not even plugged in! Power cord first, then the button.'],
+  ['Bấm muốn lún nút luôn mà có điện đâu! Cắm dây tròn màu đen đi.', 'Press all you like, there’s no power! Try the round black plug.'],
+  ['Tui học IT câu đầu tiên là: bạn cắm điện chưa? Bạn chưa cắm!', 'Rule one of tech support: is it plugged in? It is not!'],
 ]
 
 const SCREEN_ON: readonly Say[] = [
@@ -120,6 +138,12 @@ function poolFor(event: MacStudioEvent): PoolChoice | null {
       return event.ready
         ? { bucket: 'cv:ready', lines: CV_READY }
         : { bucket: 'cv:empty', lines: CV_EMPTY, alwaysWhenUnmuted: true }
+    case 'power':
+      return event.on
+        ? { bucket: 'power:in', lines: POWER_IN }
+        : { bucket: 'power:out', lines: POWER_OUT }
+    case 'noPower':
+      return { bucket: 'noPower', lines: NO_POWER, alwaysWhenUnmuted: true }
     case 'screen':
       return event.on
         ? { bucket: 'screen:on', lines: SCREEN_ON }

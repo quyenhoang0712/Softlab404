@@ -237,9 +237,9 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("Muốn nhắn casablanca. hả? Ở 01 / lab ('join lab'), lật sau Mac Studio cắm dây HDMI, mạng hoặc USB đó.", "Want to reach casablanca.? In 01 / lab ('join lab'), flip the Mac Studio round and plug HDMI, Ethernet, or USB."),
   ],
   'say:room_sleep': [
-    say("Muốn cả phòng ngủ hả? Vô 01 / lab ('join lab'), bấm Mac Studio, xoay ra sau rồi giữ nút nguồn 2 giây nha.", "Want the room asleep? In 01 / lab ('join lab'), click the Mac Studio, flip it round, and hold power for 2s."),
-    say("Tui không tự tắt phòng đâu! Trong 01 / lab, lật sau Mac Studio giữ nút nguồn 2 giây là đèn nhạc ngủ hết.", "I won't switch it off myself! In 01 / lab, turn the Mac Studio round and hold the power button 2s to sleep it."),
-    say("Bấm Mac Studio ở 01 / lab ('join lab'), giữ nút nguồn mặt sau 2 giây là phòng ngủ, tui cũng về dock khò luôn.", "Click the Mac Studio in 01 / lab ('join lab') and hold the back power button 2s—room sleeps, and I dock too."),
+    say("Muốn cả phòng ngủ hả? Vô 01 / lab ('join lab'), bấm Mac Studio, xoay ra sau, cắm dây nguồn rồi giữ nút nguồn 2 giây nha.", "Want the room asleep? In 01 / lab ('join lab'), flip the Mac Studio round, plug in its power cord, and hold power for 2s."),
+    say("Tui không tự tắt phòng đâu! Trong 01 / lab, lật sau Mac Studio, cắm dây nguồn, giữ nút 2 giây là đèn nhạc ngủ hết.", "I won't switch it off myself! In 01 / lab, turn the Mac Studio round, plug the power cord in, hold the button 2s."),
+    say("Bấm Mac Studio ở 01 / lab ('join lab'), cắm dây nguồn mặt sau rồi giữ nút 2 giây là phòng ngủ, tui cũng về dock khò.", "Click the Mac Studio in 01 / lab ('join lab'), plug in the cord at the back, hold power 2s—room sleeps, I dock too."),
   ],
   'say:room_wake': [
     say("Đánh thức phòng hả? Trong 01 / lab ('join lab'), bấm nút nguồn sau lưng Mac Studio một cái là sáng liền.", "Waking the room? In 01 / lab ('join lab'), press the power button on the back of the Mac Studio to wake it."),

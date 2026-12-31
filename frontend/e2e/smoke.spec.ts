@@ -430,13 +430,21 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   // Turned round by the button, and by hand: the panel follows the side that is seen.
   await mac.getByRole('button', { name: 'Turn to the back' }).click()
   await expect(card).toHaveCount(0)
-  const github = mac.getByRole('button', { name: 'GitHub' })
-  await page.context().route('https://github.com/**', route => route.fulfill({ contentType: 'text/html', body: 'GitHub' }))
-  const opened = OWNER_LINKS.github ? page.waitForEvent('popup') : null
-  await github.click()
-  await expect(github).toHaveAttribute('aria-pressed', 'true')
-  if (opened) await (await opened).close()
-  else await expect(status).toContainText('has not put a GitHub link')
+  // Each link opens in a tab of its own, and the room is never loaded again.
+  await page.evaluate(() => { document.body.dataset.kept = 'yes' })
+  await page.context().route(/github\.com|linkedin\.com|mail\.google\.com/, route => route.fulfill({ contentType: 'text/html', body: 'elsewhere' }))
+  for (const [name, link, host] of [['GitHub', OWNER_LINKS.github, 'github.com'], ['LinkedIn', OWNER_LINKS.linkedin, 'linkedin.com'], ['Email', OWNER_LINKS.email, 'mail.google.com']]) {
+    const plug = mac.getByRole('button', { name, exact: true })
+    const opened = link ? page.waitForEvent('popup') : null
+    await plug.click()
+    await expect(plug).toHaveAttribute('aria-pressed', 'true')
+    if (opened) {
+      const tab = await opened
+      await expect.poll(() => tab.url()).toContain(host)
+      await tab.close()
+    } else await expect(status).toContainText(`has not put a ${name} link`)
+  }
+  await expect(page.locator('body')).toHaveAttribute('data-kept', 'yes')
   await page.mouse.move(400, 300)
   await page.mouse.down()
   await page.mouse.move(710, 300, { steps: 6 })
@@ -445,8 +453,19 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await expect(card).toBeVisible()
   await mac.getByRole('button', { name: 'Turn to the back' }).click()
 
-  // A short press: the screen.
-  const power = mac.getByRole('button', { name: 'Power' })
+  // The big display is black, with nothing on it, until the Mac Studio is on.
+  const display = page.locator('.monitor-surface .monitor-os')
+  await expect(display).toHaveClass(/is-off/)
+  await expect(display).toBeEmpty()
+  // Whatever the time of day does to the light.
+  await expect(display).toHaveCSS('background-color', 'rgb(5, 5, 5)')
+  // Without its power cord the button does nothing; with it, a short press: the screen.
+  const power = mac.getByRole('button', { name: 'Power', exact: true })
+  await power.click()
+  await expect(status).toContainText('plug the power cord in first')
+  await expect(pip).not.toBeEmpty()
+  await mac.getByRole('button', { name: 'Power cord' }).click()
+  await expect(status).toContainText('It has power')
   await power.click()
   await expect(status).toContainText('screen is on')
   await mac.getByRole('button', { name: 'See the screen' }).click()
@@ -467,6 +486,7 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await expect(page.locator('.room-action-toast')).toContainText('wakes it')
+  await expect(display).toBeEmpty()
   await expect(page.locator('.lab[data-asleep]')).toHaveCount(1)
   // And a press wakes it, the screen still on.
   await press(page, 'Mac Studio')

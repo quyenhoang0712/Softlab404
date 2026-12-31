@@ -149,6 +149,7 @@ test('with motion reduced it is simply asleep in its dock, and awake again', () 
 const EVENTS = [
   { kind: 'out' }, { kind: 'turned', side: 'front' }, { kind: 'turned', side: 'back' }, { kind: 'cv', ready: true }, { kind: 'cv', ready: false },
   ...['hdmi', 'ethernet', 'usb'].flatMap(port => [true, false].map(ready => ({ kind: 'plugged', port, ready }))),
+  { kind: 'power', on: true }, { kind: 'power', on: false }, { kind: 'noPower' },
   { kind: 'screen', on: true }, { kind: 'screen', on: false }, { kind: 'room', asleep: true }, { kind: 'room', asleep: false },
 ]
 

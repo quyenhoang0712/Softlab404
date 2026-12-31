@@ -12,6 +12,8 @@ export type MacStudioEvent =
   | { kind: 'turned'; side: 'front' | 'back' }         // the visitor has turned it to this side
   | { kind: 'plugged'; port: MacPort; ready: boolean } // ready false: that link is still empty, nothing opened
   | { kind: 'cv'; ready: boolean }                     // ready false: there is no CV file yet, nothing downloaded
+  | { kind: 'power'; on: boolean }                     // the power cord plugged in, or pulled out (the screen goes dark)
+  | { kind: 'noPower' }                                // the power button pressed without the cord: nothing happens
   | { kind: 'screen'; on: boolean }
   | { kind: 'room'; asleep: boolean }
   | { kind: 'back' }                                   // put back in the room

@@ -410,7 +410,7 @@ function SceneContent({
       screenRef.current.style.transform = `matrix(${a},${b},${c},${d},${origin.x},${origin.y})`
     }
 
-    const glow = (vision.asleep ? 0 : mood.monitor * (vision.screenOn ? 1.6 : 1) + (picking.monitorHovered() && view === 'room' ? .14 : 0)) * (revealStage === 'active' ? 1 : 0.4)
+    const glow = (vision.screenOn && !vision.asleep ? mood.monitor * 1.6 + (picking.monitorHovered() && view === 'room' ? .14 : 0) : 0) * (revealStage === 'active' ? 1 : 0.4)
     if (Math.abs(display.emissiveIntensity - glow) > .004) {
       display.emissiveIntensity = T.MathUtils.damp(display.emissiveIntensity, glow, 10, Math.min(delta, .05))
       invalidate()

@@ -1,13 +1,14 @@
 import { useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import { Cable, FileDown, FlipHorizontal2, Mail, Network, Power, type LucideIcon } from 'lucide-react'
+import { Cable, FileDown, FlipHorizontal2, Mail, Network, Plug, Power, type LucideIcon } from 'lucide-react'
 import {
   getMacStudio, HOLD_MS, MAC_PIECES, MAC_PORTS, pressMacPower, pushMacPiece, releaseMacPower, turnMacTo, watchMacStudioState,
   type MacNote, type MacPlug,
 } from '../macStudio'
+import { OWNER_LINKS } from '../../../shared/config/owner'
 import { useVision } from '../VisionContext'
 
-const ICONS: Record<MacPlug, LucideIcon> = { hdmi: Cable, ethernet: Network, usb: Mail, card: FileDown }
-const PLUGS: readonly MacPlug[] = ['card', ...MAC_PORTS]
+const ICONS: Record<MacPlug, LucideIcon> = { hdmi: Cable, ethernet: Network, usb: Mail, cord: Plug, card: FileDown }
+const PLUGS: readonly MacPlug[] = ['card', ...MAC_PORTS, 'cord']
 
 function noteText(note: MacNote, vi: boolean): string {
   switch (note.kind) {
@@ -17,8 +18,13 @@ function noteText(note: MacNote, vi: boolean): string {
     case 'empty': return vi ? `casablanca. chưa gắn link ${MAC_PIECES[note.port].to} vào dây này.` : `casablanca. has not put a ${MAC_PIECES[note.port].to} link on this one yet.`
     case 'screenOn': return vi ? 'Đã bật màn hình computer vision.' : 'The computer-vision screen is on.'
     case 'screenOff': return vi ? 'Đã tắt màn hình computer vision.' : 'The computer-vision screen is off.'
+    case 'power': return vi ? 'Có điện rồi. Nút nguồn: bấm bật màn hình, giữ 2 giây phòng ngủ.' : 'It has power. The button: press for the screen, hold 2 s for sleep.'
+    case 'cut': return vi ? 'Đã rút dây nguồn: máy tắt.' : 'The power cord is out: it is off.'
+    case 'noPower': return vi ? 'Chưa cắm nguồn thì sao bật máy? Cắm dây nguồn trước đã.' : 'No power, no go: plug the power cord in first.'
     case 'awake': return vi ? 'Phòng dậy rồi.' : 'The room is awake.'
-    case 'opened': return vi ? `Đã cắm: đang mở ${MAC_PIECES[note.port].to}.` : `Plugged in: opening ${MAC_PIECES[note.port].to}.`
+    // The address is there to read too, for whoever writes from elsewhere.
+    case 'opened': if (note.port === 'usb') return vi ? `Đang mở thư gửi tới ${OWNER_LINKS.email}.` : `Opening an email to ${OWNER_LINKS.email}.`
+      return vi ? `Đã cắm: đang mở ${MAC_PIECES[note.port].to}.` : `Plugged in: opening ${MAC_PIECES[note.port].to}.`
   }
 }
 
@@ -70,13 +76,17 @@ export function MacStudioPanel({ turns }: { turns: boolean }) {
   // Without 3D there is no side to turn to: everything is at hand.
   const at = (which: typeof side) => !turns || side === which
   const status = asleep
-    ? (vi ? 'Phòng đang ngủ. Bấm nút nguồn để gọi dậy.' : 'The room is asleep. Press the power button to wake it.')
+    ? plugged.cord
+      ? (vi ? 'Phòng đang ngủ. Bấm nút nguồn để gọi dậy.' : 'The room is asleep. Press the power button to wake it.')
+      : (vi ? 'Phòng đang ngủ. Cắm lại dây nguồn rồi bấm nút để gọi dậy.' : 'The room is asleep. Plug the power cord in, then press the button.')
     : note
       ? noteText(note, vi)
       : at('back')
         ? screenOn
           ? (vi ? 'Màn hình đang bật. Giữ nút nguồn 2 giây thì phòng ngủ.' : 'The screen is on. Hold power 2 seconds: the room sleeps.')
-          : (vi ? 'Cắm dây để mở link. Nguồn: bấm bật màn hình, giữ 2 giây phòng ngủ.' : 'Cables open links. Power: press for the screen, hold 2 s for sleep.')
+          : plugged.cord
+            ? (vi ? 'Cắm dây để mở link. Nút nguồn: bấm bật màn hình, giữ 2 giây phòng ngủ.' : 'Cables open links. Power: press for the screen, hold 2 s for sleep.')
+            : (vi ? 'Cắm dây để mở link. Muốn bật máy thì cắm dây nguồn.' : 'Cables open links. To switch it on, plug in the power cord.')
         : (vi ? 'Đẩy thẻ SD vào khe để tải CV. Mặt sau có mấy sợi dây.' : 'Push the SD card in to download the CV. There are cables at the back.')
   return (
     <div className="object-view-page">
@@ -91,20 +101,20 @@ export function MacStudioPanel({ turns }: { turns: boolean }) {
           const Icon = ICONS[piece]
           return (
             <button key={piece} type="button" className="popup-btn mac-piece" aria-pressed={Boolean(plugged[piece])} title={vi ? MAC_PIECES[piece].vi : MAC_PIECES[piece].en} onClick={() => pushMacPiece(piece)}>
-              <Icon size={14} strokeWidth={1.75} aria-hidden="true" />{MAC_PIECES[piece].to}
+              <Icon size={14} strokeWidth={1.75} aria-hidden="true" />{MAC_PIECES[piece].to ?? (vi ? MAC_PIECES[piece].vi : MAC_PIECES[piece].en)}
             </button>
           )
         })}
         {at('back') && (
           <button
             type="button"
-            className={`popup-btn mac-piece mac-power${pressing ? ' is-held' : ''}`}
+            className={`popup-btn mac-piece mac-power${pressing && plugged.cord ? ' is-held' : ''}`}
             style={{ '--hold': `${HOLD_MS}ms` } as CSSProperties}
             aria-pressed={screenOn && !asleep}
             title={vi ? 'Bấm: bật tắt màn hình. Giữ 2 giây: phòng ngủ.' : 'Press: the screen. Hold 2 seconds: the room sleeps.'}
             {...powerKeys}
           >
-            <Power size={14} strokeWidth={1.75} aria-hidden="true" />{vi ? 'Nguồn' : 'Power'}
+            <Power size={14} strokeWidth={1.75} aria-hidden="true" />{vi ? 'Bật máy' : 'Power'}
           </button>
         )}
         {turns && (

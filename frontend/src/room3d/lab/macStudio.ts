@@ -9,7 +9,7 @@ import { getRoomState, sleepRoom, toggleScreen, wakeRoom } from './roomState'
 export type MacPort = 'hdmi' | 'ethernet' | 'usb'
 export type MacSide = 'front' | 'back'
 /** What goes into it. */
-export type MacPlug = MacPort | 'card'
+export type MacPlug = MacPort | 'cord' | 'card'
 /** What can be pressed on it. */
 export type MacPiece = MacPlug | 'power'
 
@@ -20,12 +20,13 @@ export const MAC_PIECES: Record<MacPiece, { side: MacSide; en: string; vi: strin
   hdmi: { side: 'back', en: 'HDMI cable', vi: 'Dây HDMI', to: 'GitHub' },
   ethernet: { side: 'back', en: 'Network cable', vi: 'Dây mạng', to: 'LinkedIn' },
   usb: { side: 'back', en: 'USB plug', vi: 'Đầu USB', to: 'Email' },
+  cord: { side: 'back', en: 'Power cord', vi: 'Dây nguồn', to: null },
   card: { side: 'front', en: 'SD card', vi: 'Thẻ SD', to: 'CV' },
   power: { side: 'back', en: 'Power button', vi: 'Nút nguồn', to: null },
 }
 
 /** What the visitor's last move came to. */
-export type MacNote = { kind: 'opened' | 'empty'; port: MacPort } | { kind: 'reading' | 'cv' | 'noCv' | 'screenOn' | 'screenOff' | 'awake' }
+export type MacNote = { kind: 'opened' | 'empty'; port: MacPort } | { kind: 'reading' | 'cv' | 'noCv' | 'screenOn' | 'screenOff' | 'awake' | 'power' | 'cut' | 'noPower' }
 
 export interface MacState {
   side: MacSide
@@ -44,11 +45,14 @@ export const PLUG_MS = 320
 /** Ms the power button is held for the room to go to sleep. */
 export const HOLD_MS = 2000
 
+/** Gmail's window for a new email. A mailto: would open whatever the visitor's browser has for it, for some in place of this very page. */
+const NEW_EMAIL = 'https://mail.google.com/mail/?view=cm&fs=1&to='
+
 /** The address a port opens; null while it is not filled in, or is not one that can be opened. */
 export function macLink(port: MacPort, links: typeof OWNER_LINKS = OWNER_LINKS): string | null {
   if (port === 'usb') {
     const email = links.email.trim()
-    return /^[^\s@?&]+@[^\s@?&]+$/.test(email) ? `mailto:${email}` : null
+    return /^[^\s@?&]+@[^\s@?&]+$/.test(email) ? NEW_EMAIL + encodeURIComponent(email) : null
   }
   const link = (port === 'hdmi' ? links.github : links.linkedin).trim()
   return /^https:\/\/\S+$/.test(link) ? link : null
@@ -76,12 +80,12 @@ export function watchMacStudioState(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** It comes out as it stands in the room, nothing plugged in; and it goes back so. */
+/** It comes out as it stands in the room, with nothing plugged in but the power cord, if that was left in; and it goes back so. */
 export function resetMacStudio(): void {
   for (const timer of pending.values()) clearTimeout(timer)
   pending.clear()
   clearTimeout(holdTimer)
-  set(AT_REST)
+  set({ ...AT_REST, plugged: current.plugged.cord ? { cord: true } : {} })
 }
 
 /** Which side the visitor sees now, by hand or by the button. */
@@ -99,14 +103,12 @@ export function pointAtMac(piece: MacPiece | null): void {
   if (piece !== current.pointed) set({ pointed: piece })
 }
 
+/** Always in a tab of its own: the room stays as it is. */
 function open(href: string): void {
   const link = document.createElement('a')
   link.href = href
-  // A page opens beside the room; an email opens in the mail app, which needs no tab.
-  if (href.startsWith('https:')) {
-    link.target = '_blank'
-    link.rel = 'noopener noreferrer'
-  }
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
   link.click()
 }
 
@@ -141,15 +143,28 @@ function plugIn(port: MacPort): void {
   if (href) open(href)
 }
 
+/** The power cord is in, or out: out, the screen goes dark with it. A room asleep sleeps on. */
+function powered(on: boolean): void {
+  if (!on) {
+    clearTimeout(holdTimer)
+    if (getRoomState().screenOn) toggleScreen()
+  }
+  // Pressed before the plug was quite home: that has its own word.
+  if (!current.note) set({ note: { kind: on ? 'power' : 'cut' } })
+  reportMacStudio({ kind: 'power', on })
+}
+
 /** Pushes a plug or the card in, or pulls it out again. What it opens, it opens once it is in. */
 export function pushMacPiece(piece: MacPlug): void {
   const plugged = !current.plugged[piece]
   clearTimeout(pending.get(piece))
   pending.delete(piece)
   set({ plugged: { ...current.plugged, [piece]: plugged }, note: null })
+  if (piece === 'cord' && !plugged) powered(false)
   if (plugged) pending.set(piece, setTimeout(() => {
     pending.delete(piece)
     if (piece === 'card') void readCard()
+    else if (piece === 'cord') powered(true)
     else plugIn(piece)
   }, PLUG_MS))
 }
@@ -159,19 +174,24 @@ export function pressMacPower(): void {
   if (current.pressing) return
   set({ pressing: true, note: null })
   clearTimeout(holdTimer)
-  if (!getRoomState().sleep) holdTimer = setTimeout(() => {
+  if (current.plugged.cord && !getRoomState().sleep) holdTimer = setTimeout(() => {
     set({ pressing: false })
     sleepRoom()
   }, HOLD_MS)
 }
 
-/** It comes up again: a short press turns the computer-vision screen on or off, or wakes the room. `slipped`: the hand was taken from it, which does nothing. */
+/** It comes up again: a short press turns the computer-vision screen on or off, or wakes the room; without the power cord, nothing. `slipped`: the hand was taken from it, which does nothing. */
 export function releaseMacPower(slipped = false): void {
   // The room went to sleep under the finger: this is only the finger leaving.
   if (!current.pressing) return
   clearTimeout(holdTimer)
   set({ pressing: false })
   if (slipped) return
+  if (!current.plugged.cord) {
+    set({ note: { kind: 'noPower' } })
+    reportMacStudio({ kind: 'noPower' })
+    return
+  }
   if (getRoomState().sleep) {
     wakeRoom()
     set({ note: { kind: 'awake' } })

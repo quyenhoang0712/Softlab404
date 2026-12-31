@@ -122,7 +122,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
           <SpotifyArtist />
         </aside>
       )}
-      <PopupPip object={object} lang={lang} above={!hasPanel} />
+      <PopupPip object={object} lang={lang} above={!hasPanel || mac} />
       <PopupClose ref={closeRef} onClose={onClose} />
       <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}${mac ? ' is-mac' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (

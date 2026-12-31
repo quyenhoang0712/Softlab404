@@ -30,11 +30,18 @@ const PORTS = {
 } as const
 /** At the end away from the plugs, where none hides it. */
 const POWER = { at: -0.85, radius: 0.052, press: 0.02 }
-/** The ring round the power button: off, the screen on, the room asleep. */
-const RING = { off: '#5b5c5e', on: '#f6e3b4', asleep: '#d98a3d' }
+/** The ring round the power button: without power, plugged in, the screen on, the room asleep. */
+const RING = { off: '#3a3a3b', ready: '#9fae86', on: '#f6e3b4', asleep: '#d98a3d' }
 export type MacPower = keyof typeof RING
 
-const LOOKS: Record<keyof typeof PORTS, { grip: string; tip: string; cable: string; width: number; height: number }> = {
+/** The power cord's round socket. */
+const SOCKET = { at: 0, radius: 0.115 }
+/** What a cable's plug goes into. */
+const OPENINGS = { ...PORTS, cord: { at: SOCKET.at, width: 0.18, height: 0.18 } } as const
+type Cable = keyof typeof OPENINGS
+
+const LOOKS: Record<Cable, { grip: string; tip: string; cable: string; width: number; height: number; thick?: number; round?: number }> = {
+  cord: { grip: '#26262a', tip: '#3a3a3e', cable: '#26262a', width: 0.21, height: 0.21, thick: 0.038, round: 0.09 },
   ethernet: { grip: '#d9cdb6', tip: '#efe7d8', cable: '#8296a0', width: 0.2, height: 0.17 },
   usb: { grip: '#f3eee3', tip: '#b9bbbd', cable: '#b5714e', width: 0.22, height: 0.13 },
   hdmi: { grip: '#5e6a45', tip: '#c9a865', cable: '#5e6a45', width: 0.26, height: 0.14 },
@@ -79,8 +86,8 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   group.add(back)
   backPanel(back)
 
-  const cable = (id: keyof typeof PORTS, drop: number) => {
-    const { at } = PORTS[id], look = LOOKS[id]
+  const cable = (id: Cable, drop: number) => {
+    const { at } = OPENINGS[id], look = LOOKS[id]
     const piece = plug(id, look, drop)
     piece.home.set(at, PORT_Y, PANEL.face)
     piece.away.set(0, 0, WAITS)
@@ -88,6 +95,7 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
     pieces.push(piece)
   }
   cable('ethernet', -0.35)
+  cable('cord', -0.1)
   cable('usb', 0.12)
   cable('hdmi', 0.42)
 
@@ -198,12 +206,12 @@ function backPanel(back: T.Object3D): void {
     mesh(back, box(width, height, 0.012, 0.016), dark, [x, PORT_Y, face + 0.003])
   }
   for (const { at, width, height } of Object.values(PORTS)) opening(at, width, height)
-  // Ports nothing goes into: two Thunderbolt, and the power cord's.
+  // Ports nothing goes into: two Thunderbolt.
   for (const x of [-0.7, -0.61]) opening(x, 0.035, 0.1)
-  const socket = new T.CylinderGeometry(0.115, 0.115, 0.014, 40)
-  mesh(back, socket, dark, [0, PORT_Y, face]).rotation.x = Math.PI / 2
+  const socket = new T.CylinderGeometry(SOCKET.radius, SOCKET.radius, 0.014, 40)
+  mesh(back, socket, dark, [SOCKET.at, PORT_Y, face]).rotation.x = Math.PI / 2
   for (const [x, y] of [[-0.045, 0.02], [0.045, 0.02], [0, -0.045]]) {
-    mesh(back, new T.CylinderGeometry(0.017, 0.017, 0.03, 16), rim, [x, PORT_Y + y, face]).rotation.x = Math.PI / 2
+    mesh(back, new T.CylinderGeometry(0.017, 0.017, 0.03, 16), rim, [SOCKET.at + x, PORT_Y + y, face]).rotation.x = Math.PI / 2
   }
   const names = nameplate(2 * half, 0.09, Object.entries(PORTS).map(([id, { at }]) => ({ x: at, text: MAC_PIECES[id as keyof typeof PORTS].to ?? '' })))
   if (names) mesh(back, new T.PlaneGeometry(2 * half, 0.09), names, [0, 0.5, face + 0.002])
@@ -249,25 +257,26 @@ function nameplate(width: number, height: number, words: readonly { x: number; t
 }
 
 /** A plug whose tip points into the back (-z), with its cable falling away behind it, `drop` to the side. */
-function plug(id: keyof typeof PORTS, look: (typeof LOOKS)['usb'], drop: number): Piece {
+function plug(id: Cable, look: (typeof LOOKS)['usb'], drop: number): Piece {
   const group = new T.Group()
-  const { width, height } = PORTS[id]
+  const { width, height } = OPENINGS[id]
+  const { thick = 0.03, round = 0.035 } = look
   const paint = (color: string, roughness: number, metalness = 0) =>
     new T.MeshStandardMaterial({ color, roughness, metalness, emissive: color, emissiveIntensity: 0 })
-  const tip = paint(look.tip, 0.35, id === 'ethernet' ? 0 : 0.8)
+  const tip = paint(look.tip, 0.35, id === 'ethernet' || id === 'cord' ? 0 : 0.8)
   const grip = paint(look.grip, 0.6)
   const cord = paint(look.cable, 0.75)
-  mesh(group, box(width * 0.88, height * 0.82, 0.24, 0.012), tip, [0, 0, -0.1])
-  mesh(group, box(look.width, look.height, 0.3, 0.035), grip, [0, 0, 0.17])
+  mesh(group, box(width * 0.88, height * 0.82, 0.24, id === 'cord' ? 0.07 : 0.012), tip, [0, 0, -0.1])
+  mesh(group, box(look.width, look.height, 0.3, round), grip, [0, 0, 0.17])
   // Finger ridges, and the clip of the network plug.
   for (const z of [0.2, 0.235, 0.27]) mesh(group, box(look.width + 0.012, look.height + 0.012, 0.012, 0.03), grip, [0, 0, z])
   if (id === 'ethernet') mesh(group, box(0.06, 0.012, 0.2, 0.006), tip, [0, height / 2 + 0.02, -0.02])
-  mesh(group, new T.CylinderGeometry(0.036, 0.05, 0.12, 20), cord, [0, 0, 0.37]).rotation.x = Math.PI / 2
+  mesh(group, new T.CylinderGeometry(thick + 0.006, thick + 0.02, 0.12, 20), cord, [0, 0, 0.37]).rotation.x = Math.PI / 2
   const way = new T.CatmullRomCurve3([
     new T.Vector3(0, 0, 0.36), new T.Vector3(0, -0.01, 0.52), new T.Vector3(drop * 0.15, -0.16, 0.74),
     new T.Vector3(drop * 0.45, -0.6, 0.86), new T.Vector3(drop * 0.8, -1.4, 0.84), new T.Vector3(drop, -2.6, 0.78),
   ])
-  mesh(group, new T.TubeGeometry(way, 72, 0.03, 12), cord, [0, 0, 0])
+  mesh(group, new T.TubeGeometry(way, 72, thick, 12), cord, [0, 0, 0])
   const hit = hitbox(group, [look.width + 0.09, look.height + 0.12, 0.62], [0, 0, 0.2])
   return { id, group, hit, materials: [tip, grip, cord], home: new T.Vector3(), away: new T.Vector3(), in: 0 }
 }

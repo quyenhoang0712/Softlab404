@@ -466,7 +466,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       const facing = Math.cos(turnRef.current.yaw - firstTurn(held.id).yaw)
       // Edge on it is neither: it stays what it was.
       if (Math.abs(facing) > 0.2) seeMacSide(facing > 0 ? 'front' : 'back')
-      if (mac.step(still ? 1 : dt, getMacStudio(), facing * eased, pullRef.current, getRoomState().sleep ? 'asleep' : getRoomState().screenOn ? 'on' : 'off')) invalidate()
+      if (mac.step(still ? 1 : dt, getMacStudio(), facing * eased, pullRef.current, !getMacStudio().plugged.cord ? 'off' : getRoomState().sleep ? 'asleep' : getRoomState().screenOn ? 'on' : 'ready')) invalidate()
     }
 
     if (still || now - roomDrawnRef.current >= ROOM_EVERY_MS) {

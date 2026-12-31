@@ -11,12 +11,12 @@
 .lab[data-daypart='night'] .space-backdrop {
   background: radial-gradient(ellipse at 49% 58%, #302d31 0%, #1e1e26 53%, #15151a 100%);
 }
-.lab[data-daypart='night'] .monitor-os {
+.lab[data-daypart='night'] .monitor-os:not(.is-off) {
   background-color: #353127;
   filter: brightness(1.12);
   box-shadow: 0 0 16px 3px rgb(248 224 178 / 0.38), inset 0 0 24px rgb(0 0 0 / 0.22);
 }
-.lab[data-daypart='sunset'] .monitor-os {
+.lab[data-daypart='sunset'] .monitor-os:not(.is-off) {
   box-shadow: 0 0 9px rgb(255 215 163 / 0.17), inset 0 0 24px rgb(0 0 0 / 0.30);
 }
 
@@ -490,7 +490,7 @@
 
 /* As high on either side of it, so that the Mac Studio over it holds still. */
 .object-view.is-mac {
-  width: min(560px, calc(100% - 24px));
+  width: min(690px, calc(100% - 24px));
 }
 
 .mac-status {
