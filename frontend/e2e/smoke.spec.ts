@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { COMES_APART, INTERACTIVE_LIST, LOOK_AT, NO_POPUP, OBJECT_PANELS, STAYS_PUT, ZOOM_TO } from '../src/room3d/lab/interactions'
 import { MODEL_CREDITS } from '../src/room3d/scene/props/modelCredits'
+import { OWNER_LINKS } from '../src/shared/config/owner'
 import { openTerminal, run, watch } from './helpers'
 
 // One pass through the product: the Terminal and PIP, 'join lab', the 3D room and objects whose model replaced their
@@ -398,6 +399,80 @@ test('what comes out of the room turns under the hand, and the car and the arm c
 
   expect(problems.console).toEqual([])
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
+test('the Mac Studio: cables at the back, the CV card at the front, and a button that turns on the screen or puts the room to sleep', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  await press(page, 'Mac Studio')
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  const mac = page.getByRole('region', { name: 'Mac Studio', exact: true })
+  const status = mac.locator('.object-view-status')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // The card: nothing to download while the site has no such file, and then the file.
+  const card = mac.getByRole('button', { name: 'CV', exact: true })
+  await page.route('**/cv.pdf', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+  await card.click()
+  await expect(status).toContainText('The card is empty')
+  await card.click()
+  await expect(card).toHaveAttribute('aria-pressed', 'false')
+  await page.unroute('**/cv.pdf')
+  await page.route('**/cv.pdf', route => route.fulfill({ contentType: 'application/pdf', headers: { 'content-disposition': 'attachment' }, body: '%PDF-1.4' }))
+  const download = page.waitForEvent('download')
+  await card.click()
+  expect((await download).suggestedFilename()).toBe('cv.pdf')
+
+  // Turned round by the button, and by hand: the panel follows the side that is seen.
+  await mac.getByRole('button', { name: 'Turn to the back' }).click()
+  await expect(card).toHaveCount(0)
+  const github = mac.getByRole('button', { name: 'GitHub' })
+  await page.context().route('https://github.com/**', route => route.fulfill({ contentType: 'text/html', body: 'GitHub' }))
+  const opened = OWNER_LINKS.github ? page.waitForEvent('popup') : null
+  await github.click()
+  await expect(github).toHaveAttribute('aria-pressed', 'true')
+  if (opened) await (await opened).close()
+  else await expect(status).toContainText('has not put a GitHub link')
+  await page.mouse.move(400, 300)
+  await page.mouse.down()
+  await page.mouse.move(710, 300, { steps: 6 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await expect(card).toBeVisible()
+  await mac.getByRole('button', { name: 'Turn to the back' }).click()
+
+  // A short press: the screen.
+  const power = mac.getByRole('button', { name: 'Power' })
+  await power.click()
+  await expect(status).toContainText('screen is on')
+  await mac.getByRole('button', { name: 'See the screen' }).click()
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(page.locator('.monitor-surface .vision-screen')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
+  // Held two seconds: the whole room sleeps, and goes on sleeping with the Mac Studio put back.
+  await press(page, 'Mac Studio')
+  await mac.getByRole('button', { name: 'Turn to the back' }).click()
+  await power.focus()
+  await page.keyboard.down('Enter')
+  await expect(page.locator('.lab[data-asleep]')).toHaveCount(1)
+  await page.keyboard.up('Enter')
+  await expect(status).toContainText('The room is asleep')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  await expect(page.locator('.room-action-toast')).toContainText('wakes it')
+  await expect(page.locator('.lab[data-asleep]')).toHaveCount(1)
+  // And a press wakes it, the screen still on.
+  await press(page, 'Mac Studio')
+  await mac.getByRole('button', { name: 'Turn to the back' }).click()
+  await power.click()
+  await expect(page.locator('.lab[data-asleep]')).toHaveCount(0)
+  await expect(power).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  expect(problems.console).toEqual([])
+  expect(problems.failed).toEqual([])
 })
 
 test('the guitar, the speakers, the clock, the lamps, the notebook and the bookshelf', async ({ page }) => {
