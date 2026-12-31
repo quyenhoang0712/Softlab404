@@ -152,6 +152,9 @@ interface VisionRoomShellProps {
   onExitToTerminal: () => void
 }
 
+/** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books. */
+const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'compute_node', 'speakers', 'turntable'])
+
 function VisionRoomShell({
   visible,
   revealStage,
@@ -250,7 +253,7 @@ function VisionRoomShell({
     setView(failed ? 'room' : 'focusing')
   }, [failed, setView, setLookAt])
 
-  /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D the clock still has its panel, and the bookcase its books. */
+  /** Opens an object's popup, takes it out of the room, or brings the camera up to it. Without 3D some still have their panel (NEEDS_NO_3D). */
   const { openObject, setExpanded, closeWorkspace } = vision
   const [covered, setCovered] = useState(0)
   // The held object taken apart, and the piece pointed at. Each object comes out whole.
@@ -275,7 +278,7 @@ function VisionRoomShell({
   }, [viewedObject])
   const showObject = useCallback((id: InteractiveId) => {
     if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
-    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && id !== 'clock' && id !== 'turntable' && id !== 'speakers' && id !== 'bookshelf')) return
+    if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && !NEEDS_NO_3D.has(id))) return
     setLookAt(id)
     setView(failed ? 'focused' : 'focusing')
   }, [controls, failed, openObject, setLookAt, setView])

@@ -11,6 +11,7 @@ import { useRoomy } from './roomy'
 import { SpeakerVolume } from './SpeakerVolume'
 import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
+import { MacStudioPanel, useMacPointed } from './MacStudioPanel'
 import { PopupClose } from './PopupClose'
 
 /** Left free under the Spotify card, for PIP in the corner. */
@@ -19,7 +20,7 @@ const PIP_ROOM = 48
 const trackCount = () => musicEngine.getSnapshot().tracks.length
 
 /**
- * What the screen shows while an object is held out of the room: a small panel (for the clock, the turntable or the speakers), or just
+ * What the screen shows while an object is held out of the room: a small panel (for the clock, the turntable, the speakers or the Mac Studio), or just
  * the object's name. `onCover` hears how much of the stage's bottom the panel takes, so the object floats above it.
  */
 export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart, onClose, onCover }: {
@@ -40,7 +41,9 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
   const clock = object === 'clock'
   const turntable = object === 'turntable'
   const speakers = object === 'speakers'
-  const hasPanel = clock || turntable || speakers
+  const mac = object === 'compute_node'
+  const macPointed = useMacPointed(lang === 'vi')
+  const hasPanel = clock || turntable || speakers || mac
   const name = clock ? { en: 'Clock', vi: 'Đồng hồ' } : INTERACTIVE_REGISTRY[object].name
   const roomy = useRoomy()
   const count = useSyncExternalStore(musicEngine.subscribe, trackCount)
@@ -77,8 +80,8 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
 
   const vi = lang === 'vi'
   const hint = (
-    <span className={`object-view-hint${apart && part ? ' is-part' : ''}`} role="status">
-      {apart ? part?.[lang] ?? (vi ? 'Chỉ vào từng mảnh' : 'Point at a piece') : onApart && !STAYS_PUT.has(object) && (vi ? 'Kéo để xoay' : 'Drag to turn')}
+    <span className={`object-view-hint${(apart && part) || (mac && macPointed) ? ' is-part' : ''}`} role="status">
+      {mac && macPointed ? macPointed : apart ? part?.[lang] ?? (vi ? 'Chỉ vào từng mảnh' : 'Point at a piece') : onApart && !STAYS_PUT.has(object) && (vi ? 'Kéo để xoay' : 'Drag to turn')}
     </span>
   )
   const takeApart = onApart && COMES_APART.has(object) && (
@@ -129,6 +132,8 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
               <Timer pipTalks={pipTalks} extra={takeApart} />
             ) : speakers ? (
               <div className="object-view-page"><SpeakerVolume /></div>
+            ) : mac ? (
+              <MacStudioPanel turns={Boolean(onApart)} />
             ) : (
               <div className="object-view-page">
                 <div>

@@ -488,6 +488,12 @@
   width: min(340px, calc(100% - 24px));
 }
 
+.popup-btn.mac-piece {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .speaker-volume {
   display: flex;
   align-items: center;

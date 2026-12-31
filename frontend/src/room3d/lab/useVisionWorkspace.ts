@@ -4,8 +4,11 @@ import { track } from '../../shared/analyticsEvents'
 import { toolAvailable, type usePublicControls } from '../../shared/config/publicControls'
 import type { Webcam } from '../camera/useWebcam'
 import { attachHandsLab } from '../../pip/hands/bridge'
-import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId, type WorkspaceId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
+
+/** The tools among what is held out of the room. */
+const HELD_TOOLS: Partial<Record<InteractiveId, WorkspaceId>> = { clock: 'clock_panel', bookshelf: 'cv_library', compute_node: 'vehicle_vision' }
 
 /**
  * What is open over the room: the popup of the object that was clicked, Vision Studio (where there is no 3D: WebGL is
@@ -81,8 +84,8 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
       void webcam.start()
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
-  // The clock and the bookcase are tools too, held out of the room instead of in a popup.
-  const displayedTool = expanded ? (rpsOpen ? null : 'vision_workspace') : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : viewedObject === 'bookshelf' ? 'cv_library' : null)
+  // What is held out of the room can be a tool too, without a popup.
+  const displayedTool = expanded ? (rpsOpen ? null : 'vision_workspace') : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject && HELD_TOOLS[viewedObject]) ?? null
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()

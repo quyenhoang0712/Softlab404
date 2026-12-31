@@ -332,7 +332,8 @@
   cursor: default !important;
 }
 
-.scene-viewport canvas.is-on-book {
+.scene-viewport canvas.is-on-book,
+.scene-viewport canvas.is-on-piece:not(:active) {
   cursor: pointer !important;
 }
 

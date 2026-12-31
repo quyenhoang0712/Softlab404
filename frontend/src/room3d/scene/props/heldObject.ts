@@ -16,6 +16,8 @@ const FRONTS: Partial<Record<InteractiveId, readonly [number, number, number]>> 
   bookshelf: [1, 0.17, 0.2],
   clock: [1, 0.25, 0.12],
   coffee: [1, 0.55, 0.5],
+  // Its front, from above and a little to the side.
+  compute_node: [1, 0.42, 0.28],
   'porsche-911': [1, 0.32, 0.8],
   'robot-arm': [1, 0.3, 0.45],
   'snake-plant': [0.7, 0.2, 1],
@@ -38,6 +40,8 @@ const FILL = 0.92
 /** Radians per pixel dragged, and how far it tips toward or away from the visitor. */
 const TURN = 0.01
 const MAX_TIP = 1.45
+/** What has nothing to show on top or underneath tips less, and so may come closer. */
+const TIPS_LESS: Partial<Record<InteractiveId, number>> = { compute_node: 0.62 }
 
 export interface Turn { yaw: number; tip: number }
 
@@ -52,9 +56,21 @@ export function apartTurn(id: InteractiveId): Turn | null {
   return id === 'clock' ? { yaw: firstTurn(id).yaw - 0.95, tip: 0.42 } : null
 }
 
+/** The back is seen lower down, so that what is plugged into it does not hide where it goes. */
+const BACK_TIP = 0.2
+
+/** The turn that shows the front of `id`, or its back, by the shorter way round from `now`. */
+export function sideTurn(id: InteractiveId, back: boolean, now: Turn): Turn {
+  const front = firstTurn(id)
+  const to = front.yaw + (back ? Math.PI : 0)
+  const round = 2 * Math.PI
+  return { yaw: to + Math.round((now.yaw - to) / round) * round, tip: back ? BACK_TIP : front.tip }
+}
+
 /** A drag to the right turns the front to the right; a drag down tips the top toward the visitor. */
-export function dragged(turn: Turn, dx: number, dy: number): Turn {
-  return { yaw: turn.yaw + dx * TURN, tip: T.MathUtils.clamp(turn.tip + dy * TURN, -MAX_TIP, MAX_TIP) }
+export function dragged(turn: Turn, dx: number, dy: number, id?: InteractiveId): Turn {
+  const most = (id && TIPS_LESS[id]) ?? MAX_TIP
+  return { yaw: turn.yaw + dx * TURN, tip: T.MathUtils.clamp(turn.tip + dy * TURN, -most, most) }
 }
 
 const X = new T.Vector3(1, 0, 0)
@@ -71,15 +87,18 @@ export function freeArea(size: { width: number; height: number }, insets: FrameI
 /**
  * What moves the object from its place (`at` 0) to in front of the camera (`at` 1): the middle of `area`,
  * as large as fits there however it is turned.
- * `reach` is how many times farther it spreads when taken apart.
+ * `reach` is how many times farther it spreads when taken apart. `tips` is how far it can tip, if not all the way over.
  */
-export function heldTransform(box: T.Box3, camera: T.OrthographicCamera, size: { width: number; height: number }, area: Area, turn: Turn, at: number, reach = 1, faceOn = false): T.Matrix4 {
+export function heldTransform(box: T.Box3, camera: T.OrthographicCamera, size: { width: number; height: number }, area: Area, turn: Turn, at: number, reach = 1, faceOn = false, tips?: number): T.Matrix4 {
   const home = box.getCenter(new T.Vector3())
   const front = new T.Vector3((2 * area.left + area.width) / size.width - 1, 1 - (2 * area.top + area.height) / size.height, 0).unproject(camera)
   const span = box.getSize(new T.Vector3())
   const scale = FILL / (camera.zoom * reach) * (faceOn
     ? Math.min(area.width / Math.hypot(span.x, span.z), area.height / span.y)
-    : Math.min(area.width, area.height) / span.length())
+    : tips === undefined
+      ? Math.min(area.width, area.height) / span.length()
+      // Any way round, and tipped as far as it goes, it still fits.
+      : Math.min(area.width / Math.hypot(span.x, span.z), area.height / (span.y * Math.cos(tips) + Math.hypot(span.x, span.z) * Math.sin(tips))))
   const facing = camera.getWorldQuaternion(new T.Quaternion())
     .multiply(new T.Quaternion().setFromAxisAngle(X, turn.tip))
     .multiply(new T.Quaternion().setFromAxisAngle(Y, turn.yaw))
@@ -98,6 +117,8 @@ export interface HeldObject {
   roots: readonly T.Object3D[]
   /** It does not turn, so it may be as large as its face fits, not as its longest diagonal would (heldTransform). */
   faceOn: boolean
+  /** How far it tips, when that is less than all the way over: it comes closer then (heldTransform). */
+  tips?: number
   /** `at` is how far out it is, 0 to 1. Puts it where `transform` takes it from its place. What moves it in the room (the plant's shiver) still does. */
   place: (transform: T.Matrix4, at?: number) => void
   /** Puts it back in the room for good. */
@@ -173,6 +194,7 @@ export function takeOut(room: T.Object3D, id: InteractiveId, standIn?: T.Object3
     box,
     roots,
     faceOn: FACES_YOU.has(id),
+    tips: TIPS_LESS[id],
     place: (transform, at = 1) => {
       // Gone by halfway out.
       for (const { mesh, material, opacity } of fading) {

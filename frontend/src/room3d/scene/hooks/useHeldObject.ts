@@ -3,7 +3,9 @@ import * as T from 'three'
 import { INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../../lab/interactions'
 import type { Lang } from '../../../shared/i18n'
 import { createAiLibrary, type AiLibrary } from '../props/aiLibrary'
-import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, takeOut, type Area, type HeldObject, type Turn } from '../props/heldObject'
+import { createMacStudioRig, type MacStudioRig } from '../props/macStudioRig'
+import { getMacStudio, pointAtMac, pushMacPiece, resetMacStudio, seeMacSide, watchMacStudioState, type MacPiece } from '../../lab/macStudio'
+import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, sideTurn, takeOut, type Area, type HeldObject, type Turn } from '../props/heldObject'
 import { explode, type Exploded, type PartName } from '../props/explode'
 import type { FrameInsets, View } from '../roomView'
 
@@ -15,6 +17,10 @@ const APART_S = 1
 const TOGETHER_S = 0.6
 /** Seconds the bookcase takes to go aside for the open book, and back. */
 const ASIDE_S = 0.6
+/** Seconds the Mac Studio takes to turn round when a button asks it to. */
+const ROUND_S = 0.7
+/** Pixels a hand moves to push a plug all the way in, at least: seen end on, the way itself is hardly any. */
+const PUSH_PX = 70
 /** A press that moves less than this many pixels is a tap on a piece, not a turn. */
 const TAP_PX = 6
 /** How far the room fades behind what is held. */
@@ -93,6 +99,12 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   const shelfAskRef = useRef<{ x: number; y: number; press: boolean; mouse: boolean } | null>(null)
   const shelfRef = useRef(shelf)
   shelfRef.current = shelf
+  const macRef = useRef<MacStudioRig | null>(null)
+  /** The Mac Studio on its way round to a side asked for: `at` 0 to 1. And the last request seen. */
+  const roundRef = useRef<{ from: Turn; to: Turn; at: number } | null>(null)
+  const askedRef = useRef(0)
+  /** The plug in the visitor's hand, and how far in it is. */
+  const pullRef = useRef<{ piece: MacPiece; in: number } | null>(null)
   const roomDrawnRef = useRef(-Infinity)
   const lightsRef = useRef<T.Light[]>([])
   const ray = useMemo(() => new T.Raycaster(), [])
@@ -116,6 +128,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     const held = takeOut(room, id, library?.group)
     if (!held) return
     heldRef.current = held
+    if (id === 'compute_node') {
+      resetMacStudio()
+      askedRef.current = 0
+      macRef.current = createMacStudioRig(held.roots, HELD_LAYER)
+    }
     turnRef.current = firstTurn(id)
     spinRef.current = 0
     outRef.current = 0
@@ -140,6 +157,9 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       steerRef.current = null
       askRef.current = null
       held.release()
+      if (macRef.current) resetMacStudio()
+      macRef.current?.dispose()
+      macRef.current = roundRef.current = pullRef.current = null
       library?.dispose()
       libraryRef.current = null
       if (pointedRef.current) shelfRef.current.onNear(null)
@@ -151,6 +171,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       invalidate()
     }
   }, [holding, id, room, scene, gl, screenRef, keyLightRef, invalidate])
+
+  useEffect(() => (holding && id === 'compute_node' ? watchMacStudioState(invalidate) : undefined), [holding, id, invalidate])
 
   // The hand: a drag anywhere on the canvas, or the arrow keys.
   useEffect(() => {
@@ -198,9 +220,34 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       invalidate()
     }
     const turn = (dx: number, dy: number) => {
-      steerRef.current = null
-      turnRef.current = dragged(turnRef.current, dx, dy)
+      steerRef.current = roundRef.current = null
+      turnRef.current = dragged(turnRef.current, dx, dy, id)
       invalidate()
+    }
+    /** What of the Mac Studio is under the pointer, by the last picture drawn. */
+    const macAt = (event: PointerEvent) => {
+      const { left, top, width, height } = canvas.getBoundingClientRect()
+      ray.layers.set(HELD_LAYER)
+      ray.setFromCamera(new T.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), eye)
+      return macRef.current?.pick(ray) ?? null
+    }
+    const pointMac = (event: PointerEvent) => {
+      if (!macRef.current) return
+      const piece = macAt(event)
+      canvas.classList.toggle('is-on-piece', Boolean(piece))
+      pointAtMac(piece)
+    }
+    /** A plug taken in the hand follows it along its slot. */
+    let push: { from: number; x: number; y: number; way: T.Vector2 } | null = null
+    const take = (event: PointerEvent, piece: MacPiece) => {
+      const { from, to, in: at } = macRef.current!.slot(piece)
+      const { width, height } = canvas.getBoundingClientRect()
+      const a = from.project(eye), b = to.project(eye)
+      const way = new T.Vector2((b.x - a.x) * width / 2, (a.y - b.y) * height / 2)
+      if (way.length() < 1) way.set(0, -1)
+      way.setLength(Math.max(PUSH_PX, way.length()))
+      push = { from: at, x: event.clientX, y: event.clientY, way }
+      pullRef.current = { piece, in: at }
     }
     const down = (event: PointerEvent) => {
       if (hand || event.button !== 0) return
@@ -208,12 +255,24 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       spinRef.current = 0
       moved = 0
       canvas.setPointerCapture(event.pointerId)
+      const piece = macRef.current && macAt(event)
+      if (piece) take(event, piece)
     }
     const move = (event: PointerEvent) => {
-      if (!hand && event.pointerType === 'mouse') ask(event)
+      if (!hand && event.pointerType === 'mouse') {
+        ask(event)
+        pointMac(event)
+      }
       if (hand?.pointer !== event.pointerId) return
       const dx = event.clientX - hand.x
       moved += Math.hypot(dx, event.clientY - hand.y)
+      if (push && pullRef.current) {
+        const along = new T.Vector2(event.clientX - push.x, event.clientY - push.y).dot(push.way) / push.way.lengthSq()
+        pullRef.current.in = T.MathUtils.clamp(push.from + along, 0, 1)
+        hand = { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+        invalidate()
+        return
+      }
       const before = turnRef.current.yaw
       turn(dx, event.clientY - hand.y)
       const seconds = Math.max(0.008, (event.timeStamp - hand.time) / 1000)
@@ -225,6 +284,15 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       // Held still before letting go: it stays as it is.
       if (event.timeStamp - hand.time > 80 || reducedMotionRef.current) spinRef.current = 0
       hand = null
+      if (push && pullRef.current) {
+        const { piece, in: at } = pullRef.current
+        const wasIn = Boolean(getMacStudio().plugged[piece])
+        push = pullRef.current = null
+        // A tap pushes it in or pulls it out; a drag leaves it at the end it is nearer to.
+        if (event.type === 'pointerup' && (moved < TAP_PX || at > 0.5 !== wasIn)) pushMacPiece(piece)
+        invalidate()
+        return
+      }
       if (moved < TAP_PX && event.type === 'pointerup') {
         spinRef.current = 0
         ask(event)
@@ -249,8 +317,9 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', up)
       window.removeEventListener('keydown', key)
+      canvas.classList.remove('is-on-piece')
     }
-  }, [holding, id, gl, invalidate])
+  }, [holding, id, gl, eye, ray, invalidate])
 
   // Not in the room (its model failed): there is nothing to wait for.
   useEffect(() => {
@@ -328,6 +397,23 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       turnRef.current = { yaw: T.MathUtils.lerp(from.yaw, to.yaw, apartEased), tip: T.MathUtils.lerp(from.tip, to.tip, apartEased) }
       if (apartRef.current === 1) steerRef.current = null
     }
+    const mac = macRef.current
+    if (mac) {
+      const { turnTo } = getMacStudio()
+      if (turnTo && turnTo.ask !== askedRef.current) {
+        askedRef.current = turnTo.ask
+        spinRef.current = 0
+        roundRef.current = { from: turnRef.current, to: sideTurn(held.id, turnTo.side === 'back', turnRef.current), at: 0 }
+      }
+      const round = roundRef.current
+      if (round) {
+        round.at = still ? 1 : Math.min(1, round.at + dt / ROUND_S)
+        const s = smooth(round.at)
+        turnRef.current = { yaw: T.MathUtils.lerp(round.from.yaw, round.to.yaw, s), tip: T.MathUtils.lerp(round.from.tip, round.to.tip, s) }
+        if (round.at === 1) roundRef.current = null
+        invalidate()
+      }
+    }
     const canvas = gl.domElement
     let area = freeArea(size, insets, covered)
     const library = libraryRef.current
@@ -352,7 +438,14 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       library.grow(smooth(Math.min(1, out / 0.35)))
       if (library.step(still ? 1 : dt, { near: goingBack ? null : pointedRef.current ?? near, out: taken, gone: open })) invalidate()
     }
-    held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn), eased)
+    held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn, held.tips), eased)
+    if (mac) {
+      // How much its front is turned to the eye: 1 straight on, -1 its back.
+      const facing = Math.cos(turnRef.current.yaw - firstTurn(held.id).yaw)
+      // Edge on it is neither: it stays what it was.
+      if (Math.abs(facing) > 0.2) seeMacSide(facing > 0 ? 'front' : 'back')
+      if (mac.step(still ? 1 : dt, getMacStudio(), facing * eased, pullRef.current)) invalidate()
+    }
 
     if (still || now - roomDrawnRef.current >= ROOM_EVERY_MS) {
       roomDrawnRef.current = now
