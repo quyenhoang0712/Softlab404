@@ -47,7 +47,7 @@ const REACHABLE_CODES = new Set([
 
 test('the course covers every group, in English, with unique ids and lines that fit', () => {
   const seenIds = new Set()
-  for (const group of ['home', 'top', 'bottom', 'words', 'sentences']) {
+  for (const group of ['home', 'top', 'bottom', 'words', 'sentences', 'essays']) {
     assert.ok(LESSONS.filter((l) => l.group === group).length >= 3, `expected >= 3 lessons for ${group}`)
   }
 
@@ -56,7 +56,8 @@ test('the course covers every group, in English, with unique ids and lines that 
     seenIds.add(lesson.id)
     assert.ok(lesson.title.en.trim().length > 0, `${lesson.id} missing en title`)
     assert.ok(lesson.title.vi.trim().length > 0, `${lesson.id} missing vi title`)
-    assert.ok(lesson.lines.length >= 3 && lesson.lines.length <= 5, `${lesson.id} line count`)
+    const [minLines, maxLines] = lesson.group === 'essays' ? [8, 12] : [3, 5]
+    assert.ok(lesson.lines.length >= minLines && lesson.lines.length <= maxLines, `${lesson.id} line count`)
     for (const line of lesson.lines) {
       assert.ok(line.length > 0 && line.length <= 48, `${lesson.id} line too long: "${line}"`)
       assert.match(line, /^[ -~]+$/, `${lesson.id} line is not plain English`)
@@ -95,4 +96,22 @@ test('row drills stay on their rows', () => {
 test('the sentences have capitals, commas, full stops and question marks', () => {
   const joined = LESSONS.filter((l) => l.group === 'sentences').flatMap((l) => l.lines).join('\n')
   for (const sign of [/[A-Z]/, /,/, /\./, /\?/]) assert.match(joined, sign)
+})
+
+test('the essays are six clean passages with richer punctuation', () => {
+  const essays = LESSONS.filter((l) => l.group === 'essays')
+  assert.deepEqual(
+    essays.map((l) => l.id),
+    ['en-essays-1', 'en-essays-2', 'en-essays-3', 'en-essays-4', 'en-essays-5', 'en-essays-6'],
+  )
+  for (const essay of essays) {
+    assert.ok(essay.title.en.length <= 34, `${essay.id} en title too long`)
+    assert.ok(essay.title.vi.length <= 34, `${essay.id} vi title too long`)
+    for (const line of essay.lines) {
+      assert.doesNotMatch(line, / {2}/, `${essay.id} double space`)
+      assert.doesNotMatch(line, /--/, `${essay.id} double hyphen`)
+    }
+  }
+  const night = essays.at(-1).lines.join('\n')
+  for (const sign of [/\d/, /'/, /;/, /:/, /"/, /\?/]) assert.match(night, sign)
 })
