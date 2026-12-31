@@ -1,6 +1,4 @@
 export type {
-  TypingLang,
-  TypingMethod,
   LessonGroup,
   Lesson,
   Stroke,

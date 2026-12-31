@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { Plus } from 'lucide-react'
+import { reportPopup } from '../../../pip/host/popups'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId, type PanelId } from '../interactions'
 import { useVision } from '../VisionContext'
 import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task } from './tasks'
@@ -21,13 +22,18 @@ function Tasks() {
     setTasks(next)
     saveTasks(next)
   }
+  const toggle = (task: Task) => {
+    const next = toggleTask(tasks, task.id)
+    change(next)
+    if (!task.done) reportPopup({ kind: 'taskDone', left: next.filter(({ done }) => !done).length })
+  }
   return (
     <>
       <ul className="popup-tasks">
         {tasks.map(task => (
           <li key={task.id}>
             <label>
-              <input type="checkbox" checked={task.done} onChange={() => change(toggleTask(tasks, task.id))} />
+              <input type="checkbox" checked={task.done} onChange={() => toggle(task)} />
               <span>{task.text}</span>
             </label>
           </li>
@@ -43,7 +49,9 @@ function Tasks() {
         className="popup-row"
         onSubmit={e => {
           e.preventDefault()
-          change(addTask(tasks, text, `${Date.now()}-${tasks.length}`))
+          const next = addTask(tasks, text, `${Date.now()}-${tasks.length}`)
+          if (next !== tasks) reportPopup({ kind: 'taskAdded' })
+          change(next)
           setText('')
         }}
       >
@@ -85,7 +93,10 @@ function Lights({ object }: { object: InteractiveId }) {
                 role="switch"
                 checked={on}
                 // Switched on at 0 % it would stay dark.
-                onChange={() => setLighting({ [lamp.on]: !on, ...(!on && percent === 0 && { [lamp.level]: 1 }) })}
+                onChange={() => {
+                  setLighting({ [lamp.on]: !on, ...(!on && percent === 0 && { [lamp.level]: 1 }) })
+                  reportPopup({ kind: on ? 'lightOff' : 'lightOn' })
+                }}
               />
             </label>
             <div className="popup-row">

@@ -1,36 +1,29 @@
 // The typing course's contract: the engine (this folder) and its picture in 01 / lab (room3d) are made apart, and meet here.
 // `index.ts` exports everything this file declares as a type, and the values `TypingEngine` lists.
 
-export type TypingLang = 'en' | 'vi'
-/** How the letters are typed: plain English keys, or Vietnamese by Telex or VNI. */
-export type TypingMethod = 'en' | 'telex' | 'vni'
 export type LessonGroup = 'home' | 'top' | 'bottom' | 'words' | 'sentences'
 
 export interface Lesson {
   /** Unique, and kept for good: the visitor's last lesson is remembered by it. */
   id: string
-  lang: TypingLang
   group: LessonGroup
   title: { en: string; vi: string }
-  /** Each at most 48 characters, NFC. Between two lines the visitor presses Enter. */
+  /** English, each at most 48 characters. Between two lines the visitor presses Enter. */
   lines: readonly string[]
 }
 
 /** One key to press, by its place on the keyboard (KeyboardEvent.code), whatever the system's layout or input method makes of it. */
 export interface Stroke { code: string; shift: boolean }
 
-/**
- * A character of the text. 'part': its letter is there, but a key for it is still to come (the tone, at the end of the
- * syllable; the w of ươ). 'missed': done, with at least one wrong key on the way.
- */
-export type CharMark = 'todo' | 'part' | 'done' | 'missed'
+/** A character of the text. 'missed': done, with at least one wrong key on the way. */
+export type CharMark = 'todo' | 'done' | 'missed'
 
 export interface TypingState {
   /** The lesson's lines, joined with '\n'. */
   text: string
-  /** One for each UTF-16 unit of `text` (NFC: each letter is one). */
+  /** One for each character of `text`. */
   marks: readonly CharMark[]
-  /** The index in `text` the next key works on; `text.length` once finished. For a tone key, the vowel it lands on. */
+  /** The index in `text` of the character to type now; `text.length` once finished. */
   at: number
   /** The key to press now; null once finished. */
   next: Stroke | null
@@ -68,8 +61,8 @@ export interface SwitchInfo {
 /** What `index.ts` exports as values. */
 export interface TypingEngine {
   LESSONS: readonly Lesson[]
-  /** `now` in milliseconds, for tests; performance.now by default. An English lesson is typed as it is, whatever the method. */
-  createSession: (lesson: Lesson, method: TypingMethod, now?: () => number) => TypingSession
+  /** `now` in milliseconds, for tests; performance.now by default. */
+  createSession: (lesson: Lesson, now?: () => number) => TypingSession
   SWITCHES: readonly SwitchInfo[]
   /** Fetches that switch's sounds, once, and only that one's; resolves when they can be heard. An unknown id rejects. A later call wins. */
   setSwitch: (id: string) => Promise<void>

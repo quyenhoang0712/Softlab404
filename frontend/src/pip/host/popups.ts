@@ -8,7 +8,6 @@ export type PopupEvent =
   | { kind: 'mistakes'; key: string }                                       // the same key missed three times running; `key` as printed on it
   | { kind: 'lessonDone'; wpm: number; accuracy: number; last: boolean }    // accuracy 0 to 1; last: there is no lesson after it
   | { kind: 'switch'; feel: 'linear' | 'tactile' | 'clicky' }               // another switch put in
-  | { kind: 'ime' }                                                         // Unikey, or the system's Vietnamese typing, is on
   // The clock.
   | { kind: 'timerStarted'; minutes: number }
   | { kind: 'timerPaused' }

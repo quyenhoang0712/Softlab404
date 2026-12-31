@@ -1,4 +1,4 @@
-import type { CharMark, Lesson, Stroke, TypingMethod, TypingSession, TypingState } from './contract'
+import type { CharMark, Lesson, TypingSession, TypingState } from './contract'
 import { toStrokes } from './strokes'
 
 /** Keys that produce a character (or newline/space); everything else is ignored. */
@@ -35,45 +35,23 @@ for (let i = 0; i < 10; i++) {
 
 const defaultNow = (): number => performance.now()
 
-export function createSession(
-  lesson: Lesson,
-  method: TypingMethod,
-  now: () => number = defaultNow,
-): TypingSession {
-  const text = lesson.lines.join('\n').normalize('NFC')
-  // English lessons are always typed literally regardless of chosen method.
-  const effectiveMethod: TypingMethod = lesson.lang === 'en' ? 'en' : method
-  const strokes = toStrokes(text, effectiveMethod)
-
-  const charCount = text.length
-  const totalForChar = new Uint8Array(charCount)
-  const doneForChar = new Uint8Array(charCount)
-  const missedChar = new Uint8Array(charCount)
-
-  for (const s of strokes) {
-    totalForChar[s.index] += 1
-    if (s.also) {
-      for (const extra of s.also) totalForChar[extra] += 1
-    }
-  }
-
-  const marksBuf: CharMark[] = new Array<CharMark>(charCount).fill('todo')
-  let marksSnapshot: readonly CharMark[] = marksBuf.slice()
+export function createSession(lesson: Lesson, now: () => number = defaultNow): TypingSession {
+  const text = lesson.lines.join('\n')
+  const strokes = toStrokes(text)
+  const marks: CharMark[] = strokes.map(() => 'todo')
+  let marksSnapshot: readonly CharMark[] = marks.slice()
 
   const missedCounts = new Map<string, number>()
   let missedSnapshot: readonly { code: string; count: number }[] = []
 
   let cursor = 0
   let wrongCode: string | null = null
+  /** A wrong key came before the right one for the character to type now. */
+  let missedHere = false
   let rightCount = 0
   let wrongCount = 0
   let startTime: number | null = null
   let endTime: number | null = null
-
-  const currentNext = (): Stroke | null => {
-    const s = strokes[cursor]
-    return s ? { code: s.code, shift: s.shift } : null
-  }
 
   const computeWpm = (): number => {
     if (startTime === null) return 0
@@ -87,14 +65,6 @@ export function createSession(
     return total === 0 ? 1 : rightCount / total
   }
 
-  const updateCharMark = (idx: number) => {
-    if (doneForChar[idx] >= totalForChar[idx]) {
-      marksBuf[idx] = missedChar[idx] ? 'missed' : 'done'
-    } else if (doneForChar[idx] > 0) {
-      marksBuf[idx] = 'part'
-    }
-  }
-
   const buildMissed = (): readonly { code: string; count: number }[] => {
     const list = Array.from(missedCounts, ([code, count]) => ({ code, count }))
     list.sort((a, b) => b.count - a.count)
@@ -106,8 +76,8 @@ export function createSession(
     return {
       text,
       marks: marksSnapshot,
-      at: finished ? text.length : strokes[cursor].index,
-      next: currentNext(),
+      at: cursor,
+      next: strokes[cursor] ?? null,
       wrong: wrongCode,
       wpm,
       accuracy: computeAccuracy(),
@@ -130,30 +100,19 @@ export function createSession(
       if (startTime === null) startTime = t
       rightCount += 1
       wrongCode = null
-
-      doneForChar[expected.index] += 1
-      updateCharMark(expected.index)
-      if (expected.also) {
-        for (const extra of expected.also) {
-          doneForChar[extra] += 1
-          updateCharMark(extra)
-        }
-      }
-
+      marks[cursor] = missedHere ? 'missed' : 'done'
+      missedHere = false
       cursor += 1
       if (cursor >= strokes.length) endTime = t
 
-      marksSnapshot = marksBuf.slice()
+      marksSnapshot = marks.slice()
       dirty = true
       return 'right'
     }
 
     wrongCount += 1
     wrongCode = code
-    missedChar[expected.index] = 1
-    if (expected.also) {
-      for (const extra of expected.also) missedChar[extra] = 1
-    }
+    missedHere = true
     missedCounts.set(expected.code, (missedCounts.get(expected.code) ?? 0) + 1)
     missedSnapshot = buildMissed()
     dirty = true

@@ -20,112 +20,28 @@ const { createSession } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
 )
 
-const makeLesson = (lines, lang = 'vi') => ({
+const makeLesson = (lines) => ({
   id: 'test-lesson',
-  lang,
   group: 'words',
   title: { en: 'Test', vi: 'Thử' },
   lines,
 })
 
-test('marks and cursor of "tiếng" advance step by step in Telex', () => {
-  let t = 0
-  const session = createSession(makeLesson(['tiếng'], 'vi'), 'telex', () => t)
-
+test('marks and cursor go along with the keys', () => {
+  const session = createSession(makeLesson(['Hi']), () => 0)
   const snap = () => {
-    const s = session.state()
-    return { at: s.at, next: s.next?.code ?? null, marks: [...s.marks], finished: s.finished }
+    const { at, next, marks, finished } = session.state()
+    return { at, next, marks: [...marks], finished }
   }
-
-  assert.deepEqual(snap(), {
-    at: 0,
-    next: 'KeyT',
-    marks: ['todo', 'todo', 'todo', 'todo', 'todo'],
-    finished: false,
-  })
-
-  assert.equal(session.press('KeyT', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 1,
-    next: 'KeyI',
-    marks: ['done', 'todo', 'todo', 'todo', 'todo'],
-    finished: false,
-  })
-
+  assert.deepEqual(snap(), { at: 0, next: { code: 'KeyH', shift: true }, marks: ['todo', 'todo'], finished: false })
+  assert.equal(session.press('KeyH', true), 'right')
+  assert.deepEqual(snap(), { at: 1, next: { code: 'KeyI', shift: false }, marks: ['done', 'todo'], finished: false })
   assert.equal(session.press('KeyI', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 2,
-    next: 'KeyE',
-    marks: ['done', 'done', 'todo', 'todo', 'todo'],
-    finished: false,
-  })
-
-  assert.equal(session.press('KeyE', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 2,
-    next: 'KeyE',
-    marks: ['done', 'done', 'part', 'todo', 'todo'],
-    finished: false,
-  })
-
-  assert.equal(session.press('KeyE', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 3,
-    next: 'KeyN',
-    marks: ['done', 'done', 'part', 'todo', 'todo'],
-    finished: false,
-  })
-
-  assert.equal(session.press('KeyN', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 4,
-    next: 'KeyG',
-    marks: ['done', 'done', 'part', 'done', 'todo'],
-    finished: false,
-  })
-
-  assert.equal(session.press('KeyG', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 2,
-    next: 'KeyS',
-    marks: ['done', 'done', 'part', 'done', 'done'],
-    finished: false,
-  })
-
-  t = 2000
-  assert.equal(session.press('KeyS', false), 'right')
-  assert.deepEqual(snap(), {
-    at: 5,
-    next: null,
-    marks: ['done', 'done', 'done', 'done', 'done'],
-    finished: true,
-  })
-})
-
-test('marks of "đường" finish both ư and ơ cleanly on the shared horn key', () => {
-  const session = createSession(makeLesson(['đường'], 'vi'), 'telex', () => 0)
-  session.press('KeyD', false)
-  assert.deepEqual(session.state().marks, ['part', 'todo', 'todo', 'todo', 'todo'])
-  session.press('KeyD', false)
-  assert.deepEqual(session.state().marks, ['done', 'todo', 'todo', 'todo', 'todo'])
-  session.press('KeyU', false)
-  assert.deepEqual(session.state().marks, ['done', 'part', 'todo', 'todo', 'todo'])
-  session.press('KeyO', false)
-  assert.deepEqual(session.state().marks, ['done', 'part', 'part', 'todo', 'todo'])
-  // Pressing w finishes `ư` while `ờ` still waits for tone `f`.
-  session.press('KeyW', false)
-  assert.deepEqual(session.state().marks, ['done', 'done', 'part', 'todo', 'todo'])
-  session.press('KeyN', false)
-  session.press('KeyG', false)
-  assert.equal(session.state().at, 2)
-  assert.equal(session.state().next?.code, 'KeyF')
-  session.press('KeyF', false)
-  assert.deepEqual(session.state().marks, ['done', 'done', 'done', 'done', 'done'])
-  assert.equal(session.state().finished, true)
+  assert.deepEqual(snap(), { at: 2, next: null, marks: ['done', 'done'], finished: true })
 })
 
 test('wrong keys do not advance, record expected code in missed, and mark char as missed once done', () => {
-  const session = createSession(makeLesson(['Abc'], 'en'), 'en', () => 0)
+  const session = createSession(makeLesson(['Abc']), () => 0)
 
   // Missing shift on capital A counts as wrong and tracks expected KeyA.
   assert.equal(session.press('KeyA', false), 'wrong')
@@ -158,7 +74,7 @@ test('wrong keys do not advance, record expected code in missed, and mark char a
 })
 
 test('ignored keys do not count or disturb state, including after finish', () => {
-  const session = createSession(makeLesson(['a'], 'en'), 'en', () => 0)
+  const session = createSession(makeLesson(['a']), () => 0)
   const before = session.state()
 
   for (const code of [
@@ -182,7 +98,7 @@ test('ignored keys do not count or disturb state, including after finish', () =>
 
 test('wpm uses a fake clock from first right key to last and stays 0 under one second', () => {
   let now = 5000
-  const session = createSession(makeLesson(['abcde', 'fghij'], 'en'), 'en', () => now)
+  const session = createSession(makeLesson(['abcde', 'fghij']), () => now)
 
   // Wrong key before first right key must not start the clock.
   assert.equal(session.press('KeyZ', false), 'wrong')
@@ -220,9 +136,9 @@ test('wpm uses a fake clock from first right key to last and stays 0 under one s
   assert.equal(session.state().wpm, 11)
 })
 
-test('state() returns the same reference while nothing changes, and English stays literal', () => {
+test('state() returns the same reference while nothing changes', () => {
   let now = 100
-  const session = createSession(makeLesson(['aw'], 'en'), 'telex', () => now)
+  const session = createSession(makeLesson(['aw']), () => now)
   const s1 = session.state()
   assert.equal(session.state(), s1)
 
@@ -231,7 +147,6 @@ test('state() returns the same reference while nothing changes, and English stay
   assert.notEqual(s2, s1)
   assert.equal(session.state(), s2)
 
-  // English lesson under Telex still expects literal KeyW.
   assert.equal(s2.next?.code, 'KeyW')
   assert.equal(session.press('KeyW', false), 'right')
   assert.equal(session.state().finished, true)

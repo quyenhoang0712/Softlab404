@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEven
 import { Check, ListMusic, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Trash2, Volume2, X } from 'lucide-react'
 import { NEEDLE_S } from '../../scene/roomMotion'
 import { useVision } from '../VisionContext'
+import { reportPopup } from '../../../pip/host/popups'
 import { musicEngine, type TrackItem } from '../music/musicEngine'
 import { groupTracksByArtist } from '../music/turntablePlaylist'
 
@@ -105,6 +106,7 @@ export function TurntablePanel({
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files?.length) return
     const result = await musicEngine.addLocalFiles(files)
+    if (result.added > 0) reportPopup({ kind: 'tracksAdded', count: result.added })
     if (result.unsaved > 0) {
       setNotice(
         vi
@@ -166,7 +168,10 @@ export function TurntablePanel({
             type="button"
             className="popup-btn is-icon is-primary"
             disabled={!hasTracks}
-            onClick={() => musicEngine.togglePlay(playing ? 0 : leadIn())}
+            onClick={() => {
+              musicEngine.togglePlay(playing ? 0 : leadIn())
+              reportPopup({ kind: playing ? 'musicOff' : 'musicOn' })
+            }}
             aria-label={playing ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Phát' : 'Play')}
             title={playing ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Phát' : 'Play')}
           >
