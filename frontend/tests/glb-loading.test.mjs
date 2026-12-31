@@ -272,13 +272,49 @@ test('model files: sizes listed, every prop file present, heavy ones flagged', a
     assert.equal(f.heavy, f.bytes > HEAVY_BYTES)
     t.diagnostic(`${f.file}: ${(f.bytes / 1024 / 1024).toFixed(2)} MB${f.heavy ? ' (over 3 MB)' : ''}`)
   }
-  // Compressed (meshopt geometry, WebP textures): no model over 3 MB, all of them under 20 MB.
+  // Compressed (meshopt geometry, WebP textures): no model over 3 MB, all of them under 3.6 MB.
   assert.deepEqual(files.filter(f => f.heavy).map(f => f.file), [])
   const total = files.reduce((sum, f) => sum + f.bytes, 0)
-  assert.ok(total < 20 * 1024 * 1024, `${(total / 1024 / 1024).toFixed(1)} MB of models`)
+  assert.ok(total < 3.6 * 1024 * 1024, `${(total / 1024 / 1024).toFixed(2)} MB of models`)
   // Nothing in the folder that no prop loads (the textures the files already embed, .DS_Store).
   const loaded = new Set(Object.values(PROP_SPECS).map(s => decodeURIComponent(s.url.replace(/^\/models\//, ''))))
   assert.deepEqual(files.map(f => f.file).filter(f => !loaded.has(f)), [])
+
+  // Guard against regressions: every file uses meshopt, textures stay within each prop's maxTexture,
+  // and materials the loader flattens (`flat: true`) do not ship discarded baseColor textures.
+  const webpSize = buf => {
+    const chunk = buf.subarray(12, 16).toString('ascii')
+    if (chunk === 'VP8 ') return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff]
+    if (chunk === 'VP8L') { const b = buf.readUInt32LE(21); return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1] }
+    if (chunk === 'VP8X') return [1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)), 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16))]
+    return [0, 0]
+  }
+  const specsByFile = new Map()
+  for (const spec of Object.values(PROP_SPECS)) {
+    const file = decodeURIComponent(spec.url.replace(/^\/models\//, ''))
+    if (!specsByFile.has(file)) specsByFile.set(file, [])
+    specsByFile.get(file).push(spec)
+  }
+  for (const [file, specs] of specsByFile) {
+    const buf = await readFile(new URL(`../public/models/${file}`, import.meta.url))
+    const jsonLen = buf.readUInt32LE(12)
+    const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'))
+    const bin = buf.subarray(20 + jsonLen + 8)
+    assert.ok((json.extensionsUsed ?? []).includes('EXT_meshopt_compression'), `${file} uses meshopt`)
+    const maxTex = Math.max(...specs.map(s => s.maxTexture ?? 1024))
+    for (const img of json.images ?? []) {
+      const bv = json.bufferViews[img.bufferView]
+      const slice = bin.subarray(bv.byteOffset ?? 0, (bv.byteOffset ?? 0) + bv.byteLength)
+      const [w, h] = webpSize(slice)
+      assert.ok(w <= maxTex && h <= maxTex, `${file}: texture ${w}x${h} exceeds maxTexture ${maxTex}`)
+    }
+    const flatRules = specs.every(s => s.materials?.some(m => m.flat)) ? specs[0].materials.filter(m => m.flat) : []
+    for (const mat of json.materials ?? []) {
+      if (flatRules.some(r => !r.match || r.match.test(mat.name ?? ''))) {
+        assert.equal(mat.pbrMetallicRoughness?.baseColorTexture, undefined, `${file}: ${mat.name} ships discarded baseColor`)
+      }
+    }
+  }
 })
 
 test('meshopt-quantised vertices come back as plain floats before a prop is fitted', () => {
