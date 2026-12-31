@@ -18,6 +18,8 @@ const FRONTS: Partial<Record<InteractiveId, readonly [number, number, number]>> 
   coffee: [1, 0.55, 0.5],
   // Its front, from above and a little to the side.
   compute_node: [1, 0.42, 0.28],
+  // As it lies before whoever types on it.
+  keyboard: [0.5, 1, 0],
   'porsche-911': [1, 0.32, 0.8],
   'robot-arm': [1, 0.3, 0.45],
   'snake-plant': [0.7, 0.2, 1],

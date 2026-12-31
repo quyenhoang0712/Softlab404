@@ -12,6 +12,7 @@ import {
   FileText,
   Focus,
   Guitar,
+  Keyboard,
   Lamp,
   Laptop,
   Lock,
@@ -59,6 +60,8 @@ function DockIcon({ name }: { name: InteractiveIconName }) {
       return <Disc3 {...props} />
     case 'guitar':
       return <Guitar {...props} />
+    case 'keyboard':
+      return <Keyboard {...props} />
   }
 }
 

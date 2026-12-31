@@ -105,7 +105,7 @@ export function workstation(scene: Interior) {
   part('board', 'fabric', '#a99a80', [0.16, 0.009, 0], [1.82, 0.018, 0.56], undefined, kb)
   // The keyboard and the mouse are layers of their own: the .glb ones replace them.
   scene.layer('keyboard', () => {
-    part('pillow', 'matte', '#c4b6a0', [0, matTop + 0.033, 0], [0.87, 0.066, 0.311], undefined, kb)
+    part('pillow', 'matte', '#c4b6a0', [0, matTop + 0.033, 0], [0.87, 0.066, 0.311], undefined, kb, 'keyboard')
     const keyColors = ['#f2e6d1', '#e1d4be', '#ddd1ba', '#ad987a']
     for (let row = 0; row < 4; row++)
       for (let col = 0; col < 14; col++) {
@@ -119,6 +119,7 @@ export function workstation(scene: Interior) {
           [space ? 0.414 : 0.052, 0.035, 0.052],
           undefined,
           kb,
+          'keyboard',
         )
       }
   })

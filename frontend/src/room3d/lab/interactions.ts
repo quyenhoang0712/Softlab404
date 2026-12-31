@@ -30,6 +30,7 @@ export type InteractiveId =
   | 'desk-drawer'
   | 'office-chair'
   | 'electric-guitar'
+  | 'keyboard'
 
 /** The lab's hands-on stations: each has a workspace of its own. */
 type StationWorkspaceId =
@@ -90,6 +91,7 @@ export type InteractiveIconName =
   | 'drawer'
   | 'chair'
   | 'guitar'
+  | 'keyboard'
 
 export interface InteractiveMeta {
   id: InteractiveId
@@ -116,6 +118,16 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
       vi: 'Sắp có',
     },
     tooltip: { en: 'Open Main Display', vi: 'Mở Màn hình chính' },
+  },
+  keyboard: {
+    id: 'keyboard',
+    workspace: 'room_action',
+    icon: 'keyboard',
+    anchor: [-3.09, 0.88, -0.785],
+    priority: 60,
+    name: { en: 'Keyboard', vi: 'Bàn phím' },
+    description: { en: 'Learn to type with ten fingers', vi: 'Luyện gõ 10 ngón' },
+    tooltip: { en: 'Practise typing', vi: 'Luyện gõ 10 ngón' },
   },
   bookshelf: {
     id: 'bookshelf',
@@ -488,13 +500,13 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
 }
 
 /** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music, the speakers with their volume and the Mac Studio with its cables and card in a small panel, a small bookcase, and things just to look at. */
-export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'coffee', 'compute_node', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'coffee', 'compute_node', 'keyboard', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
 
 /** Of these, what comes out facing the visitor, to be read: as large as its face fits. */
-export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'whiteboard'])
+export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyboard', 'whiteboard'])
 
-/** Of these, what no hand turns: the board, the bookcase, and the turntable, seen from above while it plays. */
-export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'turntable', 'whiteboard'])
+/** Of these, what no hand turns: the board, the bookcase, the turntable, seen from above while it plays, and the keyboard, which is typed on. */
+export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyboard', 'turntable', 'whiteboard'])
 
 /** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
 export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
@@ -560,6 +572,7 @@ const DOCK_OBJECT_ORDER: readonly InteractiveId[] = [
   'macbook',
   'bookshelf',
   'compute_node',
+  'keyboard',
   'speakers',
   'turntable',
   'clock',
