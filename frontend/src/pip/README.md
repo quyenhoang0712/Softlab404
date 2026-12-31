@@ -1,0 +1,40 @@
+# PIP
+
+PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm xúc, nhớ bạn, dạy bạn dùng Terminal và chơi oẳn tù tì. Tất cả chạy trong trình duyệt.
+
+## Trong này có gì
+
+| Thư mục | Là gì |
+| --- | --- |
+| `index.ts`, `PipContext.tsx`, `provider/` | Điểm vào: bọc app trong `<PipProvider>`, lấy PIP bằng `usePip()` |
+| `autonomy/`, `feelings/`, `bond/`, `diary/` | Tính cách: tự quyết định, cảm xúc, tình bạn, nhật ký |
+| `ml/`, `tutor/`, `library/` | Phần học: đoán lệnh, hiểu câu hỏi, trả lời từ sách |
+| `commands/` | Các lệnh `pip …` |
+| `body/` | Thân 3D: dáng đi, động tác, đế sạc |
+| `svg/`, `animation/`, `spatial/`, `PipCompanion.tsx` | PIP bản vẽ 2D trên Terminal |
+| `ui/`, `app/`, `dashboard/` | Bong bóng thoại, app trong MacBook, bảng chẩn đoán |
+| `hands/`, `game/` | Luật oẳn tù tì, đọc bàn tay, popup game |
+| `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
+| **`host/`** | **Cửa duy nhất nối PIP với softlab** |
+
+Hai file model (`tutor/intentModel.json`, `feelings/model.json`) được huấn luyện ở [`pip-ml/`](../../../pip-ml/README.md).
+
+## Tách PIP ra dự án riêng
+
+Code của PIP không gọi thẳng ra ngoài thư mục này, trừ `host/`. Vì vậy:
+
+1. Chép cả thư mục `src/pip/` sang dự án mới. Cài `react`, `react-dom`, `three`, `lucide-react`.
+2. Viết lại các file trong `host/`, giữ nguyên tên được export:
+
+   | File | PIP cần gì |
+   | --- | --- |
+   | `host/index.ts` | Ngôn ngữ (`useI18n`), danh sách lệnh, phòng, đồ vật và sách, kênh sự kiện, giờ trong ngày |
+   | `host/books.ts` | Cách đọc nội dung sách |
+   | `host/scene.ts` | Kích thước phòng và bản đồ chỗ PIP đi được. Chỉ cần nếu dùng thân 3D |
+   | `host/room.ts` | Camera, khung popup. Chỉ cần nếu dùng app và game |
+
+3. Khai báo các biến CSS mà PIP dùng (`--font-mono`, `--text-primary`, `--popup-tile`…). Giá trị hiện tại nằm ở đầu `src/web/styles/base.css` và `src/room3d/styles/popups.css`.
+4. Nếu giữ sách, chép thêm `src/shared/content/` và sửa đường dẫn trong `library/booksData.ts`.
+5. Chép các test `tests/pip*.test.mjs`. Một số test dựng cả phòng của softlab, nên cần sửa theo dự án mới.
+
+Chỉ muốn PIP 2D trên Terminal? Bỏ được `app/`, `game/`, `ui/PipStage.tsx`, `host/scene.ts`, và `body/` trừ hai file `buddyMoves.ts` và `buddyFeelings.ts` (phần suy nghĩ của PIP cũng dùng chúng).
