@@ -600,7 +600,7 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect(lesson).toHaveCount(0)
   // What was chosen is still there the next time.
   await press(page, 'Keyboard')
-  await expect(lessons).toHaveText('Short notes')
+  await expect(lessons).toHaveText('A rainy morning at home')
   await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
