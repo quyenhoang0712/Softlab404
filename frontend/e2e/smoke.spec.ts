@@ -260,6 +260,9 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   const message = app.getByLabel('Message to PIP')
   const says = app.locator('.pip-chat-says')
   await expect(message).toBeFocused()
+  // One of the things to ask: what is in the room, PIP knows by heart.
+  await app.getByRole('button', { name: 'Who is casablanca.?' }).click()
+  await expect(says.getByRole('status')).toContainText('Mac Studio')
   await message.fill('What is an embedding?')
   await message.press('Enter')
   await expect(says.getByRole('button', { name: 'Open the book' })).toBeVisible()
@@ -555,6 +558,18 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect.poll(() => [...sounds]).toEqual(['alpaca', 'mxblue'])
   await page.keyboard.press('KeyJ')
   await expect(lesson.locator('.typing-text .is-missed')).toHaveText(['f', 'j'])
+
+  // Clicked, PIP in the corner says one more thing to know, and the lesson keeps the keyboard.
+  const words = page.locator('.corner-pip-says')
+  const ask = page.getByRole('button', { name: 'Ask PIP how to use this' })
+  await ask.click()
+  await expect(words).toHaveClass(/is-on/)
+  const first = await words.textContent()
+  await ask.click()
+  await expect(words).not.toHaveText(first!)
+  await expect(lesson.locator('.typing-text .is-done, .typing-text .is-missed')).toHaveCount(6)
+  await page.keyboard.press('KeyJ')
+  await expect(lesson.locator('.typing-text .is-done, .typing-text .is-missed')).toHaveCount(7)
 
   // The list of lessons is the room's own. Escape closes it and nothing else; the arrows go through it.
   const lessons = lesson.getByRole('button', { name: /^Lesson: / })

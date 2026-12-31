@@ -26,11 +26,11 @@ const CONCEPT_ONLY =
 
 // General question / how-to / usage / location cues in Vietnamese (folded) and English.
 const HAS_HOW_OR_WHERE =
-  /\b(?:dung sao|sai sao|xai sao|su dung|cach\s+\w+|lam sao|lam the nao|the nao|nhu the nao|ra sao|sao vay|sao ta|sao nhi|sao ha|kieu gi|bang cach nao|huong dan|chi tui|chi minh|chi voi|giup tui|cong dung|tac dung|chuc nang|de lam gi|lam gi|dung de|dung dc|xai dc|sai dc|bam dc|mo dc|thao dc|xoay dc|dc ko|dc k|duoc ko|duoc k|duoc khong|co dung|co bam|co mo|co thao|co xoay|co choi|co tac dung|o dau|vo dau|vao dau|cho nao|nam dau|nam o dau|tai dau|xem dau|coi dau|coi o dau|xem o dau|bam sao|mo sao|chinh sao|bat sao|tat sao|xoay sao|thao sao|keo sao|choi sao|go sao|cam sao|them sao|xoa sao|sua sao|lat sao|nghe sao|doc sao|tai sao\s+(?:khong|ko|k)|how do i|how to|how can i|how does|how do you|where is|where are|where do i|where can i|where to|what is .* for|what are .* for|what does .* do|what can i do with|can i use|can i click|can i open|can i take apart|can i spin|can i turn|can i play|can i add|can i edit|can i delete|guide|tutorial)\b|\bsao\??$/
+  /\b(?:dung sao|sai sao|xai sao|su dung|cach\s+\w+|lam sao|lam the nao|the nao|nhu the nao|ra sao|sao vay|sao ta|sao nhi|sao ha|kieu gi|(?:bang )?cach nao|(?:bang|o|vo) cai nao|co gi|co nhung gi|gom gi|bao nhieu|huong dan|chi tui|chi minh|chi voi|giup tui|cong dung|tac dung|chuc nang|de lam gi|lam gi|dung de|dung dc|xai dc|sai dc|bam dc|mo dc|thao dc|xoay dc|dc ko|dc k|duoc ko|duoc k|duoc khong|co dung|co bam|co mo|co thao|co xoay|co choi|co tac dung|o dau|vo dau|vao dau|cho nao|nam dau|nam o dau|tai dau|xem dau|coi dau|coi o dau|xem o dau|bam sao|mo sao|chinh sao|bat sao|tat sao|xoay sao|thao sao|keo sao|choi sao|go sao|cam sao|them sao|xoa sao|sua sao|lat sao|nghe sao|doc sao|tai sao\s+(?:khong|ko|k)|how do i|how to|how can i|how does|how do you|where is|wheres|where s|where are|where do i|where can i|where to|what is .* for|what are .* for|what does .* do|what can i do with|can i use|can i click|can i open|can i take apart|can i spin|can i turn|can i play|can i add|can i edit|can i delete|which books?|guide|tutorial)\b|\bsao\??$/
 
 // "X là gì" / "what is X" — allowed only for room-specific things, never bare tech terms.
 const HAS_WHAT_IS =
-  /\b(?:la gi|la cai gi|la ai|nghia la gi|what is|what's|whats|who is|who's|whos|who made|ai lam ra)\b/
+  /\b(?:la gi|la cai gi|la ai|nghia la gi|what is|whats|what s|who is|whos|who s|who made|who built|ai (?:da |la nguoi )?(?:lam|tao|viet)(?: ra)?)\b/
 
 // Strong room/action intent words that count even in terse questions ("xem cv", "tải cv", "đổi switch").
 const HAS_ACTION_ASK =
@@ -82,7 +82,7 @@ export function findHowTo(question: string): HowToHit | null {
   if (SMALL_TALK_TASTE.test(q) && !HAS_HOW_OR_WHERE.test(q)) return null
 
   // --- 1. Mac Studio & casablanca.'s profile (highest priority) ---
-  const mentionsOwner = /\b(?:casablanca|chu web|tac gia|nguoi lam web|nguoi tao web|site owner|owner|creator|maker|who made this|who built this)\b/.test(q)
+  const mentionsOwner = /\b(?:casablanca|chu web|tac gia|nguoi lam web|nguoi tao web|site owner|owner|creator|maker|who (?:made|built) (?:this|softlab)|ai (?:da |la nguoi )?(?:lam|tao|viet)(?: ra)? (?:cai )?(?:web|trang|site|softlab))\b/.test(q)
   const mentionsMacStudio = /\b(?:mac\s*studio|compute[ _-]?node)\b/.test(q)
   const mentionsProfile = /\b(?:profile|ho so|gioi thieu ban than|portfolio|bio|thong tin lien he|lien he|contact)\b/.test(q)
   const mentionsCv = /\b(?:cv|resume|so yeu ly lich|the sd|sd card|khe the)\b/.test(q)
@@ -129,16 +129,12 @@ export function findHowTo(question: string): HowToHit | null {
   }
 
   // --- 2. Keyboard / ten-finger typing ---
-  const mentionsTyping = /\b(?:luyen go|tap go|hoc go|go 10 ngon|go muoi ngon|danh may|10 ngon|muoi ngon|touch[- ]?typ|typing|practise typing|practice typing|telex|vni|unikey|evkey|key switch(?:es)?|tieng phim|switch(?:es)? phim|doi switch(?:es)?|chinh switch(?:es)?)\b/.test(q)
+  const mentionsTyping = /\b(?:luyen go|tap go|hoc go|go 10 ngon|go muoi ngon|danh may|10 ngon|muoi ngon|touch[- ]?typ|typing|(?:learn|practi[cs]e|how) to type|go tieng (?:viet|anh)|key switch(?:es)?|tieng (?:phim|switch)|switch(?:es)? phim|doi switch(?:es)?|chinh switch(?:es)?)\b/.test(q)
   const mentionsKeyboard = /\b(?:ban phim|keyboard)\b/.test(q)
   if ((mentionsTyping || mentionsKeyboard) && isActionOrQuestion(q)) {
-    // Reject bare "telex là gì" / "unikey là gì" without room/keyboard/typing context.
-    if (/\b(?:telex|vni|unikey|evkey)\b/.test(q) && /\b(?:la gi|what is)\b/.test(q) && !mentionsKeyboard && !ROOM_CONTEXT.test(q)) {
-      return null
-    }
     if (/\b(?:ngon tro|dat tay|f va j|f and j|index fingers?|go noi|bumps?)\b/.test(q)) return { object: 'keyboard', step: 0 }
     if (/\b(?:mau do|bao do|sang len|wrong keys?|flashes red|red key|go sai|bam nham)\b/.test(q)) return { object: 'keyboard', step: 1 }
-    if (/\b(?:telex|vni|unikey|evkey|bo go|ime|tieng viet|vietnamese)\b/.test(q)) return { object: 'keyboard', step: 2 }
+    if (/\b(?:chon bai|doi bai|danh sach bai|bao nhieu bai|may bai|nhung bai|(?:choose|pick|change|which|list of|how many)\b.*\blessons?)\b/.test(q)) return { object: 'keyboard', step: 2 }
     if (/\b(?:switch(?:es)?|tieng phim|am thanh phim|key sound|clicky|tactile|linear)\b/.test(q)) return { object: 'keyboard', step: 3 }
     if (/\b(?:bai tiep|next lesson|xong bai|go lai|start over|bam enter|press enter)\b/.test(q)) return { object: 'keyboard', step: 4 }
     if (/\b(?:thoat|dong|esc|escape|close|leave)\b/.test(q)) return { object: 'keyboard', step: 5 }
@@ -149,7 +145,7 @@ export function findHowTo(question: string): HowToHit | null {
   const mentionsTurntable = /\b(?:mam dia|dia than|may hat dia|turntable|record player|vinyl|playlist|spotify|toshiki)\b/.test(q)
   const mentionsSpeakers = /\b(?:loa ban|cap loa|cai loa|loa|speakers?)\b/.test(q)
   const mentionsVolume = /\b(?:am luong|nhac to nho|to nho|chinh to|chinh nho|van to|van nho|volume|louder|quieter|turn up|turn down)\b/.test(q)
-  const mentionsMusicUse = /\b(?:them nhac|add\b.*\bmusic|add\b.*\bsongs?|add\b.*\btracks?|own music|my music|file mp3|mp3|nghe nhac|bat nhac|phat nhac|mo nhac|play music|listen to music|doi bai|chuyen bai|xoa bai|sua ten bai)\b/.test(q)
+  const mentionsMusicUse = /\b(?:(?:them|bo) nhac|add\b.*\bmusic|add\b.*\bsongs?|add\b.*\btracks?|own music|my music|file mp3|mp3|nghe nhac|bat nhac|phat nhac|mo nhac|play music|listen to music|doi bai|chuyen bai|xoa bai|sua ten bai)\b/.test(q)
 
   if (mentionsSpeakers && isActionOrQuestion(q)) {
     if (mentionsVolume) return { object: 'speakers', step: 0 }
@@ -160,7 +156,7 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'speakers', step: 0 }
   }
   if ((mentionsTurntable || mentionsMusicUse) && isActionOrQuestion(q)) {
-    if (/\b(?:them nhac|add\b.*\bmusic|add\b.*\bsongs?|add\b.*\btracks?|own music|my music|mp3|tu may|local|upload|bo nhac)\b/.test(q)) {
+    if (/\b(?:(?:them|bo) nhac|add\b.*\bmusic|add\b.*\bsongs?|add\b.*\btracks?|own music|my music|mp3|tu may|local|upload|bo nhac)\b/.test(q)) {
       return { object: 'turntable', step: 0 }
     }
     if (/\b(?:phat tat ca|play all|xen ke|alternate|interleave)\b/.test(q)) return { object: 'turntable', step: 2 }
@@ -175,8 +171,10 @@ export function findHowTo(question: string): HowToHit | null {
 
   // --- 4. Bookshelf (never bare "python là gì" / "computer vision là gì") ---
   const mentionsShelf = /\b(?:ke sach|tu sach|bookshelf|bookcase|ghi cong mo hinh|3d model credits?|model credits?)\b/.test(q)
-  const mentionsBooksInRoom = /\b(?:doc sach|mo sach|chon sach|lat trang|chuyen trang|muc luc|cat sach|open a? ?book|read a? ?book|pick a? ?book|turn pages?|put the book back|table of contents|ba cuon sach|three books|sach tren ke|books? on the shelf|sach (?:ai20k|python|cv|computer vision)|(?:ai20k|python|computer vision) book)\b/.test(q)
-  const whereToReadBook = /\b(?:ai20k|python|computer vision)\b/.test(q) && /\b(?:doc|mo|sach|read|open|book|o dau|where)\b/.test(q) && !/\b(?:la gi|what is)\b/.test(q)
+  const mentionsBooksInRoom = /\b(?:doc sach|mo sach|chon sach|lat trang|chuyen trang|muc luc|cat sach|open a? ?book|read a? ?book|pick a? ?book|turn pages?|put the book back|table of contents|ba cuon sach|three books|sach tren ke|books? (?:are )?on the shelf|sach (?:ai20k|python|cv|computer vision)|(?:ai20k|python|computer vision) book)\b/.test(q)
+// "Đọc file trong python" is a question for the book itself: only opening the book, or where it is, belongs here.
+  const whereToReadBook = /\b(?:doc|mo|read|open)\s+(?:cuon\s+|sach\s+|quyen\s+|the\s+)*(?:ai20k|python|computer vision)\b|\b(?:ai20k|python|computer vision)\b.{0,24}\b(?:book|o dau|where|cho nao)\b|\b(?:sach|book|where)\b.{0,24}\b(?:ai20k|python|computer vision)\b/.test(q)
+    && !/\b(?:la gi|what is|file|csv|code|loi|error)\b/.test(q)
 
   if ((mentionsShelf || mentionsBooksInRoom || whereToReadBook) && isActionOrQuestion(q)) {
     if (/\b(?:ghi cong|credits?|nguon mo hinh|3d models?)\b/.test(q)) return { object: 'bookshelf', step: 4 }
@@ -192,7 +190,7 @@ export function findHowTo(question: string): HowToHit | null {
   if (mentionsMultimeter && (HAS_HOW_OR_WHERE.test(q) || (HAS_WHAT_IS.test(q) && ROOM_CONTEXT.test(q)))) {
     return { object: 'multimeter', step: null }
   }
-  const mentionsClock = /\b(?:dong ho ban|dong ho lat|dong ho|flip clock|clock|pomodoro|dem gio|hen gio|timer)\b/.test(q)
+  const mentionsClock = /\b(?:dong ho ban|dong ho lat|dong ho|flip clock|clock|pomodoro|dem (?:gio|nguoc)|countdown|hen gio|timer)\b/.test(q)
   if (mentionsClock && !mentionsMultimeter && isActionOrQuestion(q)) {
     // Reject pure concept "pomodoro là gì" without room/clock/timer action.
     if (/\bpomodoro\b/.test(q) && /\b(?:la gi|what is)\b/.test(q) && !/\b(?:dong ho|clock|o dau|where|dung sao|bat|start)\b/.test(q)) {
@@ -209,7 +207,7 @@ export function findHowTo(question: string): HowToHit | null {
 
   // --- 6. Notebooks & Tasks ---
   const mentionsBenchNotebook = /\b(?:so ghi chep lab|so lab|so ban lab|lab notebook|bench notebook)\b/.test(q)
-  const mentionsNotebook = /\b(?:so tay|bang viec|ghi viec|viec can lam|danh sach viec|notebook|task list|tasks?|to-?do|don viec|them viec|clear finished)\b/.test(q)
+  const mentionsNotebook = /\b(?:so tay|bang viec|ghi viec|viec can lam|danh sach viec|notebook(?! jupyter)|task list|tasks?|to-?do|don viec|them viec|xoa viec|viec da (?:lam )?xong|clear finished)\b/.test(q)
   if (mentionsBenchNotebook && isActionOrQuestion(q)) {
     if (/\b(?:them viec|add\b.*\btasks?|ghi viec|new task)\b/.test(q)) return { object: 'bench-notebook', step: 0 }
     if (/\b(?:tick|danh dau|hoan thanh|check off|mark\b.*\bdone)\b/.test(q)) return { object: 'bench-notebook', step: 1 }
@@ -259,8 +257,8 @@ export function findHowTo(question: string): HowToHit | null {
     if (/\b(?:bat|tat|cong tac|switch|turn on|turn off|toggle)\b/.test(q)) return { object: 'bench-lamp', step: 0 }
     return { object: 'bench-lamp', step: null }
   }
-  const mentionsDeskLamp = /\b(?:den ban|desk lamp|anh sang|chinh den|bat den|tat den|bang den|lights?|lamps?)\b/.test(q)
-  if (mentionsDeskLamp && isActionOrQuestion(q) && !/\b(?:den pha|den hau|headlight|taillight|tx\/rx)\b/.test(q)) {
+  const mentionsDeskLamp = /\b(?:den ban|desk lamp|anh sang|chinh den|den chinh|cai den|cay den|bat den|tat den|bang den|lights?|lamps?)\b/.test(q)
+  if (mentionsDeskLamp && isActionOrQuestion(q) && !/\b(?:den pha|den hau|headlight|taillight|tx\/rx|den do|giao thong|traffic|nhan dien|detect|led)\b/.test(q)) {
     if (/\b(?:do sang|sang toi|brightness|dim|slider|chinh sang)\b/.test(q)) return { object: 'lighting_lamp', step: 1 }
     if (/\b(?:bat|tat|cong tac|switch|turn on|turn off|toggle)\b/.test(q) && /\b(?:den|lamp|light)\b/.test(q)) {
       return { object: 'lighting_lamp', step: 0 }
@@ -283,7 +281,7 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'robot-arm', step: null }
   }
 
-  if (/\b(?:bang kinh|bang trang|bang nghien cuu|whiteboard|glass board|research board)\b/.test(q) && isActionOrQuestion(q)) {
+  if (/\b(?:bang kinh|bang trang|bang tren tuong|bang nghien cuu|whiteboard|glass board|research board)\b/.test(q) && isActionOrQuestion(q)) {
     return { object: 'whiteboard', step: null }
   }
 
@@ -311,7 +309,7 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'office-chair', step: null }
   }
 
-  const mentionsDoor = /\b(?:cua phong|cua lab|cua 01|canh cua|lab door|the door|ra khoi phong|ra khoi lab|thoat phong|roi phong|ve terminal|quay ve terminal|leave the lab|exit the lab|back to terminal)\b/.test(q)
+  const mentionsDoor = /\b(?:cua phong|cua lab|cua 01|canh cua|lab door|the door|ra khoi phong|ra khoi lab|thoat phong|roi phong|(?:ve|ra)(?: ngoai)? terminal|ra ngoai terminal|leave the lab|exit the lab|back to terminal)\b/.test(q)
   if (mentionsDoor && isActionOrQuestion(q)) {
     return { object: 'lab-door', step: /\b(?:quay lai|come back|join lab)\b/.test(q) ? 1 : null }
   }

@@ -8,8 +8,8 @@ import type { HowTo } from './howTo'
 export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
   compute_node: {
     what: [
-      'Mac Studio là chỗ xem profile của casablanca., người làm ra web này đó.',
-      'The Mac Studio holds the profile of casablanca., who built this site.',
+      'Trong Mac Studio có profile của casablanca., người làm ra web này. Bấm coi đi!',
+      'casablanca. built this site. The profile is in the Mac Studio: click and see!',
     ],
     steps: [
       [
@@ -41,8 +41,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   keyboard: {
     what: [
-      'Bàn phím để luyện gõ 10 ngón tiếng Việt và tiếng Anh ngay trên màn hình.',
-      'The keyboard is for ten-finger typing practice in Vietnamese and English.',
+      'Bàn phím này để luyện gõ 10 ngón bằng tiếng Anh, từ dễ tới khó nha.',
+      'This keyboard teaches ten-finger typing in English, from easy to hard.',
     ],
     steps: [
       [
@@ -54,8 +54,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'The next key lights up with its finger guide; a wrong key flashes red.',
       ],
       [
-        'Chọn Telex hoặc VNI ở trên và nhớ tắt Unikey hay bộ gõ máy đi nha.',
-        'Pick Telex or VNI up top, and turn off Unikey or the system IME first.',
+        'Bấm tên bài ở trên để mở danh sách 15 bài, muốn nhảy tới bài nào cũng được.',
+        'Click the lesson’s name up top for all 15 lessons, and jump to any of them.',
       ],
       [
         'Cột Switch bên trái cho bạn đổi tiếng phím cơ và bấm nghe thử từng loại.',

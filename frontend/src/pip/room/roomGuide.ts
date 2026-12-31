@@ -37,8 +37,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'compute_node',
     covers: ['compute_node'],
-    vi: 'Mac Studio là profile của casablanca.: trước lấy CV, sau mở GitHub, LinkedIn.',
-    en: 'Mac Studio is casablanca.’s profile: CV in front, GitHub & LinkedIn in back.',
+    vi: 'Bấm vô Mac Studio để coi profile của casablanca.: CV, GitHub, LinkedIn, mail.',
+    en: 'Click the Mac Studio for casablanca.’s profile: CV, GitHub, LinkedIn, email.',
   },
   {
     focus: 'turntable',
@@ -61,8 +61,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'robot-arm',
     covers: ['robot-arm', 'pcb-bench', 'soldering-station', 'multimeter', 'oscilloscope', 'whiteboard', 'pegboard', 'bench-notebook'],
-    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ghi sổ; mấy món mạch đang làm tiếp.',
-    en: 'Lab bench: take apart the arm, read the board, jot tasks; the rest is WIP.',
+    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ghi sổ. Mấy món mạch thì còn đang làm.',
+    en: 'The lab bench: take the arm apart, read the board. The rest is still coming.',
   },
   {
     focus: 'pip-dock',
@@ -101,8 +101,8 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
   { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
   { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
-  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bàn phím bấm vô luyện gõ 10 ngón đó, có Telex, VNI và đổi tiếng switch luôn!', en: 'Click the keyboard for ten-finger typing: Telex, VNI, and switch sounds too!' },
-  { id: 'compute_node', near: ['mac-studio'], vi: 'Mac Studio là profile của casablanca.: trước lấy CV, sau cắm dây liên hệ.', en: 'Mac Studio is casablanca.’s profile: CV card in front, contact cables in back.' },
+  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bấm vô bàn phím để luyện gõ 10 ngón tiếng Anh đó, đổi tiếng switch được luôn!', en: 'Click the keyboard to learn ten-finger typing. You can swap its switches too!' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Bấm vô Mac Studio đi: profile của casablanca., người làm web này, ở trong đó.', en: 'Click the Mac Studio: that’s where casablanca., who built this, has a profile.' },
   { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.', en: 'The MacBook is my corner: my commands, and a chat with me.' },
   { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
