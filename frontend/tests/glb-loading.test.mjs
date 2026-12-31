@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { build } from 'esbuild'
 import { HEAVY_BYTES, scanModels } from '../scripts/model-sizes.mjs'
+import { hashedStaticAssetsPlugin, hashHandVision, hashModels } from '../scripts/asset-hashes.mjs'
 
 const { outputFiles } = await build({
   stdin: {
@@ -344,16 +345,56 @@ test('meshopt-quantised vertices come back as plain floats before a prop is fitt
   assert.ok(Math.abs(geometry.getAttribute('position').getX(0) - 3) < 1e-3)
 })
 
-test('deploy: a missing model is a 404, not the app, and the models are cached for a week, revalidated within two days', async () => {
+test('deploy: a missing model is a 404, not the app, and hashed models and hand-vision assets are cached immutable', async () => {
   const vercel = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'))
   const [rewrite] = vercel.rewrites
   const spa = new RegExp(`^${rewrite.source.replace(/:path\*/g, '.*')}$`)
   assert.equal(rewrite.destination, '/index.html')
-  assert.ok(!spa.test('/models/porsche_911.glb'), '/models/* must not fall back to index.html')
-  assert.ok(!spa.test('/models/mac-studio/source/mac%20studio2.glb'))
+  assert.ok(!spa.test('/models/a1b2c3d4/porsche_911.glb'), '/models/* must not fall back to index.html')
+  assert.ok(!spa.test('/models/a1b2c3d4/mac-studio/source/mac%20studio2.glb'))
+  assert.ok(!spa.test('/hand-vision/a1b2c3d4/tracker.js'))
   assert.ok(spa.test('/') && spa.test('/lab') && spa.test('/admin'), 'app routes still reach the SPA')
-  const models = vercel.headers.find(h => h.source === '/models/(.*)')
-  assert.deepEqual(models?.headers, [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=172800' }])
+
+  const matchHeaders = path => vercel.headers
+    .filter(h => new RegExp(`^${h.source.replace(/\/:\w+\*/g, '(?:/.*)?')}$`).test(path))
+    .flatMap(h => h.headers)
+  const headerOf = (path, key) => matchHeaders(path).find(h => h.key === key)?.value
+
+  assert.equal(headerOf('/models/a1b2c3d4/porsche_911.glb', 'Cache-Control'), 'public, max-age=31536000, immutable')
+  assert.equal(headerOf('/models/porsche_911.glb', 'Cache-Control'), undefined, 'unhashed model paths are not cached immutable')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/tracker.js', 'Cache-Control'), 'public, max-age=31536000, immutable')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/wasm/vision_wasm_internal.js', 'Cache-Control'), 'public, max-age=31536000, immutable')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/wasm/vision_wasm_internal.wasm', 'Cache-Control'), 'public, max-age=31536000, immutable')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/wasm/vision_wasm_internal.wasm', 'Content-Type'), 'application/wasm')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/hand_landmarker.task', 'Cache-Control'), 'public, max-age=31536000, immutable')
+  assert.equal(headerOf('/hand-vision/a1b2c3d4/hand_landmarker.task', 'Content-Type'), 'application/octet-stream')
+
+  // Content hashes cover every model file (8-hex SHA-256) and stay deterministic.
+  const dir = fileURLToPath(new URL('../public/models/', import.meta.url))
+  const hashes = hashModels(dir)
+  assert.equal(Object.keys(hashes).length, 15)
+  for (const [file, hash] of Object.entries(hashes)) {
+    assert.match(hash, /^[0-9a-f]{8}$/, `${file}: ${hash}`)
+  }
+  const visionDir = fileURLToPath(new URL('../public/hand-vision/', import.meta.url))
+  const vHash = hashHandVision(visionDir)
+  if (vHash) assert.match(vHash, /^[0-9a-f]{8}$/)
+
+  // Dev server middleware strips the 8-hex hash prefix so public/ files serve without copying.
+  let mw
+  hashedStaticAssetsPlugin(hashes, vHash).configureServer({ middlewares: { use: fn => { mw = fn } } })
+  for (const [raw, expected] of [
+    ['/models/a1b2c3d4/porsche_911.glb', '/models/porsche_911.glb'],
+    ['/models/88d6248d/mac-studio/source/mac%20studio2.glb', '/models/mac-studio/source/mac%20studio2.glb'],
+    ['/hand-vision/93da94e1/wasm/vision_wasm_internal.wasm', '/hand-vision/wasm/vision_wasm_internal.wasm'],
+    ['/assets/index.js', '/assets/index.js'],
+  ]) {
+    const req = { url: raw }
+    let called = false
+    mw(req, {}, () => { called = true })
+    assert.equal(called, true)
+    assert.equal(req.url, expected)
+  }
 })
 
 test('a two-tone split paints each part one tone: no part is cut in half by the line', async () => {

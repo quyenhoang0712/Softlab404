@@ -12,7 +12,7 @@ const policiesFor = path => vercel.headers
 const directives = policy => Object.fromEntries(policy.split(';').map(part => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]))
 
 test('the public app, its assets, models and hand-vision files are served under one CSP; the admin keeps its own', () => {
-  for (const path of ['/', '/lab', '/assets/index.js', '/models/macbook/source/ASSET.glb', '/hand-vision/tracker.js', '/hand-vision/wasm/vision_wasm_internal.wasm']) {
+  for (const path of ['/', '/lab', '/assets/index.js', '/models/a1b2c3d4/macbook/source/ASSET.glb', '/hand-vision/a1b2c3d4/tracker.js', '/hand-vision/a1b2c3d4/wasm/vision_wasm_internal.wasm']) {
     assert.equal(policiesFor(path).length, 1, path)
   }
   const [admin] = policiesFor('/admin')

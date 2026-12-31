@@ -26,16 +26,16 @@
       ]
     },
     {
-      "source": "/models/(.*)",
+      "source": "/models/([0-9a-f]{8})/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=172800"
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
     {
-      "source": "/hand-vision/wasm/(.*)\\.wasm",
+      "source": "/hand-vision/([0-9a-f]{8})/wasm/(.*)\\.wasm",
       "headers": [
         {
           "key": "Content-Type",
@@ -43,12 +43,12 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
     {
-      "source": "/hand-vision/hand_landmarker.task",
+      "source": "/hand-vision/([0-9a-f]{8})/hand_landmarker\\.task",
       "headers": [
         {
           "key": "Content-Type",
@@ -56,25 +56,16 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
     {
-      "source": "/hand-vision/tracker.js",
+      "source": "/hand-vision/([0-9a-f]{8})/(.*)\\.js",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=2592000"
-        }
-      ]
-    },
-    {
-      "source": "/hand-vision/wasm/(.*)\\.js",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },

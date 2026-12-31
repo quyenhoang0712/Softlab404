@@ -18,7 +18,15 @@ export type PropId =
   | 'keyboard' | 'mouse' | 'guitar'
 
 const models = `${import.meta.env.BASE_URL}models/`
+const modelHashes = typeof __MODEL_HASHES__ === 'object' && __MODEL_HASHES__ ? __MODEL_HASHES__ : null
 const quarter = Math.PI / 2
+
+/** Content-hashed URL in Vite dev/build (`/models/<hash>/<file>`), unhashed in standalone tests. */
+export function modelUrl(file: string): string {
+  const hash = modelHashes?.[file]
+  const encoded = file.split('/').map(encodeURIComponent).join('/')
+  return hash ? `${models}${hash}/${encoded}` : `${models}${encoded}`
+}
 
 type PropSpec = GlbPropSpec & {
   /** Dense (over ~40k triangles): left out on phones and tablets, where the stand-in stays. */
@@ -26,7 +34,7 @@ type PropSpec = GlbPropSpec & {
 }
 
 const speaker = (pick: string): PropSpec => ({
-  url: `${models}speakers_low_poly.glb`,
+  url: modelUrl('speakers_low_poly.glb'),
   pick,
   rotation: [0, -quarter, 0],
   fit: { y: 0.26 },
@@ -72,20 +80,20 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   // 0.82 m wide overall. Fitted by its glass, which is exactly as tall as the DOM monitor surface
   // (0.86 drawn units × monitorScale); the bezel makes it 1.99 × the glass height across.
   monitor: {
-    url: `${models}office_monitor__workstation_monitor.glb`,
+    url: modelUrl('office_monitor__workstation_monitor.glb'),
     rotation: [0, -quarter, 0],
     fit: { y: 0.86 * monitorScale },
     fitNode: /layar/,
     materials: [{ match: /^Material\.00[12]\b/, color: japandi.charcoal, roughness: 0.7, metalness: 0.1 }],
   },
   // As wide and as deep, at most, as the drawn ones they replace.
-  keyboard: { url: `${models}keyboard.glb`, fit: { x: 0.87 * deskPieceScale, z: 0.311 * deskPieceScale }, maxTexture: 512 },
-  mouse: { url: `${models}computermouse.glb`, fit: { x: 0.157 * deskPieceScale, z: 0.235 * deskPieceScale }, merge: true },
+  keyboard: { url: modelUrl('keyboard.glb'), fit: { x: 0.87 * deskPieceScale, z: 0.311 * deskPieceScale }, maxTexture: 512 },
+  mouse: { url: modelUrl('computermouse.glb'), fit: { x: 0.157 * deskPieceScale, z: 0.235 * deskPieceScale }, merge: true },
   // Life size: a guitar 0.98 m long, on the stand it comes with. Loaded once the room is open (room.ts, lateSlots).
-  guitar: { url: `${models}electricguitar.glb`, fit: { y: 1.16 }, merge: true },
+  guitar: { url: modelUrl('electricguitar.glb'), fit: { y: 1.16 }, merge: true },
   // One mesh, one material: cream above the seat, matte black base and gas lift below it.
   chair: {
-    url: `${models}office_chair_gaming_chair.glb`,
+    url: modelUrl('office_chair_gaming_chair.glb'),
     rotation: [0, -0.574, 0],
     fit: { y: 1.12 },
     // The file marks its one material BLEND (alpha 1): solid, or the base shows through the seat.
@@ -93,9 +101,9 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   },
   speakerLeft: speaker('polySurface11'),
   speakerRight: speaker('polySurface13'),
-  laptop: { url: `${models}macbook/source/ASSET.glb`, fit: { x: 0.38 }, heavy: true },
+  laptop: { url: modelUrl('macbook/source/ASSET.glb'), fit: { x: 0.38 }, heavy: true },
   macStudio: {
-    url: `${models}mac-studio/source/${encodeURIComponent('mac studio2.glb')}`,
+    url: modelUrl('mac-studio/source/mac studio2.glb'),
     rotation: [0, quarter, 0],
     fit: { x: 0.22 },
     merge: true,
@@ -103,7 +111,7 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     heavy: true,
   },
   turntable: {
-    url: `${models}turntable.glb`,
+    url: modelUrl('turntable.glb'),
     rotation: [0, quarter, 0],
     // 0.82 × the 0.48 m spec: 0.39 m across, so its ~0.36 m depth sits on the 0.35 m shelf
     // (the lid's hinge overhangs the back of the base). Pushed to the back of the compartment.
@@ -117,11 +125,11 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   // 1.05 m: half the 2.1 m door. Shown exactly as its author made it: the model is licensed
   // CC BY-NC-ND 4.0 (no derivatives), so it gets no material overrides, only its size.
   snakePlant: {
-    url: `${models}snake_plant_in_pot__game-ready_3d_model.glb`,
+    url: modelUrl('snake_plant_in_pot__game-ready_3d_model.glb'),
     fit: { y: 1.05 },
   },
   robotArm: {
-    url: `${models}robot_arm.glb`,
+    url: modelUrl('robot_arm.glb'),
     fit: { y: 0.48 },
     // Three parts, each merged on its own: the base (plates, feet, the box under the turntable)
     // stays on the bench; the turret turns on it; the boom (links, forearm, gripper) tips about the
@@ -144,16 +152,16 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
   // 0.30 m wide, measured on the station and its iron stand (nodes 2, 3, 5), not the long mains
   // lead (node 4). Toned to matte charcoal and black.
   solderingStation: {
-    url: `${models}soldering_iron_station.glb`,
+    url: modelUrl('soldering_iron_station.glb'),
     fit: { x: 0.3 },
     fitNode: /^Object_[235]$/,
     merge: true,
     materials: [{ recolor: solderPaint }],
   },
   // 0.24 m along its longer side.
-  multimeter: { url: `${models}multimeter_-_free.glb`, fit: { x: 0.24, z: 0.24 } },
+  multimeter: { url: modelUrl('multimeter_-_free.glb'), fit: { x: 0.24, z: 0.24 } },
   porsche: {
-    url: `${models}porsche_911.glb`,
+    url: modelUrl('porsche_911.glb'),
     // 0.46 m long.
     fit: { x: 0.46, z: 0.46 },
     merge: true,
@@ -162,8 +170,8 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     heavy: true,
   },
   // A sprung architect lamp: 0.48 m on the desk's back-left corner, 0.42 m on the bench.
-  deskLamp: { url: `${models}desk_lamp.glb`, fit: { y: 0.48 }, materials: lampFinish, merge: true },
-  benchLamp: { url: `${models}desk_lamp.glb`, fit: { y: 0.42 }, materials: lampFinish, merge: true },
+  deskLamp: { url: modelUrl('desk_lamp.glb'), fit: { y: 0.48 }, materials: lampFinish, merge: true },
+  benchLamp: { url: modelUrl('desk_lamp.glb'), fit: { y: 0.42 }, materials: lampFinish, merge: true },
 }
 
 /** Loading order: what the room is about first, the car (82k triangles) last. */

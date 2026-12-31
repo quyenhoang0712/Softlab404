@@ -38,7 +38,8 @@ export function startTracking(
   onState: (state: 'ready' | 'error', backend?: string) => void,
   isPaused: () => boolean = () => false,
 ) {
-  const root = new URL(import.meta.env.BASE_URL + 'hand-vision/', document.baseURI).href
+  const visionHash = typeof __HAND_VISION_HASH__ === 'string' ? __HAND_VISION_HASH__ : ''
+  const root = new URL(`${import.meta.env.BASE_URL}hand-vision/${visionHash ? `${visionHash}/` : ''}`, document.baseURI).href
   const isMobile = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined
   const input = document.createElement('canvas')
