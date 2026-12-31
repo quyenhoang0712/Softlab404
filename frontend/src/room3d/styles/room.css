@@ -70,6 +70,12 @@
   background:
     radial-gradient(ellipse 68% 58% at 50% 50%, rgb(89 68 56 / 0.28) 0%, rgb(33 28 24 / 0) 76%),
     linear-gradient(165deg, #27211C 0%, var(--espresso) 52%, var(--espresso-deep) 100%);
+  transition: filter 1s ease;
+}
+
+/* The room sleeps: what is round it goes dark too. */
+.lab[data-asleep] .space-backdrop {
+  filter: brightness(0.5);
 }
 
 .topbar,

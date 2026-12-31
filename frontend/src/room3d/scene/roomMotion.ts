@@ -137,6 +137,8 @@ const FLASH = 0.75
 const LIVE_EASE = 0.7
 /** How fast the lamps fade (per second): about 0.35 s to settle. */
 const LAMP_RATE = 9
+/** The room falls asleep and wakes more slowly than a lamp goes out. */
+const WAKE_RATE = 3.2
 
 export function createRoomMotion(rig: RoomRig, start = 0) {
   let blindStop = 0
@@ -174,6 +176,8 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   const lamps: LampLevels = { lamp: 1, bar: 1, bench: 1 }
   const lampTarget: LampLevels = { lamp: 1, bar: 1, bench: 1 }
   let lampsSnap = true
+  let awake = 1
+  let awakeTarget = 1
   let current: ChairPose = { ...CHAIR_POSES[0] }
   let blindNow = 0
 
@@ -253,6 +257,12 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   function setLamps(target: LampLevels, snap = false) {
     Object.assign(lampTarget, target)
     if (snap) lampsSnap = true
+  }
+
+  /** The room sleeps, or wakes; `snap` at once. */
+  function setAsleep(asleep: boolean, snap = false) {
+    awakeTarget = asleep ? 0 : 1
+    if (snap) awake = awakeTarget
   }
 
   // ------------------------------------------------------------------ the clock
@@ -421,19 +431,26 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
       }
     }
     lampsSnap = false
+    if (still) awake = awakeTarget
+    else if (awake !== awakeTarget) {
+      awake += (awakeTarget - awake) * (1 - Math.exp(-dt * WAKE_RATE))
+      if (Math.abs(awakeTarget - awake) < 0.004) awake = awakeTarget
+      busy = true
+    }
 
     shadowsMoved = casting || wasCasting
     return busy
   }
 
-  // The lamps' levels and the blind, for every frame: one object, filled in place.
-  const light = { lamp: 1, bar: 1, bench: 1, blind: 0 }
-  /** The lamps' current levels and the blind's closure now, without a new object each frame. */
+  // The lamps' levels, the blind and how awake the room is, for every frame: one object, filled in place.
+  const light = { lamp: 1, bar: 1, bench: 1, blind: 0, awake: 1 }
+  /** The lamps' current levels, the blind's closure and how awake the room is (0 asleep) now, without a new object each frame. */
   function lightLevels(): Readonly<typeof light> {
     light.lamp = lamps.lamp
     light.bar = lamps.bar
     light.bench = lamps.bench
     light.blind = blindNow
+    light.awake = awake
     return light
   }
 
@@ -443,7 +460,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
 
   return {
     cycleBlind, cycleChair, toggleDrawer, water, flashCar, armSequence, toggleSolder, togglePcb,
-    hoverDoor, openDoor, setLamps, update, state, lightLevels,
+    hoverDoor, openDoor, setLamps, setAsleep, update, state, lightLevels,
     /** The last update moved something that throws a shadow: the sun's baked shadows are out of date. */
     shadowsMoved: () => shadowsMoved,
   }

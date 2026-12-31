@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { softlabCore } from '../../shared/core'
 import { track } from '../../shared/analyticsEvents'
 import { localDaypart, type LightingMode } from '../scene/lighting'
@@ -50,7 +50,10 @@ function applyLightingPreset(preset: LightingMode): void {
 
 /** The room's preferences: the lighting and the daypart it follows, the desk clock's timer, and the decorative motion. */
 export function useRoomPreferences() {
-  const { lighting, timer, focusMoment } = useSyncExternalStore(watchRoomState, getRoomState)
+  const { lighting: set, timer, focusMoment, screenOn, sleep } = useSyncExternalStore(watchRoomState, getRoomState)
+  const asleep = sleep !== null
+  // Asleep, the lamps are off to whoever looks: switching one on wakes the room.
+  const lighting = useMemo(() => (asleep ? { ...set, deskLampOn: false, lightBarOn: false, benchLampOn: false } : set), [set, asleep])
   const { preset } = lighting
   const daypart = useSyncExternalStore(
     preset === 'auto' ? watchLocalClock : manualClock,
@@ -95,10 +98,10 @@ export function useRoomPreferences() {
   // Leaving for the Terminal ends it: nothing would be left to keep its time.
   useEffect(() => () => {
     resetTimer()
-    updateRoomState({ focusMoment: null })
+    updateRoomState({ focusMoment: null, screenOn: false, sleep: null })
   }, [])
 
   return {
-    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment,
+    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment, screenOn, asleep,
   }
 }

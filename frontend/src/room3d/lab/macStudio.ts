@@ -1,31 +1,37 @@
 import { CV_FILE, OWNER_LINKS } from '../../shared/config/owner'
+import { getRoomState, sleepRoom, toggleScreen, wakeRoom } from './roomState'
 
 // The Mac Studio while it is held out of the room: what is plugged in, which side is seen, and what came of it. Its 3D
 // (scene/props/macStudioRig) and its panel (popup/MacStudioPanel) both read and drive this, so either can do everything.
 
 export type MacPort = 'hdmi' | 'ethernet' | 'usb'
 export type MacSide = 'front' | 'back'
+/** What goes into it. */
+export type MacPlug = MacPort | 'card'
 /** What can be pressed on it. */
-export type MacPiece = MacPort | 'card'
+export type MacPiece = MacPlug | 'power'
 
 export const MAC_PORTS: readonly MacPort[] = ['hdmi', 'ethernet', 'usb']
 
 /** What each piece is, and where it leads. */
-export const MAC_PIECES: Record<MacPiece, { side: MacSide; en: string; vi: string; to: string }> = {
+export const MAC_PIECES: Record<MacPiece, { side: MacSide; en: string; vi: string; to: string | null }> = {
   hdmi: { side: 'back', en: 'HDMI cable', vi: 'Dây HDMI', to: 'GitHub' },
   ethernet: { side: 'back', en: 'Network cable', vi: 'Dây mạng', to: 'LinkedIn' },
   usb: { side: 'back', en: 'USB plug', vi: 'Đầu USB', to: 'Email' },
   card: { side: 'front', en: 'SD card', vi: 'Thẻ SD', to: 'CV' },
+  power: { side: 'back', en: 'Power button', vi: 'Nút nguồn', to: null },
 }
 
 /** What the visitor's last move came to. */
-export type MacNote = { kind: 'opened' | 'empty'; port: MacPort } | { kind: 'reading' | 'cv' | 'noCv' }
+export type MacNote = { kind: 'opened' | 'empty'; port: MacPort } | { kind: 'reading' | 'cv' | 'noCv' | 'screenOn' | 'screenOff' | 'awake' }
 
 export interface MacState {
   side: MacSide
   /** A side asked for by a button: the 3D turns to it. `ask` tells one request from the next. */
   turnTo: { side: MacSide; ask: number } | null
-  plugged: Readonly<Partial<Record<MacPiece, boolean>>>
+  plugged: Readonly<Partial<Record<MacPlug, boolean>>>
+  /** The power button is held down. */
+  pressing: boolean
   /** The piece under the pointer. */
   pointed: MacPiece | null
   note: MacNote | null
@@ -33,6 +39,8 @@ export interface MacState {
 
 /** Ms from a push to what it does: the plug is home by then. Well within the second Safari lets a click open a page. */
 export const PLUG_MS = 320
+/** Ms the power button is held for the room to go to sleep. */
+export const HOLD_MS = 2000
 
 /** The address a port opens; null while it is not filled in, or is not one that can be opened. */
 export function macLink(port: MacPort, links: typeof OWNER_LINKS = OWNER_LINKS): string | null {
@@ -44,11 +52,12 @@ export function macLink(port: MacPort, links: typeof OWNER_LINKS = OWNER_LINKS):
   return /^https:\/\/\S+$/.test(link) ? link : null
 }
 
-const AT_REST: MacState = { side: 'front', turnTo: null, plugged: {}, pointed: null, note: null }
+const AT_REST: MacState = { side: 'front', turnTo: null, plugged: {}, pressing: false, pointed: null, note: null }
 
 let current = AT_REST
 let asks = 0
-const pending = new Map<MacPiece, ReturnType<typeof setTimeout>>()
+const pending = new Map<MacPlug, ReturnType<typeof setTimeout>>()
+let holdTimer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<MacState>): void {
@@ -69,6 +78,7 @@ export function watchMacStudioState(listener: () => void): () => void {
 export function resetMacStudio(): void {
   for (const timer of pending.values()) clearTimeout(timer)
   pending.clear()
+  clearTimeout(holdTimer)
   set(AT_REST)
 }
 
@@ -126,7 +136,7 @@ function plugIn(port: MacPort): void {
 }
 
 /** Pushes a plug or the card in, or pulls it out again. What it opens, it opens once it is in. */
-export function pushMacPiece(piece: MacPiece): void {
+export function pushMacPiece(piece: MacPlug): void {
   const plugged = !current.plugged[piece]
   clearTimeout(pending.get(piece))
   pending.delete(piece)
@@ -136,4 +146,31 @@ export function pushMacPiece(piece: MacPiece): void {
     if (piece === 'card') void readCard()
     else plugIn(piece)
   }, PLUG_MS))
+}
+
+/** The power button goes down. Held for HOLD_MS it puts the room to sleep, there and then. */
+export function pressMacPower(): void {
+  if (current.pressing) return
+  set({ pressing: true, note: null })
+  clearTimeout(holdTimer)
+  if (!getRoomState().sleep) holdTimer = setTimeout(() => {
+    set({ pressing: false })
+    sleepRoom()
+  }, HOLD_MS)
+}
+
+/** It comes up again: a short press turns the computer-vision screen on or off, or wakes the room. `slipped`: the hand was taken from it, which does nothing. */
+export function releaseMacPower(slipped = false): void {
+  // The room went to sleep under the finger: this is only the finger leaving.
+  if (!current.pressing) return
+  clearTimeout(holdTimer)
+  set({ pressing: false })
+  if (slipped) return
+  if (getRoomState().sleep) {
+    wakeRoom()
+    set({ note: { kind: 'awake' } })
+  } else {
+    toggleScreen()
+    set({ note: { kind: getRoomState().screenOn ? 'screenOn' : 'screenOff' } })
+  }
 }

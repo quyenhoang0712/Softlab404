@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { MAC_PIECES, PLUG_MS, type MacPiece, type MacSide, type MacState } from '../../lab/macStudio'
+import { MAC_PIECES, PLUG_MS, type MacPiece, type MacPlug, type MacSide, type MacState } from '../../lab/macStudio'
 import { boundsIn } from '../hitbox'
 
 // What the Mac Studio gets while it is held out of the room: a clean back panel over the model's, whose ports are torn
-// into triangles, the cables to plug into it, and at the front an SD card for its slot. All in the model's own units, front to +z, its middle at x 0 and z 0;
+// into triangles, the cables to plug into it, its power button, and at the front an SD card for its slot. All in the model's own units, front to +z, its middle at x 0 and z 0;
 // seen from behind, right is -x.
 
 /** Half the case's width and depth, and the height of its foot, in the model's own units. */
@@ -28,6 +28,11 @@ const PORTS = {
   usb: { at: 0.36, width: 0.17, height: 0.075 },
   hdmi: { at: 0.72, width: 0.2, height: 0.075 },
 } as const
+/** At the end away from the plugs, where none hides it. */
+const POWER = { at: -0.85, radius: 0.052, press: 0.02 }
+/** The ring round the power button: off, the screen on, the room asleep. */
+const RING = { off: '#5b5c5e', on: '#f6e3b4', asleep: '#d98a3d' }
+export type MacPower = keyof typeof RING
 
 const LOOKS: Record<keyof typeof PORTS, { grip: string; tip: string; cable: string; width: number; height: number }> = {
   ethernet: { grip: '#d9cdb6', tip: '#efe7d8', cable: '#8296a0', width: 0.2, height: 0.17 },
@@ -51,10 +56,10 @@ interface Piece {
 export interface MacStudioRig {
   group: T.Group
   /** One frame: the plugs go where `state` or the hand (`pull`) has them. True while something still moves. */
-  step: (dt: number, state: MacState, facing: number, pull: { piece: MacPiece; in: number } | null) => boolean
+  step: (dt: number, state: MacState, facing: number, pull: { piece: MacPlug; in: number } | null, power: MacPower) => boolean
   pick: (ray: T.Raycaster) => MacPiece | null
   /** Where a piece waits and where it is in, in the world: the way a hand pushes it. */
-  slot: (piece: MacPiece) => { from: T.Vector3; to: T.Vector3; in: number }
+  slot: (piece: MacPlug) => { from: T.Vector3; to: T.Vector3; in: number }
   dispose: () => void
 }
 
@@ -86,6 +91,9 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   cable('usb', 0.12)
   cable('hdmi', 0.42)
 
+  const { piece: button, ring } = powerButton(back)
+  pieces.push(button)
+
   const front = new T.Group()
   group.add(front)
   const card = sdCard(front)
@@ -102,13 +110,14 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   const seen = { front: 1, back: 0 } as Record<MacSide, number>
   return {
     group,
-    step: (dt, state, facing, pull) => {
+    step: (dt, state, facing, pull, power) => {
       let moving = false
       seen.front = T.MathUtils.smoothstep(facing, FADE.from, FADE.to)
       seen.back = T.MathUtils.smoothstep(-facing, FADE.from, FADE.to)
       pointed = state.pointed
+      ring.color.set(RING[power])
       for (const piece of pieces) {
-        const target = state.plugged[piece.id] ? 1 : 0
+        const target = Number(Boolean(piece.id === 'power' ? state.pressing : state.plugged[piece.id]))
         if (pull?.piece === piece.id) piece.in = pull.in
         else if (piece.in !== target) {
           const step = dt / (PLUG_MS / 1000)
@@ -189,15 +198,35 @@ function backPanel(back: T.Object3D): void {
     mesh(back, box(width, height, 0.012, 0.016), dark, [x, PORT_Y, face + 0.003])
   }
   for (const { at, width, height } of Object.values(PORTS)) opening(at, width, height)
-  // Ports nothing goes into: three Thunderbolt, and the power cord's.
-  for (const x of [-0.86, -0.75, -0.64]) opening(x, 0.035, 0.1)
+  // Ports nothing goes into: two Thunderbolt, and the power cord's.
+  for (const x of [-0.7, -0.61]) opening(x, 0.035, 0.1)
   const socket = new T.CylinderGeometry(0.115, 0.115, 0.014, 40)
   mesh(back, socket, dark, [0, PORT_Y, face]).rotation.x = Math.PI / 2
   for (const [x, y] of [[-0.045, 0.02], [0.045, 0.02], [0, -0.045]]) {
     mesh(back, new T.CylinderGeometry(0.017, 0.017, 0.03, 16), rim, [x, PORT_Y + y, face]).rotation.x = Math.PI / 2
   }
-  const names = nameplate(2 * half, 0.09, Object.entries(PORTS).map(([id, { at }]) => ({ x: at, text: MAC_PIECES[id as MacPiece].to })))
+  const names = nameplate(2 * half, 0.09, Object.entries(PORTS).map(([id, { at }]) => ({ x: at, text: MAC_PIECES[id as keyof typeof PORTS].to ?? '' })))
   if (names) mesh(back, new T.PlaneGeometry(2 * half, 0.09), names, [0, 0.5, face + 0.002])
+}
+
+/** The round button at the end of the panel, with a ring of light round it. Pressed, it goes in a little. */
+function powerButton(back: T.Object3D): { piece: Piece; ring: T.MeshBasicMaterial } {
+  const { at, radius, press } = POWER
+  const ring = new T.MeshBasicMaterial({ color: RING.off, toneMapped: false })
+  mesh(back, new T.TorusGeometry(radius + 0.014, 0.007, 12, 48), ring, [at, PORT_Y, PANEL.face + 0.002])
+  const group = new T.Group()
+  back.add(group)
+  const cap = new T.MeshStandardMaterial({ color: '#8f9194', roughness: 0.35, metalness: 0.6, emissive: '#8f9194', emissiveIntensity: 0 })
+  mesh(group, new T.CylinderGeometry(radius, radius, 0.05, 40), cap, [0, 0, 0]).rotation.x = Math.PI / 2
+  // The sign for it: a circle open at the top, and a stroke in the opening.
+  const sign = new T.MeshBasicMaterial({ color: '#2a2b2d' })
+  mesh(group, new T.TorusGeometry(radius * 0.42, 0.004, 8, 32, Math.PI * 1.5), sign, [0, 0, 0.026]).rotation.z = Math.PI * 0.75
+  mesh(group, new T.BoxGeometry(0.008, radius * 0.5, 0.006), sign, [0, radius * 0.38, 0.026])
+  const hit = hitbox(group, [0.19, 0.22, 0.1], [-0.01, 0, 0])
+  return {
+    ring,
+    piece: { id: 'power', group, hit, materials: [cap], in: 0, home: new T.Vector3(at, PORT_Y, PANEL.face - press / 2), away: new T.Vector3(0, 0, press) },
+  }
 }
 
 /** Words printed on a strip `width` by `height`, each centred on its x. Null where there is no canvas (tests). */

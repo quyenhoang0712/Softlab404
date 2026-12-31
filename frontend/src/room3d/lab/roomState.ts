@@ -16,15 +16,19 @@ export interface RoomState {
   focus: { lightingBefore: LightingState; startedMusic: boolean } | null
   /** The last thing that happened to the timer: PIP has a word for it. */
   focusMoment: FocusMoment | null
+  /** The computer-vision screen on the main display: the Mac Studio's power button turns it on and off. */
+  screenOn: boolean
+  /** The room sleeps: dark and quiet, whatever `lighting` says, which stays as it was for when it wakes. `stoppedMusic`: it has music to give back. */
+  sleep: { stoppedMusic: boolean } | null
 }
 
 const SETTINGS_KEY = 'softlab.room.settings.v1'
 const LAMPS = ['deskLampOn', 'lightBarOn', 'benchLampOn'] as const
 const LEVELS = ['deskLampLevel', 'lightBarLevel', 'benchLampLevel'] as const
 
-/** The settings kept from the last visit. The timer is not kept: it ends with the room. */
+/** The settings kept from the last visit. The timer, the screen and sleep are not kept: they end with the room. */
 export function loadRoomState(): RoomState {
-  const state: RoomState = { lighting: { ...DEFAULT_LIGHTING }, lampsDaypart: null, timer: freshPomodoro(), focus: null, focusMoment: null }
+  const state: RoomState = { lighting: { ...DEFAULT_LIGHTING }, lampsDaypart: null, timer: freshPomodoro(), focus: null, focusMoment: null, screenOn: false, sleep: null }
   try {
     const saved = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<RoomState> | null
     const preset = lightingModes.find(mode => mode === saved?.lighting?.preset)
@@ -75,8 +79,29 @@ export function updateRoomState(patch: Partial<RoomState>): void {
   save()
 }
 
-/** A change the visitor makes to the light. In a focus session it is theirs, not the session's: the end keeps it. */
+export function toggleScreen(): void {
+  updateRoomState({ screenOn: !current.screenOn })
+}
+
+/** Lights out and music off. */
+export function sleepRoom(): void {
+  if (current.sleep) return
+  const stoppedMusic = musicEngine.getSnapshot().playing
+  if (stoppedMusic) musicEngine.togglePlay()
+  updateRoomState({ sleep: { stoppedMusic } })
+}
+
+/** The room as it was before it slept. */
+export function wakeRoom(): void {
+  const { sleep } = current
+  if (!sleep) return
+  updateRoomState({ sleep: null })
+  if (sleep.stoppedMusic && !musicEngine.getSnapshot().playing) musicEngine.togglePlay()
+}
+
+/** A change the visitor makes to the light: a sleeping room wakes for it. In a focus session it is theirs, not the session's: the end keeps it. */
 export function changeLighting(patch: Partial<LightingState>): void {
+  wakeRoom()
   const { lighting, focus } = current
   updateRoomState({
     lighting: { ...lighting, ...patch },
@@ -119,6 +144,7 @@ function endFocus(): Pick<RoomState, 'focus' | 'lighting'> {
 export function startTimer(now = Date.now()): void {
   const { timer } = current
   if (timer.endsAt !== null) return
+  wakeRoom()
   primeChime()
   const running = { ...timer, endsAt: now + timer.leftMs }
   updateRoomState(timer.phase === 'work' ? { ...beginFocus(), timer: running, focusMoment: 'started' } : { timer: running })

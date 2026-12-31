@@ -9,6 +9,9 @@ const bundle = await build({
       export * from './src/room3d/lab/macStudio'
       export * from './src/room3d/scene/props/macStudioRig'
       export * from './src/room3d/scene/props/heldObject'
+      export * from './src/room3d/lab/roomState'
+      export { musicEngine } from './src/room3d/lab/music/musicEngine'
+      export { createRoomMotion } from './src/room3d/scene/roomMotion'
       export { CV_FILE, OWNER_LINKS } from './src/shared/config/owner'
       export { LOOK_AT, OBJECT_PANELS, isUnfinished } from './src/room3d/lab/interactions'
     `,
@@ -123,6 +126,104 @@ test('the card downloads the CV once it is in, and says so when the file is not 
   assert.equal(clicked.length, 1)
 })
 
+/** The music as the room hears it: playing or not. */
+function music(t, playing) {
+  const was = { getSnapshot: mac.musicEngine.getSnapshot, togglePlay: mac.musicEngine.togglePlay }
+  t.after(() => Object.assign(mac.musicEngine, was))
+  const now = { playing, tracks: [{}] }
+  mac.musicEngine.getSnapshot = () => ({ ...now })
+  mac.musicEngine.togglePlay = () => { now.playing = !now.playing }
+  return now
+}
+
+const { getRoomState, pressMacPower, releaseMacPower, HOLD_MS } = mac
+const atRest = () => mac.updateRoomState({ sleep: null, screenOn: false })
+
+test('a short press of the power button turns the computer-vision screen on, and the next one off', t => {
+  browser(t)
+  const heard = music(t, true)
+  atRest()
+  for (const kind of ['screenOn', 'screenOff']) {
+    pressMacPower()
+    assert.equal(getMacStudio().pressing, true)
+    t.mock.timers.tick(HOLD_MS - 1)
+    assert.equal(getRoomState().sleep, null)
+    releaseMacPower()
+    assert.equal(getRoomState().screenOn, kind === 'screenOn')
+    assert.equal(getMacStudio().note.kind, kind)
+    // Nothing is left to go off later.
+    t.mock.timers.tick(HOLD_MS)
+    assert.equal(getRoomState().sleep, null)
+  }
+  pressMacPower()
+  releaseMacPower(true)
+  assert.equal(getRoomState().screenOn, false)
+  assert.equal(heard.playing, true)
+})
+
+test('held for two seconds the whole room sleeps, and a press wakes it as it was', t => {
+  browser(t)
+  const heard = music(t, true)
+  atRest()
+  const { lighting } = getRoomState()
+  pressMacPower()
+  t.mock.timers.tick(HOLD_MS)
+  assert.ok(getRoomState().sleep)
+  assert.equal(heard.playing, false)
+  // The finger leaving is no second press.
+  releaseMacPower()
+  assert.ok(getRoomState().sleep)
+  assert.equal(getRoomState().screenOn, false)
+  // The lamps are kept as they were set, to go back to.
+  assert.equal(getRoomState().lighting, lighting)
+
+  pressMacPower()
+  t.mock.timers.tick(HOLD_MS * 2)
+  assert.ok(getRoomState().sleep, 'held on, it still sleeps')
+  releaseMacPower()
+  assert.equal(getRoomState().sleep, null)
+  assert.equal(heard.playing, true)
+  assert.equal(getMacStudio().note.kind, 'awake')
+  assert.equal(getRoomState().screenOn, false)
+})
+
+test('what was quiet stays quiet; a lamp switched on, or the timer started, wakes the room; put away in mid press, it stays awake', t => {
+  browser(t)
+  const heard = music(t, false)
+  atRest()
+  mac.sleepRoom()
+  mac.changeLighting({ deskLampLevel: 0.5 })
+  assert.equal(getRoomState().sleep, null)
+  assert.equal(getRoomState().lighting.deskLampLevel, 0.5)
+  assert.equal(heard.playing, false)
+  mac.sleepRoom()
+  mac.startTimer(1000)
+  assert.equal(getRoomState().sleep, null)
+  mac.resetTimer()
+  pressMacPower()
+  resetMacStudio()
+  t.mock.timers.tick(HOLD_MS)
+  assert.equal(getRoomState().sleep, null)
+  // Sleep ends with the visit.
+  mac.sleepRoom()
+  assert.equal(mac.loadRoomState().sleep, null)
+  atRest()
+})
+
+test('the room darkens and lights up again little by little, or at once when motion is reduced', () => {
+  const motion = mac.createRoomMotion({}, 0)
+  motion.update(0, { live: true })
+  motion.setAsleep(true)
+  assert.equal(motion.update(0.1, { live: true }), true)
+  const { awake } = motion.lightLevels()
+  assert.ok(awake > 0.5 && awake < 1)
+  for (let i = 2; i < 40; i++) motion.update(i / 10, { live: true })
+  assert.equal(motion.lightLevels().awake, 0)
+  motion.setAsleep(false)
+  motion.update(5, { live: true, still: true })
+  assert.equal(motion.lightLevels().awake, 1)
+})
+
 /** A stand-in the size of the model, its foot at the floor, with the rig on it. */
 function rigged() {
   const root = new T.Group()
@@ -142,7 +243,7 @@ function rayAt(point, side) {
 test('the cables are at the back, can be taken only from there, and slide home', () => {
   const { root, rig } = rigged()
   const rest = getMacStudio()
-  rig.step(0.016, rest, -1, null)
+  rig.step(0.016, rest, -1, null, 'off')
   root.updateMatrixWorld(true)
   for (const port of mac.MAC_PORTS) {
     const { from, to } = rig.slot(port)
@@ -150,18 +251,20 @@ test('the cables are at the back, can be taken only from there, and slide home',
     assert.ok(to.y > 0 && to.y < 0.05, `${port} is low on the back`)
     assert.equal(rig.pick(rayAt(from, -5)), port)
   }
+  const button = new T.Vector3(0.85 * 0.0856, 0.0269, 0)
+  assert.equal(rig.pick(rayAt(button, -5)), 'power')
   // Seen from the front they are gone, and take nothing.
-  rig.step(0.016, rest, 1, null)
+  rig.step(0.016, rest, 1, null, 'off')
   for (const port of mac.MAC_PORTS) assert.notEqual(rig.pick(rayAt(rig.slot(port).from, -5)), port)
   // Home in PLUG_MS, and then still.
   const plugged = { ...rest, plugged: { usb: true } }
-  assert.equal(rig.step(PLUG_MS / 2000, plugged, -1, null), true)
+  assert.equal(rig.step(PLUG_MS / 2000, plugged, -1, null, 'off'), true)
   assert.ok(rig.slot('usb').in > 0.4 && rig.slot('usb').in < 0.6)
-  rig.step(PLUG_MS / 1000, plugged, -1, null)
+  rig.step(PLUG_MS / 1000, plugged, -1, null, 'off')
   assert.equal(rig.slot('usb').in, 1)
-  assert.equal(rig.step(0.016, plugged, -1, null), false)
+  assert.equal(rig.step(0.016, plugged, -1, null, 'off'), false)
   // The hand has it wherever it is held.
-  rig.step(0.016, plugged, -1, { piece: 'usb', in: 0.3 })
+  rig.step(0.016, plugged, -1, { piece: 'usb', in: 0.3 }, 'off')
   assert.equal(rig.slot('usb').in, 0.3)
   rig.dispose()
   assert.equal(root.children.length, 1)
@@ -169,12 +272,12 @@ test('the cables are at the back, can be taken only from there, and slide home',
 
 test('the card is at the front, in line with its slot, and shows a little once in', () => {
   const { root, rig } = rigged()
-  rig.step(0.016, getMacStudio(), 1, null)
+  rig.step(0.016, getMacStudio(), 1, null, 'off')
   root.updateMatrixWorld(true)
   const { from, to } = rig.slot('card')
   assert.ok(from.z > to.z + 0.02 && Math.abs(from.x - to.x) < 1e-9 && Math.abs(from.y - to.y) < 1e-9)
   assert.equal(rig.pick(rayAt(from, 5)), 'card')
-  rig.step(1, { ...getMacStudio(), plugged: { card: true } }, 1, null)
+  rig.step(1, { ...getMacStudio(), plugged: { card: true } }, 1, null, 'off')
   root.updateMatrixWorld(true)
   assert.equal(rig.pick(rayAt(rig.slot('card').to, 5)), 'card')
   rig.dispose()

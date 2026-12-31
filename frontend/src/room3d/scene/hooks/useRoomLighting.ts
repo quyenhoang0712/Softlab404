@@ -9,6 +9,9 @@ import { aimDeskLamp, AMBER_WARM, BENCH_SPOT, BULB_GLOW, LAMP_BULB_GLOW, LAMP_RE
 type Room = ReturnType<typeof makeRoom>
 type Monitor = ReturnType<typeof makeMonitor>
 
+/** How much of the daylight is left in the room while it sleeps: enough to find the way to the switch. */
+const ASLEEP = 0.16
+
 /**
  * The room's light for the time of day and the visitor's switches: the five lights the scene draws,
  * the lamps' fades (RoomMotion), the glowing bulbs and strips, and the exposure.
@@ -18,6 +21,7 @@ export function useRoomLighting({
   motion,
   parts,
   lightBarStrip,
+  scene,
   gl,
   invalidate,
 }: {
@@ -26,6 +30,7 @@ export function useRoomLighting({
   /** What makeRoom built: its lamps, bulbs, glowing panels and window. */
   parts: Room
   lightBarStrip: Monitor['lightBarStrip']
+  scene: T.Scene
   gl: T.WebGLRenderer
   invalidate: () => void
 }) {
@@ -51,9 +56,10 @@ export function useRoomLighting({
   const lampsSetRef = useRef(false)
   useLayoutEffect(() => {
     motion.setLamps({ lamp, bar, bench }, !lampsSetRef.current)
+    motion.setAsleep(vision.asleep, !lampsSetRef.current)
     lampsSetRef.current = true
     invalidate()
-  }, [motion, lamp, bar, bench, invalidate])
+  }, [motion, lamp, bar, bench, vision.asleep, invalidate])
   // The desk lamp points at the desk from the built-in lamp's head; the bought lamp moves it (useRoomResources).
   useLayoutEffect(() => {
     if (lampLightRef.current) aimDeskLamp(lampLightRef.current, deskLampHead)
@@ -82,11 +88,12 @@ export function useRoomLighting({
   const environmentLevel = brightness * Math.max(0.12 + 0.22 * Math.min(1, mood.sunPower / 2.4), evening ? 0.3 : 0)
 
   /**
-   * The lamps as they fade (RoomMotion's levels), and the daylight as the blind lets it in. With
+   * The lamps as they fade (RoomMotion's levels), and the daylight as the blind and sleep let it in. With
    * `materials`, the glowing bulbs and strip too (not during the reconstruction, which drives them).
    */
   const applyLights = useCallback((scale: number, materials: boolean) => {
     const lamps = motion.lightLevels(), blindNow = lamps.blind
+    const day = ASLEEP + (1 - ASLEEP) * lamps.awake
     if (lampLightRef.current) {
       lampLightRef.current.intensity = lampLevel * lamps.lamp * scale
       lampLightRef.current.distance = LAMP_REACH.lamp * lampReach
@@ -97,7 +104,7 @@ export function useRoomLighting({
     }
     for (const a of accentLights) {
       // The bench's pools follow its lamp; the shelves' lights glow brighter in the evening.
-      a.light.intensity = a.base * accentLevel * (a.bench ? lamps.bench * lampBoost * 1.3 : evening ? 1.3 : 1) * scale
+      a.light.intensity = a.base * accentLevel * (a.bench ? lamps.bench * lampBoost * 1.3 : evening ? 1.3 : 1) * lamps.awake * scale
       a.light.distance = (a.light.userData.reach ??= a.light.distance) * lampReach
     }
     // The bench lamp's spot: about 5 lux on the board from 0.4 m, over twice the daylight there.
@@ -108,9 +115,15 @@ export function useRoomLighting({
     lightBarStrip.emissiveIntensity = .025 + (mood.bar * brightness - .025) * lamps.bar
     if (benchLamp.bulb) benchLamp.bulb.emissiveIntensity = .025 + (BULB_GLOW * brightness - .025) * lamps.bench
     // The blind shades the room: the sun and, a little, the sky.
-    if (keyLightRef.current) keyLightRef.current.intensity = mood.sunPower * brightness * (1 - .5 * blindNow)
-    if (hemiLightRef.current) hemiLightRef.current.intensity = mood.ambient * brightness * (1 - .12 * blindNow)
-  }, [motion, lampLevel, lampReach, mood, brightness, evening, accentLights, accentLevel, benchLamp, lampBoost, lampBulb, lightBarStrip])
+    if (keyLightRef.current) keyLightRef.current.intensity = mood.sunPower * brightness * (1 - .5 * blindNow) * day
+    if (hemiLightRef.current) hemiLightRef.current.intensity = mood.ambient * brightness * (1 - .12 * blindNow) * day
+    if (fillLightRef.current) fillLightRef.current.intensity = mood.fillPower * brightness * day
+    scene.environmentIntensity = environmentLevel * day
+    // What glows by itself goes out with the lamps.
+    shelfWash.emissiveIntensity = mood.shelf * brightness * lamps.awake
+    cabinetLighting.emissiveIntensity = mood.ceiling * brightness * lamps.awake
+    laptopDisplay.emissiveIntensity = mood.laptop * lamps.awake
+  }, [motion, scene, environmentLevel, shelfWash, cabinetLighting, laptopDisplay, lampLevel, lampReach, mood, brightness, evening, accentLights, accentLevel, benchLamp, lampBoost, lampBulb, lightBarStrip])
 
   useLayoutEffect(() => {
     shelfWash.emissiveIntensity = mood.shelf * brightness

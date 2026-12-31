@@ -73,6 +73,10 @@ export interface VisionContextValue {
   timer: Pomodoro
   /** The last thing that happened to it: PIP has a word for it. */
   focusMoment: FocusMoment | null
+  /** The computer-vision screen on the main display is on. */
+  screenOn: boolean
+  /** The room sleeps. */
+  asleep: boolean
   sceneMetrics: SceneMetrics
   setSceneMetrics: (metrics: SceneMetrics) => void
   cameraFps: number | null
@@ -115,7 +119,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     controls, studioEnabled, webcam, media, viewedObject,
   })
   const {
-    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment,
+    lighting, daypart, setLighting, applyLightingPreset, timer, focusMoment, screenOn, asleep,
   } = useRoomPreferences()
   const [sceneMetrics, setSceneMetrics] = useState<SceneMetrics>(INITIAL_SCENE_METRICS)
   const stream = webcam.state.status === 'live' ? webcam.state.stream : null
@@ -164,6 +168,8 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     applyLightingPreset,
     timer,
     focusMoment,
+    screenOn,
+    asleep,
     sceneMetrics,
     setSceneMetrics,
     getGestureSnapshot,
@@ -201,6 +207,8 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     applyLightingPreset,
     timer,
     focusMoment,
+    screenOn,
+    asleep,
     sceneMetrics,
     getGestureSnapshot,
     cameraFps,

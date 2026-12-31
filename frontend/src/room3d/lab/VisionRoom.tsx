@@ -1150,6 +1150,12 @@ function VisionRoomShell({
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
   }, [])
 
+  // Back in the room while it sleeps: how to wake it.
+  const sleepsHere = vision.asleep && view === 'room'
+  useEffect(() => {
+    if (sleepsHere) showRoomToast(lang === 'vi' ? 'Phòng đang ngủ. Bấm nút nguồn sau lưng Mac Studio để gọi dậy.' : 'The room is asleep. The power button behind the Mac Studio wakes it.')
+  }, [sleepsHere, lang, showRoomToast])
+
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -1259,6 +1265,7 @@ function VisionRoomShell({
     <main
       className={`lab view-${view} ${revealClass}${takenBook ? ' is-reading' : ''}`}
       data-daypart={vision.daypart}
+      data-asleep={vision.asleep || undefined}
       style={{ '--hud-top': `${hudInsets.top}px` } as CSSProperties}
       aria-hidden={revealStage !== 'active'}
     >

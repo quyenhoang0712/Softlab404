@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { usePublicControls } from '../../shared/config/publicControls'
+import { VisionScreen } from './VisionScreen'
 import { VisionBridge, type VisionContextValue } from './VisionContext'
 
 // 21-point MediaPipe hand topology in normalized SVG coordinates (viewBox 0 0 220 180)
@@ -44,7 +45,7 @@ export function MonitorOS({ vision, onHoverChange, onActivate }: {
 
   return <VisionBridge value={vision}>
     <div
-      className="monitor-os monitor-standby"
+      className={`monitor-os monitor-standby${vision.screenOn ? ' is-on' : ''}${vision.asleep ? ' is-asleep' : ''}`}
       style={{ cursor: canOpen ? 'pointer' : 'default' }}
       onPointerDown={e => {
         downPos.current = { x: e.clientX, y: e.clientY }
@@ -66,7 +67,7 @@ export function MonitorOS({ vision, onHoverChange, onActivate }: {
         <span className="monitor-standby-node">NODE_01</span>
       </header>
 
-      <div className="monitor-standby-stage" aria-hidden="true">
+      {vision.screenOn ? <VisionScreen /> : <div className="monitor-standby-stage" aria-hidden="true">
         <div className="monitor-standby-scan" />
         <svg className="monitor-standby-svg" viewBox="0 0 220 180" fill="none">
           <g className="monitor-standby-hand">
@@ -88,7 +89,7 @@ export function MonitorOS({ vision, onHoverChange, onActivate }: {
             ))}
           </g>
         </svg>
-      </div>
+      </div>}
 
       <footer className="monitor-standby-foot">
         <span className="monitor-standby-status" data-state={canOpen ? camStatus : 'offline'}>

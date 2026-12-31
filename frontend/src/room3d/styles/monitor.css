@@ -138,6 +138,46 @@
   border-color: var(--error);
 }
 
+/* Turned on by the Mac Studio's power button. */
+.vision-screen {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  background:
+    radial-gradient(circle at 50% 45%, rgb(217 196 165 / 0.2), transparent 68%),
+    var(--bg);
+  animation: vision-screen-on 0.5s ease-out;
+}
+
+.vision-screen p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.vision-screen .vision-screen-title {
+  color: var(--text-primary);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+@keyframes vision-screen-on {
+  from { opacity: 0; transform: scaleY(0.02); }
+  60% { opacity: 1; }
+}
+
+/* The room sleeps, and the display with it. */
+.lab .monitor-os {
+  transition: filter 0.7s ease, box-shadow 0.7s ease;
+}
+
+.lab[data-asleep] .monitor-os.is-asleep {
+  filter: brightness(0.12);
+  box-shadow: none;
+}
+
 @keyframes monitor-scan {
   0%, 100% { transform: translateY(22px); opacity: 0.16; }
   50% { transform: translateY(230px); opacity: 0.52; }
@@ -154,6 +194,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .vision-screen,
   .monitor-standby-scan,
   .monitor-standby-hand,
   .monitor-standby-node-pt.is-accent {

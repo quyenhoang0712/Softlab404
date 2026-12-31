@@ -4,7 +4,8 @@ import { INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../../lab/i
 import type { Lang } from '../../../shared/i18n'
 import { createAiLibrary, type AiLibrary } from '../props/aiLibrary'
 import { createMacStudioRig, type MacStudioRig } from '../props/macStudioRig'
-import { getMacStudio, pointAtMac, pushMacPiece, resetMacStudio, seeMacSide, watchMacStudioState, type MacPiece } from '../../lab/macStudio'
+import { getMacStudio, pointAtMac, pressMacPower, pushMacPiece, releaseMacPower, resetMacStudio, seeMacSide, watchMacStudioState, type MacPlug } from '../../lab/macStudio'
+import { getRoomState, watchRoomState } from '../../lab/roomState'
 import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, sideTurn, takeOut, type Area, type HeldObject, type Turn } from '../props/heldObject'
 import { explode, type Exploded, type PartName } from '../props/explode'
 import type { FrameInsets, View } from '../roomView'
@@ -104,7 +105,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   const roundRef = useRef<{ from: Turn; to: Turn; at: number } | null>(null)
   const askedRef = useRef(0)
   /** The plug in the visitor's hand, and how far in it is. */
-  const pullRef = useRef<{ piece: MacPiece; in: number } | null>(null)
+  const pullRef = useRef<{ piece: MacPlug; in: number } | null>(null)
   const roomDrawnRef = useRef(-Infinity)
   const lightsRef = useRef<T.Light[]>([])
   const ray = useMemo(() => new T.Raycaster(), [])
@@ -172,7 +173,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     }
   }, [holding, id, room, scene, gl, screenRef, keyLightRef, invalidate])
 
-  useEffect(() => (holding && id === 'compute_node' ? watchMacStudioState(invalidate) : undefined), [holding, id, invalidate])
+  useEffect(() => {
+    if (!holding || id !== 'compute_node') return
+    const unwatch = [watchMacStudioState(invalidate), watchRoomState(invalidate)]
+    return () => unwatch.forEach(stop => stop())
+  }, [holding, id, invalidate])
 
   // The hand: a drag anywhere on the canvas, or the arrow keys.
   useEffect(() => {
@@ -238,8 +243,10 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       pointAtMac(piece)
     }
     /** A plug taken in the hand follows it along its slot. */
+    /** The hand is on its power button. */
+    let onPower = false
     let push: { from: number; x: number; y: number; way: T.Vector2 } | null = null
-    const take = (event: PointerEvent, piece: MacPiece) => {
+    const take = (event: PointerEvent, piece: MacPlug) => {
       const { from, to, in: at } = macRef.current!.slot(piece)
       const { width, height } = canvas.getBoundingClientRect()
       const a = from.project(eye), b = to.project(eye)
@@ -256,7 +263,9 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       moved = 0
       canvas.setPointerCapture(event.pointerId)
       const piece = macRef.current && macAt(event)
-      if (piece) take(event, piece)
+      onPower = piece === 'power'
+      if (onPower) pressMacPower()
+      else if (piece && piece !== 'power') take(event, piece)
     }
     const move = (event: PointerEvent) => {
       if (!hand && event.pointerType === 'mouse') {
@@ -266,6 +275,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       if (hand?.pointer !== event.pointerId) return
       const dx = event.clientX - hand.x
       moved += Math.hypot(dx, event.clientY - hand.y)
+      if (onPower) return
       if (push && pullRef.current) {
         const along = new T.Vector2(event.clientX - push.x, event.clientY - push.y).dot(push.way) / push.way.lengthSq()
         pullRef.current.in = T.MathUtils.clamp(push.from + along, 0, 1)
@@ -284,6 +294,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       // Held still before letting go: it stays as it is.
       if (event.timeStamp - hand.time > 80 || reducedMotionRef.current) spinRef.current = 0
       hand = null
+      if (onPower) {
+        onPower = false
+        releaseMacPower(event.type !== 'pointerup')
+        return
+      }
       if (push && pullRef.current) {
         const { piece, in: at } = pullRef.current
         const wasIn = Boolean(getMacStudio().plugged[piece])
@@ -444,7 +459,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       const facing = Math.cos(turnRef.current.yaw - firstTurn(held.id).yaw)
       // Edge on it is neither: it stays what it was.
       if (Math.abs(facing) > 0.2) seeMacSide(facing > 0 ? 'front' : 'back')
-      if (mac.step(still ? 1 : dt, getMacStudio(), facing * eased, pullRef.current)) invalidate()
+      if (mac.step(still ? 1 : dt, getMacStudio(), facing * eased, pullRef.current, getRoomState().sleep ? 'asleep' : getRoomState().screenOn ? 'on' : 'off')) invalidate()
     }
 
     if (still || now - roomDrawnRef.current >= ROOM_EVERY_MS) {

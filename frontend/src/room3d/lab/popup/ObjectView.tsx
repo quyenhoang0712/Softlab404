@@ -124,7 +124,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
       )}
       <PopupPip object={object} lang={lang} above={!hasPanel} />
       <PopupClose ref={closeRef} onClose={onClose} />
-      <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
+      <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}${mac ? ' is-mac' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (
           <>
             <header className="popup-head"><h2 id="object-view-title">{name[lang]}</h2>{turntable ? drawers : hint}</header>

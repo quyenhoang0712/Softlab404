@@ -488,10 +488,44 @@
   width: min(340px, calc(100% - 24px));
 }
 
+/* As high on either side of it, so that the Mac Studio over it holds still. */
+.object-view.is-mac {
+  width: min(560px, calc(100% - 24px));
+}
+
+.mac-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .popup-btn.mac-piece {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.popup-btn.mac-power {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* It fills as it is held: full, the room goes to sleep. */
+.popup-btn.mac-power::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.popup-btn.mac-power.is-held::after {
+  transform: scaleX(1);
+  transition: transform var(--hold) linear;
 }
 
 .speaker-volume {
