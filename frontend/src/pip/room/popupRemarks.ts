@@ -24,6 +24,10 @@ const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Bấm giờ đi, tui ngồi im cho bạn làm.', 'Start the timer. I will sit quietly while you work.'],
     ['Làm một hiệp rồi nghỉ nha, đừng ráng quá.', 'One round, then a break. Do not overdo it.'],
   ],
+  compute_node: [
+    ['Xoay nó coi đi bạn: trước lấy CV, sau cắm dây liên hệ đó.', 'Spin it round: SD card in front for the CV, cables in back.'],
+    ['Nút nguồn ở sau: bấm bật màn hình, giữ 2 giây ngủ cả phòng.', 'Power button in back: tap for the screen, hold 2s to sleep the room.'],
+  ],
   speakers: [
     ['Mở to lên xíu đi, tui muốn lắc.', 'Turn it up a little. I feel like dancing.'],
     ['Khuya thì nhỏ nhỏ thôi, hàng xóm ngủ.', 'Keep it low at night. The neighbours are asleep.'],

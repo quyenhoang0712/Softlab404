@@ -55,4 +55,12 @@ export {
   type RoomTourStop,
 } from './room/roomGuide'
 export { CRAFTING_IN_ROOM, createCraftingTalk, pickUnfinishedNearby } from './room/craftingLines'
+export {
+  isRoomAsleep,
+  reportMacStudio,
+  watchMacStudio,
+  type MacPort,
+  type MacStudioEvent,
+} from './host/macStudio'
+export { createMacStudioLines, macStudioLine } from './room/macStudioLines'
 export * from './types'

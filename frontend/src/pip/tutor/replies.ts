@@ -146,6 +146,10 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("Cho tui ngủ thiệt hả? 'pip sleep' nha, đừng quên gọi tui dậy.", "I get a nap? 'pip sleep', just don't forget to wake me."),
     say("Oáp… 'pip sleep' là tui đi ngủ liền.", "Yawn… 'pip sleep' and I'm out."),
   ],
+  'pip wake': [
+    say("Gọi tui dậy hả? Gõ 'pip wake' là tui mở mắt liền!", "Waking me up? Type 'pip wake' and I'm right up!"),
+    say("Oáp… 'pip wake' nha, để tui vươn vai cái.", "Yawn… 'pip wake' and I'll stretch right out."),
+  ],
   'pip hide': [
     say("Đuổi tui hả, buồn á. Thôi 'pip hide', nhớ gọi tui ra lại nha.", "Sending me away? Ouch. Fine, 'pip hide'. Call me back sometime."),
     say("Gõ 'pip hide' là tui trốn liền. 'pip show' là tui ló ra.", "'pip hide' and I'm gone. 'pip show' brings me back."),
@@ -220,6 +224,27 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   'say:laugh': [
     say('Cười rồi kìa! Tui biết tui có duyên mà.', "Made you laugh! I knew I was funny."),
     say('Hí hí, cười với tui thêm xíu đi.', "Hehe, keep laughing with me."),
+  ],
+  // Mac Studio actions in 01 / lab: CV (front SD card), contact cables (back), and room sleep/wake (back power button)
+  'say:cv': [
+    say("CV nằm trong Mac Studio ở 01 / lab đó! Vô 'join lab', bấm Mac Studio rồi đẩy thẻ SD mặt trước nha.", "The CV lives in the Mac Studio in 01 / lab! Run 'join lab', click the Mac Studio, and push the front SD card."),
+    say("Muốn tải CV hả? Vào 01 / lab ('join lab'), lấy hộp Mac Studio ra rồi ấn khe thẻ SD phía trước.", "Looking for the CV? Head into 01 / lab ('join lab'), pull out the Mac Studio, and push the SD card in front."),
+    say("Bấm Mac Studio trong 01 / lab, nhét thẻ SD mặt trước là tải CV liền. Chưa vô phòng thì gõ 'join lab' nha.", "Click the Mac Studio in 01 / lab and push the front SD card for the CV. Not in yet? Type 'join lab'."),
+  ],
+  'say:contact': [
+    say("Liên hệ nằm sau lưng Mac Studio ở 01 / lab ('join lab'): HDMI là GitHub, dây mạng là LinkedIn, USB là email.", "Contacts are on the back of the Mac Studio in 01 / lab ('join lab'): HDMI is GitHub, Ethernet LinkedIn, USB email."),
+    say("Vô 'join lab', bấm Mac Studio rồi xoay ra sau: cắm HDMI mở GitHub, dây mạng mở LinkedIn, USB gửi mail nha.", "Type 'join lab', click the Mac Studio, spin it round: HDMI opens GitHub, Ethernet LinkedIn, USB email."),
+    say("Muốn nhắn casablanca. hả? Ở 01 / lab ('join lab'), lật sau Mac Studio cắm dây HDMI, mạng hoặc USB đó.", "Want to reach casablanca.? In 01 / lab ('join lab'), flip the Mac Studio round and plug HDMI, Ethernet, or USB."),
+  ],
+  'say:room_sleep': [
+    say("Muốn cả phòng ngủ hả? Vô 01 / lab ('join lab'), bấm Mac Studio, xoay ra sau rồi giữ nút nguồn 2 giây nha.", "Want the room asleep? In 01 / lab ('join lab'), click the Mac Studio, flip it round, and hold power for 2s."),
+    say("Tui không tự tắt phòng đâu! Trong 01 / lab, lật sau Mac Studio giữ nút nguồn 2 giây là đèn nhạc ngủ hết.", "I won't switch it off myself! In 01 / lab, turn the Mac Studio round and hold the power button 2s to sleep it."),
+    say("Bấm Mac Studio ở 01 / lab ('join lab'), giữ nút nguồn mặt sau 2 giây là phòng ngủ, tui cũng về dock khò luôn.", "Click the Mac Studio in 01 / lab ('join lab') and hold the back power button 2s—room sleeps, and I dock too."),
+  ],
+  'say:room_wake': [
+    say("Đánh thức phòng hả? Trong 01 / lab ('join lab'), bấm nút nguồn sau lưng Mac Studio một cái là sáng liền.", "Waking the room? In 01 / lab ('join lab'), press the power button on the back of the Mac Studio to wake it."),
+    say("Phòng đang ngủ thì bấm nút nguồn ở mặt sau Mac Studio trong 01 / lab nha, đèn lên rồi tui vươn vai ra liền.", "If the room is asleep, press the Mac Studio's back power button in 01 / lab—lights come up and I'll stretch out."),
+    say("Tui không tự bật đâu! Vào 01 / lab ('join lab') rồi nhấn nút nguồn sau Mac Studio để gọi cả phòng dậy.", "I can't flip it myself! Head to 01 / lab ('join lab') and press the Mac Studio's back power button to wake it."),
   ],
 
   // What it cannot do. The first is for what it knows is not its business, the last for what it did not get.

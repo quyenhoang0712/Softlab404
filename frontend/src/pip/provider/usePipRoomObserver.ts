@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { softlabCore, type CoreEvent, type CoreEventMap } from '../host'
+import { isRoomAsleep, watchMacStudio } from '../host/macStudio'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import { watchHandsMoment } from '../hands/bridge'
 import { watchMischief } from '../room/labMischief'
@@ -29,6 +30,7 @@ export function usePipRoomObserver(
   const coreLastEventRef = useRef<CoreEvent | null>(null)
   const seenCoreIdsRef = useRef<Set<string>>(new Set())
   const roomNappingRef = useRef(false)
+  const roomSleepingRef = useRef(isRoomAsleep())
   useEffect(() => {
     let persistTimer: number | null = null
     const schedulePersist = () => {
@@ -269,9 +271,21 @@ export function usePipRoomObserver(
       pipDiary.lesson(`${bookId}:${day}`)
       if (!getPipPresence().asleep) engines.bond.recordEvent('book_lesson')
     })
+    const unsubMacStudio = watchMacStudio(event => {
+      if (event.kind !== 'room') return
+      if (event.asleep === roomSleepingRef.current) return
+      roomSleepingRef.current = event.asleep
+      if (getPipPresence().asleep) return
+      const now = Date.now()
+      const next = engines.internal.onInteraction(event.asleep ? 'nap_rest' : 'return_wake')
+      engines.emotion.recordActivity({ kind: event.asleep ? 'rest' : 'wake', nowMs: now }, next)
+      schedulePersist()
+      syncSnapshot()
+    })
     return () => {
       unsub()
       unsubMischief()
+      unsubMacStudio()
       unsubStudy()
       unsubBooks()
       unsubHands()

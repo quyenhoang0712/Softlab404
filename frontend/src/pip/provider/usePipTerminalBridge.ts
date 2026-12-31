@@ -147,7 +147,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       const smallTalkTopic = wasError ? obs.correction?.smallTalkTopic : undefined
       const smallTalkKind = smallTalkToActivityKind(smallTalkTopic)
       const answeredQuestion = Boolean(wasError && obs.correction?.answeredQuestion)
-      const talkedToPip = Boolean(smallTalkKind || answeredQuestion)
+      const talkedToPip = Boolean(smallTalkTopic || answeredQuestion)
       if (!wasError) {
         refs.recentErrorCount.current = 0
         refs.recentSuccessCount.current += 1
@@ -176,7 +176,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           { kind: smallTalkKind, detail: rawCmd, nowMs: now },
           engines.internal.getState(),
         )
-      } else if (answeredQuestion) {
+      } else if (answeredQuestion || smallTalkTopic) {
         // A question understood at the prompt is someone talking to PIP, the same kind of visit as 'pip ask'.
         const nextInternal = engines.internal.onInteraction('pip_command')
         currentMood = engines.emotion.recordActivity(

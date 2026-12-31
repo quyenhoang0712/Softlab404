@@ -1,0 +1,73 @@
+# Held-out exam for Mac Studio questions (CV, contact, room sleep, room wake) and near misses.
+# NEVER train on these sentences, and never copy them into everyday/train.txt.
+# accepted intents (a|b) <TAB> accepted commands/topics (a|b, - for none, * for any) <TAB> what the visitor typed
+#
+# --- CV / Resume (12) ---
+small_talk	say:cv	CV đâu
+small_talk	say:cv	cho xem CV
+small_talk	say:cv	resume?
+small_talk	say:cv	tải cv ở đâu z
+small_talk	say:cv	xin cv cua chu web
+small_talk	say:cv	cv của casablanca đâu
+small_talk	say:cv	hồ sơ xin việc ở đâu
+small_talk	say:cv	download resume pls
+small_talk	say:cv	where can i get the cv
+small_talk	say:cv	cho t coi ban cv voi
+small_talk	say:cv	can i see your resume
+small_talk	say:cv	lay cv cho nao v
+# --- Contact: GitHub, LinkedIn, Email (12) ---
+small_talk	say:contact	liên hệ sao
+small_talk	say:contact	github của bạn đâu
+small_talk	say:contact	email là gì
+small_talk	say:contact	linkedin ở đâu z
+small_talk	say:contact	cach lien he voi chu web
+small_talk	say:contact	cho xin github voi
+small_talk	say:contact	dia chi mail lien lac
+small_talk	say:contact	link linkedin cua casablanca
+small_talk	say:contact	how do i contact the owner
+small_talk	say:contact	where is your github
+small_talk	say:contact	whats your email address
+small_talk	say:contact	got a linkedin profile?
+# --- Turn room off / sleep room (12) ---
+small_talk	say:room_sleep	tắt phòng đi
+small_talk	say:room_sleep	cho phòng ngủ đi
+small_talk	say:room_sleep	turn the room off
+small_talk	say:room_sleep	tat het phong lab giup
+small_talk	say:room_sleep	cho ca phong di ngu di
+small_talk	say:room_sleep	lam sao tat phong 3d
+small_talk	say:room_sleep	muon tat phong lab thi bam j
+small_talk	say:room_sleep	shut down the lab room
+small_talk	say:room_sleep	put the whole room to sleep
+small_talk	say:room_sleep	how do i turn off the room
+small_talk	say:room_sleep	cho phong nghi ngoi di
+small_talk	say:room_sleep	sleep mode cho phong o dau
+# --- Wake room / turn room back on (12) ---
+small_talk	say:room_wake	đánh thức phòng đi
+small_talk	say:room_wake	bật phòng lại đi
+small_talk	say:room_wake	wake the room up
+small_talk	say:room_wake	mo lai phong dang ngu
+small_talk	say:room_wake	lam sao goi phong day
+small_talk	say:room_wake	phong ngu roi bat lai kieu j
+small_talk	say:room_wake	turn the room back on
+small_talk	say:room_wake	how do i wake up the room
+small_talk	say:room_wake	cho phong thuc day di
+small_talk	say:room_wake	bat phong lab sang lai coi
+small_talk	say:room_wake	wake up the lab pls
+small_talk	say:room_wake	khoi dong lai phong ngu
+# --- Near misses: must NOT be taken for say:cv, say:contact, say:room_sleep, or say:room_wake (16) ---
+unknown_unsupported|natural_language_request|feature_discovery|room_navigation	*	tắt đèn đi
+unknown_unsupported|natural_language_request	*	tắt nhạc
+unknown_unsupported|natural_language_request	*	tắt loa đi
+unknown_unsupported|command_explanation|feature_discovery	*	cv là gì
+unknown_unsupported|feature_discovery|natural_language_request	*	sách cv
+unknown_unsupported|natural_language_request|command_explanation|command_syntax|feature_discovery	*	pip read cv
+unknown_unsupported|error_recognition	*	liên quan gì
+unknown_unsupported|feature_discovery|beginner_tutorial	*	học computer vision ở đâu
+unknown_unsupported|natural_language_request|feature_discovery	*	đọc cuốn cv đi
+unknown_unsupported|natural_language_request|room_navigation	*	bật đèn bàn lên
+unknown_unsupported|natural_language_request|feature_discovery	*	mở nhạc lên đi
+natural_language_request|command_identification	pip sleep	pip ngủ xíu đi
+unknown_unsupported|natural_language_request|small_talk	*	đánh thức pip dậy
+unknown_unsupported	-	đẩy code lên git giúp
+unknown_unsupported	-	gửi mail cho khách hàng
+unknown_unsupported|error_recognition	*	liên kết trang này bị hỏng

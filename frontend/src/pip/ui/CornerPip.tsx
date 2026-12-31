@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Lang, InteractiveId } from '../host'
+import { isRoomAsleep, watchMacStudio } from '../host/macStudio'
 import { createNeutralPose } from '../animation/pose'
 import { bringPipToCorner } from '../room/corner'
 import { toneFor, type VoiceTone } from '../feelings/voice'
 import { getPipMood, watchPipMood } from '../moodBridge'
+import { createMacStudioLines } from '../room/macStudioLines'
 import { createPopupRemarks } from '../room/popupRemarks'
 import { getPipPresence, pipMayTalk, watchPipPresence } from '../presence'
 import { isStudying } from '../room/studySession'
@@ -24,6 +26,11 @@ const shownFor = (text: string) => 2600 + 55 * text.length
 /** A moment to look at the thing first. */
 const REMARK_AFTER = 900
 
+const subscribeRoomSleep = (onStoreChange: () => void) =>
+  watchMacStudio(event => {
+    if (event.kind === 'room') onStoreChange()
+  })
+
 /** How PIP sounds now, or null when it is to say nothing: when muted, and while a stretch of work is on, as promised. */
 export function pipTone(): VoiceTone['tone'] | null {
   if (!pipMayTalk(getPipPresence()) || isStudying()) return null
@@ -40,11 +47,13 @@ export function CornerPip({ remark, reading = false, above = false }: {
   above?: boolean
 }) {
   const presence = useSyncExternalStore(watchPipPresence, getPipPresence)
+  const roomAsleep = useSyncExternalStore(subscribeRoomSleep, isRoomAsleep)
   const [mood, setMood] = useState(getPipMood)
   useEffect(() => watchPipMood(() => setMood(getPipMood())), [])
   const [look, setLook] = useState(0)
   const [over, setOver] = useState<{ text: string } | null>(null)
-  const awake = presence.visible && !presence.asleep
+  const sleepy = presence.asleep || roomAsleep
+  const awake = presence.visible && !sleepy
 
   useEffect(() => {
     if (presence.visible && roomForPip()) return bringPipToCorner()
@@ -83,8 +92,8 @@ export function CornerPip({ remark, reading = false, above = false }: {
       <PipCharacterSvg
         pose={pose}
         feelings={mood.feelings}
-        emotion3d={presence.asleep ? 'sleepy' : mood.emotion3d?.emotion}
-        expression={presence.asleep ? 'sleepy' : undefined}
+        emotion3d={sleepy ? 'sleepy' : mood.emotion3d?.emotion}
+        expression={sleepy ? 'sleepy' : undefined}
         timeSec={0}
         theme="night"
         reducedMotion
@@ -97,17 +106,34 @@ export function CornerPip({ remark, reading = false, above = false }: {
 }
 
 const remarkOn = createPopupRemarks()
+const macStudioRemark = createMacStudioLines()
 
 /** PIP in the corner of an object's popup, with a word about it. */
 export function PopupPip({ object, lang, above }: { object: InteractiveId; lang: Lang; above?: boolean }) {
   const [remark, setRemark] = useState<{ text: string } | null>(null)
   useEffect(() => {
+    let settled = false
     const id = window.setTimeout(() => {
+      if (settled) return
       const tone = pipTone()
       const text = tone && remarkOn(object, lang, tone)
       setRemark(text ? { text } : null)
     }, REMARK_AFTER)
-    return () => window.clearTimeout(id)
+    if (object !== 'compute_node') return () => window.clearTimeout(id)
+    const unwatch = watchMacStudio(event => {
+      settled = true
+      window.clearTimeout(id)
+      if (event.kind === 'back') {
+        setRemark(null)
+        return
+      }
+      const text = macStudioRemark(event, lang, pipTone())
+      if (text) setRemark({ text })
+    })
+    return () => {
+      window.clearTimeout(id)
+      unwatch()
+    }
   }, [object, lang])
   return <CornerPip remark={remark} above={above} />
 }

@@ -109,6 +109,12 @@ export interface DeskBuddy {
    */
   setRoutine(next: PipRoutine): void
   routine(): PipRoutine
+  /**
+   * Whole-room sleep triggered from the Mac Studio power button (separate from the visitor's saved
+   * routine): `true` yawns, returns to the dock and sleeps there; `false` wakes, stretches, and
+   * resumes whatever `routine()` says.
+   */
+  setRoomAsleep(asleep: boolean, nowSec: number): void
   /** Continuous feelings distribution from PIP's recurrent emotion network. */
   setFeelings(feelings: Feelings | null): void
   /** Single-label emotion (4-mood or 6-emotion); while non-null it wins over the blend, null returns to the blend. */

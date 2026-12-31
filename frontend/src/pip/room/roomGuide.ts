@@ -37,8 +37,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'compute_node',
     covers: ['compute_node'],
-    vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.',
-    en: 'This Mac Studio is still being put together.',
+    vi: 'Mac Studio nè: trước lấy CV, sau cắm dây liên hệ, giữ nút nguồn tắt phòng.',
+    en: 'The Mac Studio: CV in front, contact cables in back, hold power to sleep.',
   },
   {
     focus: 'turntable',
@@ -101,7 +101,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
   { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
   { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
-  { id: 'compute_node', near: ['mac-studio'], vi: 'Cái hộp Mac Studio này còn đang ráp, chưa có gì trong đó.', en: 'This Mac Studio is still being put together.' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Mac Studio nè: bấm lấy ra coi, trước có thẻ CV, sau có dây liên hệ đó.', en: 'The Mac Studio: click to pull it out—CV card in front, cables in back.' },
   { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.', en: 'The MacBook is my corner: my commands, and a chat with me.' },
   { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },

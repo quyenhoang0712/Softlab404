@@ -111,7 +111,7 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("pip status", "check PIP companion status", "kiểm tra trạng thái của PIP", "intermediate"),
         ("pip debug", "open PIP intelligence dashboard", "mở bảng debug PIP dashboard", "advanced"),
         ("pip predict", "run PIP contextual prediction", "chạy dự đoán ngữ cảnh của PIP", "advanced"),
-        ("pip learn", "consolidate PIP online model", "củng cố tham số học của PIP", "advanced"),
+        ("pip stats", "consolidate PIP online model", "củng cố tham số học của PIP", "advanced"),
         ("pip lesson", "start interactive terminal lesson", "bắt đầu bài học terminal tương tác", "beginner"),
         ("pip progress", "check my terminal skill mastery", "xem tiến độ thành thạo kỹ năng", "intermediate"),
     ]
@@ -652,7 +652,7 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("view my skill progress across terminal groups", "en", "pip progress"),
         ("inspect pip model architecture and version", "en", "pip model"),
         ("view empirical reward statistics and pulls", "en", "pip stats"),
-        ("consolidate online learning model parameters", "en", "pip learn"),
+        ("consolidate online learning model parameters", "en", "pip stats"),
         ("turn off autonomous pip actions", "en", "pip auto off"),
         ("reset pip ml model to ridge prior", "en", "pip reset"),
         ("how to use tab autocomplete and command history", "en", "history"),
