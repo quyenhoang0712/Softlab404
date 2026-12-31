@@ -1341,3 +1341,305 @@ rofl
 that's funny
 you're funny
 so funny
+
+# Mac Studio questions: CV (SD card front), contact (HDMI/Ethernet/USB back), room sleep & wake (power button back).
+[small_talk] say:cv
+xem cv ở đâu
+tải cv của bạn ở đâu
+cho mình xin cv
+lấy cv làm sao
+cv nằm ở đâu vậy
+cho xem hồ sơ xin việc
+tải hồ sơ ứng tuyển
+file cv ở chỗ nào
+xin file cv với
+tìm cv ở đâu
+cv của tác giả đâu
+cv của chủ trang web đâu
+bản cv để ở đâu
+muốn tải cv về máy
+xem resume ở đâu
+tải resume sao
+resume của bạn đâu
+resume ở chỗ nào
+where is the cv
+where do i find your cv
+how to download the cv
+get the resume
+show me the cv
+where is your resume
+download cv please
+can i download the resume
+looking for casablanca cv
+i want to see the cv
+curriculum vitae where
+cho xem lý lịch của tác giả
+sơ yếu lý lịch ở đâu vậy
+tải sơ yếu lý lịch ở đâu
+xem hồ sơ năng lực của chủ web
+hồ sơ năng lực nằm chỗ nào
+portfolio của tác giả đâu
+cho coi portfolio với
+profile của chủ web ở đâu
+xem lý lịch làm việc của casablanca
+where is the owner's portfolio
+can i see the author's profile
+show me casablanca's portfolio
+where can i view the creator's profile
+owner portfolio link where
+[small_talk] say:contact
+liên hệ với bạn làm sao
+cách liên hệ tác giả
+liên hệ chủ web ở đâu
+muốn nhắn tin cho chủ trang này
+thông tin liên hệ ở đâu
+github ở đâu
+link github là gì
+xem github của casablanca
+cho xin link github
+tài khoản github đâu
+linkedin là gì
+cho xin linkedin
+xem hồ sơ linkedin ở đâu
+link linkedin đâu rồi
+địa chỉ email là gì
+mail của bạn là gì
+cho xin email để liên hệ
+gửi email cho chủ web ở đâu
+nhắn mail cho casablanca sao
+how to contact you
+how can i reach the owner
+contact info please
+where are your social links
+where is casablanca github
+github link please
+what is the github url
+show me your linkedin
+linkedin link where
+how do i email the owner
+what's the contact email
+get in touch with casablanca
+cho xin contact đi
+xin contact của tác giả
+contact của chủ web ở đâu
+muốn nói chuyện với người làm web này
+làm sao nhắn cho người tạo ra trang này
+gửi thư cho tác giả kiểu gì
+viết thư cho chủ trang web ở đâu
+muốn gửi tin nhắn cho tác giả
+muốn hợp tác làm việc với chủ web
+muốn làm việc chung với tác giả thì liên hệ sao
+cách kết nối với người làm ra web này
+tui muốn bàn công việc với chủ trang
+how do i reach out to the author
+i want to reach out to whoever made this site
+how can i talk to whoever built this
+can i message the person who made this
+how to send a message to the author
+want to write a letter to the creator
+how do i work with the person who built this site
+interested in working together with the author
+where can i talk to the site owner
+how to reach the creator of this website
+[small_talk] say:room_sleep
+tắt phòng lab đi
+tắt hết phòng đi
+để phòng nghỉ xíu nha
+tắt phòng làm sao
+làm sao cho phòng ngủ
+muốn tắt cả phòng thì làm gì
+cách tắt phòng 3d
+cho cả phòng nghỉ đi
+đưa phòng vào chế độ ngủ
+tắt phòng 01 kiểu gì
+bấm gì để phòng đi ngủ
+tắt toàn bộ phòng lab
+cho phòng ngủ giùm
+turn off the lab
+put the room to sleep
+how to sleep the room
+sleep the whole room
+switch the room off
+shut down the room
+can i turn off the 3d room
+make the room go to sleep
+how do i put the lab to sleep
+room sleep mode where
+power off the room
+turn the whole room off
+shut down the 3d lab
+tắt hết mọi thứ đi
+tắt hết đèn với nhạc đi
+tắt cả đèn lẫn nhạc giùm
+tắt sạch đèn nhạc trong phòng đi
+cho đèn với nhạc tắt hết đi
+ngắt hết đèn nhạc cho phòng ngủ
+turn the lab off
+switch the lab off
+sleep the lab
+put the lab to sleep
+shut off the whole lab
+turn everything off in the lab
+turn off all the lights and music
+lights and music off please
+shut down everything in the room
+[small_talk] say:room_wake
+bật phòng lên đi
+mở lại phòng đi
+đánh thức phòng lab
+gọi phòng dậy sao
+làm sao bật lại phòng
+phòng ngủ rồi làm sao mở lại
+bật phòng 3d lên lại
+cách đánh thức căn phòng
+cho phòng thức dậy
+làm sao mở phòng đang ngủ
+nhấn gì để phòng dậy
+gọi căn phòng dậy đi
+bật phòng lab lên lại
+cho cả phòng sáng lại đi
+phòng đang ngủ bật sáng lại sao
+how to wake the room
+turn the room back on please
+switch the room back on
+wake the lab back up
+how do i wake the lab up
+power the room back on
+bring the room back from sleep
+get the room out of sleep mode
+turn the lab back on
+wake room up
+wake up the 3d lab
+bật hết mọi thứ trong phòng lại đi
+cho cả phòng lab sáng lại
+wake the lab up
+switch the lab back on
+turn the lab on again
+power the lab back on
+bring the lab back from sleep
+wake everything back up in the lab
+get the lab awake again
+
+# Contrast sentences so lights, music, computer vision books, PIP's own sleep, and unrelated words stay distinct.
+[unknown_unsupported] -
+computer vision là gì
+cv trong ai nghĩa là gì
+cv nghĩa là gì
+khái niệm cv là gì
+từ cv nghĩa là sao
+what is cv in ai
+cv viết tắt của chữ gì
+học cv từ đâu
+môn cv học những gì
+kiến thức cv cơ bản
+nghĩa của từ cv trong ai
+sách computer vision có mấy bài
+mở sách cv trên kệ
+cuốn sách cv có bao nhiêu bài
+đọc sách cv ở đâu
+đọc bài cv số 1
+sách học cv nằm ở đâu
+cuốn cv viết về gì
+mở sách thị giác máy tính
+đọc sách computer vision ở đâu
+học thị giác máy tính sao
+what is computer vision
+what does cv stand for in ai
+open the computer vision book
+read the cv textbook
+read cv book lesson 1
+cv book on the shelf
+tắt đèn bàn giùm
+bật đèn phòng lên
+mở đèn lên cho sáng
+tắt đèn thanh màn hình
+tắt cái đèn bàn đi
+tắt đèn bàn lab đi
+bật cái đèn bàn lên
+tắt một cái đèn thôi
+turn off the lamp
+turn off the desk lamp
+switch off that lamp
+turn on the bench lamp
+turn off the light bar
+dim the desk lamp
+switch on the lamp
+switch off the desk light
+turn on the lights
+bật nhạc lên nghe chơi
+tắt nhạc trong phòng đi
+stop the music please
+play music on the turntable
+chuyện đó có liên quan gì đâu
+liên quan gì tới tui
+mấy cái này liên quan nhau sao
+liên kết này không mở được
+[command_explanation] pip
+pip read python
+pip read ai20k
+lệnh pip read để làm gì
+lệnh pip read cv làm gì
+pip read cv nghĩa là sao
+gõ pip read cv thì mở gì
+what does pip read cv do
+cú pháp pip read
+[natural_language_request] pip sleep
+pip đi ngủ đi
+cho pip chợp mắt chút
+pip nghỉ ngơi đi
+kêu pip đi ngủ
+bảo pip đi ngủ đi
+cho con pip ngủ đi
+ru pip ngủ đi
+đi ngủ đi pip ơi
+put pip to sleep
+make pip go to sleep
+tell pip to sleep
+sleep now pip
+[natural_language_request] pip wake
+pip dậy đi
+đánh thức pip
+gọi pip thức dậy đi
+cho pip dậy đi
+kêu pip dậy đi
+gọi pip dậy đi
+làm sao gọi pip dậy
+cho pip thức dậy đi
+đánh thức pip dậy đi
+kêu con pip thức dậy giùm
+bảo pip dậy chơi đi
+mở mắt dậy đi pip
+dậy đi pip ơi
+pip ơi thức dậy đi
+pip ngủ đủ rồi dậy đi
+wake pip up
+wake up pip please
+get pip up
+tell pip to wake up
+make pip wake up
+how do i wake pip
+wake little pip up
+pip wake up now
+[natural_language_request] sound
+tắt loa đi giùm
+tắt nhạc giùm cái
+vặn nhỏ tiếng lại
+vặn to tiếng lên
+giảm âm lượng xuống đi
+tăng âm lượng lên chút
+mở nhỏ loa lại đi
+mở to loa lên đi
+tắt âm lượng đi
+turn the volume down
+turn the volume up
+turn down the volume
+turn up the volume
+lower the volume please
+raise the volume
+make it louder
+make it quieter
+too loud turn it down
+volume down please
+volume up please
+mute the audio
+unmute the sound

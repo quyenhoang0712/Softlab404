@@ -161,6 +161,9 @@ const NAP_LIE = 0.9
 const NAP_WAKE = 1
 const NAP_STARTLE = 0.35
 const NAP_STRETCH = 1.2
+/** Room-sleep transitions, seconds: yawn before heading to the dock, stretch on wake. */
+const ROOM_YAWN_SEC = 1.15
+const ROOM_STRETCH_SEC = 1.15
 /** Asleep on its back, rolled this far onto its side (0 … 1), curled up a little. */
 const SLEEP_ROLL = 0.18
 /** The chair stood still this long: PIP gets down. */
@@ -740,6 +743,25 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         return
       }
     }
+    if (roomAsleep) {
+      if (roomSleepPhase === 'pending') {
+        beginRoomYawn(nowSec)
+        return
+      }
+      if (roomSleepPhase === 'returning') {
+        if (at === 0) {
+          trip = []
+          roomSleepPhase = 'sleeping'
+          play = null
+          headTarget = 0
+          dozing = nowSec
+          nextAction = Infinity
+          return
+        }
+        if (!trip.length) planTrip(0)
+        return
+      }
+    }
     if (trip.length) return
     if (propPlay && propPlay.phase === 'travel' && at === propPlay.stop) {
       beginPropAtStop(propPlay, nowSec)
@@ -1054,7 +1076,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function perform(id: BuddyMoveId, nowSec: number): boolean {
     if (reducedMotion || !isBuddyMoveId(id)) return false
-    if (routine === 'sleep' || routine === 'away' || dozing !== null) return false
+    if (routine === 'sleep' || routine === 'away' || roomAsleep || roomSleepPhase !== null || dozing !== null) return false
     if (speaking || leg !== null || trip.length > 0 || antic !== null || oops !== null || hiding !== null || propPlay !== null || activeMove !== null) {
       return false
     }
@@ -1068,7 +1090,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function applyStillPose() {
     pose({
       nowSec: Math.max(0, last),
-      eyeOpen: routine === 'sleep' ? 0.03 : 1,
+      eyeOpen: routine === 'sleep' || (roomAsleep && roomSleepPhase === 'sleeping') ? 0.03 : 1,
       hopY: 0,
       hopArms: 0,
       wave: 0,
@@ -1110,6 +1132,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let homeward = false
   /** Asleep in its dock since (PIP's time), or null. */
   let dozing: number | null = null
+  /** Whole room put to sleep via the Mac Studio; independent of the visitor's saved routine. */
+  let roomAsleep = false
+  let roomSleepPhase: 'pending' | 'yawn' | 'returning' | 'sleeping' | 'stretch' | null = null
+  let roomSleepT0 = 0
   let tickleUntil = -Infinity
   let annoyedUntil = -Infinity
   let poutUntil = -Infinity
@@ -1323,7 +1349,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     eyeL.scale.set(eyeLSx, eyeLSy, 1)
     eyeR.scale.set(eyeRSx, eyeRSy, 1)
 
-    const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : routine === 'sleep' ? 1 : 0
+    const sleepFade = dozing !== null ? smoothstep(nowSec - dozing) : (routine === 'sleep' || (roomAsleep && roomSleepPhase === 'sleeping')) ? 1 : 0
     const keepBaseFace = 1 - Math.max(0, Math.min(1, movePose.faceSuppress))
     let effLid = Math.max(0, Math.min(0.92, (em ? em.lid * keepBaseFace : 0) + movePose.lid))
     let effBrow = Math.max(-0.35, Math.min(0.38, (em ? em.brow * keepBaseFace : 0) + movePose.brow))
@@ -1486,7 +1512,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
     // Critically low battery (<10%): automatically return to dock and stay charging until 100% full.
-    if (mustChargeFull && routine === 'free') {
+    if (mustChargeFull && routine === 'free' && !roomAsleep) {
       if ((at !== 0 || leg || antic || propPlay) && !headingHome()) {
         clearGesture()
         breakMove(nowSec)
@@ -1521,6 +1547,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       (storedFeelings !== null && labelOverride !== null) ||
       routine === 'sleep' ||
       routine === 'away' ||
+      roomAsleep ||
+      roomSleepPhase !== null ||
       dozing !== null ||
       leg !== null ||
       trip.length > 0 ||
@@ -1568,6 +1596,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       speaking ||
       routine === 'sleep' ||
       routine === 'away' ||
+      (roomAsleep && roomSleepPhase !== 'pending') ||
+      roomSleepPhase === 'stretch' ||
       dozing !== null ||
       leg !== null ||
       oops !== null ||
@@ -1617,8 +1647,26 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
     }
 
-    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && !activeMove && nowSec >= attentionUntil
-    if (routine !== 'free') {
+    // Room sleep safety net: once any in-flight landing/dismount/unhide finishes, begin the yawn.
+    if (roomAsleep && roomSleepPhase === 'pending' && !leg && !antic && !propPlay && !hiding && !oops && !activeMove) {
+      beginRoomYawn(nowSec)
+    }
+    if (roomAsleep && roomSleepPhase === 'returning' && !leg && !antic && !propPlay) {
+      if (at === 0) {
+        trip = []
+        roomSleepPhase = 'sleeping'
+        play = null
+        headTarget = 0
+        dozing ??= nowSec
+      } else if (!trip.length) {
+        planTrip(0)
+      }
+    }
+
+    const idle = !leg && !trip.length && !play && !oops && !hiding && !antic && !propPlay && !gesture && !activeMove && !roomAsleep && roomSleepPhase === null && nowSec >= attentionUntil
+    if (roomAsleep || roomSleepPhase !== null) {
+      // Nothing PIP does on its own starts while the room is sleeping or transitioning.
+    } else if (routine !== 'free') {
       if (at === 0 && !leg && !trip.length) homeward = false
       else if (idle && homeward) planTrip(0)
     } else if (mustChargeFull && at === 0) {
@@ -1636,8 +1684,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       nextAction = nowSec + (2 + rand() * 2) * tuning.approachDelayScale
     }
-    if (!leg && !activeMove && trip.length) startLeg(nowSec)
-    if (routine === 'sleep' && at === 0 && !leg && !antic) {
+    if (!leg && !activeMove && roomSleepPhase !== 'yawn' && roomSleepPhase !== 'stretch' && trip.length) startLeg(nowSec)
+    if ((routine === 'sleep' || (roomAsleep && roomSleepPhase === 'sleeping')) && at === 0 && !leg && !antic && !propPlay) {
       play = null
       headTarget = 0
       dozing ??= nowSec
@@ -1840,7 +1888,60 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         hiding = null
         hurry = false
         headTarget = 0
-        nextAction = nowSec + 1.0
+        if (roomAsleep) beginRoomYawn(nowSec)
+        else nextAction = nowSec + 1.0
+      }
+      active = true
+    } else if (!leg && !antic && !propPlay && !oops && !hiding && (roomSleepPhase === 'yawn' || roomSleepPhase === 'stretch')) {
+      const s = Math.max(0, nowSec - roomSleepT0)
+      facing = at === 0 ? homeYaw : heading
+      if (roomSleepPhase === 'yawn') {
+        if (s >= ROOM_YAWN_SEC) {
+          if (at === 0) {
+            roomSleepPhase = 'sleeping'
+            play = null
+            headTarget = 0
+            dozing = nowSec
+          } else {
+            roomSleepPhase = 'returning'
+            planTrip(0)
+            if (trip.length) startLeg(nowSec)
+            else if (at === 0) {
+              roomSleepPhase = 'sleeping'
+              dozing = nowSec
+            }
+          }
+        } else {
+          const y = Math.sin((Math.PI * s) / ROOM_YAWN_SEC)
+          mischiefPose = {
+            ...STILL,
+            reach: 2.5 * y,
+            pitch: -0.18 * y,
+            eyes: 1 - 0.78 * y,
+            calm: 0.6 * y,
+            antenna: 0.22 * y,
+          }
+        }
+      } else {
+        if (s >= ROOM_STRETCH_SEC) {
+          roomSleepPhase = null
+          if (routine === 'free') {
+            homeward = false
+            nextAction = nowSec + 0.6
+          } else if (routine === 'stay') {
+            homeward = at !== 0
+          }
+        } else {
+          const y = Math.sin((Math.PI * s) / ROOM_STRETCH_SEC)
+          mischiefPose = {
+            ...STILL,
+            reach: 2.8 * y,
+            pitch: -0.22 * y,
+            eyes: 0.35 + 0.65 * (1 - 0.55 * y),
+            lift: 0.005 * y,
+            smile: 0.5 * y,
+          }
+        }
       }
       active = true
     } else if (hiding && hiding.arrived !== null && !leg) {
@@ -1894,14 +1995,16 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           normalizeMoveAngles(movePose)
           activeMove = null
           lastMoveEndedAt = nowSec
-          nextAction = Math.max(nextAction, nowSec + 0.8)
+          if (roomAsleep && roomSleepPhase === 'pending') beginRoomYawn(nowSec)
+          else nextAction = Math.max(nextAction, nowSec + 0.8)
         }
         active = true
       } else if (elapsed >= activeMove.duration) {
         activeMove = null
         lastMoveEndedAt = nowSec
         resetMovePose(movePose)
-        nextAction = Math.max(nextAction, nowSec + 1.5)
+        if (roomAsleep && roomSleepPhase === 'pending') beginRoomYawn(nowSec)
+        else nextAction = Math.max(nextAction, nowSec + 1.5)
       } else {
         active = true
         spec.pose(elapsed, activeMove.side, movePose)
@@ -2041,21 +2144,22 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function attend(nowSec: number, faceYaw?: number) {
-    // Napping or shocked, PIP is in no state to look round; put to sleep or away, it does not.
-    if (antic || routine === 'sleep' || routine === 'away') return
+    // Napping or shocked, PIP is in no state to look round; put to sleep, away, or room sleeping, it does not.
+    if (antic || routine === 'sleep' || routine === 'away' || roomAsleep) return
     if (activeMove && !activeMove.fromClick) breakMove(nowSec)
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
     if (faceYaw !== undefined) attentionYaw = faceYaw
   }
 
-  const headingHome = () => homeAfterLanding || antic?.queued === 0 || propPlay?.queuedStop === 0 || (trip.length > 0 && trip[trip.length - 1] === 0)
+  const headingHome = () => homeAfterLanding || (roomAsleep && roomSleepPhase === 'returning') || antic?.queued === 0 || propPlay?.queuedStop === 0 || (trip.length > 0 && trip[trip.length - 1] === 0)
   function status(): 'docked' | 'returning' | 'out' {
     if (at === 0 && !leg && !antic && !propPlay) return 'docked'
     return headingHome() ? 'returning' : 'out'
   }
 
   function toggleDock(nowSec: number): 'leaving' | 'returning' {
+    if (roomAsleep) return 'returning'
     // Napping or shocked: it gets itself back to its stop first (woken, if asleep), then home.
     if (antic) {
       antic.queued = 0
@@ -2109,7 +2213,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (kind !== 'hover' && antic.nap) wake(nowSec)
       return
     }
-    if (routine === 'sleep' || routine === 'away') return
+    if (routine === 'sleep' || routine === 'away' || roomAsleep) return
     if (propPlay) {
       // Hover lets PIP keep performing on a shelf prop; any click or stronger reaction cancels or dismounts safely.
       if (kind === 'hover' && isElevatedProp()) return
@@ -2234,9 +2338,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     last = -1
     dozing = null
     homeward = false
+    roomSleepPhase = roomAsleep ? 'sleeping' : null
     pose({
       nowSec: 0,
-      eyeOpen: routine === 'sleep' ? 0.03 : 1,
+      eyeOpen: routine === 'sleep' || roomAsleep ? 0.03 : 1,
       hopY: 0,
       hopArms: 0,
       wave: 0,
@@ -2343,7 +2448,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function mischief(plan: BuddyMischief, nowSec: number) {
-    if (leg || antic || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
+    if (roomAsleep || roomSleepPhase !== null || leg || antic || !Number.isInteger(plan.hide) || plan.hide < 0 || plan.hide >= stops.length) return false
     if (breakMove(nowSec)) return false
     play = null
     trip = []
@@ -2359,7 +2464,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function hideBehind(spot: BuddyHideSpot, nowSec: number, onHidden?: () => void) {
-    if (antic || routine === 'sleep' || routine === 'away') return false
+    if (antic || routine === 'sleep' || routine === 'away' || roomAsleep || roomSleepPhase !== null) return false
     if (!Number.isInteger(spot.stop) || spot.stop < 0 || spot.stop >= stops.length) return false
     if (leg && (leg.phase === 'air' || leg.phase === 'land')) return false
     if (abortPropPlay(nowSec, { hide: { spot, onHidden } })) return true
@@ -2526,6 +2631,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     at = pp.stop
     stranded = null
     propPlay = null
+    if (roomAsleep) {
+      beginRoomYawn(nowSec)
+      return
+    }
     nextAction = nowSec + 1.2
     if (pp.queuedStop !== null) {
       nextAction = nowSec
@@ -3327,7 +3436,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   const FLOOR_Y_HINT = 0.05
 
   function interactProp(kind: BuddyPropKind, nowSec: number, opts?: { onStart?: (kind: BuddyPropKind, nowSec: number) => void }) {
-    if (routine === 'sleep' || routine === 'away') return false
+    if (routine === 'sleep' || routine === 'away' || roomAsleep || roomSleepPhase !== null) return false
     if (kind === 'guitar') {
       react('startle', nowSec)
       opts?.onStart?.('guitar', nowSec)
@@ -3417,7 +3526,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   /** Off its stop on an antic, from where it stands: false if it is busy or between stops. */
   function startAntic(nowSec: number, plan: { nap?: BuddyNap; zap?: BuddyZap }): Antic | null {
-    if (leg || antic || oops || hiding || at === null || at === 0 || trip.length) return null
+    if (roomAsleep || roomSleepPhase !== null || leg || antic || oops || hiding || at === null || at === 0 || trip.length) return null
     if (breakMove(nowSec)) return null
     play = null
     attentionUntil = 0
@@ -3534,6 +3643,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     stranded = null
     fx.hide()
     glow.visible = false
+    if (roomAsleep) {
+      beginRoomYawn(nowSec)
+      return
+    }
     nextAction = nowSec + 1 + rand()
     if (a.queued !== null) {
       nextAction = nowSec
@@ -3883,7 +3996,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function visit(goal: number, nowSec: number) {
-    if (!Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
+    if (roomAsleep || !Number.isInteger(goal) || goal < 0 || goal >= stops.length) return false
     // Asked out while it is to stay in: home again afterwards.
     if (routine === 'stay') homeward = goal !== 0
     if (antic) {
@@ -3923,6 +4036,131 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return true
   }
 
+  function beginRoomYawn(nowSec: number) {
+    clearGesture()
+    play = null
+    trip = []
+    attentionUntil = 0
+    attentionYaw = null
+    headTarget = 0
+    lookUntil = 0
+    homeAfterLanding = false
+    roomSleepPhase = 'yawn'
+    roomSleepT0 = nowSec
+    nextAction = Infinity
+  }
+
+  function setRoomAsleep(asleep: boolean, nowSec: number) {
+    if (asleep === roomAsleep) return
+    roomAsleep = asleep
+    if (asleep) {
+      if (routine === 'away') {
+        roomSleepPhase = 'sleeping'
+        return
+      }
+      if (reducedMotion) {
+        roomSleepPhase = 'sleeping'
+        rest()
+        return
+      }
+      if (routine === 'sleep' && at === 0 && !leg && !antic && !propPlay) {
+        roomSleepPhase = 'sleeping'
+        dozing ??= nowSec
+        return
+      }
+      clearGesture()
+      tickleUntil = annoyedUntil = poutUntil = grumbleUntil = startleUntil = -Infinity
+      startleYaw = null
+      attentionUntil = 0
+      attentionYaw = null
+      headTarget = 0
+      lookUntil = 0
+      play = null
+      nextAction = Infinity
+      if (antic) {
+        antic.queued = null
+        if (antic.nap) wake(nowSec)
+        roomSleepPhase = 'pending'
+        return
+      }
+      if (propPlay && abortPropPlay(nowSec)) {
+        roomSleepPhase = 'pending'
+        return
+      }
+      if (hiding) {
+        if (hiding.spot && (hiding.tuckPhase === 'in' || hiding.tuckPhase === 'peek' || hiding.tuckPhase === 'out')) {
+          hiding.tuckPhase = 'out'
+          hiding.arrived = null
+          hurry = false
+          headTarget = 0
+          roomSleepPhase = 'pending'
+          return
+        }
+        hiding = null
+        hurry = false
+      }
+      oops = null
+      if (breakMove(nowSec)) {
+        roomSleepPhase = 'pending'
+        return
+      }
+      if (leg) {
+        if (leg.phase === 'air' || leg.phase === 'land') {
+          trip = [leg.to]
+          homeAfterLanding = false
+          roomSleepPhase = 'pending'
+          return
+        }
+        stranded = leg.path
+        leg = null
+        at = null
+      }
+      beginRoomYawn(nowSec)
+      return
+    }
+
+    // Room wakes up: respect the visitor's own routine without touching saved presence.
+    if (routine === 'away') {
+      roomSleepPhase = null
+      return
+    }
+    if (routine === 'sleep') {
+      roomSleepPhase = null
+      return
+    }
+    if (reducedMotion) {
+      roomSleepPhase = null
+      dozing = null
+      applyStillPose()
+      return
+    }
+    const wasAsleepInDock = roomSleepPhase === 'sleeping' || (dozing !== null && at === 0)
+    const prevPhase = roomSleepPhase
+    dozing = null
+    if (wasAsleepInDock) {
+      roomSleepPhase = 'stretch'
+      roomSleepT0 = nowSec
+      play = null
+      nextAction = Infinity
+      return
+    }
+    roomSleepPhase = null
+    if (routine === 'stay') {
+      homeward = at !== 0
+      if (prevPhase === 'yawn' || prevPhase === 'pending') nextAction = nowSec + 0.4
+      return
+    }
+    homeward = false
+    homeAfterLanding = false
+    if (prevPhase === 'returning' && leg) {
+      // Finish the current leg cleanly rather than snapping mid-step or mid-jump.
+      trip = [leg.to]
+    } else {
+      trip = []
+    }
+    nextAction = nowSec + 0.6
+  }
+
   function setRoutine(next: PipRoutine) {
     if (next === routine) return
     const was = routine
@@ -3933,6 +4171,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     // Out of sight it is home at once; standing still there anyway (reduced motion), it only shuts or opens its eyes.
     if (next === 'away' || last < 0) {
       rest()
+      return
+    }
+    if (roomAsleep) {
+      if (was === 'away') {
+        roomSleepPhase = 'sleeping'
+        dozing = reducedMotion ? null : last
+        if (reducedMotion) applyStillPose()
+      }
       return
     }
     homeward = next !== 'free'
@@ -3950,7 +4196,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       mustChargeFull = true
     } else if (mustChargeFull && clamped >= FULL_BATTERY) {
       mustChargeFull = false
-      if (at === 0 && !leg && !antic && routine === 'free') {
+      if (at === 0 && !leg && !antic && routine === 'free' && !roomAsleep && roomSleepPhase === null) {
         play = null
         if (last >= 0) {
           hopStart = last
@@ -4002,6 +4248,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       // If PIP is up on a shelf prop when reduced motion flips on mid-run, bring it down safely instead of freezing it perched.
       if (propPlay && abortPropPlay(last >= 0 ? last : 0)) {
         // Safe dismount runs to completion.
+      } else if (roomAsleep) {
+        roomSleepPhase = 'sleeping'
+        rest()
       } else {
         applyStillPose()
       }
@@ -4022,7 +4271,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function greetReturn(stance: BondReturnStance, nowSec: number) {
-    if (reducedMotion || routine === 'sleep' || routine === 'away' || antic || propPlay) return
+    if (reducedMotion || routine === 'sleep' || routine === 'away' || roomAsleep || roomSleepPhase !== null || antic || propPlay) return
     if (stance === 'cool') {
       // Left sulking: stay briefly cool and glance aside, then naturally relent.
       poutUntil = nowSec + 3.2
@@ -4055,9 +4304,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
     hidingSpot: () => hiding?.spot?.kind ?? null,
     propActivity: () => (propPlay ? propPlay.kind : nowSecStartled() ? 'guitar' : hiding?.spot?.kind === 'plant' ? 'plant' : null),
-    asleep: () => antic?.phase === 'sleep' || (routine === 'sleep' && at === 0 && !leg && !antic),
+    asleep: () => antic?.phase === 'sleep' || ((routine === 'sleep' || (roomAsleep && roomSleepPhase === 'sleeping')) && at === 0 && !leg && !antic && !propPlay),
     setRoutine,
     routine: () => routine,
+    setRoomAsleep,
     setFeelings,
     setEmotion,
     setWanderMood,

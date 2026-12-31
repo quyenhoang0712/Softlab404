@@ -60,8 +60,8 @@ export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLi
     line('sit_ws_lib_3', 'care', 'Đọc từ từ thôi nha, phần nào hay tui ngồi nghe chung.', 'Read at your own pace—I’ll chill right here.'),
   ],
   workspace_vehicle_vision: [
-    line('sit_ws_veh_1', 'nosy', 'Mac Studio còn đang làm dở đó, bạn đoán coi sắp có gì nào?', 'The Mac Studio is still in the works. Guess what’s coming?'),
-    line('sit_ws_veh_2', 'tease', 'Chưa có gì trong Mac Studio đâu, tò mò ghê ha!', 'Nothing in the Mac Studio yet. Curious one, aren’t you!'),
+    line('sit_ws_veh_1', 'nosy', 'Xoay cái Mac Studio đã tay hông? Nhớ ngó cả mặt trước lẫn sau nha!', 'Fun spinning the Mac Studio? Make sure you checked both front and back!'),
+    line('sit_ws_veh_2', 'tease', 'Cắm thử hết dây sau Mac Studio chưa đó, hay đang nhắm nút nguồn?', 'Tried the cables on the back of the Mac Studio, or eyeing the power button?'),
   ],
   workspace_lighting_panel: [
     line('sit_ws_lgt_1', 'nosy', 'Chỉnh đèn hả? Đừng tối quá tui lại lăn ra ngủ đó nha!', 'Tweaking the lights? Too dim and I’ll fall right asleep!'),

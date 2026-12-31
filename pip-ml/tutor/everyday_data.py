@@ -55,10 +55,10 @@ def read_train() -> list[tuple[str, str | None, str]]:
     return rows
 
 
-def read_test() -> list[dict]:
+def read_test(filename: str = "test.tsv") -> list[dict]:
     """The graded sentences. Several intents can be right; the first one is the label for per-intent scores."""
     rows = []
-    for line in (HERE / "test.tsv").read_text(encoding="utf-8").splitlines():
+    for line in (HERE / filename).read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             intents, commands, text = line.split("\t")
             rows.append({"intents": intents.split("|"), "commands": commands, "user_input": text})
@@ -70,8 +70,13 @@ def words(text: str) -> tuple[str, ...]:
 
 
 def check_no_leak(learned: list[str]) -> None:
-    """No graded sentence may be learned from, not even without accents, in another word order or in chat spelling."""
-    graded = {tuple(sorted(words(v))): row["user_input"] for row in read_test() for v in variants(row["user_input"])}
+    """No graded sentence in any everyday/*.tsv may be learned from, even unaccented, reordered, or in chat spelling."""
+    graded = {
+        tuple(sorted(words(v))): row["user_input"]
+        for tsv in sorted(HERE.glob("*.tsv"))
+        for row in read_test(tsv.name)
+        for v in variants(row["user_input"])
+    }
     leaks = sorted({f"{t!r} is graded as {graded[key]!r}" for t in learned if (key := tuple(sorted(words(t)))) in graded})
     if leaks:
         raise ValueError("graded sentences in the training data:\n  " + "\n  ".join(leaks))
