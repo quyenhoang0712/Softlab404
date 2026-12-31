@@ -23,6 +23,8 @@ import {
   getIntentModelMetadata,
   type IntentPrediction,
 } from './intentClassifier'
+import { HOW_TO } from '../room/howToData'
+import { findHowTo } from '../room/howToRouting'
 import { getCommandKnowledge, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
 import { findLesson, INTERACTIVE_LESSONS, type InteractiveLesson } from './lessons'
@@ -167,6 +169,25 @@ function smallTalkOccasion(topic: string, feelings: Feelings): VoiceOccasion | n
       return upbeat ? null : 'spontaneous'
     default:
       return null
+  }
+}
+
+/** How something in 01 / lab is used, when that is the question; null when it is not. */
+function answerHowTo(query: string, lang: Lang): TutorResponse | null {
+  const hit = findHowTo(query)
+  const know = hit && HOW_TO[hit.object]
+  if (!hit || !know) return null
+  const at = lang === 'vi' ? 0 : 1
+  const step = hit.step === null ? null : know.steps[hit.step]
+  return {
+    lines: step
+      ? [{ text: step[at], tone: 'sand' }]
+      : [{ text: know.what[at], tone: 'sand' }, ...know.steps.map(say => ({ text: `• ${say[at]}` }))],
+    spoken: (step ?? know.what)[at],
+    // For whoever asks from the Terminal: that is where it is. PIP's app, in the room, leaves it out.
+    suggestedCommand: 'join lab',
+    tutorState: 'explaining',
+    animation: TUTOR_STATE_TO_ANIMATION.explaining,
   }
 }
 
@@ -405,6 +426,9 @@ export class PipTutorEngine {
         intentPrediction: pred,
       }
     }
+    // What it knows of the room it knows by heart: no model is asked.
+    const howTo = answerHowTo(query, lang)
+    if (howTo) return { ...howTo, intentPrediction: pred }
     if (!pred.modelReady) {
       if (bookResult?.hit && !mentioned && (!isOutsideCommand(query) || isPythonQuestion(query))) {
         const bookAnswer = formatBookAnswer(bookResult, lang, feelings)

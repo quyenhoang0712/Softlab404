@@ -1,9 +1,9 @@
 import type { InteractiveId, Lang } from '../host'
 import type { VoiceTone } from '../feelings/voice'
+import type { Say } from './howTo'
+import { HOW_TO } from './howToData'
 
-/** What PIP says from the corner when something in the room is opened: a word each time, until it has said them all. */
-
-type Say = readonly [vi: string, en: string]
+/** What PIP says from the corner of an open popup: how the thing is used (howToData.ts), with a joke now and then. */
 
 const LIGHTS: readonly Say[] = [
   ['Tối thì tui sợ, sáng quá thì tui chói. Khó chiều ghê ha.', 'Too dark scares me, too bright blinds me. I am hard to please.'],
@@ -14,8 +14,8 @@ const TASKS: readonly Say[] = [
   ['Việc nhỏ làm trước đi, tick một cái là đã liền.', 'Start with a small one. That first tick feels great.'],
 ]
 
-/** The MacBook and PIP's dock are not here: PIP itself is what they open. What is still being made has craftingLines.ts. */
-const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
+/** The jokes. The MacBook and PIP's dock are not here: PIP itself is what they open. What is still being made has craftingLines.ts. */
+const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
   bookshelf: [
     ['Lựa cuốn nào đi, tui đọc ké với.', 'Pick one. I will read over your shoulder.'],
     ['Ba cuốn này tui đọc hết rồi đó, hỏi thử đi.', 'I have read all three. Go on, quiz me.'],
@@ -25,8 +25,12 @@ const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Làm một hiệp rồi nghỉ nha, đừng ráng quá.', 'One round, then a break. Do not overdo it.'],
   ],
   compute_node: [
-    ['Xoay nó coi đi bạn: trước lấy CV, sau cắm dây liên hệ đó.', 'Spin it round: SD card in front for the CV, cables in back.'],
-    ['Nút nguồn ở sau: bấm bật màn hình, giữ 2 giây ngủ cả phòng.', 'Power button in back: tap for the screen, hold 2s to sleep the room.'],
+    ['Cái hộp này có dây điện, nên tui kính nể nó lắm.', 'This box has a power cord of its own. I respect that.'],
+    ['Coi profile xong nhớ nói casablanca. là PIP dắt vô nha.', 'When you write to casablanca., say PIP sent you.'],
+  ],
+  keyboard: [
+    ['Tui gõ mười ngón ngon lành. Khổ cái tui hổng có ngón.', 'I touch-type perfectly. If only I had fingers.'],
+    ['Đừng nhìn tay nha, nhìn tui nè. À không, nhìn chữ.', 'Eyes off your hands. Look at me. No wait, at the text.'],
   ],
   speakers: [
     ['Mở to lên xíu đi, tui muốn lắc.', 'Turn it up a little. I feel like dancing.'],
@@ -67,15 +71,30 @@ const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
   'bench-lamp': LIGHTS,
 }
 
-/** PIP's words for one visit: never the same twice, and none at all when it is out of sorts. */
-export function createPopupRemarks(random: () => number = Math.random) {
-  const used = new Set<Say>()
-  return (object: InteractiveId, lang: Lang, tone: VoiceTone['tone']): string | null => {
-    if (tone === 'huffy' || tone === 'hurt') return null
-    const left = (POPUP_REMARKS[object] ?? []).filter(way => !used.has(way))
-    if (!left.length) return null
-    const line = left[Math.min(left.length - 1, Math.floor(random() * left.length))]
-    used.add(line)
-    return line[lang === 'vi' ? 0 : 1]
+/** What it is, then how to use it, a joke after every second thing to know. */
+function wordsFor(object: InteractiveId): readonly Say[] {
+  const know = HOW_TO[object]
+  const jokes = [...(JOKES[object] ?? [])]
+  if (!know) return jokes
+  const words = [know.what, ...know.steps].flatMap((say, i) => {
+    const joke = i % 2 === 1 ? jokes.shift() : undefined
+    return joke ? [say, joke] : [say]
+  })
+  return [...words, ...jokes]
+}
+
+/**
+ * PIP's words for one visit, the next of them each time, wherever it left off. By itself it says none twice, and nothing
+ * at all when it is out of sorts; `asked`, it always has something to say, from the start again if need be.
+ */
+export function createPopupTalk() {
+  const said = new Map<InteractiveId, number>()
+  return (object: InteractiveId, lang: Lang, tone: VoiceTone['tone'], asked = false): string | null => {
+    if (!asked && (tone === 'huffy' || tone === 'hurt')) return null
+    const words = wordsFor(object)
+    const at = said.get(object) ?? 0
+    if (!words.length || (!asked && at >= words.length)) return null
+    said.set(object, at + 1)
+    return words[at % words.length][lang === 'vi' ? 0 : 1]
   }
 }
