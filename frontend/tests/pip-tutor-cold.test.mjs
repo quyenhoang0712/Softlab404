@@ -99,3 +99,15 @@ test('a mistyped command gets its correction without downloading the intent mode
   assert.match(sentence.feedbackLines[0].text, /I don't know 'somebody show me around'/)
   assert.equal(getIntentModelLoadState(), 'idle')
 })
+
+test('what is in the room PIP knows without its model: the gist and three steps, or the one step asked for', async () => {
+  const { PipTutorEngine } = await loadTutor({ failModelLoad: true })
+  const tutor = new PipTutorEngine()
+  const who = tutor.ask('casablanca. là ai?', 'vi')
+  assert.match(who.lines[0].text, /Mac Studio.*casablanca\./)
+  assert.equal(who.lines.length, 4)
+  assert.equal(who.suggestedCommand, 'join lab')
+  const cv = tutor.ask('how do I download the CV', 'en')
+  assert.equal(cv.lines.length, 1)
+  assert.match(cv.lines[0].text, /SD card/)
+})

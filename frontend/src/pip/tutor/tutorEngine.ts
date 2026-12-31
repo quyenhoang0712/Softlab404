@@ -172,6 +172,9 @@ function smallTalkOccasion(topic: string, feelings: Feelings): VoiceOccasion | n
   }
 }
 
+/** As much as reads at a glance in a bubble; PIP in the thing's own popup has the rest. */
+const HOW_TO_STEPS = 3
+
 /** How something in 01 / lab is used, when that is the question; null when it is not. */
 function answerHowTo(query: string, lang: Lang): TutorResponse | null {
   const hit = findHowTo(query)
@@ -182,7 +185,7 @@ function answerHowTo(query: string, lang: Lang): TutorResponse | null {
   return {
     lines: step
       ? [{ text: step[at], tone: 'sand' }]
-      : [{ text: know.what[at], tone: 'sand' }, ...know.steps.map(say => ({ text: `• ${say[at]}` }))],
+      : [{ text: know.what[at], tone: 'sand' }, ...know.steps.slice(0, HOW_TO_STEPS).map(say => ({ text: `• ${say[at]}` }))],
     spoken: (step ?? know.what)[at],
     // For whoever asks from the Terminal: that is where it is. PIP's app, in the room, leaves it out.
     suggestedCommand: 'join lab',
