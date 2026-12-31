@@ -3,6 +3,9 @@ import * as T from 'three'
 import { INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../../lab/interactions'
 import type { Lang } from '../../../shared/i18n'
 import { createAiLibrary, type AiLibrary } from '../props/aiLibrary'
+import { boardArea, createTypingBoard, type TypingBoard } from '../props/typingBoard'
+import { getBoard, watchBoard } from '../../lab/typing/board'
+import { deskPadTop, deskToWorld, deskYaw, keyboardPosition } from '../workstationLayout'
 import { createMacStudioRig, type MacStudioRig } from '../props/macStudioRig'
 import { reportMacStudio } from '../../../pip/host/macStudio'
 import { getMacStudio, pointAtMac, pressMacPower, pushMacPiece, releaseMacPower, resetMacStudio, seeMacSide, watchMacStudioState, type MacPlug } from '../../lab/macStudio'
@@ -107,6 +110,7 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   const askedRef = useRef(0)
   /** The plug in the visitor's hand, and how far in it is. */
   const pullRef = useRef<{ piece: MacPlug; in: number } | null>(null)
+  const boardRef = useRef<TypingBoard | null>(null)
   const roomDrawnRef = useRef(-Infinity)
   const lightsRef = useRef<T.Light[]>([])
   const ray = useMemo(() => new T.Raycaster(), [])
@@ -127,7 +131,18 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       shelfAskRef.current = null
       pointedRef.current = null
     }
-    const held = takeOut(room, id, library?.group)
+    // The keyboard on the desk makes way for one with a cap to every key.
+    const board = id === 'keyboard' ? createTypingBoard() : null
+    const onDesk: T.Object3D[] = []
+    if (board) {
+      board.group.position.set(...deskToWorld([keyboardPosition[0], deskPadTop, keyboardPosition[2]]))
+      board.group.rotation.y = deskYaw
+      room.traverse(o => { if (o.userData.interactiveId === id && o.visible) onDesk.push(o) })
+      onDesk.forEach(o => { o.visible = false })
+      room.add(board.group)
+      boardRef.current = board
+    }
+    const held = takeOut(room, id, (library ?? board)?.group)
     if (!held) return
     heldRef.current = held
     if (id === 'compute_node') {
@@ -167,6 +182,9 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       macRef.current = roundRef.current = pullRef.current = null
       library?.dispose()
       libraryRef.current = null
+      board?.dispose()
+      boardRef.current = null
+      onDesk.forEach(o => { o.visible = true })
       if (pointedRef.current) shelfRef.current.onNear(null)
       canvas.classList.remove('is-on-book')
       lights.forEach(light => light.layers.disable(HELD_LAYER))
@@ -176,6 +194,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       invalidate()
     }
   }, [holding, id, room, scene, gl, screenRef, keyLightRef, invalidate])
+
+  useEffect(() => {
+    if (!holding || id !== 'keyboard') return
+    return watchBoard(invalidate)
+  }, [holding, id, invalidate])
 
   useEffect(() => {
     if (!holding || id !== 'compute_node') return
@@ -459,6 +482,16 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       // Out of the room's shelf it grows, and into it it shrinks away.
       library.grow(smooth(Math.min(1, out / 0.35)))
       if (library.step(still ? 1 : dt, { near: goingBack ? null : pointedRef.current ?? near, out: taken, gone: open })) invalidate()
+    }
+    const board = boardRef.current
+    if (board) {
+      const state = getBoard()
+      if (state.spot) {
+        const { left, top } = canvas.getBoundingClientRect()
+        area = { ...state.spot, left: state.spot.left - left, top: state.spot.top - top }
+      }
+      area = boardArea(area, turnRef.current.tip)
+      if (board.step(still ? 1 : dt, state)) invalidate()
     }
     held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn, held.tips), eased)
     if (mac) {

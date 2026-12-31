@@ -30,6 +30,7 @@ import { strumGuitar } from './strum'
 import { pipTone } from '../../pip/ui/CornerPip'
 import { playPipEmotionSound } from '../../pip/ui/pipVoice'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
+import { TypingView } from './typing/TypingView'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
@@ -154,8 +155,8 @@ interface VisionRoomShellProps {
   onExitToTerminal: () => void
 }
 
-/** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books. */
-const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'compute_node', 'speakers', 'turntable'])
+/** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books, the keyboard by its lessons. */
+const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'compute_node', 'keyboard', 'speakers', 'turntable'])
 
 function VisionRoomShell({
   visible,
@@ -500,13 +501,14 @@ function VisionRoomShell({
     const onKey = () => { lastKeyAtRef.current = Date.now(); lastUserActionAtRef.current = Date.now() }
     const onScroll = () => { lastScrollAtRef.current = Date.now(); lastUserActionAtRef.current = Date.now() }
     const onPointer = () => { lastUserActionAtRef.current = Date.now() }
-    window.addEventListener('keydown', onKey, { passive: true })
+    // Before a typing lesson, which keeps its keys from the rest of the room.
+    window.addEventListener('keydown', onKey, { passive: true, capture: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.addEventListener('pointerdown', onPointer, { passive: true })
     window.addEventListener('pointermove', onPointer, { passive: true })
     window.addEventListener('wheel', onPointer, { passive: true, capture: true })
     return () => {
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('pointermove', onPointer)
@@ -1511,6 +1513,8 @@ function VisionRoomShell({
         </div>
         {viewedObject === 'bookshelf' ? (
           <BookshelfView bottom={hudInsets.bottom} in3d={!failed} near={nearBook} taken={takenBook} onNear={setNearBook} onTake={setTakenBook} onAside={setShelfAside} onClose={unfocusMonitor} onCover={setCovered} />
+        ) : viewedObject === 'keyboard' ? (
+          <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
         ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}

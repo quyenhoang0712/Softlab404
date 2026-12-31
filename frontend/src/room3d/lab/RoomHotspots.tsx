@@ -15,6 +15,7 @@ import {
   Gauge,
   FileText,
   Guitar,
+  Keyboard,
   Lamp,
   Laptop,
   Lock,
@@ -62,6 +63,8 @@ function HotspotIcon({ name, size = 13 }: { name: InteractiveIconName; size?: nu
       return <Disc3 {...props} />
     case 'guitar':
       return <Guitar {...props} />
+    case 'keyboard':
+      return <Keyboard {...props} />
     case 'robot':
       return <Bot {...props} />
     case 'circuit':

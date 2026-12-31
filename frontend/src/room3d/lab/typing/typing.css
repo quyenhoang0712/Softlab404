@@ -1,0 +1,327 @@
+/* A typing lesson. Its keyboard is drawn in 3D (scene/props/typingBoard.ts), in the room .typing-spot leaves it. */
+.typing {
+  --popup-screen: #3a3128;
+  --popup-tile: #1c1915;
+  --popup-line: #3d372e;
+  --popup-lit: #d6c6a8;
+  position: absolute;
+  z-index: 29;
+  top: calc(var(--hud-top, 60px) + 12px);
+  right: max(18px, env(safe-area-inset-right, 0px));
+  left: max(18px, env(safe-area-inset-left, 0px));
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) 204px;
+  gap: 18px;
+  color: var(--text-primary);
+  font: 400 var(--text-sm)/1.45 var(--font-sans);
+  outline: none;
+}
+
+.typing-card {
+  box-sizing: border-box;
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+}
+
+.typing h3 {
+  margin: 0;
+  color: var(--text-secondary);
+  font: 500 var(--text-xs)/1.3 var(--font-sans);
+}
+
+.typing kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 1px 6px;
+  border: 1px solid var(--popup-line);
+  border-radius: 5px;
+  background: var(--popup-screen);
+  color: var(--popup-lit);
+  font: 600 0.92em/1.5 var(--font-mono);
+  text-align: center;
+}
+
+/* On the left the switches; under them stands PIP. */
+.typing-switches {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 96px;
+  padding: 12px 6px 6px;
+}
+
+.typing-switches h3 {
+  padding: 0 8px 8px;
+}
+
+.typing-switches ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--popup-line) transparent;
+  list-style: none;
+}
+
+.typing-switches li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 500 var(--text-sm)/1.25 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.typing-switches li button:hover {
+  background: var(--popup-screen);
+}
+
+.typing-switches li button[aria-pressed='true'] {
+  border-color: var(--popup-lit);
+  background: var(--popup-screen);
+}
+
+.typing-switches svg {
+  flex: none;
+}
+
+.typing-switches small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.typing-stem {
+  transition: transform 70ms ease-out;
+}
+
+.typing-switches svg.is-down .typing-stem {
+  transform: translateY(4px);
+}
+
+.typing-switches > p {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--popup-lit);
+  font-size: var(--text-xs);
+}
+
+/* In the middle the text, the keyboard and the finger for the next key. */
+.typing-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.typing-lesson {
+  width: 100%;
+  max-width: 960px;
+  padding: 12px 16px 14px;
+}
+
+.typing-lesson header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.typing-pick {
+  display: flex;
+  gap: 4px;
+}
+
+.typing-lesson select {
+  flex: 1;
+  min-width: 140px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--popup-line);
+  border-radius: 7px;
+  background: var(--popup-screen);
+  color: var(--text-primary);
+  font: 500 var(--text-xs) var(--font-sans);
+}
+
+.typing-text,
+.typing-done {
+  box-sizing: border-box;
+  /* As high as three lines, whichever is being typed. */
+  height: 5.7em;
+  margin-top: 12px;
+  /* 48 characters go in one line. */
+  font: 500 min(26px, 3cqw)/1.5 var(--font-mono);
+}
+
+.typing-text p:not(.sr-only) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.72em;
+  line-height: 2.4;
+  white-space: pre;
+  opacity: 0.75;
+}
+
+.typing-text p.is-now {
+  color: var(--text-primary);
+  font-size: 1em;
+  line-height: 2.2;
+  opacity: 1;
+}
+
+.typing-text span {
+  border-bottom: 2px solid transparent;
+}
+
+.typing-text .is-done {
+  color: #8fbf87;
+}
+
+.typing-text .is-missed {
+  color: #e59a7c;
+}
+
+.typing-text .is-part {
+  color: #f0c274;
+}
+
+.typing-text .is-here {
+  border-color: #f0a63c;
+  background: rgb(240 166 60 / 0.2);
+}
+
+.typing-text .is-wrong {
+  border-color: #e0694f;
+  background: rgb(210 85 60 / 0.4);
+}
+
+.typing-done {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.typing-done p {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+
+.typing-spot {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.typing-hint {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 16px;
+}
+
+.typing-hint p {
+  margin: 0;
+}
+
+.typing-hint svg {
+  flex: none;
+  fill: var(--popup-screen);
+}
+
+.typing-hint .is-on {
+  fill: #f0a63c;
+}
+
+.typing-hint .is-shift {
+  fill: #f3c678;
+}
+
+.typing-ime {
+  max-width: 76ch;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgb(28 25 21 / 0.86);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.typing-ime.is-on {
+  outline: 1px solid #f0a63c;
+}
+
+/* On the right how it goes, under the button that closes. */
+.typing-score {
+  align-self: start;
+  margin-top: 54px;
+  padding: 14px 16px 16px;
+}
+
+.typing-score dl {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.typing-score dt {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.typing-score dd {
+  margin: 0;
+  font: 600 1.7rem/1.15 var(--font-mono);
+}
+
+.typing-score ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.typing-score > p {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 1099px) {
+  .typing {
+    grid-template-columns: 164px minmax(0, 1fr) 132px;
+    gap: 10px;
+  }
+}
+
+@media (max-height: 699px) {
+  .typing-middle {
+    gap: 8px;
+  }
+
+  .typing-text,
+  .typing-done {
+    margin-top: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-stem {
+    transition: none;
+  }
+}

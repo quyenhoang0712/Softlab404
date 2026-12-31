@@ -108,7 +108,7 @@ function run(motion, from, seconds, env = { live: true }, each) {
 
 // ------------------------------------------------------------------ registry and scene
 
-test('four new room objects: registered in both languages, 29 in all, none opening a panel of its own', () => {
+test('four new room objects: registered in both languages, 30 in all, none opening a panel of its own', () => {
   const names = Object.fromEntries(NEW_IDS.map(id => [id, INTERACTIVE_REGISTRY[id].name]))
   assert.deepEqual(names, {
     'window-blind': { en: 'Window Blind', vi: 'Rèm cửa sổ' },
@@ -121,7 +121,7 @@ test('four new room objects: registered in both languages, 29 in all, none openi
     assert.equal(meta.id, id)
     for (const field of ['description', 'tooltip']) assert.ok(meta[field].en && meta[field].vi, `${id}: ${field}`)
   }
-  assert.equal(Object.keys(INTERACTIVE_REGISTRY).length, 29)
+  assert.equal(Object.keys(INTERACTIVE_REGISTRY).length, 30)
   // The blind's panel is the lighting one; the plant, drawer and chair just move.
   assert.equal(INTERACTIVE_REGISTRY['window-blind'].workspace, 'lighting_panel')
   for (const id of ['snake-plant', 'desk-drawer', 'office-chair']) assert.equal(INTERACTIVE_REGISTRY[id].workspace, 'room_action')

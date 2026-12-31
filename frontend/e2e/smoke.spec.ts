@@ -501,6 +501,84 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   expect(problems.failed).toEqual([])
 })
 
+test('a typing lesson: the keyboard comes out of the room, its keys follow the visitor’s, and no shortcut of the room hears them', async ({ page }) => {
+  const problems = await watch(page)
+  const sounds = new Set<string>()
+  page.on('response', response => {
+    const [, id] = /\/sounds\/switches\/(\w+)\/.*\.mp3$/.exec(new URL(response.url()).pathname) ?? []
+    if (id && response.ok()) sounds.add(id)
+  })
+  await joinLab(page)
+  await press(page, 'Keyboard')
+  const lesson = page.getByRole('region', { name: 'Learn to type with ten fingers', exact: true })
+  await expect(lesson).toBeVisible()
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Only the switch in use is fetched.
+  await expect.poll(() => [...sounds]).toEqual(['alpaca'])
+
+  // The first lesson starts with f, which the left index finger presses.
+  await lesson.getByRole('button', { name: 'English', exact: true }).click()
+  const hint = lesson.locator('.typing-hint p')
+  await expect(hint).toHaveText('Key F: left index finger')
+  // A key held down is down on the drawn keyboard too, and comes up with it. Shift types nothing: nothing else changes there.
+  const spot = (await lesson.locator('.typing-spot').boundingBox())!
+  const clip = { x: spot.x + 0.11 * spot.width, y: spot.y + spot.height / 2 + 0.01 * spot.width, width: 40, height: 24 }
+  await page.waitForTimeout(800)
+  const up = await page.screenshot({ clip })
+  const isUp = async () => (await page.screenshot({ clip })).equals(up)
+  await page.keyboard.down('ShiftLeft')
+  await expect.poll(isUp).toBe(false)
+  await page.keyboard.up('ShiftLeft')
+  await expect.poll(isUp).toBe(true)
+
+  await page.keyboard.press('KeyQ')
+  await expect(lesson.locator('.typing-text .is-wrong')).toHaveText('f')
+  await expect(lesson.getByRole('region', { name: 'Results' })).toContainText('F 1 time')
+  for (const key of ['KeyF', 'KeyF', 'KeyF', 'Space', 'KeyJ']) await page.keyboard.press(key)
+  await expect(lesson.locator('.typing-text .is-missed')).toHaveText('f')
+  await expect(lesson.locator('.typing-text .is-done')).toHaveCount(4)
+  await expect(lesson.getByRole('region', { name: 'Results' })).toContainText('83%')
+
+  // None of the keys gets out; the browser's own shortcuts do, and so does Escape.
+  await page.evaluate(() => {
+    const heard: string[] = []
+    Object.assign(window, { heard })
+    window.addEventListener('keydown', event => heard.push(event.key))
+  })
+  for (const key of ['1', 'ArrowLeft', '/', 'Space', 'Backspace']) await page.keyboard.press(key)
+  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([])
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+
+  // Another switch goes in and is fetched; the next key is typed, not pressed on its button.
+  await lesson.getByRole('button', { name: /^Cherry MX Blue/ }).click()
+  await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => [...sounds]).toEqual(['alpaca', 'mxblue'])
+  await page.keyboard.press('KeyJ')
+  await expect(lesson.locator('.typing-text .is-missed')).toHaveText(['f', 'j'])
+
+  // Vietnamese: the accents are keys of their own, and Unikey is to be off.
+  await lesson.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
+  await lesson.getByRole('button', { name: 'VNI', exact: true }).click()
+  await expect(lesson.getByText(/Turn off Unikey/)).toBeVisible()
+  await lesson.getByLabel('Lesson').selectOption('vi-sentences-1')
+  await expect(hint).toHaveText('Key D: left middle finger, with Shift held by the right little finger')
+  await page.keyboard.press('Shift+KeyD')
+  await expect(hint).toHaveText('Key 9 (the bar of đ): right ring finger')
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  await expect(lesson).toHaveCount(0)
+  // What was chosen is still there the next time.
+  await press(page, 'Keyboard')
+  await expect(lesson.getByRole('button', { name: 'VNI', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lesson.getByLabel('Lesson')).toHaveValue('vi-sentences-1')
+  await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  expect(problems).toEqual({ console: [], failed: [] })
+})
+
 test('the guitar, the speakers, the clock, the lamps, the notebook and the bookshelf', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)

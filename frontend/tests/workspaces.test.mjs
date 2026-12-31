@@ -17,12 +17,12 @@ const { PipLongTermMemory } = await import(
 test('interactive registry contains the active studio’s bilingual objects with valid workspaces', () => {
   const activeIds = INTERACTIVE_LIST.map(item => item.id).sort()
   assert.deepEqual(activeIds, [
-    'bench-lamp', 'bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'desk-drawer', 'electric-guitar', 'hidden_archive', 'lab-door',
+    'bench-lamp', 'bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'desk-drawer', 'electric-guitar', 'hidden_archive', 'keyboard', 'lab-door',
     'lighting_bar', 'lighting_lamp', 'macbook', 'main_computer', 'multimeter', 'notebook', 'office-chair', 'oscilloscope',
     'pcb-bench', 'pegboard', 'pip-dock', 'porsche-911', 'robot-arm', 'snake-plant', 'soldering-station', 'speakers',
     'turntable', 'whiteboard', 'window-blind',
   ])
-  assert.equal(activeIds.length, 29)
+  assert.equal(activeIds.length, 30)
   for (const item of INTERACTIVE_LIST) {
     assert.equal(INTERACTIVE_REGISTRY[item.id], item)
     assert.ok(item.name.en.length > 0 && item.name.vi.length > 0)

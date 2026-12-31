@@ -392,6 +392,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       at: deskToWorld([keyboardPosition[0], deskPadTop, keyboardPosition[2]]),
       yaw: deskYaw,
       fallback: [scene.group('keyboard')],
+      interactiveId: 'keyboard',
     },
     {
       id: 'mouse',
