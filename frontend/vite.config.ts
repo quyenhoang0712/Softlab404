@@ -1,12 +1,18 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/** three.js, its React bindings and what only they use: apart from each other these would import in a circle. */
+const THREE_AND_ITS_NEEDS =
+  /node_modules\/(three|three-stdlib|@react-three|zustand|use-sync-external-store|suspend-react|its-fine|react-use-measure|@babel\/runtime|fflate|@monogrid)\//
+
 export default defineConfig(({ mode }) => ({
   base: '/',
   plugins: [react()],
   build: {
     rollupOptions: {
       output: {
+        // What a named chunk needs stays out of it unless named too: the first page would otherwise load the books with it.
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.includes('/src/pip/tutor/intentModel.json')) return 'pip-intent-model'
           if (
@@ -22,9 +28,7 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
             return 'vendor-react'
           }
-          if (id.includes('node_modules/three/') || id.includes('node_modules/@react-three/')) {
-            return 'vendor-three'
-          }
+          if (THREE_AND_ITS_NEEDS.test(id)) return 'vendor-three'
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons'
         },
       },

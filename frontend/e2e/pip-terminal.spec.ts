@@ -44,6 +44,8 @@ test('mute, hide, sleep and auto off are still set after a reload', async ({ pag
 test("PIP's question model is fetched when PIP is touched, a pip command is typed, or a sentence is entered, not for commands or slips", async ({ page }) => {
   let fetched = 0
   page.on('request', r => { if (/intent-?model/i.test(r.url())) fetched += 1 })
+  let books = 0
+  page.on('request', r => { if (/books-library/.test(r.url())) books += 1 })
   await watch(page)
   await openTerminal(page)
   await run(page, 'hlep')
@@ -52,6 +54,8 @@ test("PIP's question model is fetched when PIP is touched, a pip command is type
   // Longer than the browser ever waited for an idle moment before fetching it.
   await page.waitForTimeout(6000)
   expect(fetched).toBe(0)
+  // Nor the books, which are larger than the page itself.
+  expect(books).toBe(0)
   await page.getByLabel('Terminal command input').fill('pip a')
   await expect.poll(() => fetched).toBe(1)
 
