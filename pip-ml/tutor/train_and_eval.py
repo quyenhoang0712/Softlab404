@@ -443,24 +443,16 @@ def export_linear_model(
 def predict_with_exported(payload: dict, text: str) -> dict:
     """Reference Python implementation of exact browser inference over exported JSON."""
     s = preprocess_text(text)
-    if payload.get("format") == 2:
-        wv_terms = payload["wordVectorizer"]["terms"].split("\n")
-        w_vocab = {t: i for i, t in enumerate(wv_terms)}
-        w_idf_raw = struct.unpack(f"<{len(wv_terms)}H", base64.b64decode(payload["wordVectorizer"]["idf"]))
-        w_idf = [x / payload["wordVectorizer"]["idfScale"] for x in w_idf_raw]
-        cv_terms = payload["charVectorizer"]["terms"].split("\n")
-        c_vocab = {t: i for i, t in enumerate(cv_terms)}
-        c_idf_raw = struct.unpack(f"<{len(cv_terms)}H", base64.b64decode(payload["charVectorizer"]["idf"]))
-        c_idf = [x / payload["charVectorizer"]["idfScale"] for x in c_idf_raw]
-        intent_weights = decode_csc_weights(payload["weights"], len(w_idf) + len(c_idf), len(payload["labels"]), payload["weightScale"])
-        cmd_weights = decode_csr_weights(payload["commands"]["weights"], len(payload["commands"]["labels"]), payload["commands"]["weightScale"])
-    else:
-        w_vocab = payload["wordVectorizer"]["vocab"]
-        w_idf = payload["wordVectorizer"]["idf"]
-        c_vocab = payload["charVectorizer"]["vocab"]
-        c_idf = payload["charVectorizer"]["idf"]
-        intent_weights = payload["weights"]
-        cmd_weights = payload["commands"]["weights"]
+    wv_terms = payload["wordVectorizer"]["terms"].split("\n")
+    w_vocab = {t: i for i, t in enumerate(wv_terms)}
+    w_idf_raw = struct.unpack(f"<{len(wv_terms)}H", base64.b64decode(payload["wordVectorizer"]["idf"]))
+    w_idf = [x / payload["wordVectorizer"]["idfScale"] for x in w_idf_raw]
+    cv_terms = payload["charVectorizer"]["terms"].split("\n")
+    c_vocab = {t: i for i, t in enumerate(cv_terms)}
+    c_idf_raw = struct.unpack(f"<{len(cv_terms)}H", base64.b64decode(payload["charVectorizer"]["idf"]))
+    c_idf = [x / payload["charVectorizer"]["idfScale"] for x in c_idf_raw]
+    intent_weights = decode_csc_weights(payload["weights"], len(w_idf) + len(c_idf), len(payload["labels"]), payload["weightScale"])
+    cmd_weights = decode_csr_weights(payload["commands"]["weights"], len(payload["commands"]["labels"]), payload["commands"]["weightScale"])
     w_dim = len(w_idf)
 
     # Word n-grams

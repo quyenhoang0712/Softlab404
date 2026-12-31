@@ -44,9 +44,9 @@ File trong `public/models/` đã được nén bằng [glTF Transform](https://g
 
 | File | File gốc | Sau khi nén |
 | --- | --- | --- |
-| `keyboard.glb` | 10,35 MB | 0,17 MB |
-| `computermouse.glb` | 6,90 MB | 0,42 MB |
-| `electricguitar.glb` | 34,74 MB | 0,95 MB |
+| `keyboard.glb` | 10,35 MB | 0,13 MB |
+| `computermouse.glb` | 6,90 MB | 0,26 MB |
+| `electricguitar.glb` | 34,74 MB | 0,67 MB |
 
 ```sh
 npx @gltf-transform/cli optimize goc.glb ra.glb --compress meshopt --texture-compress webp --texture-size 1024 \
@@ -56,3 +56,7 @@ npx @gltf-transform/cli optimize goc.glb ra.glb --compress meshopt --texture-com
 Bốn model quá dày so với cỡ của chúng trong phòng được giảm lưới thêm bằng `scripts/simplify-model.mjs` (cách dùng ghi ở đầu file): MacBook 143k → 17k tam giác, Mac Studio 136k → 23k, chuột 66k → 36k, đàn 65k → 38k.
 
 Riêng cây đàn: texture của ốc, phím, núm được hạ trước xuống 256–512 px; thân và cần giữ 1024 px.
+
+Bước cuối, `node scripts/optimize-models.mjs`, bỏ những gì phòng không dùng tới: texture bị tô màu khác đè lên, texture lớn hơn cỡ cần. Cả 15 file còn khoảng 3,4 MB. Cây lưỡi hổ được giữ nguyên bản vì giấy phép không cho sửa.
+
+Khi build, mỗi model nằm trong một thư mục đặt tên theo nội dung của nó. Trình duyệt nhờ vậy giữ model cả năm mà vẫn nhận ngay bản mới khi file đổi.

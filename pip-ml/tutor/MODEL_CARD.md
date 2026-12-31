@@ -6,7 +6,7 @@
 - **Selected Architecture**: `LogisticRegression(C=4.0, class_weight="balanced", random_state=42)` over TF-IDF word 1–2 grams and char_wb 3–5 grams. Of all n-grams, the 12,000 the classifier leans on most are kept.
 - **Command model**: a second logistic regression over the same features picks which of 40 commands (or small-talk topics, `say:…`) answers the question, among those its intent allows. Questions that name their command (explanation, syntax, typo) are answered from the text instead.
 - **Runtime**: 100% on-device client-side browser inference (`frontend/src/pip/tutor/intentClassifier.ts`), no external LLM APIs.
-- **Exported Bundle Size**: `989.89 KB` JSON (about 344 kB gzipped; v1.0 was 224 kB), fetched only when a visitor touches PIP or types a `pip` command.
+- **Exported Bundle Size**: about 290 kB of JSON, 136 kB as sent (brotli). Weights and idf are packed as whole numbers in base64 (`train_and_eval.py` writes them, `intentClassifier.ts` reads them); against the unpacked model no answer changed on the training and test sentences, fetched only when a visitor touches PIP or types a `pip` command.
 - **Selection Criterion**: **Validation Macro-F1** (`0.8337`), answers below the confidence threshold counted as "unknown", as the browser does. The chosen model is then refitted on train + validation.
 - **Dependencies**: `scikit-learn==1.7.2`, `numpy==2.3.5`, `scipy==1.16.3`, `random_seed=42`.
 

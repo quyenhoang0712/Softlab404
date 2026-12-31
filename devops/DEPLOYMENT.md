@@ -18,6 +18,7 @@ Configured in `vercel.json`:
 - **Build Command**: `cd frontend && npm run build`
 - **Output Directory**: `frontend/dist`
 - **SPA Routing**: Rewrites exclude `/api/*`, `/assets/*`, `/hand-vision/*`, and `/favicon.svg` so `/admin/*` and `/privacy` load the SPA cleanly while `/api/*` reaches Node Serverless Functions.
+- **Caching**: a build puts each 3D model and the hand-tracking files under a folder named after their content (`/models/<hash>/…`, `/hand-vision/<hash>/…`), so browsers keep them for a year and still get a changed file at once.
 - **Security Headers**: `/admin/:path*` includes `X-Robots-Tag: noindex, nofollow`, `Content-Security-Policy: frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'`, and `Referrer-Policy: no-referrer`.
 
 ---

@@ -27,13 +27,6 @@ interface CompactVectorizer {
   idf: string
 }
 
-interface LegacyVectorizer {
-  ngramRange: [number, number]
-  sublinearTf: boolean
-  vocab: Record<string, number>
-  idf: number[]
-}
-
 interface ModelMetadata {
   randomSeed: number
   datasetVersion: string
@@ -71,29 +64,6 @@ interface CompactIntentModel {
   metadata: ModelMetadata
 }
 
-interface LegacyIntentModel {
-  format?: 1
-  modelVersion: string
-  selectedModel: string
-  scoreMode: string
-  confidenceThreshold: number
-  labels: TutorIntentId[]
-  wordVectorizer: LegacyVectorizer
-  charVectorizer: LegacyVectorizer
-  bias: number[]
-  weights: SparseRow[]
-  /** Which command answers a question, among those its intent allows (indexes into `labels`). */
-  commands: {
-    labels: string[]
-    byIntent: Partial<Record<TutorIntentId, number[]>>
-    bias: number[]
-    weights: SparseRow[]
-  }
-  metadata: ModelMetadata
-}
-
-type ExportedIntentModel = CompactIntentModel | LegacyIntentModel
-
 /** Unpacked runtime representation: Maps and typed arrays built once on load. */
 interface UnpackedIntentModel {
   modelVersion: string
@@ -105,9 +75,8 @@ interface UnpackedIntentModel {
   cVocab: Map<string, number>
   cIdf: Float32Array
   bias: number[]
-  /** Column-major intent weights (format 2): scores only the active features in the input. */
-  intentCols: { colOff: Uint32Array; colCls: Uint8Array; colVal: Float32Array } | null
-  intentRows: SparseRow[] | null
+  /** Column-major intent weights: scores only the active features in the input. */
+  intentCols: { colOff: Uint32Array; colCls: Uint8Array; colVal: Float32Array }
   commands: {
     labels: string[]
     byIntent: Partial<Record<TutorIntentId, number[]>>
@@ -180,24 +149,7 @@ function unpackVectorizer(vec: CompactVectorizer): { vocab: Map<string, number>;
   return { vocab, idf }
 }
 
-function unpackModel(raw: ExportedIntentModel): UnpackedIntentModel {
-  if (raw.format !== 2) {
-    return {
-      modelVersion: raw.modelVersion,
-      selectedModel: raw.selectedModel,
-      confidenceThreshold: raw.confidenceThreshold,
-      labels: raw.labels,
-      wVocab: new Map(Object.entries(raw.wordVectorizer.vocab)),
-      wIdf: Float32Array.from(raw.wordVectorizer.idf),
-      cVocab: new Map(Object.entries(raw.charVectorizer.vocab)),
-      cIdf: Float32Array.from(raw.charVectorizer.idf),
-      bias: raw.bias,
-      intentCols: null,
-      intentRows: raw.weights,
-      commands: raw.commands,
-      metadata: raw.metadata,
-    }
-  }
+function unpackModel(raw: CompactIntentModel): UnpackedIntentModel {
   const wv = unpackVectorizer(raw.wordVectorizer)
   const cv = unpackVectorizer(raw.charVectorizer)
   const nFeatures = wv.idf.length + cv.idf.length
@@ -255,7 +207,6 @@ function unpackModel(raw: ExportedIntentModel): UnpackedIntentModel {
     cIdf: cv.idf,
     bias: raw.bias,
     intentCols: { colOff, colCls, colVal },
-    intentRows: null,
     commands: {
       labels: raw.commands.labels,
       byIntent: raw.commands.byIntent,
@@ -291,7 +242,7 @@ export function loadIntentModel(): Promise<void> {
   if (!loading) {
     loading = import('./intentModel.json')
       .then(mod => {
-        MODEL = unpackModel((mod.default ?? mod) as unknown as ExportedIntentModel)
+        MODEL = unpackModel((mod.default ?? mod) as unknown as CompactIntentModel)
         lastLoadFailed = false
       })
       .catch(error => {
@@ -334,18 +285,6 @@ function softmax(logits: number[]): number[] {
   const exps = logits.map(v => Math.exp(v - maxVal))
   const sum = exps.reduce((a, b) => a + b, 0)
   return exps.map(e => e / (sum || 1))
-}
-
-/** Linear scores of every row for a sparse feature vector. */
-function scoreRows(bias: number[], rows: SparseRow[], features: Map<number, number>): number[] {
-  return rows.map((row, c) => {
-    let score = bias[c]
-    for (let k = 0; k < row.i.length; k++) {
-      const value = features.get(row.i[k])
-      if (value !== undefined) score += value * row.v[k]
-    }
-    return score
-  })
 }
 
 /**
@@ -426,17 +365,10 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
   }
 
   // 3. Linear dot product per class
-  let logits: number[]
-  if (model.intentCols) {
-    logits = model.bias.slice()
-    const { colOff, colCls, colVal } = model.intentCols
-    for (const [f, val] of combined.entries()) {
-      for (let k = colOff[f], end = colOff[f + 1]; k < end; k++) {
-        logits[colCls[k]] += val * colVal[k]
-      }
-    }
-  } else {
-    logits = scoreRows(model.bias, model.intentRows!, combined)
+  const logits = model.bias.slice()
+  const { colOff, colCls, colVal } = model.intentCols
+  for (const [f, val] of combined.entries()) {
+    for (let k = colOff[f], end = colOff[f + 1]; k < end; k++) logits[colCls[k]] += val * colVal[k]
   }
   const probs = softmax(logits)
   const ranked = probs
