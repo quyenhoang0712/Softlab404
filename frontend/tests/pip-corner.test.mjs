@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 
 const { outputFiles } = await build({
   stdin: {
-    contents: `export * from './src/pip/room/popupRemarks'; export * from './src/pip/room/corner'; export * from './src/pip/room/howToData'; export * from './src/pip/host/popups'; export { INTERACTIVE_LIST, OBJECT_PANELS, NO_POPUP, LOOK_AT, ZOOM_TO, isUnfinished } from './src/room3d/lab/interactions'`,
+    contents: `export * from './src/pip/room/popupRemarks'; export * from './src/pip/room/corner'; export * from './src/pip/room/howToData'; export * from './src/pip/host/popups'; export { LESSONS } from './src/typing/lessons'; export { INTERACTIVE_LIST, OBJECT_PANELS, NO_POPUP, LOOK_AT, ZOOM_TO, isUnfinished } from './src/room3d/lab/interactions'`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -33,6 +33,10 @@ test('PIP introduces what opens, every time, then has its tips and jokes for it 
     talk.open()
     assert.equal(talk.next(id, lang, 'warm'), what[at])
   }
+})
+
+test('PIP has the number of typing lessons right', () => {
+  assert.ok(mod.HOW_TO.keyboard.steps.some(([vi, en]) => vi.includes(`${mod.LESSONS.length} bài`) && en.includes(`${mod.LESSONS.length} lessons`)))
 })
 
 test('the order is not the same each time, and clicking on and on never gives the same words twice running', () => {

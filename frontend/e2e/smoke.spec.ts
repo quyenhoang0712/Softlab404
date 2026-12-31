@@ -578,7 +578,7 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   const lessons = lesson.getByRole('button', { name: /^Lesson: / })
   await lessons.click()
   const list = lesson.getByRole('listbox', { name: 'Lesson' })
-  await expect(list.getByRole('option')).toHaveCount(15)
+  await expect(list.getByRole('option')).toHaveCount(21)
   await expect(list.getByRole('option', { selected: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(list.locator('[data-lesson="en-home-2"]')).toBeFocused()
@@ -591,6 +591,9 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect(hint).toHaveText('Key K: right middle finger, with Shift held by the left little finger')
   await page.keyboard.press('Shift+KeyK')
   await expect(hint).toHaveText('Key E: left middle finger')
+  await lessons.click()
+  await list.getByRole('group', { name: 'Short essays' }).getByRole('option').first().click()
+  await expect(hint).toHaveText('Key R: left index finger, with Shift held by the right little finger')
 
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()

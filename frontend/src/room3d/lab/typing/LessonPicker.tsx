@@ -9,6 +9,7 @@ const GROUPS: readonly { id: LessonGroup; en: string; vi: string }[] = [
   { id: 'bottom', en: 'Bottom row', vi: 'Hàng dưới' },
   { id: 'words', en: 'Words', vi: 'Từ' },
   { id: 'sentences', en: 'Sentences', vi: 'Câu' },
+  { id: 'essays', en: 'Short essays', vi: 'Bài văn ngắn' },
 ]
 
 /** Moves the keyboard through the open list: what an arrow key does there. */
