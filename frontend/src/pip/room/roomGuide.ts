@@ -18,63 +18,63 @@ export interface RoomTourStop {
 export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'main_computer',
-    covers: ['main_computer'],
-    vi: 'Màn hình bự này còn trống, sắp có đồ chơi đó.',
-    en: 'The big display is still empty. Something’s coming!',
+    covers: ['main_computer', 'keyboard'],
+    vi: 'Màn hình chính đang làm; bấm bàn phím ngay dưới để luyện gõ 10 ngón nha.',
+    en: 'Main display is in progress; click the keyboard below to practise typing.',
   },
   {
     focus: 'macbook',
     covers: ['macbook'],
-    vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.',
-    en: 'The MacBook is my corner: my commands, and a chat with me.',
+    vi: 'MacBook là góc của tui: bấm vô để chat, hỏi bài hay đấu oẳn tù tì nha.',
+    en: 'MacBook is my corner: click to chat, ask questions, or play RPS with me.',
   },
   {
     focus: 'bookshelf',
     covers: ['bookshelf', 'porsche-911'],
-    vi: 'Kệ có AI20K, Python với Computer Vision. Con Porsche trên đó cũng bấm được.',
-    en: 'The shelf holds AI20K, Python and Computer Vision. The Porsche on it clicks too.',
+    vi: 'Bấm kệ mở sách AI20K, Python, CV; con Porsche trên đó lấy ra tháo rời được.',
+    en: 'Click the shelf to read AI20K, Python, CV; pull the Porsche to take it apart.',
   },
   {
     focus: 'compute_node',
     covers: ['compute_node'],
-    vi: 'Mac Studio nè: trước lấy CV, sau cắm dây liên hệ, giữ nút nguồn tắt phòng.',
-    en: 'The Mac Studio: CV in front, contact cables in back, hold power to sleep.',
+    vi: 'Mac Studio là profile của casablanca.: trước lấy CV, sau mở GitHub, LinkedIn.',
+    en: 'Mac Studio is casablanca.’s profile: CV in front, GitHub & LinkedIn in back.',
   },
   {
     focus: 'turntable',
     covers: ['turntable', 'speakers', 'electric-guitar'],
-    vi: 'Mâm đĩa than với cặp loa: bật nhạc ở đây. Còn cây guitar xịn kia là của tui!',
-    en: 'Turntable and speakers: music lives here. That fine guitar? Mine!',
+    vi: 'Bấm mâm đĩa thêm MP3 hay Spotify, loa chỉnh âm lượng, guitar bấm để gảy đàn.',
+    en: 'Turntable plays MP3s or Spotify, speakers set volume, guitar strums on click.',
   },
   {
     focus: 'lighting_lamp',
     covers: ['lighting_lamp', 'lighting_bar', 'bench-lamp', 'window-blind'],
-    vi: 'Đèn bàn, đèn thanh, đèn lab, rèm cửa: bấm là đổi ánh sáng.',
-    en: 'Lamps, light bar and blind: click to change the light.',
+    vi: 'Bấm các cây đèn để bật tắt, chỉnh độ sáng; bấm rèm cửa để kéo ba nấc nha.',
+    en: 'Click any lamp to switch or dim it; click the window blind for three stops.',
   },
   {
     focus: 'notebook',
     covers: ['notebook', 'coffee', 'clock'],
-    vi: 'Sổ tay để ghi việc cần làm. Đồng hồ với ly cà phê cũng bấm được.',
-    en: 'The notebook keeps your tasks. Clock and coffee click too.',
+    vi: 'Sổ tay ghi việc cần làm, đồng hồ đếm Pomodoro, ly cà phê bấm lấy ra xoay.',
+    en: 'Notebook keeps tasks, clock runs a Pomodoro timer, coffee pulls out to spin.',
   },
   {
     focus: 'robot-arm',
     covers: ['robot-arm', 'pcb-bench', 'soldering-station', 'multimeter', 'oscilloscope', 'whiteboard', 'pegboard', 'bench-notebook'],
-    vi: 'Khu bàn lab: tay máy, mạch, mỏ hàn, máy đo, bảng ghi chú. Ngó thử đi.',
-    en: 'The lab bench: robot arm, boards, iron, meters, notes. Have a look.',
+    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ghi sổ; mấy món mạch đang làm tiếp.',
+    en: 'Lab bench: take apart the arm, read the board, jot tasks; the rest is WIP.',
   },
   {
     focus: 'pip-dock',
     covers: ['pip-dock', 'snake-plant', 'desk-drawer', 'office-chair'],
-    vi: 'Dock sạc của tui nè. Cây, ngăn kéo, ghế xoay cũng táy máy được.',
-    en: 'My charging dock. The plant, drawer and chair move too.',
+    vi: 'Bấm dock sạc gọi tui, bấm cây để tưới, ngăn kéo mở ra, ghế bấm là xoay.',
+    en: 'Click my dock to call me, plant to water, drawer to open, chair to spin.',
   },
   {
     focus: 'lab-door',
     covers: ['lab-door'],
-    vi: 'Cửa này dẫn về Terminal. Hết rồi đó, quậy đi bạn!',
-    en: 'This door leads back to the Terminal. That’s the tour, go play!',
+    vi: 'Bấm cánh cửa này để rời phòng 3D về Terminal. Hết tour rồi, quậy đi bạn!',
+    en: 'Click this door to leave the lab for the Terminal. Tour’s over, go play!',
   },
 ]
 
@@ -101,7 +101,8 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
   { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
   { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
-  { id: 'compute_node', near: ['mac-studio'], vi: 'Mac Studio nè: bấm lấy ra coi, trước có thẻ CV, sau có dây liên hệ đó.', en: 'The Mac Studio: click to pull it out—CV card in front, cables in back.' },
+  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bàn phím bấm vô luyện gõ 10 ngón đó, có Telex, VNI và đổi tiếng switch luôn!', en: 'Click the keyboard for ten-finger typing: Telex, VNI, and switch sounds too!' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Mac Studio là profile của casablanca.: trước lấy CV, sau cắm dây liên hệ.', en: 'Mac Studio is casablanca.’s profile: CV card in front, contact cables in back.' },
   { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.', en: 'The MacBook is my corner: my commands, and a chat with me.' },
   { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
@@ -135,7 +136,6 @@ export interface Brag {
 
 /** New things on the desk that take no click: PIP shows them off, once a visit, from the stop right by them. */
 export const DESK_BRAGS: readonly (Brag & { near: readonly string[] })[] = [
-  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bàn phím mới trắng tinh nè! Tui gõ mười ngón, dù tui hổng có ngón.', en: 'New keyboard, snow white! I touch-type. No fingers needed.' },
   { id: 'mouse', near: ['cv-screen', 'mac-studio'], vi: 'Chuột gaming đó nha! Trong phòng này chỉ có tui bấm nhanh hơn nó.', en: 'That’s a gaming mouse! Only I click faster around here.' },
 ]
 

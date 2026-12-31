@@ -34,8 +34,8 @@ const {
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 const all = () => true
-/** What PIP does not show visitors round to: the archive is a secret, and it has no words about the typing lessons yet. */
-const LEFT_OUT = new Set(['hidden_archive', 'keyboard'])
+/** What PIP does not show visitors round to: the archive is a secret. */
+const LEFT_OUT = new Set(['hidden_archive'])
 
 test('the tour introduces every clickable object once, except what is left out', () => {
   const covered = ROOM_TOUR.flatMap(stop => stop.covers)
@@ -77,7 +77,8 @@ test('PIP introduces only what it is next to, each thing once', () => {
     introduced.add(intro.id)
   }
   assert.ok(introduced.has('bookshelf') && !introduced.has('main_computer'))
-  assert.equal(pickNearbyIntro('mac-studio', new Set(), id => id !== 'compute_node'), null)
+  assert.equal(pickNearbyIntro('mac-studio', new Set(), id => id !== 'compute_node')?.id, 'keyboard')
+  assert.equal(pickNearbyIntro('mac-studio', new Set(), id => id !== 'compute_node' && id !== 'keyboard'), null)
   saveIntroduced(introduced)
   assert.deepEqual([...loadIntroduced()].sort(), [...introduced].sort())
 })
@@ -116,15 +117,14 @@ test('a reload does not open with the same line', () => {
   assert.notEqual(first, second)
 })
 
-test('PIP shows off the keyboard and the mouse from beside them, each once, in lines that fit its bubble', () => {
+test('PIP shows off the mouse from beside it, once, in lines that fit its bubble', () => {
   const names = new Set(buddyStops.map(stop => stop.name))
   for (const brag of DESK_BRAGS) assert.ok(brag.near.every(name => names.has(name)), brag.id)
   for (const brag of [...DESK_BRAGS, ...GUITAR_BRAGS]) assert.ok(brag.vi.length <= 80 && brag.en.length <= 80, `${brag.id} is too long for a bubble`)
   assert.equal(pickDeskBrag(null, new Set()), null)
   assert.equal(pickDeskBrag('door', new Set()), null)
-  assert.equal(pickDeskBrag('cv-screen', new Set()).id, 'keyboard')
-  assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard'])).id, 'mouse')
-  assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard', 'mouse'])), null)
+  assert.equal(pickDeskBrag('cv-screen', new Set()).id, 'mouse')
+  assert.equal(pickDeskBrag('cv-screen', new Set(['mouse'])), null)
 })
 
 test('PIP has a word about everything still being made, that fits its bubble, and repeats none before all are said', () => {
