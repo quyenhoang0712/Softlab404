@@ -521,13 +521,18 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await lesson.getByRole('button', { name: 'English', exact: true }).click()
   const hint = lesson.locator('.typing-hint p')
   await expect(hint).toHaveText('Key F: left index finger')
-  const picture = async () => (await page.locator('.scene-viewport canvas').screenshot()).toString('base64')
-  await page.waitForTimeout(600)
-  const before = await picture()
-  await page.keyboard.down('KeyQ')
-  await page.waitForTimeout(400)
-  expect(await picture()).not.toBe(before)
-  await page.keyboard.up('KeyQ')
+  // A key held down is down on the drawn keyboard too, and comes up with it. Shift types nothing: nothing else changes there.
+  const spot = (await lesson.locator('.typing-spot').boundingBox())!
+  const clip = { x: spot.x + 0.11 * spot.width, y: spot.y + spot.height / 2 + 0.01 * spot.width, width: 40, height: 24 }
+  await page.waitForTimeout(800)
+  const up = await page.screenshot({ clip })
+  const isUp = async () => (await page.screenshot({ clip })).equals(up)
+  await page.keyboard.down('ShiftLeft')
+  await expect.poll(isUp).toBe(false)
+  await page.keyboard.up('ShiftLeft')
+  await expect.poll(isUp).toBe(true)
+
+  await page.keyboard.press('KeyQ')
   await expect(lesson.locator('.typing-text .is-wrong')).toHaveText('f')
   await expect(lesson.getByRole('region', { name: 'Results' })).toContainText('F 1 time')
   for (const key of ['KeyF', 'KeyF', 'KeyF', 'Space', 'KeyJ']) await page.keyboard.press(key)
@@ -550,7 +555,7 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => [...sounds]).toEqual(['alpaca', 'mxblue'])
   await page.keyboard.press('KeyJ')
-  await expect(lesson.locator('.typing-text .is-done')).toHaveCount(5)
+  await expect(lesson.locator('.typing-text .is-missed')).toHaveText(['f', 'j'])
 
   // Vietnamese: the accents are keys of their own, and Unikey is to be off.
   await lesson.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
@@ -571,7 +576,7 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
-  expect(problems).toEqual([])
+  expect(problems).toEqual({ console: [], failed: [] })
 })
 
 test('the guitar, the speakers, the clock, the lamps, the notebook and the bookshelf', async ({ page }) => {
