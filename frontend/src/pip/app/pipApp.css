@@ -39,18 +39,30 @@
   bottom: 84px;
   left: clamp(12px, 2vw, 40px);
   box-sizing: border-box;
-  width: 280px;
+  width: 300px;
   height: fit-content;
-  max-height: min(600px, calc(100% - 168px));
+  max-height: calc(100% - 168px);
   margin-block: auto;
-  padding: 14px 8px 16px;
+  padding: 12px 12px 0;
   border: 1px solid var(--popup-line);
   border-radius: 12px;
   background: var(--popup-tile);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 28px;
   scrollbar-width: thin;
   scrollbar-color: var(--popup-line) transparent;
+}
+
+/* What goes on below fades out instead of being cut through; with nothing below, it is the room under the last row. */
+.pip-commands::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 28px;
+  background: linear-gradient(transparent, var(--popup-tile) 75%);
+  pointer-events: none;
 }
 
 /* Over PIP, where there is no room beside it (see roomy.ts): clear of the panel below. */
@@ -61,8 +73,8 @@
   }
 }
 
-.pip-commands section + section {
-  margin-top: 16px;
+.pip-commands section {
+  margin-top: 14px;
 }
 
 .pip-commands h2 {
@@ -73,12 +85,14 @@
 }
 
 .pip-command {
-  display: grid;
-  gap: 1px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 5px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: none;
   color: var(--text-primary);
   font: var(--text-sm) / 1.35 var(--font-sans);
@@ -86,13 +100,102 @@
   cursor: pointer;
 }
 
-.pip-command code {
+.pip-command > span {
+  flex: 1;
+}
+
+.pip-command svg,
+.pip-books svg {
+  flex: none;
+  color: var(--popup-lit);
+}
+
+.pip-command .pip-command-go {
   color: var(--text-secondary);
-  font: 0.7rem var(--font-mono);
 }
 
 .pip-command:hover {
   background: var(--popup-screen);
+}
+
+/* The one to start with. */
+.pip-command.is-play {
+  min-height: 46px;
+  padding-inline: 12px 8px;
+  background: var(--popup-lit);
+  color: var(--popup-tile);
+  font-weight: 600;
+}
+
+.pip-command.is-play svg {
+  color: inherit;
+}
+
+.pip-command.is-play:hover {
+  filter: brightness(1.08);
+}
+
+.pip-books {
+  padding: 6px 8px;
+  font: var(--text-sm) / 1.35 var(--font-sans);
+}
+
+.pip-books > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pip-books .pip-moves {
+  padding: 8px 0 2px;
+}
+
+.pip-commands .popup-switch {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: var(--text-sm) / 1.35 var(--font-sans);
+}
+
+.pip-commands .popup-switch:hover {
+  background: var(--popup-screen);
+}
+
+.pip-fold {
+  border-top: 1px solid var(--popup-line);
+}
+
+section + .pip-fold {
+  margin-top: 12px;
+}
+
+.pip-fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--text-primary);
+  font: var(--text-sm) var(--font-sans);
+  list-style: none;
+  cursor: pointer;
+}
+
+.pip-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.pip-fold summary svg {
+  color: var(--text-secondary);
+  transition: transform var(--dur-fast);
+}
+
+.pip-fold[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.pip-fold[open] {
+  padding-bottom: 10px;
 }
 
 .pip-moves,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
+import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, Hand, HeartHandshake, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
 import { PIP_MOVE_CATALOG } from '../commands/handlers/companion'
 import { loadBookLibrary } from '../library/libraryLoader'
@@ -12,7 +12,10 @@ import { PipBattery } from '../ui/PipBattery'
 import { PipSpeechBox } from '../ui/PipSpeechBox'
 import { PipStage } from '../ui/PipStage'
 import { playPipEmotionSound } from '../ui/pipVoice'
-import { APP_COMMANDS, askPip, commandLabel, readMessage, STARTERS, type PipReply } from './pipChat'
+import {
+  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
+  type AppCommand, type PipReply,
+} from './pipChat'
 
 const MESSAGE_MAX = 300
 
@@ -155,31 +158,84 @@ export function PipApp() {
   )
 }
 
+const TALK_ICONS: Record<string, LucideIcon> = { feel: Smile, us: HeartHandshake, diary: NotebookPen }
+
+/**
+ * What PIP can be told to do, in plain words. The command itself shows on hover, and as the message once it is sent.
+ * What few look for is folded away at the end.
+ */
 function Commands({ presence, onRun }: { presence: PipPresence; onRun: (run: string) => void }) {
-  const { lang } = useVision()
+  const { lang, timer } = useVision()
   const vi = lang === 'vi'
+  const study = timer.endsAt === null ? STUDY_COMMANDS.start : STUDY_COMMANDS.stop
+  const row = (command: AppCommand, Icon?: LucideIcon) => (
+    <button key={command.run} type="button" className="pip-command" title={`pip ${command.run}`} onClick={() => onRun(command.run)}>
+      {Icon && <Icon size={17} aria-hidden="true" />}
+      <span>{command.label[lang]}</span>
+      <ChevronRight className="pip-command-go" size={15} aria-hidden="true" />
+    </button>
+  )
   return (
     <nav className="pip-commands" aria-label={vi ? 'Lệnh cho PIP' : 'Commands for PIP'}>
-      {APP_COMMANDS.map(({ title, commands }) => (
-        <section key={title.en}>
-          <h2>{title[lang]}</h2>
-          {commands.filter(({ when }) => !when || when(presence)).map(command => (
-            <button key={command.run} type="button" className="pip-command" onClick={() => onRun(command.run)}>
-              <span>{commandLabel(command, lang)}</span>
-              <code>pip {command.run}</code>
-            </button>
-          ))}
-        </section>
-      ))}
+      <button type="button" className="pip-command is-play" title={`pip ${PLAY_COMMAND.run}`} onClick={() => onRun(PLAY_COMMAND.run)}>
+        <Hand size={19} aria-hidden="true" />
+        <span>{PLAY_COMMAND.label[lang]}</span>
+        <ChevronRight className="pip-command-go" size={15} aria-hidden="true" />
+      </button>
       <section>
-        <h2>{vi ? 'Động tác' : 'Moves'}</h2>
+        <h2>{vi ? 'Học cùng PIP' : 'Study with PIP'}</h2>
+        <div className="pip-books" role="group" aria-label={vi ? 'Mở sách' : 'Open a book'}>
+          <span><BookOpen size={17} aria-hidden="true" />{vi ? 'Mở sách' : 'Open a book'}</span>
+          <div className="pip-moves">
+            {BOOK_COMMANDS.map(({ run, label }) => (
+              <button key={run} type="button" title={`pip ${run}`} onClick={() => onRun(run)}>{label[lang]}</button>
+            ))}
+          </div>
+        </div>
+        {row(study, study === STUDY_COMMANDS.start ? Timer : Square)}
+      </section>
+      <section>
+        <h2>{vi ? 'Hỏi thăm PIP' : 'Get to know PIP'}</h2>
+        {TALK_COMMANDS.map(command => row(command, TALK_ICONS[command.run]))}
+      </section>
+      <section>
+        <h2>{vi ? 'Cài đặt' : 'Settings'}</h2>
+        {APP_SWITCHES.map(({ label, on, turnOn, turnOff }) => {
+          const checked = on(presence)
+          const run = checked ? turnOff : turnOn
+          return (
+            <label key={turnOn} className="popup-switch" title={`pip ${run}`}>
+              <span>{label[lang]}</span>
+              <input type="checkbox" role="switch" checked={checked} onChange={() => onRun(run)} />
+            </label>
+          )
+        })}
+      </section>
+      <Fold title={vi ? 'Bảo PIP diễn trò' : 'Have PIP do a move'}>
         <div className="pip-moves">
           {PIP_MOVE_CATALOG.map(move => (
             <button key={move.id} type="button" title={`pip play ${move.id}`} onClick={() => onRun(`play ${move.id}`)}>{move[lang]}</button>
           ))}
         </div>
-      </section>
+      </Fold>
+      <Fold title={vi ? 'Xem bộ não của PIP' : 'Look into PIP’s brain'}>
+        {BRAIN_COMMANDS.map(command => row(command))}
+      </Fold>
     </nav>
+  )
+}
+
+/** One of the folded parts: opening it closes the other, and brings what it holds into sight. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details
+      className="pip-fold"
+      name="pip-commands"
+      onToggle={e => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' }) }}
+    >
+      <summary>{title}<ChevronDown size={15} aria-hidden="true" /></summary>
+      {children}
+    </details>
   )
 }
 

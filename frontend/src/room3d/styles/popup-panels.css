@@ -37,7 +37,7 @@
   background: var(--popup-screen);
 }
 
-.popup-lamp-switch {
+.popup-switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -45,7 +45,7 @@
   cursor: pointer;
 }
 
-.popup-lamp-switch input {
+.popup-switch input {
   appearance: none;
   position: relative;
   width: 40px;
@@ -57,7 +57,7 @@
   cursor: pointer;
 }
 
-.popup-lamp-switch input::before {
+.popup-switch input::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -69,12 +69,12 @@
   transition: transform var(--dur-fast);
 }
 
-.popup-lamp-switch input:checked {
+.popup-switch input:checked {
   border-color: var(--popup-lit);
   background: var(--popup-lit);
 }
 
-.popup-lamp-switch input:checked::before {
+.popup-switch input:checked::before {
   background: var(--popup-tile);
   transform: translateX(18px);
 }

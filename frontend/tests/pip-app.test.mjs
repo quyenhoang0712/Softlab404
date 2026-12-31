@@ -54,16 +54,19 @@ function fakePip() {
   }
 }
 
-test('every command in PIP’s app is a real one, worded in both languages, and switches show one side at a time', () => {
-  const all = app.APP_COMMANDS.flatMap(g => g.commands)
-  for (const c of all) {
-    assert.ok(app.resolvePipPath(c.run.split(' ')), c.run)
-    assert.ok(app.commandLabel(c, 'vi') && app.commandLabel(c, 'en'), c.run)
+test('every command in PIP’s app is a real one, worded in both languages', () => {
+  const all = [app.PLAY_COMMAND, ...app.BOOK_COMMANDS, ...Object.values(app.STUDY_COMMANDS), ...app.TALK_COMMANDS, ...app.BRAIN_COMMANDS]
+  for (const { run, label } of all) assert.ok(app.resolvePipPath(run.split(' ')) && label.vi && label.en, run)
+})
+
+test('each switch shows what PIP is set to, and its commands turn it both ways', () => {
+  const on = p => app.APP_SWITCHES.map(s => s.on(p))
+  assert.deepEqual(on(shown), [true, true, true, true])
+  assert.deepEqual(on({ visible: false, asleep: true, muted: true, autoMode: false }), [false, false, false, false])
+  for (const { turnOn, turnOff, label } of app.APP_SWITCHES) {
+    for (const run of [turnOn, turnOff]) assert.ok(app.resolvePipPath(run.split(' ')), run)
+    assert.ok(label.vi && label.en, turnOn)
   }
-  const visible = p => all.filter(c => c.when && c.when(p)).map(c => c.run)
-  assert.deepEqual(visible(shown), ['mute', 'sleep', 'hide', 'auto off'])
-  assert.deepEqual(visible({ ...shown, muted: true, asleep: true }), ['unmute', 'wake', 'hide', 'auto off'])
-  assert.deepEqual(visible({ ...shown, visible: false, autoMode: false }), ['mute', 'show', 'auto on'])
 })
 
 test('a message is a command only when it is one; talk to PIP by name stays talk', () => {
