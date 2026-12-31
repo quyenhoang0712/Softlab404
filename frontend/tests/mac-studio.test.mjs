@@ -397,3 +397,17 @@ test('it turns to the side asked for by the shorter way, and tips no further tha
   assert.ok(mac.dragged(front, 0, 1000, 'compute_node').tip < 1)
   assert.ok(mac.dragged(front, 0, 1000).tip > 1.4)
 })
+
+test('held, a whole case stands in for the model on the desk, which is back once it is put down; the cables hang out of sight', () => {
+  const { root, rig } = rigged()
+  const model = root.children[0]
+  assert.equal(model.visible, false)
+  root.updateMatrixWorld(true)
+  const size = new T.Box3().setFromObject(rig.group.children[0]).getSize(new T.Vector3())
+  assert.ok(Math.abs(size.x - 0.22) < 0.002 && Math.abs(size.z - 0.22) < 0.002, `${size.x} by ${size.z}`)
+  // Five times its own width: more than the screen has below it, however it is tipped.
+  assert.ok(new T.Box3().setFromObject(rig.group).min.y < -5 * 0.22)
+  rig.dispose()
+  assert.equal(model.visible, true)
+  assert.equal(root.children.length, 1)
+})
