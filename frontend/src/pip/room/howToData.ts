@@ -41,8 +41,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   keyboard: {
     what: [
-      'Bàn phím này để luyện gõ 10 ngón bằng tiếng Anh, từ dễ tới khó nha.',
-      'This keyboard teaches ten-finger typing in English, from easy to hard.',
+      'Luyện gõ 10 ngón tiếng Anh ở đây. Nhớ tắt Unikey, Vietkey trước khi gõ nha!',
+      'Learn ten-finger typing in English here. Turn Unikey or Vietkey off first!',
     ],
     steps: [
       [

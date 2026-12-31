@@ -53,6 +53,8 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
   const [picking, setPicking] = useState(false)
   /** The key that keeps being missed, and how often in a row. */
   const missRef = useRef({ code: '', times: 0 })
+  /** Unikey was caught at work, and PIP told: once is enough. */
+  const imeRef = useRef(false)
   const pageRef = useRef<HTMLElement>(null)
   const spotRef = useRef<HTMLDivElement>(null)
 
@@ -133,6 +135,10 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
       // The browser's own shortcuts, and the way to the buttons, stay.
       const shortcut = event.ctrlKey || event.metaKey || event.altKey
       if (!shortcut && event.key !== 'Tab' && !/^F\d+$/.test(event.key)) event.preventDefault()
+      if ((event.isComposing || event.key === 'Process') && !imeRef.current) {
+        imeRef.current = true
+        reportPopup({ kind: 'ime' })
+      }
       if (!event.code || event.repeat) return
       holdKey(event.code, true)
       playKey(event.code, 'press')

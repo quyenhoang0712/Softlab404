@@ -77,6 +77,8 @@ const POSITIVES = [
   ['chọn bài luyện gõ khác ở đâu', 'keyboard', 2],
   ['ai làm ra trang này', 'compute_node', null],
   ['gõ tiếng việt được không', 'keyboard', null],
+  ['luyện gõ có cần tắt unikey không', 'keyboard', null],
+  ['tắt vietkey sao', 'keyboard', null],
   ['đổi tiếng switch kiểu gì', 'keyboard', 3],
   ['hẹn giờ học bằng cái nào', 'clock', null],
   ['cây guitar bấm vô có gì', 'electric-guitar', null],
@@ -267,6 +269,10 @@ const NEGATIVES = [
   'tập lưu trữ ẩn dùng sao',
 ]
 
+test('PIP says to turn Unikey and Vietkey off before anything else about the typing lessons', () => {
+  for (const line of HOW_TO.keyboard.what) assert.match(line, /Unikey.*Vietkey/)
+})
+
 test('findHowTo hits every positive query accurately with valid step indices', () => {
   for (const [question, expectedObject, expectedStep] of POSITIVES) {
     const hit = findHowTo(question)
@@ -291,6 +297,7 @@ const POPUP_EVENTS = [
   { kind: 'switch', feel: 'linear' },
   { kind: 'switch', feel: 'tactile' },
   { kind: 'switch', feel: 'clicky' },
+  { kind: 'ime' },
   { kind: 'timerStarted', minutes: 25 },
   { kind: 'timerPaused' },
   { kind: 'timerReset' },
@@ -326,8 +333,8 @@ test('createPopupEventLines cycles all wordings, honours tones, formats placehol
       // Null tone is always silent.
       assert.equal(say(event, lang, null), null, `expected null when tone is null for ${event.kind}`)
 
-      // Huffy and hurt stay silent except for 'mistakes'.
-      const helpfulOnly = event.kind === 'mistakes'
+      // Huffy and hurt stay silent except for 'mistakes' and 'ime'.
+      const helpfulOnly = event.kind === 'mistakes' || event.kind === 'ime'
       for (const tone of PIP_VOICE_TONES) {
         const res = createPopupEventLines(() => 0)(event, lang, tone)
         if ((tone === 'huffy' || tone === 'hurt') && !helpfulOnly) {

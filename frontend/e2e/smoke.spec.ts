@@ -559,8 +559,11 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await page.keyboard.press('KeyJ')
   await expect(lesson.locator('.typing-text .is-missed')).toHaveText(['f', 'j'])
 
-  // Clicked, PIP in the corner says one more thing to know, and the lesson keeps the keyboard.
+  // An input method caught at work: PIP asks to turn it off.
   const words = page.locator('.corner-pip-says')
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Process', bubbles: true, cancelable: true })))
+  await expect(words).toContainText('Unikey')
+  // Clicked, PIP in the corner says one more thing to know, and the lesson keeps the keyboard.
   const ask = page.getByRole('button', { name: 'Ask PIP how to use this' })
   await ask.click()
   await expect(words).toHaveClass(/is-on/)

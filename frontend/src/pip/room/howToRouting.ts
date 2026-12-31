@@ -26,7 +26,7 @@ const CONCEPT_ONLY =
 
 // General question / how-to / usage / location cues in Vietnamese (folded) and English.
 const HAS_HOW_OR_WHERE =
-  /\b(?:dung sao|sai sao|xai sao|su dung|cach\s+\w+|lam sao|lam the nao|the nao|nhu the nao|ra sao|sao vay|sao ta|sao nhi|sao ha|kieu gi|(?:bang )?cach nao|(?:bang|o|vo) cai nao|co gi|co nhung gi|gom gi|bao nhieu|huong dan|chi tui|chi minh|chi voi|giup tui|cong dung|tac dung|chuc nang|de lam gi|lam gi|dung de|dung dc|xai dc|sai dc|bam dc|mo dc|thao dc|xoay dc|dc ko|dc k|duoc ko|duoc k|duoc khong|co dung|co bam|co mo|co thao|co xoay|co choi|co tac dung|o dau|vo dau|vao dau|cho nao|nam dau|nam o dau|tai dau|xem dau|coi dau|coi o dau|xem o dau|bam sao|mo sao|chinh sao|bat sao|tat sao|xoay sao|thao sao|keo sao|choi sao|go sao|cam sao|them sao|xoa sao|sua sao|lat sao|nghe sao|doc sao|tai sao\s+(?:khong|ko|k)|how do i|how to|how can i|how does|how do you|where is|wheres|where s|where are|where do i|where can i|where to|what is .* for|what are .* for|what does .* do|what can i do with|can i use|can i click|can i open|can i take apart|can i spin|can i turn|can i play|can i add|can i edit|can i delete|which books?|guide|tutorial)\b|\bsao\??$/
+  /\b(?:dung sao|sai sao|xai sao|su dung|cach\s+\w+|lam sao|lam the nao|the nao|nhu the nao|ra sao|sao vay|sao ta|sao nhi|sao ha|kieu gi|(?:bang )?cach nao|(?:bang|o|vo) cai nao|co gi|co nhung gi|gom gi|bao nhieu|huong dan|chi tui|chi minh|chi voi|giup tui|cong dung|tac dung|chuc nang|de lam gi|lam gi|dung de|dung dc|xai dc|sai dc|bam dc|mo dc|thao dc|xoay dc|dc ko|dc k|duoc ko|duoc k|duoc khong|co can|co dung|co bam|co mo|co thao|co xoay|co choi|co tac dung|o dau|vo dau|vao dau|cho nao|nam dau|nam o dau|tai dau|xem dau|coi dau|coi o dau|xem o dau|bam sao|mo sao|chinh sao|bat sao|tat sao|xoay sao|thao sao|keo sao|choi sao|go sao|cam sao|them sao|xoa sao|sua sao|lat sao|nghe sao|doc sao|tai sao\s+(?:khong|ko|k)|how do i|how to|how can i|how does|how do you|where is|wheres|where s|where are|where do i|where can i|where to|what is .* for|what are .* for|what does .* do|what can i do with|can i use|can i click|can i open|can i take apart|can i spin|can i turn|can i play|can i add|can i edit|can i delete|which books?|guide|tutorial)\b|\bsao\??$/
 
 // "X là gì" / "what is X" — allowed only for room-specific things, never bare tech terms.
 const HAS_WHAT_IS =
@@ -129,7 +129,7 @@ export function findHowTo(question: string): HowToHit | null {
   }
 
   // --- 2. Keyboard / ten-finger typing ---
-  const mentionsTyping = /\b(?:luyen go|tap go|hoc go|go 10 ngon|go muoi ngon|danh may|10 ngon|muoi ngon|touch[- ]?typ|typing|(?:learn|practi[cs]e|how) to type|go tieng (?:viet|anh)|key switch(?:es)?|tieng (?:phim|switch)|switch(?:es)? phim|doi switch(?:es)?|chinh switch(?:es)?)\b/.test(q)
+  const mentionsTyping = /\b(?:luyen go|tap go|hoc go|go 10 ngon|go muoi ngon|danh may|10 ngon|muoi ngon|touch[- ]?typ|typing|(?:tat|turn off|disable|switch off)\b.*\b(?:unikey|vietkey|evkey|bo go)|(?:unikey|vietkey|evkey)\b.*\b(?:tat|off)|(?:learn|practi[cs]e|how) to type|go tieng (?:viet|anh)|key switch(?:es)?|tieng (?:phim|switch)|switch(?:es)? phim|doi switch(?:es)?|chinh switch(?:es)?)\b/.test(q)
   const mentionsKeyboard = /\b(?:ban phim|keyboard)\b/.test(q)
   if ((mentionsTyping || mentionsKeyboard) && isActionOrQuestion(q)) {
     if (/\b(?:ngon tro|dat tay|f va j|f and j|index fingers?|go noi|bumps?)\b/.test(q)) return { object: 'keyboard', step: 0 }

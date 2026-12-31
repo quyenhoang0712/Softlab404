@@ -51,6 +51,12 @@ const SWITCH_FEEL: Record<'linear' | 'tactile' | 'clicky', readonly Say[]> = {
   ],
 }
 
+const IME: readonly Say[] = [
+  ['Ê, Unikey hay Vietkey đang bật kìa! Tắt nó đi rồi gõ tiếp nha.', 'Hey, Unikey or Vietkey is on! Turn it off, then go on typing.'],
+  ['Hình như bạn chưa tắt Unikey, Vietkey đó. Để vậy là chữ nhảy lung tung à.', 'Looks like Unikey or Vietkey is still on. It will jumble your letters.'],
+  ['Tắt Unikey, Vietkey giùm tui cái, bài này gõ tiếng Anh thôi mà.', 'Switch Unikey or Vietkey off for me. These lessons are in English only.'],
+]
+
 const TIMER_STARTED: readonly Say[] = [
   ['Chạy {minutes} phút rồi nha! Tui ngồi im canh giờ, bạn cứ tập trung làm.', '{minutes} minutes on the clock! I will sit quietly while you focus.'],
   ['Bắt đầu hiệp {minutes} phút nè, hết giờ sẽ có 5 phút nghỉ xả hơi nha.', '{minutes}-minute round started—a 5-minute break waits at the end.'],
@@ -132,7 +138,7 @@ const TOGETHER: readonly Say[] = [
 interface PoolChoice {
   bucket: string
   lines: readonly Say[]
-  /** Help with a key is welcome even when PIP is huffy or hurt. */
+  /** Help with a key, or with Unikey, is welcome even when PIP is huffy or hurt. */
   alwaysWhenUnmuted?: boolean
   vars?: Readonly<Record<string, string>>
 }
@@ -152,6 +158,8 @@ function poolFor(event: PopupEvent): PoolChoice {
     }
     case 'switch':
       return { bucket: `switch:${event.feel}`, lines: SWITCH_FEEL[event.feel] }
+    case 'ime':
+      return { bucket: 'ime', lines: IME, alwaysWhenUnmuted: true }
     case 'timerStarted':
       return { bucket: 'timerStarted', lines: TIMER_STARTED, vars: { minutes: String(Math.round(event.minutes)) } }
     case 'timerPaused':
@@ -190,7 +198,7 @@ function formatLine(say: Say, lang: Lang, vars?: Readonly<Record<string, string>
 
 /**
  * Stateful line picker for one session: cycles through every wording for each popup event
- * before repeating any, stays silent when tone is null, and keeps huffy/hurt silent except on mistakes.
+ * before repeating any, stays silent when tone is null, and keeps huffy/hurt silent except on mistakes and Unikey.
  */
 export function createPopupEventLines(
   random: () => number = Math.random,
