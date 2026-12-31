@@ -357,6 +357,8 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
       yaw: deskYaw + Math.PI,
       fallback: [chairGroup],
       interactiveId: 'office-chair',
+      // The keyboard is seen over its seat.
+      byShape: true,
       // It takes up the pose the built-in chair was turned to.
       onLoaded: prop => {
         chairState.model = prop.object

@@ -12,31 +12,48 @@ const { outputFiles } = await build({
 })
 const mod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
-test('PIP teaches every popup with something in it: what it is, then how to use it, and says nothing twice by itself', () => {
+test('PIP introduces what opens, every time, then has its tips and jokes for it in any order, none twice by itself', () => {
   const opens = mod.INTERACTIVE_LIST.filter(({ id }) => (mod.LOOK_AT.has(id) || mod.ZOOM_TO.has(id) || !mod.NO_POPUP.has(id)) && mod.OBJECT_PANELS[id] !== 'pip' && id !== 'lab-door' && !mod.isUnfinished(id))
   assert.ok(opens.length > 13)
   for (const { id } of opens) for (const [at, lang] of ['vi', 'en'].entries()) {
     const { what, steps } = mod.HOW_TO[id]
-    const say = mod.createPopupTalk()
+    const talk = mod.createPopupTalk()
+    talk.open()
     const said = []
-    for (let text = say(id, lang, 'warm'); text; text = say(id, lang, 'warm')) said.push(text)
+    for (let text = talk.next(id, lang, 'warm'); text; text = talk.next(id, lang, 'warm')) said.push(text)
     assert.equal(new Set(said).size, said.length, id)
     assert.equal(said[0], what[at])
-    assert.equal(said[1], steps[0][at])
     for (const step of steps) assert.ok(said.includes(step[at]), `${id}: ${step[at]}`)
     assert.ok(said.length > steps.length + 1, `${id} has no joke`)
     for (const text of said) assert.ok(text.length <= 80, `${text} is too long for a bubble`)
-    // Asked, it goes over it again.
-    assert.equal(say(id, lang, 'warm', true), what[at])
+    // Asked, it goes on, not with the words it just said and not with the introduction.
+    const again = talk.next(id, lang, 'warm', true)
+    assert.ok(again !== said.at(-1) && said.slice(1).includes(again), id)
+    // Opened again, it is introduced again.
+    talk.open()
+    assert.equal(talk.next(id, lang, 'warm'), what[at])
   }
 })
 
-test('out of sorts PIP volunteers nothing, but still answers when asked', () => {
-  const say = mod.createPopupTalk()
-  assert.equal(say('clock', 'vi', 'huffy'), null)
-  assert.equal(say('clock', 'vi', 'huffy', true), mod.HOW_TO.clock.what[0])
-  // One popup does not use up another's words.
-  assert.equal(say('keyboard', 'en', 'warm'), mod.HOW_TO.keyboard.what[1])
+test('the order is not the same each time, and clicking on and on never gives the same words twice running', () => {
+  const run = () => {
+    const talk = mod.createPopupTalk()
+    talk.open()
+    return Array.from({ length: 40 }, () => talk.next('keyboard', 'vi', 'warm', true))
+  }
+  const runs = Array.from({ length: 12 }, run)
+  assert.ok(new Set(runs.map(said => said[1])).size > 1)
+  for (const said of runs) said.forEach((text, i) => assert.notEqual(text, said[i + 1]))
+})
+
+test('out of sorts PIP volunteers nothing, but still answers when asked; what is introduced already is not again', () => {
+  const talk = mod.createPopupTalk()
+  talk.open()
+  assert.equal(talk.next('clock', 'vi', 'huffy'), null)
+  assert.equal(talk.next('clock', 'vi', 'huffy', true), mod.HOW_TO.clock.what[0])
+  talk.open()
+  talk.skipIntro()
+  assert.notEqual(talk.next('compute_node', 'en', 'warm'), mod.HOW_TO.compute_node.what[1])
 })
 
 test('what is done in a popup reaches PIP until it stops listening', () => {

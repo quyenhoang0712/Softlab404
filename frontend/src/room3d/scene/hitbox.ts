@@ -68,6 +68,64 @@ export function addHitbox(parent: T.Object3D, box: T.Box3, { id, pad = 0.01, nam
   return mesh
 }
 
+/** The side of the small boxes a shape is made of, in metres. */
+const CELL = 0.03
+
+/** The small boxes `object` passes through, in `frame`'s local space. */
+function cellsOf(object: T.Object3D, frame: T.Object3D): T.Box3[] {
+  object.updateWorldMatrix(true, true)
+  frame.updateWorldMatrix(true, false)
+  const toFrame = new T.Matrix4().copy(frame.matrixWorld).invert()
+  const matrix = new T.Matrix4()
+  const corners = [new T.Vector3(), new T.Vector3(), new T.Vector3()]
+  const middle = new T.Vector3()
+  const cells = new Map<string, T.Box3>()
+  const fill = (point: T.Vector3) => {
+    const [x, y, z] = [point.x, point.y, point.z].map(v => Math.floor(v / CELL))
+    const key = `${x},${y},${z}`
+    if (!cells.has(key)) cells.set(key, new T.Box3(new T.Vector3(x, y, z).multiplyScalar(CELL), new T.Vector3(x + 1, y + 1, z + 1).multiplyScalar(CELL)))
+  }
+  object.traverse(o => {
+    const mesh = o as T.Mesh
+    if (!mesh.isMesh || mesh.userData.hitbox) return
+    matrix.multiplyMatrices(toFrame, mesh.matrixWorld)
+    const { index, attributes: { position } } = mesh.geometry
+    for (let i = 0; i < (index ?? position).count; i += 3) {
+      corners.forEach((corner, k) => corner.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(matrix))
+      corners.forEach(fill)
+      fill(middle.copy(corners[0]).add(corners[1]).add(corners[2]).divideScalar(3))
+    }
+  })
+  return [...cells.values()]
+}
+
+/**
+ * Has `hitbox` take the pointer only where `object` is, give or take a few centimetres: for something open in shape,
+ * whose box would cover what stands behind it (the chair, in front of the keyboard). For a mesh of small triangles.
+ */
+export function fitToShape(hitbox: T.Mesh, object: T.Object3D) {
+  let cells: T.Box3[] | null = null
+  const ray = new T.Ray(), toLocal = new T.Matrix4(), at = new T.Vector3()
+  hitbox.raycast = (raycaster, intersects) => {
+    const inBox: T.Intersection[] = []
+    raycastIfShown.call(hitbox, raycaster, inBox)
+    if (!inBox.length) return
+    cells ??= cellsOf(object, hitbox)
+    ray.copy(raycaster.ray).applyMatrix4(toLocal.copy(hitbox.matrixWorld).invert())
+    let nearest = Infinity
+    const point = new T.Vector3()
+    for (const cell of cells) {
+      if (!ray.intersectBox(cell, at)) continue
+      const distance = at.applyMatrix4(hitbox.matrixWorld).distanceTo(raycaster.ray.origin)
+      if (distance < nearest) {
+        nearest = distance
+        point.copy(at)
+      }
+    }
+    if (nearest < Infinity) intersects.push({ distance: nearest, point, object: hitbox })
+  }
+}
+
 /** Tags `object` and gives it a hitbox fitted round its own meshes. */
 export function makeInteractive(object: T.Object3D, id: InteractiveId, pad = 0.01) {
   object.userData.interactiveId = id

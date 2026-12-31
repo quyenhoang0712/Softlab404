@@ -150,5 +150,5 @@ function appleMark(): T.Material | null {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 8
-  return new T.MeshStandardMaterial({ map, transparent: true, roughness: 0.25, metalness: 0.2, depthWrite: false })
+  return new T.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, metalness: 0, depthWrite: false })
 }

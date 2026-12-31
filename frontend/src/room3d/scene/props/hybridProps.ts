@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { InteractiveId } from '../../lab/interactions'
 import type { V3 } from '../geometry'
+import { fitToShape } from '../hitbox'
 import { perfMeasure, perfNow } from '../../../shared/utils/perfMarks'
 import { fileName, glbSource, japandi, loadGlbProp, reportGlbError, type GlbProp, type GlbPropSpec, type GlbSource, type Paint } from './loadGlbProp'
 import { deskPieceScale, monitorScale } from '../workstationLayout'
@@ -106,6 +107,8 @@ export const PROP_SPECS: Record<PropId, PropSpec> = {
     url: modelUrl('mac-studio/source/mac studio2.glb'),
     rotation: [0, quarter, 0],
     fit: { x: 0.22 },
+    // Silver, like the one that comes out of the room in its place (macStudioBody.ts).
+    materials: [{ match: /botton box/, flat: true, color: '#b9b6b0', roughness: 0.42, metalness: 0.3 }],
     merge: true,
     maxTexture: 512,
     heavy: true,
@@ -190,6 +193,8 @@ export interface PropSlot {
   /** Procedural stand-ins, hidden while the model is shown. */
   fallback: T.Object3D[]
   interactiveId?: InteractiveId
+  /** Clicked by its shape, not by the box round it. */
+  byShape?: boolean
   /** World box the placed model must stay inside (a shelf compartment): it shrinks, then slides. */
   within?: T.Box3
   /** Placement of its own instead of `at` and `yaw`. */
@@ -316,7 +321,9 @@ export function mountGlbProps(slots: PropSlot[], { skipHeavy, onChange, onProgre
       if (slot.within) keepInside(prop.object, slot.within)
       if (slot.interactiveId) {
         prop.object.userData.interactiveId = slot.interactiveId
-        prop.object.add(proxy(prop.size))
+        const box = proxy(prop.size)
+        if (slot.byShape) fitToShape(box, prop.source)
+        prop.object.add(box)
       }
       undo = slot.onLoaded?.(prop) ?? undefined
     } catch (error) {

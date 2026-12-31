@@ -130,6 +130,7 @@ export function PopupPip({ object, lang, above }: { object: InteractiveId; lang:
   const [remark, setRemark] = useState<{ text: string } | null>(null)
   const askRef = useRef(() => {})
   useEffect(() => {
+    talk.open()
     let left = BY_ITSELF
     let next = 0
     const speak = (text: string | null) => { if (text) setRemark({ text }) }
@@ -138,13 +139,13 @@ export function PopupPip({ object, lang, above }: { object: InteractiveId; lang:
       if (left > 0) next = window.setTimeout(() => {
         left--
         const tone = pipTone()
-        speak(tone && talk(object, lang, tone))
+        speak(tone && talk.next(object, lang, tone))
         later(AGAIN_AFTER)
       }, ms)
     }
     askRef.current = () => {
       const tone = pipTone()
-      speak(tone && talk(object, lang, tone, true))
+      speak(tone && talk.next(object, lang, tone, true))
       later(AGAIN_AFTER)
     }
     // At work: PIP waits its turn. The first word comes all the same.
@@ -161,8 +162,11 @@ export function PopupPip({ object, lang, above }: { object: InteractiveId; lang:
       watchPopups(event => react(popupEventLine(event, lang, pipTone()))),
       watchMacStudio(event => {
         if (object !== 'compute_node') return
-        if (event.kind === 'back') setRemark(null)
-        else react(macStudioRemark(event, lang, pipTone()))
+        if (event.kind === 'back') return setRemark(null)
+        const text = macStudioRemark(event, lang, pipTone())
+        // It has more than one way to say what the Mac Studio is.
+        if (event.kind === 'out' && text) talk.skipIntro()
+        react(text)
       }),
     ]
     return () => {
