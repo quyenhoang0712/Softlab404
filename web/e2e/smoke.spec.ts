@@ -279,8 +279,19 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
 
   app = await open()
   await app.getByRole('button', { name: /pip game$/ }).click()
-  const game = page.getByRole('region', { name: 'Rock-paper-scissors with PIP' })
+  // The game is a popup of its own, with nothing of Vision Studio in it.
+  const game = page.getByRole('dialog', { name: 'Rock-paper-scissors with PIP' })
   await expect(game.locator('.pip-stage canvas')).toBeVisible()
+  await expect(page.locator('.vision-mode')).toHaveCount(0)
+  await expect(game.getByRole('button', { name: /fullscreen|close game/i })).toHaveCount(0)
+  await game.getByRole('button', { name: 'Start camera' }).click()
+  await expect.poll(() => game.locator('.rps-you-view > canvas').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3])).toBe(255)
+  await game.getByRole('button', { name: 'Start round' }).click()
+  await page.keyboard.press('1')
+  await expect(game.locator('.rps-sign-chip', { hasText: 'You: Rock' })).toBeVisible()
+  await game.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(game).toHaveCount(0)
+  await expect(page.locator('.lab.view-room')).toBeVisible()
   expect(problems.console).toEqual([])
 })
 

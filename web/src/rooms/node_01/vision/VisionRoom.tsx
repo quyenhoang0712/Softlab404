@@ -16,6 +16,7 @@ import type { AssetProgress, ReconstructionStage } from '../../../transition/typ
 import { getRoom } from '../../registry'
 import { INTERACTIVE_REGISTRY, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
 import { PipBattery } from './PipBattery'
+import { PipGame } from './popup/PipGame'
 import { FixBoxes } from './FixBoxes'
 import { usePinchZoom } from './usePinchZoom'
 import { usePipRoomTour } from './usePipRoomTour'
@@ -1518,6 +1519,7 @@ function VisionRoomShell({
 
       <WorkspaceModal />
       <ObjectPopup />
+      <PipGame />
     </main>
   )
 }

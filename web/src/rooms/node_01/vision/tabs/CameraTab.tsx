@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Camera, CameraOff, Hand, Maximize, Minimize, Pause, Play, Sparkles } from 'lucide-react'
 import { drawElectricLink } from '../../../../camera/vision/electricDraw'
-import { PipLoader } from '../../../../pip/svg/PipIcons'
 import { useVision } from '../VisionContext'
-import { RpsSignIcon, StudioHandsLayer } from './RpsOverlay'
+import { FriendlyHands } from './FriendlyHands'
+import { LiveCamera } from './LiveCamera'
 import '../studio.css'
 
 function drawDemoHand(
@@ -67,22 +67,17 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
   onFullscreen?: () => void
   onLeave?: () => void
 }) {
-  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, retryTracking, settings, toggleSetting, cameraFps, videoResolution, rpsOpen, setRpsOpen } = useVision()
+  const { lang, t, webcam, registerCompositeCanvas, registerOverlayCanvas, telemetry, playBlocked, settings, toggleSetting, cameraFps, videoResolution } = useVision()
   const register = studio ? registerOverlayCanvas : registerCompositeCanvas
-  const previous = useRef<HTMLCanvasElement | null>(null)
   const demoCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [demoMode, setDemoMode] = useState(false)
-  const attach = useCallback((canvas: HTMLCanvasElement | null) => {
-    register(canvas, previous.current)
-    previous.current = canvas
-  }, [register])
   const { state, start, stop } = webcam
   const live = state.status === 'live'
   const showDemo = studio && demoMode && !live
 
   useEffect(() => {
-    if ((live || rpsOpen) && demoMode) setDemoMode(false)
-  }, [live, rpsOpen, demoMode])
+    if (live && demoMode) setDemoMode(false)
+  }, [live, demoMode])
 
   useEffect(() => {
     if (!showDemo) return
@@ -176,23 +171,11 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
         ? 'CAMERA …'
         : 'CAMERA OFF'
 
-  return <div className={`hand-camera${studio && rpsOpen ? ' is-rps' : ''}`}>
+  return <div className="hand-camera">
     <div className="hand-viewport">
-      {live && <canvas ref={attach} aria-label={vi ? 'Camera và khung xương bàn tay' : 'Camera and hand skeletons'} />}
-      {live && telemetry.modelStatus === 'loading' && (
-        <div className="vision-model-status">
-          <PipLoader size={28} label={t.camera.loadingModel} />
-          <span aria-hidden="true">{t.camera.loadingModel}</span>
-        </div>
-      )}
-      {live && telemetry.modelStatus === 'error' && (
-        <div className="vision-model-status is-error" role="alert">
-          <span>{t.camera.trackingError}</span>
-          <button type="button" onClick={retryTracking}>{vi ? 'Thử lại' : 'Retry'}</button>
-        </div>
-      )}
+      <LiveCamera register={register} />
       {showDemo && <canvas ref={demoCanvasRef} aria-label={vi ? 'Mô phỏng cử chỉ tay cục bộ' : 'Local synthetic gesture demo'} />}
-      {!live && !showDemo && !rpsOpen && (
+      {!live && !showDemo && (
         <div className="vision-fallback-card" role="status">
           {message && <p>{message}</p>}
           {studio && (
@@ -216,31 +199,18 @@ export function HandCamera({ studio = false, native, onFullscreen, onLeave }: {
           <span>{live ? cameraFps ?? '—' : showDemo ? '60' : '—'} FPS</span>
         </div>
       </header>
-      <StudioHandsLayer />
-      {!rpsOpen && (
-        <p className="vision-gesture-hints" aria-label={vi ? 'Gợi ý cử chỉ' : 'Gesture hints'}>
-          {vi
-            ? 'Ngón trỏ: Chỉ điểm · Chụm cái+trỏ: Neo · Chạm 2 neo: Tia điện'
-            : 'Index: Pointer · Thumb+Index: Pinch · Touch anchors: Electric Link'}
-        </p>
-      )}
+      <FriendlyHands />
+      <p className="vision-gesture-hints" aria-label={vi ? 'Gợi ý cử chỉ' : 'Gesture hints'}>
+        {vi
+          ? 'Ngón trỏ: Chỉ điểm · Chụm cái+trỏ: Neo · Chạm 2 neo: Tia điện'
+          : 'Index: Pointer · Thumb+Index: Pinch · Touch anchors: Electric Link'}
+      </p>
       <div className="vision-dock" role="group" aria-label={vi ? 'Điều khiển camera' : 'Camera controls'}>
         <button type="button" aria-pressed={settings.skeleton} onClick={() => toggleSetting('skeleton')}><Hand />{vi ? 'Khung xương' : 'Skeleton'}</button>
         <button type="button" aria-pressed={!settings.tracking} onClick={() => toggleSetting('tracking')}>
           {settings.tracking ? <Pause /> : <Play />}{settings.tracking ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Tiếp tục' : 'Resume')}
         </button>
         {cameraButton}
-        <button
-          type="button"
-          className="vision-rps-btn"
-          aria-pressed={rpsOpen}
-          onClick={() => {
-            if (!rpsOpen) setDemoMode(false)
-            setRpsOpen(!rpsOpen)
-          }}
-        >
-          <RpsSignIcon sign="scissors" size={14} />{vi ? 'Chơi với PIP' : 'Play with PIP'}
-        </button>
         {!live && (
           <button type="button" aria-pressed={showDemo} onClick={() => setDemoMode(d => !d)}>
             <Sparkles />{vi ? 'Demo' : 'Demo'}

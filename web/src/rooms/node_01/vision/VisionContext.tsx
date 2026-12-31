@@ -41,10 +41,12 @@ export interface VisionContextValue {
   toggleSetting: (id: keyof Settings) => void
   activeTab: MonitorTab
   setActiveTab: (tab: MonitorTab) => void
+  /** A popup with the camera in it is open: Vision Studio, or the game with PIP. */
   expanded: boolean
+  /** Opens Vision Studio; closes either. */
   setExpanded: (open: boolean) => void
+  /** The game with PIP is what is open. */
   rpsOpen: boolean
-  setRpsOpen: (open: boolean) => void
   registerHandSampleListener: (listener: ((hands: readonly Hand[], nowMs: number, isDrawing: boolean) => void) | null) => () => void
   focused: boolean
   focusMonitor: () => void
@@ -109,7 +111,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
   const media = useVisionMedia()
   // These run their effects in the order they had inline: the studio and workspace effects, the daypart
   // broadcast, then the camera pipeline.
-  const { expanded, setExpanded, rpsOpen, setRpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
+  const { expanded, setExpanded, rpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
     controls, studioEnabled, webcam, media, viewedObject,
   })
   const {
@@ -140,7 +142,6 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     expanded,
     setExpanded,
     rpsOpen,
-    setRpsOpen,
     registerHandSampleListener,
     focused,
     focusMonitor,
@@ -179,7 +180,6 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     expanded,
     setExpanded,
     rpsOpen,
-    setRpsOpen,
     registerHandSampleListener,
     focused,
     focusMonitor,

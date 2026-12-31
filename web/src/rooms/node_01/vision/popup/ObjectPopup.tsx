@@ -1,10 +1,9 @@
-import { useLayoutEffect, useRef } from 'react'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId } from '../interactions'
 import { useVision } from '../VisionContext'
 import { PopupPip } from './CornerPip'
 import { Panel } from './panels'
 import { PipApp } from './PipApp'
-import { PopupClose } from './PopupClose'
+import { PopupDialog } from './PopupDialog'
 
 /** The popup of the object that was clicked, over the dimmed room. */
 export function ObjectPopup() {
@@ -22,35 +21,9 @@ function Popup({ object }: { object: InteractiveId }) {
   const panel = OBJECT_PANELS[object]
   const lights = panel === 'lights'
   const name = lights ? { en: 'Lights', vi: 'Đèn' } : INTERACTIVE_REGISTRY[object].name
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const pressedOutsideRef = useRef(false)
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog || dialog.open) return
-    dialog.showModal()
-    return () => {
-      if (dialog.open) dialog.close()
-    }
-  }, [])
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={`popup ${lights ? 'is-lights' : panel === 'pip' ? 'is-pip' : ''}`}
-      aria-labelledby="popup-title"
-      onClose={closeWorkspace}
-      onCancel={e => {
-        e.preventDefault()
-        closeWorkspace()
-      }}
-      // Pressed and let go outside: text selected past the popup's edge does not close it.
-      onPointerDown={e => { pressedOutsideRef.current = e.target === dialogRef.current }}
-      onClick={e => {
-        if (e.target === dialogRef.current && pressedOutsideRef.current) closeWorkspace()
-      }}
-    >
-      <PopupClose onClose={closeWorkspace} autoFocus />
+    <PopupDialog className={lights ? 'is-lights' : panel === 'pip' ? 'is-pip' : ''} labelledBy="popup-title" onClose={closeWorkspace}>
       {panel === 'pip' ? <><h1 id="popup-title" className="sr-only">{name[lang]}</h1><PipApp /></> : (
         <>
           <div className="popup-window">
@@ -60,6 +33,6 @@ function Popup({ object }: { object: InteractiveId }) {
           <PopupPip object={object} lang={lang} />
         </>
       )}
-    </dialog>
+    </PopupDialog>
   )
 }

@@ -9,7 +9,8 @@ export async function watch(page: Page): Promise<Problems> {
   const problems: Problems = { console: [], failed: [] }
   page.on('console', m => {
     // The mocked API answers /api/site/config with 503 on purpose: the browser logs that response.
-    if (m.type() === 'error' && !m.text().includes('503')) problems.console.push(m.text())
+    // TensorFlow Lite announces its CPU delegate on the error channel, at the first hand detection.
+    if (m.type() === 'error' && !m.text().includes('503') && !m.text().startsWith('INFO: Created TensorFlow Lite')) problems.console.push(m.text())
   })
   page.on('pageerror', e => problems.console.push(e.message))
   page.on('response', r => {

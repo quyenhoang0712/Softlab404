@@ -736,14 +736,16 @@ test('Friendly outside-game reactions respect 20s cooldown per sign and never fi
 
 test('Zero work when idle/no camera and low measured per-frame classifier cost', () => {
   // Structural verification: camera pipeline gates tracking on expanded && stream && videoPlaying,
-  // and StudioHandsLayer only registers a hand listener while camera is live and tracking is enabled.
+  // and the game and the studio's friendly watcher only register a hand listener while camera is live and tracking is enabled.
   const pipelineSrc = readFileSync(resolve(testDir, '../src/rooms/node_01/vision/useVisionPipeline.ts'), 'utf8')
   assert.match(pipelineSrc, /if \(!expanded \|\| !stream \|\| !videoPlaying \|\| !video\)/)
-  const overlaySrc = readFileSync(resolve(testDir, '../src/rooms/node_01/vision/tabs/RpsOverlay.tsx'), 'utf8')
-  assert.match(overlaySrc, /if \(!live \|\| !settings\.tracking\) return/)
-  assert.match(overlaySrc, /const timedPhase = rpsOpen && \(snap\.phase === 'countdown' \|\| snap\.phase === 'window' \|\| snap\.phase === 'reveal'\)/)
-  // Camera consent: neither RpsOverlay nor useVisionWorkspace ever starts the webcam for the game.
-  assert.doesNotMatch(overlaySrc, /webcam\.start\(/)
+  const read = file => readFileSync(resolve(testDir, '../src/rooms/node_01/vision', file), 'utf8')
+  const gameSrc = read('popup/PipGame.tsx')
+  for (const src of [gameSrc, read('tabs/FriendlyHands.tsx')]) assert.match(src, /if \(!live \|\| !settings\.tracking\) return/)
+  assert.match(gameSrc, /const timedPhase = snap\.phase === 'countdown' \|\| snap\.phase === 'window' \|\| snap\.phase === 'reveal'/)
+  // Camera consent: the game starts the webcam only from its button.
+  assert.equal(gameSrc.match(/startCamera\(/g)?.length, 1)
+  assert.match(gameSrc, /onClick=\{\(\) => void startCamera\(\)\}/)
 
   // Measure per-frame cost of HandSignTracker.observe across 5,000 frames.
   const tracker = createHandSignTracker()

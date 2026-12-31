@@ -8,8 +8,9 @@ import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId } from './i
 import type { VisionMedia } from './useVisionMedia'
 
 /**
- * What is open over the room: the popup of the object that was clicked, or, where there is no 3D (WebGL is
- * off), Vision Studio, which owns the camera. Closing the studio releases the camera and resumes it on reopen; opening and closing an object's workspace are reported.
+ * What is open over the room: the popup of the object that was clicked, Vision Studio (where there is no 3D: WebGL is
+ * off), or the game with PIP. The last two own the camera: closing them releases it, and it resumes on reopen. Opening
+ * and closing an object's workspace are reported.
  */
 export function useVisionWorkspace({ controls, studioEnabled, webcam, media, viewedObject }: {
   controls: ReturnType<typeof usePublicControls>['controls']
@@ -26,13 +27,10 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
   const openedObject = requestedObject && toolAvailable(controls, INTERACTIVE_REGISTRY[requestedObject].workspace) ? requestedObject : null
   const activeWorkspace = openedObject ? INTERACTIVE_REGISTRY[openedObject].workspace : null
   const resumeCameraOnReopenRef = useRef(false)
-  const setRpsOpen = useCallback((open: boolean) => {
-    setRpsOpenState(open && studioEnabled)
-  }, [studioEnabled])
   const setExpanded = useCallback((open: boolean) => {
     const next = open && studioEnabled
     setStudioOpen(next)
-    if (!next) setRpsOpenState(false)
+    setRpsOpenState(false)
   }, [studioEnabled])
   useEffect(() => {
     if (!studioEnabled) {
@@ -84,7 +82,7 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
   // The clock and the bookcase are tools too, held out of the room instead of in a popup.
-  const displayedTool = expanded ? 'vision_workspace' : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : viewedObject === 'bookshelf' ? 'cv_library' : null)
+  const displayedTool = expanded ? (rpsOpen ? null : 'vision_workspace') : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject === 'clock' ? 'clock_panel' : viewedObject === 'bookshelf' ? 'cv_library' : null)
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()
@@ -127,5 +125,5 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
     setRequestedObject(null)
   }, [])
 
-  return { expanded, setExpanded, rpsOpen: expanded && rpsOpen, setRpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace }
+  return { expanded, setExpanded, rpsOpen: expanded && rpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace }
 }

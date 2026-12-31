@@ -2763,14 +2763,14 @@ button:disabled {
   transition: filter 0.3s var(--ease-out), opacity 0.3s var(--ease-out);
 }
 
-.lab:has(.popup.is-pip) .scene-viewport {
+.lab:has(.popup:is(.is-pip, .is-game)) .scene-viewport {
   filter: blur(9px);
   opacity: 0.6;
 }
 
 /* In sight but out of reach until the app is closed. */
 .top-actions[inert],
-.lab:has(.popup.is-pip) :is(.brand-stack, .control-bar) {
+.lab:has(.popup:is(.is-pip, .is-game)) :is(.brand-stack, .control-bar) {
   opacity: 0.4;
 }
 

@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Play, RotateCcw, X } from 'lucide-react'
-import type { Hand } from '../../../../camera/vision/hands'
+import { Camera, CameraOff, Play, RotateCcw } from 'lucide-react'
 import type { Lang } from '../../../../i18n'
-import { PIP_ANIMATIONS } from '../../../../pip/animation/animations'
-import { createNeutralPose } from '../../../../pip/animation/pose'
 import type { Pip3DEmotionId } from '../../../../pip/autonomy/emotionEngine'
 import { reportHandsMoment } from '../../../../pip/hands/bridge'
-import { createFriendlyHandReactor } from '../../../../pip/hands/friendlyHands'
 import { createHandSignTracker, type RpsSign } from '../../../../pip/hands/handSigns'
 import {
   RPS_BEATS,
@@ -24,53 +20,20 @@ import {
 } from '../../../../pip/hands/rpsDialogue'
 import { getPipMood, watchPipMood } from '../../../../pip/moodBridge'
 import { PipCharacterSvg } from '../../../../pip/svg/PipCharacterSvg'
-import type { PipAnimationId, PipPose } from '../../../../pip/types'
+import type { PipAnimationId } from '../../../../pip/types'
 import { PipSpeechBox } from '../PipSpeechBox'
 import { PipStage } from '../PipStage'
 import { playPipBeat, playPipEmotionSound } from '../pipVoice'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
+import { LiveCamera } from '../tabs/LiveCamera'
+import { pickPrimaryHand } from '../tabs/primaryHand'
+import { useTransientPipPose } from '../useTransientPipPose'
 import { useVision } from '../VisionContext'
-
-function useTransientPipPose(
-  anim: { id: PipAnimationId; seq: number } | null,
-  reducedMotion: boolean,
-): { pose: PipPose; timeSec: number } {
-  const [state, setState] = useState<{ pose: PipPose; timeSec: number }>(() => ({
-    pose: createNeutralPose(),
-    timeSec: 0,
-  }))
-
-  useEffect(() => {
-    if (!anim || reducedMotion) {
-      setState({ pose: createNeutralPose(), timeSec: 0 })
-      return
-    }
-    const spec = PIP_ANIMATIONS[anim.id]
-    if (!spec) return
-    let raf = 0
-    const start = performance.now()
-    const durMs = Math.max(400, Math.min(2600, spec.durationSec * 1000))
-
-    const step = (now: number) => {
-      const elapsedMs = now - start
-      if (elapsedMs >= durMs) {
-        setState({ pose: createNeutralPose(), timeSec: 0 })
-        return
-      }
-      const t = elapsedMs / 1000
-      const p = Math.min(1, elapsedMs / durMs)
-      setState({ pose: spec.evaluate({ t, p, gazeX: 0, gazeY: 0 }), timeSec: t })
-      raf = window.requestAnimationFrame(step)
-    }
-    raf = window.requestAnimationFrame(step)
-    return () => window.cancelAnimationFrame(raf)
-  }, [anim, reducedMotion])
-
-  return state
-}
+import { PopupDialog } from './PopupDialog'
+import './pipGame.css'
 
 /** Clean geometric hand-sign icons in warm workspace stroke styling. */
-export function RpsSignIcon({ sign, size = 18 }: { sign: RpsSign; size?: number }) {
+function RpsSignIcon({ sign, size = 18 }: { sign: RpsSign; size?: number }) {
   if (sign === 'rock') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -100,15 +63,6 @@ export function RpsSignIcon({ sign, size = 18 }: { sign: RpsSign; size?: number 
       <path d="M9.5 13.8h4.2" />
     </svg>
   )
-}
-
-function pickPrimaryHand(hands: readonly Hand[]): Hand | null {
-  if (hands.length === 0) return null
-  let best = hands[0]
-  for (let i = 1; i < hands.length; i++) {
-    if (hands[i].score > best.score) best = hands[i]
-  }
-  return best
 }
 
 function snapshotVisiblyChanged(a: RpsSnapshot, b: RpsSnapshot): boolean {
@@ -156,25 +110,23 @@ function buildResultAnnouncement(snap: RpsSnapshot, lang: Lang): string {
     : `You played ${yours}, PIP played ${pips}. ${verdict} ${score}`
 }
 
-interface FriendlyToastState {
-  readonly id: number
-  readonly reaction: PickedHandsReaction
+/**
+ * Rock-paper-scissors with PIP, in a popup of its own: PIP on the left third, the player's camera and buttons on the rest.
+ * Keys 1/2/3 and the camera's hand reads both play.
+ */
+export function PipGame() {
+  const { rpsOpen } = useVision()
+  return rpsOpen && <GamePopup />
 }
 
-/**
- * Vision Studio's hand-interaction layer:
- * - While the RPS game is open: PIP on the left third and the player's side over the camera on the right; handles
- *   keys 1/2/3 and camera hand reads.
- * - Outside the game while the camera is live: watches for a friendly wave or thumbs-up (max once per 20 s,
- *   never while drawing) and responds with PIP waving or reacting happily.
- */
-export function StudioHandsLayer() {
-  const { lang, t, webcam, telemetry, settings, rpsOpen, setRpsOpen, registerHandSampleListener } = useVision()
+function GamePopup() {
+  const { lang, t, webcam, telemetry, settings, toggleSetting, playBlocked, setExpanded, registerHandSampleListener, registerOverlayCanvas } = useVision()
   // Not an external store to React: each read of the mood is a new object.
   const [mood, setMood] = useState(getPipMood)
   useEffect(() => watchPipMood(() => setMood(getPipMood())), [])
   const reducedMotion = usePrefersReducedMotion()
 
+  const { start: startCamera, stop: stopCamera } = webcam
   const live = webcam.state.status === 'live'
   const cameraReady = live && settings.tracking && telemetry.modelStatus === 'ready'
   const vi = lang === 'vi'
@@ -190,26 +142,18 @@ export function StudioHandsLayer() {
   if (!pickerRef.current) {
     pickerRef.current = createHandsDialoguePicker()
   }
-  const friendlyReactorRef = useRef<ReturnType<typeof createFriendlyHandReactor> | null>(null)
-  if (!friendlyReactorRef.current) {
-    friendlyReactorRef.current = createFriendlyHandReactor()
-  }
 
   const [snap, setSnap] = useState<RpsSnapshot>(() => gameRef.current!.getSnapshot())
   const [reaction, setReaction] = useState<PickedHandsReaction | null>(null)
   const [habitLine, setHabitLine] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [pipAnim, setPipAnim] = useState<{ id: PipAnimationId; seq: number } | null>(null)
-  const [friendlyToast, setFriendlyToast] = useState<FriendlyToastState | null>(null)
 
   const animSeqRef = useRef(0)
   const handledResultSeqRef = useRef(0)
-  const friendlyTimerRef = useRef<number | null>(null)
-  const friendlyIdRef = useRef(0)
   const langRef = useRef(lang)
   langRef.current = lang
-  const rpsOpenRef = useRef(rpsOpen)
-  rpsOpenRef.current = rpsOpen
+  const startRef = useRef<HTMLButtonElement>(null)
 
   const triggerAnim = useCallback((id: PipAnimationId) => {
     animSeqRef.current += 1
@@ -222,7 +166,7 @@ export function StudioHandsLayer() {
 
   // Handle newly resolved round/match outcomes exactly once per resultSeq.
   useEffect(() => {
-    if (!rpsOpen || snap.resultSeq === 0 || snap.resultSeq === handledResultSeqRef.current) return
+    if (snap.resultSeq === 0 || snap.resultSeq === handledResultSeqRef.current) return
     handledResultSeqRef.current = snap.resultSeq
 
     const game = gameRef.current!
@@ -259,7 +203,7 @@ export function StudioHandsLayer() {
     } else {
       setHabitLine(null)
     }
-  }, [rpsOpen, snap, triggerAnim])
+  }, [snap, triggerAnim])
 
   // Paused: PIP has nothing more to say of the last round.
   useEffect(() => {
@@ -270,32 +214,15 @@ export function StudioHandsLayer() {
     triggerAnim('head_tilt')
   }, [snap.phase, triggerAnim])
 
-  // Stop any lingering match state when closing the game; dismiss friendly toast when opening it.
-  useEffect(() => {
-    if (rpsOpen) {
-      if (friendlyTimerRef.current !== null) {
-        window.clearTimeout(friendlyTimerRef.current)
-        friendlyTimerRef.current = null
-      }
-      setFriendlyToast(null)
-      return
-    }
-    const next = gameRef.current?.stop()
-    if (next) setSnap(next)
-    setReaction(null)
-    setHabitLine(null)
-    setAnnouncement('')
-    setPipAnim(null)
-  }, [rpsOpen])
+  // The keyboard is on "Start", not on the way out.
+  useEffect(() => startRef.current?.focus(), [])
 
-  // Clean up friendly toast timeout on unmount.
-  useEffect(() => () => {
-    if (friendlyTimerRef.current !== null) window.clearTimeout(friendlyTimerRef.current)
-  }, [])
+  // Tracking paused in Vision Studio is not paused here: the game has no button for it.
+  useEffect(() => { if (!settings.tracking) toggleSetting('tracking') }, [settings.tracking, toggleSetting])
 
   // Lightweight phase timer: runs ONLY during countdown, window, or reveal; zero ticks in idle/match_over.
   useEffect(() => gameRef.current!.setCamera(cameraReady), [cameraReady])
-  const timedPhase = rpsOpen && (snap.phase === 'countdown' || snap.phase === 'window' || snap.phase === 'reveal')
+  const timedPhase = snap.phase === 'countdown' || snap.phase === 'window' || snap.phase === 'reveal'
   useEffect(() => {
     if (!timedPhase) return
     const id = window.setInterval(() => {
@@ -310,44 +237,17 @@ export function StudioHandsLayer() {
   // Attach hand-sign listener ONLY while the camera is live and tracking is enabled (0 work when camera is off).
   useEffect(() => {
     if (!live || !settings.tracking) return
-    const tracker = createHandSignTracker({ steadyFrames: rpsOpen ? 3 : 4 })
-    return registerHandSampleListener((hands, nowMs, isDrawing) => {
+    const tracker = createHandSignTracker({ steadyFrames: 3 })
+    return registerHandSampleListener((hands, nowMs) => {
       const primary = pickPrimaryHand(hands)
       const signSnap = tracker.observe(primary ? primary.p : null, nowMs, {
         aspect: 1,
         handScore: primary ? primary.score : 0,
       })
 
-      if (rpsOpenRef.current) {
-        const game = gameRef.current!
-        const next = game.observeHand(signSnap.sign, signSnap.confidence, nowMs)
-        syncSnap(next)
-        return
-      }
-
-      // Outside a game: react to a friendly wave or thumbs-up (at most once per 20 s, never while drawing).
-      const trigger = friendlyReactorRef.current!.observe({
-        sign: signSnap.sign,
-        confidence: signSnap.confidence,
-        isDrawing,
-        inGame: false,
-        nowMs,
-      })
-      if (!trigger) return
-
-      reportHandsMoment({ kind: trigger.kind })
-      const picked = pickerRef.current!.pick(trigger.kind, langRef.current, getPipMood().feelings)
-      playPipEmotionSound(picked.face)
-      friendlyIdRef.current += 1
-      setFriendlyToast({ id: friendlyIdRef.current, reaction: picked })
-      triggerAnim(picked.animation)
-      if (friendlyTimerRef.current !== null) window.clearTimeout(friendlyTimerRef.current)
-      friendlyTimerRef.current = window.setTimeout(() => {
-        setFriendlyToast(null)
-        friendlyTimerRef.current = null
-      }, 4200)
+      syncSnap(gameRef.current!.observeHand(signSnap.sign, signSnap.confidence, nowMs))
     })
-  }, [live, settings.tracking, rpsOpen, registerHandSampleListener, syncSnap, triggerAnim])
+  }, [live, settings.tracking, registerHandSampleListener, syncSnap])
 
   const handleStartOrRematch = useCallback(() => {
     const game = gameRef.current!
@@ -371,9 +271,8 @@ export function StudioHandsLayer() {
     setSnap(next)
   }, [])
 
-  // Keyboard shortcuts 1 / 2 / 3 play rock / paper / scissors when the game overlay is open.
+  // Keyboard shortcuts 1 / 2 / 3 play rock / paper / scissors while the game is open.
   useEffect(() => {
-    if (!rpsOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
@@ -393,7 +292,7 @@ export function StudioHandsLayer() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [rpsOpen, handleChoose])
+  }, [handleChoose])
 
   // PIP counts: a hop and a note on each beat.
   useEffect(() => {
@@ -407,28 +306,7 @@ export function StudioHandsLayer() {
 
   const { pose, timeSec } = useTransientPipPose(pipAnim, reducedMotion)
   const activeFace: Pip3DEmotionId =
-    friendlyToast?.reaction.face ?? reaction?.face ?? mood.emotion3d?.emotion ?? mood.feelings?.top ?? 'happy'
-
-  if (!rpsOpen) {
-    if (!friendlyToast) return null
-    return (
-      <aside key={friendlyToast.id} className="hands-friendly-toast" role="status" aria-live="polite" aria-atomic="true">
-        <div className="hands-friendly-avatar" aria-hidden="true">
-          <PipCharacterSvg
-            pose={pose}
-            feelings={mood.feelings}
-            emotion3d={activeFace}
-            timeSec={timeSec}
-            theme="night"
-            reducedMotion={reducedMotion}
-            size={44}
-            decorative
-          />
-        </div>
-        <p className="hands-friendly-text">{friendlyToast.reaction.text}</p>
-      </aside>
-    )
-  }
+    reaction?.face ?? mood.emotion3d?.emotion ?? mood.feelings?.top ?? 'happy'
 
   const counting = snap.beat !== null ? RPS_BEATS[lang][snap.beat] : null
   const over = snap.phase === 'reveal' || snap.phase === 'match_over'
@@ -468,39 +346,27 @@ export function StudioHandsLayer() {
         ? (vi ? 'Không thấy bạn ra tay nên tui tạm dừng, tỉ số còn nguyên. Giơ tay lên hoặc bấm “Chơi tiếp” nha!' : 'I saw no hand, so I paused. The score stands. Hold up a hand or press “Resume”!')
       : reaction?.text ?? (vi ? 'Sẵn sàng oẳn tù tì 5 ván với tui chưa? Tui hô “Tì!” là hai đứa cùng ra tay nha!' : 'Ready for a best-of-5 match? We both throw on “Scissors!”'))
   const pipCommitted = snap.phase === 'countdown' || snap.phase === 'window'
+  const requesting = webcam.state.status === 'requesting'
   const cameraNote = live
-    ? null
+    ? (playBlocked ? t.camera.playStream : null)
     : webcam.state.status === 'error'
       ? t.camera.errors[webcam.state.errorKey]
-      : webcam.state.status === 'requesting'
+      : requesting
         ? t.camera.awaitingHint
-        : (vi ? 'Bật camera ở dưới để giơ tay chơi với PIP.' : 'Start the camera below to play with your hand.')
+        : (vi ? 'Bật camera để giơ tay chơi với PIP, hoặc chơi bằng nút bên dưới.' : 'Start the camera to play with your hand, or use the buttons below.')
 
   return (
-    <section
-      className="rps-overlay"
-      aria-label={vi ? 'Trò chơi oẳn tù tì với PIP' : 'Rock-paper-scissors with PIP'}
-    >
-      <div className="rps-sr-only" role="status" aria-live="polite" aria-atomic="true">
+    <PopupDialog className="is-game" labelledBy="pip-game-title" onClose={() => setExpanded(false)} outsideCloses={false}>
+    <div className="rps-game">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <div className="rps-pip">
-        <div className="rps-top">
-          <div className="rps-title-wrap">
-            <strong className="rps-title">{vi ? 'Oẳn tù tì' : 'Rock-paper-scissors'}</strong>
-            <span className="rps-best-of">{vi ? `Chạm ${snap.winsNeeded}` : `First to ${snap.winsNeeded}`}</span>
-          </div>
-          <button
-            type="button"
-            className="rps-close"
-            onClick={() => setRpsOpen(false)}
-            aria-label={vi ? 'Đóng trò chơi' : 'Close game'}
-            title={vi ? 'Đóng trò chơi' : 'Close game'}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+        <header className="rps-title-wrap">
+          <h1 id="pip-game-title" className="rps-title">{vi ? 'Oẳn tù tì với PIP' : 'Rock-paper-scissors with PIP'}</h1>
+          <span className="rps-best-of">{vi ? `Ai thắng ${snap.winsNeeded} ván trước là thắng` : `First to ${snap.winsNeeded} wins`}</span>
+        </header>
         <div className="rps-score" aria-label={vi ? `Tỉ số Bạn ${snap.playerScore} - PIP ${snap.pipScore}` : `Score You ${snap.playerScore} to PIP ${snap.pipScore}`}>
           <span>PIP <b>{snap.pipScore}</b></span>
           <span className="rps-score-sep" aria-hidden="true">:</span>
@@ -540,7 +406,7 @@ export function StudioHandsLayer() {
 
         <div className="rps-flow-row">
           {snap.phase === 'idle' && (
-            <button type="button" className="rps-primary-btn" onClick={handleStartOrRematch}>
+            <button ref={startRef} type="button" className="rps-primary-btn" onClick={handleStartOrRematch}>
               <Play size={13} aria-hidden="true" />
               <span>{vi ? 'Bắt đầu' : 'Start round'}</span>
             </button>
@@ -576,7 +442,24 @@ export function StudioHandsLayer() {
           )}
         </div>
         <div className="rps-you-view">
-          {cameraNote && <p className="rps-camera-note">{cameraNote}</p>}
+          <LiveCamera register={registerOverlayCanvas} />
+          {cameraNote && (
+            <div className="rps-camera-note">
+              <p>{cameraNote}</p>
+              {!live && (
+                <button type="button" className="rps-camera-start" disabled={requesting} onClick={() => void startCamera()}>
+                  <Camera size={15} aria-hidden="true" />
+                  {vi ? 'Bật camera' : 'Start camera'}
+                </button>
+              )}
+            </div>
+          )}
+          {live && (
+            <button type="button" className="rps-camera-stop" onClick={stopCamera}>
+              <CameraOff size={14} aria-hidden="true" />
+              {vi ? 'Tắt camera' : 'Stop camera'}
+            </button>
+          )}
           <SignChip
             sign={playerSign}
             label={`${vi ? 'Bạn' : 'You'}${playerSign ? `: ${RPS_SIGN_LABELS[playerSign][lang]}` : ''}`}
@@ -601,7 +484,8 @@ export function StudioHandsLayer() {
           <span className="rps-hint">{hintText}</span>
         </div>
       </div>
-    </section>
+    </div>
+    </PopupDialog>
   )
 }
 

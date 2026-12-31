@@ -22,7 +22,7 @@ let labEnd: HandsLabEnd | null = null
 let wishedAt: number | null = null
 const momentWatchers = new Set<(moment: HandsMoment) => void>()
 
-/** Attaches 01 / lab's camera workspace opener while the room is mounted. */
+/** Attaches 01 / lab's opener of the game while the room is mounted. */
 export function attachHandsLab(end: HandsLabEnd): () => void {
   labEnd = end
   return () => {
@@ -30,7 +30,7 @@ export function attachHandsLab(end: HandsLabEnd): () => void {
   }
 }
 
-/** 'pip game' / 'pip rps' / 'pip oan tu ti': opens the camera workspace at the game when in 01 / lab. */
+/** 'pip game' / 'pip rps' / 'pip oan tu ti': opens the game when in 01 / lab. */
 export function requestHandsGame(now = Date.now()): HandsGameAnswer {
   if (!labEnd) {
     wishedAt = now
