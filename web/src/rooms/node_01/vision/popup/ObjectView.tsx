@@ -6,11 +6,15 @@ import type { PartName } from '../../../../scene/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
 import { musicEngine } from '../workspaces/musicEngine'
+import { PopupPip } from './CornerPip'
 import { useRoomy } from './roomy'
 import { SpeakerVolume } from './SpeakerVolume'
 import { SpotifyArtist } from './SpotifyArtist'
 import { TurntablePanel } from './TurntablePanel'
 import { PopupClose } from './PopupClose'
+
+/** Left free under the Spotify card, for PIP in the corner. */
+const PIP_ROOM = 48
 
 const trackCount = () => musicEngine.getSnapshot().tracks.length
 
@@ -111,10 +115,11 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
   return (
     <>
       {card && (
-        <aside className="spotify-card" style={{ top: top + 12, bottom: bottom + 12 }} aria-label="Spotify">
+        <aside className="spotify-card" style={{ top: top + 12, bottom: bottom + 12 + PIP_ROOM }} aria-label="Spotify">
           <SpotifyArtist />
         </aside>
       )}
+      <PopupPip object={object} lang={lang} above={!hasPanel} />
       <PopupClose ref={closeRef} onClose={onClose} />
       <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (

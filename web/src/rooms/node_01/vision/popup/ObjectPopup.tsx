@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId } from '../interactions'
 import { useVision } from '../VisionContext'
+import { PopupPip } from './CornerPip'
 import { Panel } from './panels'
 import { PipApp } from './PipApp'
 import { PopupClose } from './PopupClose'
@@ -51,10 +52,13 @@ function Popup({ object }: { object: InteractiveId }) {
     >
       <PopupClose onClose={closeWorkspace} autoFocus />
       {panel === 'pip' ? <><h1 id="popup-title" className="sr-only">{name[lang]}</h1><PipApp /></> : (
-        <div className="popup-window">
-          <header className="popup-strip"><div className="popup-tab"><h1 id="popup-title">{name[lang]}</h1></div></header>
-          <div className="popup-page"><Panel object={object} /></div>
-        </div>
+        <>
+          <div className="popup-window">
+            <header className="popup-strip"><div className="popup-tab"><h1 id="popup-title">{name[lang]}</h1></div></header>
+            <div className="popup-page"><Panel object={object} /></div>
+          </div>
+          <PopupPip object={object} lang={lang} />
+        </>
       )}
     </dialog>
   )

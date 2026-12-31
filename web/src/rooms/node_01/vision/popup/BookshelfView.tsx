@@ -4,6 +4,7 @@ import type { Lang } from '../../../../i18n'
 import type { Area } from '../../../../scene/heldObject'
 import { INTERACTIVE_REGISTRY } from '../interactions'
 import { useVision } from '../VisionContext'
+import { PopupPip } from './CornerPip'
 import { ModelCredits } from './ModelCredits'
 import './bookshelf.css'
 import { PopupClose } from './PopupClose'
@@ -107,6 +108,8 @@ export function BookshelfView({ bottom, in3d, near, taken, onNear, onTake, onAsi
   const pointed = near ? shelfBook(near) : undefined
   return (
     <>
+      {/* An open book has PIP reading along: see LessonBook. */}
+      {!open && <PopupPip object="bookshelf" lang={lang} />}
       {!reading && <PopupClose ref={closeRef} onClose={onClose} />}
       <section ref={viewRef} className="object-view is-panel is-shelf" style={{ bottom: lift }} aria-labelledby="object-view-title" inert={reading}>
         <header className="popup-strip">

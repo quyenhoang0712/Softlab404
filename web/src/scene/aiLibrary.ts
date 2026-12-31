@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { SHELF_BOOKS, type ShelfBook } from '../config/shelfBooks'
 import type { Lang } from '../i18n'
 import { seeded, texture } from './artwork'
+import { CLOTH, fit, GOLD, laidCloth, LEATHER, paintFront, SANS } from './bookCover'
 
 // The little walnut bookcase that comes out of the room's bookshelf, of one compartment, with the books face out in it. It is made when the
 // visitor asks for it and thrown away when it has gone back (useHeldObject). Metres, its front toward +z, its middle at 0.
@@ -21,18 +22,14 @@ const INNER = WIDTH - 2 * BOARD
 /** Top of the board the books stand on, from the floor. */
 const SHELF_Y = FOOT + PLINTH
 
-/** Thickness, height, depth and binding of each book, and where it stands. */
-const VOLUMES: Record<string, { t: number; h: number; d: number; leather: boolean; x: number; ribbon: string }> = {
-  ai20k: { t: 0.046, h: 0.25, d: 0.172, leather: false, x: -0.198, ribbon: '#a5352c' },
-  python: { t: 0.04, h: 0.238, d: 0.164, leather: true, x: -0.002, ribbon: '#d9a441' },
-  cv: { t: 0.052, h: 0.258, d: 0.172, leather: false, x: 0.194, ribbon: '#c9b27a' },
+/** Thickness, height and depth of each book, and where it stands. */
+const VOLUMES: Record<string, { t: number; h: number; d: number; x: number; ribbon: string }> = {
+  ai20k: { t: 0.046, h: 0.25, d: 0.172, x: -0.198, ribbon: '#a5352c' },
+  python: { t: 0.04, h: 0.238, d: 0.164, x: -0.002, ribbon: '#d9a441' },
+  cv: { t: 0.052, h: 0.258, d: 0.172, x: 0.194, ribbon: '#c9b27a' },
 }
 /** How far each is turned from facing you, so that its spine shows too. */
 const TURNED = 0.36
-
-const SANS = '"Inter", "SF Pro Text", -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif'
-const MONO = '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, monospace'
-const GOLD = '#e3c27a'
 
 export interface AiLibrary {
   group: T.Group
@@ -80,41 +77,6 @@ function walnutGrain() {
       ctx.stroke()
     }
   })
-}
-
-/** Woven cloth, near white: the book's colour is laid over it. */
-function clothWeave() {
-  const map = texture(128, 128, (ctx, w, h) => {
-    const next = seeded(903)
-    ctx.fillStyle = '#e9e6e0'
-    ctx.fillRect(0, 0, w, h)
-    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
-      const over = ((x + y) / 2) % 2 === 0
-      const v = Math.round((over ? 236 : 188) + next() * 19)
-      ctx.fillStyle = `rgb(${v},${v},${v})`
-      ctx.fillRect(x, y, 2, 2)
-    }
-  })
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  return map
-}
-
-/** Leather: soft pebbles, near white. */
-function leatherGrain() {
-  const map = texture(256, 256, (ctx, w, h) => {
-    const next = seeded(5521)
-    ctx.fillStyle = '#d9d5cf'
-    ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 2600; i++) {
-      const v = Math.round(168 + next() * 87)
-      ctx.fillStyle = `rgba(${v},${v},${v},0.5)`
-      ctx.beginPath()
-      ctx.ellipse(next() * w, next() * h, 1.6 + next() * 3.4, 1.2 + next() * 2.4, next() * 3, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  })
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  return map
 }
 
 /** The cut edges of a book's leaves. */
@@ -189,26 +151,8 @@ function roundedBack(t: number, y0: number, y1: number, z: number, bulge: number
   return geometry
 }
 
-/** The largest size, up to `most`, at which `text` is no longer than `room`: a title is never cut. */
-function fit(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, most: number, room: number) {
-  ctx.font = font(most)
-  const wide = ctx.measureText(text).width
-  const px = wide > room ? most * room / wide : most
-  ctx.font = font(px)
-  return px
-}
-
-function laidCloth(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, grain: CanvasImageSource, tile: number) {
-  ctx.globalCompositeOperation = 'source-over'
-  ctx.fillStyle = color
-  ctx.fillRect(0, 0, w, h)
-  ctx.globalCompositeOperation = 'multiply'
-  for (let y = 0; y < h; y += tile) for (let x = 0; x < w; x += tile) ctx.drawImage(grain, x, y, tile, tile)
-  ctx.globalCompositeOperation = 'source-over'
-}
-
-function paintSpine(ctx: CanvasRenderingContext2D, w: number, h: number, book: ShelfBook, lang: Lang, leather: boolean, grain: CanvasImageSource) {
-  laidCloth(ctx, w, h, book.color, grain, leather ? 128 : 64)
+function paintSpine(ctx: CanvasRenderingContext2D, w: number, h: number, book: ShelfBook, lang: Lang, grain: CanvasImageSource) {
+  laidCloth(ctx, w, h, book.color, grain, book.leather ? 128 : 64)
   // Worn a little lighter along the middle, darker into the joints.
   const round = ctx.createLinearGradient(0, 0, w, 0)
   round.addColorStop(0, 'rgba(0,0,0,0.42)')
@@ -229,98 +173,6 @@ function paintSpine(ctx: CanvasRenderingContext2D, w: number, h: number, book: S
   fit(ctx, title, px => `600 ${px}px ${SANS}`, w * 0.42, h * 0.66)
   ctx.fillText(title, 0, 0)
   ctx.restore()
-}
-
-/** A small network of three layers, every node joined to every one of the next. */
-function paintNetwork(ctx: CanvasRenderingContext2D, cx: number, w: number, h: number) {
-  const layers = [3, 4, 3].map((n, i) => Array.from({ length: n }, (_, k) => [cx + (i - 1) * w * 0.17, h * 0.27 + (k - (n - 1) / 2) * h * 0.062] as const))
-  ctx.globalAlpha = 0.55
-  ctx.lineWidth = w * 0.0035
-  for (let i = 0; i < 2; i++) for (const [ax, ay] of layers[i]) for (const [bx, by] of layers[i + 1]) {
-    ctx.beginPath()
-    ctx.moveTo(ax, ay)
-    ctx.lineTo(bx, by)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
-  for (const [x, y] of layers.flat()) {
-    ctx.beginPath()
-    ctx.arc(x, y, w * 0.017, 0, Math.PI * 2)
-    ctx.fill()
-  }
-}
-
-/** Lines of a program, set in by their indents, after a prompt. */
-function paintCode(ctx: CanvasRenderingContext2D, cx: number, w: number, h: number) {
-  const left = cx - w * 0.2
-  ctx.lineWidth = w * 0.012
-  ctx.lineCap = ctx.lineJoin = 'round'
-  ctx.beginPath()
-  ctx.moveTo(left, h * 0.172)
-  ctx.lineTo(left + w * 0.045, h * 0.195)
-  ctx.lineTo(left, h * 0.218)
-  ctx.stroke()
-  const lines = [[0.09, 0.31], [0.04, 0.3], [0.1, 0.24], [0.1, 0.31], [0.04, 0.17]] as const
-  lines.forEach(([indent, long], i) => {
-    const y = h * (0.195 + i * 0.042)
-    ctx.beginPath()
-    ctx.moveTo(left + w * indent, y)
-    ctx.lineTo(left + w * (indent + long * 0.36), y)
-    ctx.moveTo(left + w * (indent + long * 0.36 + 0.035), y)
-    ctx.lineTo(left + w * (indent + long), y)
-    ctx.stroke()
-  })
-}
-
-/** An eye, found: the four corners of a detector's box around it. */
-function paintEye(ctx: CanvasRenderingContext2D, cx: number, w: number, h: number) {
-  const cy = h * 0.25, reach = w * 0.2, up = w * 0.15, corner = w * 0.06
-  ctx.lineWidth = w * 0.012
-  ctx.lineCap = ctx.lineJoin = 'round'
-  ctx.beginPath()
-  for (const x of [-1, 1]) for (const y of [-1, 1]) {
-    ctx.moveTo(cx + x * (reach - corner), cy + y * up)
-    ctx.lineTo(cx + x * reach, cy + y * up)
-    ctx.lineTo(cx + x * reach, cy + y * (up - corner))
-  }
-  ctx.moveTo(cx - w * 0.14, cy)
-  ctx.quadraticCurveTo(cx, cy - w * 0.155, cx + w * 0.14, cy)
-  ctx.quadraticCurveTo(cx, cy + w * 0.155, cx - w * 0.14, cy)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(cx, cy, w * 0.047, 0, Math.PI * 2)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(cx, cy, w * 0.019, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-/** The front board: its cloth or leather, blocked in gold. */
-function paintFront(ctx: CanvasRenderingContext2D, w: number, h: number, book: ShelfBook, lang: Lang, leather: boolean, grain: CanvasImageSource) {
-  laidCloth(ctx, w, h, book.color, grain, leather ? 128 : 64)
-  // The groove where the board bends open.
-  const groove = ctx.createLinearGradient(0, 0, w * 0.12, 0)
-  groove.addColorStop(0, 'rgba(0,0,0,0.1)')
-  groove.addColorStop(0.55, 'rgba(0,0,0,0.5)')
-  groove.addColorStop(0.8, 'rgba(255,255,255,0.12)')
-  groove.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = groove
-  ctx.fillRect(0, 0, w * 0.12, h)
-  const cx = w * 0.55
-  ctx.strokeStyle = ctx.fillStyle = GOLD
-  if (book.id === 'python') paintCode(ctx, cx, w, h)
-  else if (book.id === 'cv') paintEye(ctx, cx, w, h)
-  else paintNetwork(ctx, cx, w, h)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  // A name of two words stands on two lines, as large as the longer one allows.
-  const lines = book.name.split(' ')
-  const longest = lines.reduce((a, b) => (b.length > a.length ? b : a))
-  const px = fit(ctx, longest, size => `700 ${size}px ${MONO}`, w * 0.2, w * 0.7)
-  lines.forEach((line, i) => ctx.fillText(line, cx, h * 0.55 + (i - (lines.length - 1)) * px * 1.05))
-  ctx.fillRect(cx - w * 0.08, h * 0.625, w * 0.16, Math.max(2, h * 0.003))
-  fit(ctx, book.title[lang], px => `500 ${px}px ${SANS}`, w * 0.072, w * 0.72)
-  ctx.fillText(book.title[lang], cx, h * 0.68)
 }
 
 /** `lang` is the visitor's, for the titles. */
@@ -399,8 +251,13 @@ export function createAiLibrary(lang: Lang): AiLibrary {
   }
 
   // — The books —
-  const cloth = keep(clothWeave())
-  const leather = keep(leatherGrain())
+  const grained = ({ size, paint }: typeof CLOTH) => {
+    const map = keep(texture(size, size, paint))
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    return map
+  }
+  const cloth = grained(CLOTH)
+  const leather = grained(LEATHER)
   const paper = keep(new T.MeshStandardMaterial({ map: keep(leaves()), color: '#e9dcc0', roughness: 0.95 }))
   const books = new Map<string, { mover: T.Group; at: number; way: T.Vector3 }>()
   const labels: ((lang: Lang) => void)[] = []
@@ -421,7 +278,8 @@ export function createAiLibrary(lang: Lang): AiLibrary {
   }
 
   /** A bound book, standing with its spine toward +z and its front board toward +x, on the middle of its foot. */
-  function bind(book: ShelfBook, { t, h, d, leather: hide }: { t: number; h: number; d: number; leather: boolean }) {
+  function bind(book: ShelfBook, { t, h, d }: { t: number; h: number; d: number }) {
+    const hide = book.leather
     const mover = new T.Group()
     mover.userData.book = book.id
     const skin = hide ? leather : cloth
@@ -434,7 +292,7 @@ export function createAiLibrary(lang: Lang): AiLibrary {
     // The leaves sit inside the boards, short of them all round.
     add(new T.BoxGeometry(t - 2 * BOARD_T, h - 0.009, d - 0.016), paper, [0, h / 2, -0.002], mover)
     const W = Math.round(1024 * t / h)
-    const title = label(W, 1024, (ctx, next) => paintSpine(ctx, W, 1024, book, next, hide, skin.image as HTMLCanvasElement))
+    const title = label(W, 1024, (ctx, next) => paintSpine(ctx, W, 1024, book, next, skin.image as HTMLCanvasElement))
     const spine = keep(new T.MeshStandardMaterial({ map: title, bumpMap: title, bumpScale: 0.4, roughness: hide ? 0.45 : 0.85 }))
     const bulge = Math.min(0.011, t * 0.24)
     add(roundedBack(t, 0, h, back, bulge), [spine, cover], [0, 0, 0], mover)
@@ -447,8 +305,8 @@ export function createAiLibrary(lang: Lang): AiLibrary {
     const size = VOLUMES[book.id]
     const mover = bind(book, size)
     const tall = Math.round(512 * size.h / size.d)
-    const front = label(512, tall, (ctx, next) => paintFront(ctx, 512, tall, book, next, size.leather, (size.leather ? leather : cloth).image as HTMLCanvasElement))
-    const face = add(new T.PlaneGeometry(size.d - 0.005, size.h - 0.003), keep(new T.MeshStandardMaterial({ map: front, bumpMap: front, bumpScale: 0.4, roughness: size.leather ? 0.6 : 0.8 })), [size.t / 2 + 0.0003, size.h / 2, -0.001], mover)
+    const front = label(512, tall, (ctx, next) => paintFront(ctx, 512, tall, book, next, (book.leather ? leather : cloth).image as HTMLCanvasElement))
+    const face = add(new T.PlaneGeometry(size.d - 0.005, size.h - 0.003), keep(new T.MeshStandardMaterial({ map: front, bumpMap: front, bumpScale: 0.4, roughness: book.leather ? 0.6 : 0.8 })), [size.t / 2 + 0.0003, size.h / 2, -0.001], mover)
     face.rotation.y = Math.PI / 2
     // A ribbon to keep the place, out at the top.
     const ribbon = add(new T.BoxGeometry(0.0009, 0.034, 0.006), keep(new T.MeshStandardMaterial({ color: size.ribbon, roughness: 0.6 })), [size.t * 0.12, size.h - 0.012, -size.d / 2 + 0.004], mover)

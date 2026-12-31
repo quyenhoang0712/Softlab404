@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { seeded } from './seeded'
+
+export { seeded }
 
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void
 
@@ -27,13 +30,6 @@ export function texture(w: number, h: number, paint: Painter) {
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   return map
-}
-
-export function seeded(seed: number) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0
-    return seed / 4294967296
-  }
 }
 
 export interface AnimatedScreenTexture {

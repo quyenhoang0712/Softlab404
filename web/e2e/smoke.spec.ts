@@ -293,6 +293,36 @@ test('pip read opens the book at the lesson asked for, and a window of another s
   await expect(title.filter({ hasText: 'Cứu ảnh' }).first()).toBeInViewport()
 })
 
+test('PIP stands in the corner of every popup, once, and goes back to the room as it closes', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  const pip = page.locator('.corner-pip')
+  for (const object of ['Flip Clock', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp', 'Soldering Station']) {
+    await press(page, object)
+    await expect(pip, object).toHaveCount(1)
+    await expect(pip.locator('svg')).toBeInViewport()
+    await expect(pip.getByRole('status'), object).not.toBeEmpty()
+    await page.keyboard.press('Escape')
+    await expect(pip, object).toHaveCount(0)
+    await expect(page.locator('.lab.view-room')).toBeVisible()
+  }
+  // From the shelf into a book and back, it is there all along.
+  await press(page, 'Bookshelf')
+  await expect(pip).toHaveCount(1)
+  await page.getByRole('button', { name: 'Open Python' }).press('Enter')
+  await expect(page.getByRole('region', { name: 'Python', exact: true })).toBeVisible()
+  await expect(pip).toHaveCount(1)
+  // PIP's own app has PIP itself.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'Python', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  await press(page, 'MacBook & PIP')
+  await expect(page.locator('.pip-stage canvas')).toBeVisible()
+  await expect(pip).toHaveCount(0)
+  expect(problems.console).toEqual([])
+})
+
 test('what comes out of the room turns under the hand, and the car and the arm come apart', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)

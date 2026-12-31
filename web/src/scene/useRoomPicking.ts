@@ -6,6 +6,7 @@ import type { InteractiveId } from '../rooms/node_01/vision/interactions'
 import type { PokeStage } from '../pip'
 import { reportMischief } from '../pip/labMischief'
 import { getPipBattery } from '../pip/moodBridge'
+import { isPipInCorner, watchPipCorner } from '../pip/corner'
 import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../pip/presence'
 import { isStudying, watchStudying } from '../pip/studySession'
 import type { ReconstructionStage } from '../transition/types'
@@ -111,10 +112,12 @@ export function useRoomPicking({
       const routine = pipRoutine(getPipPresence())
       // While the visitor works by the timer, PIP keeps to its dock and does not distract.
       buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
+      // In the corner of a popup, it is not here as well.
+      buddy.object.visible = routine !== 'away' && !isPipInCorner()
       invalidate()
     }
     sync()
-    const unwatch = [watchPipPresence(sync), watchStudying(sync)]
+    const unwatch = [watchPipPresence(sync), watchStudying(sync), watchPipCorner(sync)]
     return () => unwatch.forEach(stop => stop())
   }, [buddy, invalidate])
 

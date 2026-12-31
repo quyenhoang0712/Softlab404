@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { ChevronLeft, ChevronRight, ExternalLink, List, Undo2 } from 'lucide-react'
 import { type ShelfBook } from '../../../../config/shelfBooks'
 import type { Lang } from '../../../../i18n'
+import { clothUrl, drawFront } from '../../../../scene/bookCover'
 import { isBookId } from '../../../../pip/library/bookCatalog'
 import { getBookLessons } from '../../../../pip/library/booksData'
 import {
@@ -397,9 +398,10 @@ export default function LessonBook({
     under = spread ? <>{page(shown, 'left')}{page(shown + 1, 'right')}</> : page(shown, 'single')
   }
 
-  const vars = { '--pw': `${pageW}px`, '--ph': `${layout.pageH}px`, '--px': `${padX}px`, '--tw': `${textW}px`, '--th': `${layout.textH}px`, '--cover': book.color } as CSSProperties
+  const vars = { '--pw': `${pageW}px`, '--ph': `${layout.pageH}px`, '--px': `${padX}px`, '--tw': `${textW}px`, '--th': `${layout.textH}px`, '--cover': book.color, '--cloth': `url(${clothUrl(book)})` } as CSSProperties
   const here = spread && shown + 1 <= last ? `${shown + 1}–${shown + 2}` : `${shown + 1}`
   return (
+    <>
     <div
       ref={stageRef}
       className={`book-stage${leaving ? ' is-leaving' : ''}`}
@@ -428,10 +430,7 @@ export default function LessonBook({
         {leaf}
         {!opened && (
           <div className="book-cover" onAnimationEnd={() => setOpened(true)} aria-hidden="true">
-            <div className="book-cover-front">
-              <span className="book-cover-name">{book.name}</span>
-              <span className="book-cover-note">{book.title[lang]}</span>
-            </div>
+            <div className="book-cover-front"><FrontBoard book={book} lang={lang} w={pageW + 11} h={layout.pageH + 18} /></div>
             <div className="book-cover-back">{spread && page(shown, 'left', true)}</div>
           </div>
         )}
@@ -463,14 +462,26 @@ export default function LessonBook({
         </button>
       </nav>
 
-      <ReadingPip lang={lang} moment={moment} page={shown} />
-
       {/* Every flow laid out once, out of sight, to count its pages. */}
       <div ref={measureRef} className="book-measure" aria-hidden="true" inert>
         {flows.map((item, flow) => <div key={flow} className={`book-flow${item.kind === 'title' ? ' is-title' : ''}`}>{content(flow, false)}</div>)}
       </div>
     </div>
+    {/* Not on the stage: it stays put while the book comes and goes. */}
+    <ReadingPip lang={lang} moment={moment} page={shown} />
+    </>
   )
+}
+
+/** The board as it stands on the shelf: `w` by `h` px of the screen. */
+function FrontBoard({ book, lang, w, h }: { book: ShelfBook; lang: Lang; w: number; h: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const canvas = ref.current
+    const sharp = Math.min(2, window.devicePixelRatio || 1)
+    if (canvas) drawFront(canvas, Math.round(w * sharp), Math.round(h * sharp), book, lang)
+  }, [book, lang, w, h])
+  return <canvas ref={ref} />
 }
 
 function renderBlocks(blocks: readonly Block[]): ReactNode {
