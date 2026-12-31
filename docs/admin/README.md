@@ -7,7 +7,7 @@ Type `/admin` in the Softlab terminal or open `/admin` directly (`/admin` is omi
 ## Architecture & Security Model
 
 - **Terminal integration**: Guest and administrator modes share the mounted Terminal window, language controls, and visual viewport handling. Entering `/admin` lazy-loads authentication and the dashboard; once verified, the window expands to `root@softlab:~#`.
-- **Root prompt**: Allowed commands (`web/src/admin/commands.ts`) are `help`, `overview`, `visitors`, `live`, `sources`, `devices`, `rooms`, `tools`, `logs`, `availability`, `assistant`, `library`, `features`, `security`, `settings`, `refresh`, `clear`, `logout`, and `exit`. Unknown input is discarded.
+- **Root prompt**: Allowed commands (`frontend/src/web/admin/commands.ts`) are `help`, `overview`, `visitors`, `live`, `sources`, `devices`, `rooms`, `tools`, `logs`, `availability`, `assistant`, `library`, `features`, `security`, `settings`, `refresh`, `clear`, `logout`, and `exit`. Unknown input is discarded.
 - **Authorization**: Access requires BOTH:
   1. A verified password (local salted scrypt credential during native development, Supabase Auth password grant on hosted deployments), AND
   2. Membership in PostgreSQL table `softlab.admin_users(user_id)`.
@@ -24,7 +24,7 @@ On Apple Silicon, install Node.js 24 and Homebrew PostgreSQL 16. From the reposi
 ```sh
 brew install postgresql@16
 npm ci
-npm ci --prefix web
+npm ci --prefix frontend
 npm run dev
 ```
 
@@ -55,12 +55,12 @@ To move historical data, use a consistent owner-level PostgreSQL archive from th
 
 ## Set up a Hosted Environment (Production / Staging)
 
-See also the [Production Deployment Guide](../deployment/DEPLOYMENT_GUIDE.md) and [environment variable template](../../.env.example).
+See also the [Production Deployment Guide](../../devops/DEPLOYMENT.md) and [environment variable template](../../.env.example).
 
 1. Use separate Supabase projects for **Production** and **Staging/Preview**. In **Authentication → Providers / Settings**, enable **Email/Password**, disable **Allow new users to sign up**, and keep **Anonymous sign-ins** disabled. Create confirmed administrator user(s) under **Authentication → Users** and copy their UUIDs.
 2. Under **Integrations → Cron**, enable `pg_cron`. Run both migrations in order once as the database owner in **SQL Editor**:
-   1. [`supabase/migrations/20261203024451_admin_analytics.sql`](../../supabase/migrations/20261203024451_admin_analytics.sql) — creates private schema `softlab`, 9 RLS-protected tables, indexes, `softlab_backend`, `softlab.maintain()`, and nightly cron schedule.
-   2. [`supabase/migrations/20261203081439_terminal_controls.sql`](../../supabase/migrations/20261203081439_terminal_controls.sql) — adds `controls` JSONB + optimistic concurrency `controls_revision` to `softlab.system_settings`.
+   1. [`backend/supabase/migrations/20261203024451_admin_analytics.sql`](../../backend/supabase/migrations/20261203024451_admin_analytics.sql) — creates private schema `softlab`, 9 RLS-protected tables, indexes, `softlab_backend`, `softlab.maintain()`, and nightly cron schedule.
+   2. [`backend/supabase/migrations/20261203081439_terminal_controls.sql`](../../backend/supabase/migrations/20261203081439_terminal_controls.sql) — adds `controls` JSONB + optimistic concurrency `controls_revision` to `softlab.system_settings`.
    Keep `softlab` excluded from Supabase Data API **Exposed schemas**.
 3. Create the restricted database login, allowlist your admin UUID(s), and configure dataset mode (`'production'` in prod, `'test'` in staging/preview):
    ```sql
@@ -74,7 +74,7 @@ See also the [Production Deployment Guide](../deployment/DEPLOYMENT_GUIDE.md) an
    set dataset = 'production' -- use 'test' in staging/preview DBs
    where singleton;
    ```
-4. In Vercel (`vercel.json`), use repository root as **Root Directory** and Node.js `24.x`. The checked-in build installs root + `web/` dependencies and builds `web/dist`; the 10 files under `api/` (`api/admin/*`, `api/analytics/*`, `api/site/*`) run as Node Functions while SPA rewrites exclude `/api/*`. Set these server-side environment variables scoped to each environment (no `VITE_` secret or service-role key required):
+4. In Vercel (`vercel.json`), use repository root as **Root Directory** and Node.js `24.x`. The checked-in build installs root + `frontend/` dependencies and builds `frontend/dist`; the 10 files under `api/` (`api/admin/*`, `api/analytics/*`, `api/site/*`) run as Node Functions while SPA rewrites exclude `/api/*`. Set these server-side environment variables scoped to each environment (no `VITE_` secret or service-role key required):
 
    | Variable | Value |
    | --- | --- |
@@ -164,4 +164,4 @@ All paths are same-origin. JSON responses carry `Cache-Control: private, no-stor
 | `system_settings` | Singleton (`dataset`, `retention_days`, `controls`, `controls_revision`). |
 | `request_limits` | PostgreSQL-backed HMAC counters with expiration for ingestion and login throttling. |
 
-Related documents: [Analytics & Event Definitions](analytics.md) · [Verification Report](verification.md) · [Production Deployment Guide](../deployment/DEPLOYMENT_GUIDE.md)
+Related documents: [Analytics & Event Definitions](analytics.md) · [Verification Report](verification.md) · [Production Deployment Guide](../../devops/DEPLOYMENT.md)

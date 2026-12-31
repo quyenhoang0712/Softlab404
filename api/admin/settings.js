@@ -1,1 +1,1 @@
-export { default } from '../../server/endpoint.mjs'
+export { default } from '../../backend/endpoint.mjs'

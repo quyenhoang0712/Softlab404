@@ -1,0 +1,130 @@
+:root {
+  /* Typography */
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'Inter', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font-terminal: 'VT323', var(--font-mono);
+
+  --text-xs: 0.7rem;
+  --text-sm: 0.78rem;
+  --text-base: 0.86rem;
+
+  /* Softlab Design System V3 — Warm Architectural × Personal Computing */
+  --bg: #171410;
+  --surface: #211C17;
+  --surface-elevated: #2A241D;
+  --surface-hover: #352D25;
+  --surface-active: #3F352B;
+  --text-primary: #E8DECE;
+  --text-secondary: #BAA78C;
+  --text-muted: #8F806E;
+  --accent: #D9C4A5;
+  --border: #4C4236;
+  --border-subtle: rgb(217 196 165 / 0.16);
+  --border-soft: rgb(217 196 165 / 0.2);
+  --border-strong: rgb(217 196 165 / 0.36);
+
+  --success: #91A187;
+  --warning: #C4A06F;
+  --error: #C47869;
+
+  /* Semantic Palette Aliases */
+  --espresso: #1D1814;
+  --espresso-deep: var(--bg);
+  --walnut: #554336;
+  --mocha: var(--text-secondary);
+  --sand: var(--accent);
+  --cream: var(--text-primary);
+  --sage: var(--success);
+  --amber: var(--warning);
+  --crimson-muted: var(--error);
+
+  /* Spacing, Radii, Shadows & Motion */
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-sm: 0 4px 14px rgb(12 9 7 / 0.28);
+  --shadow-md: 0 14px 36px rgb(10 8 6 / 0.45);
+  --shadow-lg: 0 24px 72px rgb(8 6 4 / 0.68);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+
+  --z-stage: 1;
+  --z-hud: 20;
+  --z-terminal: 40;
+  --z-overlay: 60;
+
+  --target-size: 36px;
+  --control-height: 34px;
+
+  font-family: var(--font-mono);
+  font-size-adjust: from-font;
+  color: var(--text-primary);
+  background: var(--bg);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  color-scheme: dark;
+  accent-color: var(--success);
+  scrollbar-color: var(--border) var(--bg);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+    --control-height: 40px;
+  }
+}
+
+::selection {
+  background: rgb(217 196 165 / 0.3);
+  color: var(--text-primary);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+body {
+  overflow-wrap: break-word;
+  background: var(--bg);
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.shared-video-source {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.001;
+  pointer-events: none;
+}

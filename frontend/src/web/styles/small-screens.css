@@ -1,0 +1,416 @@
+/* ── Softlab Mobile UX V2 (Keyboard Safe, Interaction Dock, Mobile Layout) ── */
+.terminal-send-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 26px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.terminal-send-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .terminal-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-block: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-bottom, 0px));
+    padding-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px));
+  }
+
+  .terminal-page.is-kbd-open {
+    justify-content: flex-start;
+  }
+
+  .terminal-shell {
+    max-height: 100%;
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+
+  .terminal-page.is-kbd-open .terminal-shell {
+    height: 100%;
+    flex: 1 1 auto;
+    gap: 8px;
+  }
+
+  .terminal-page.is-kbd-open .terminal-session-bar {
+    display: none;
+  }
+
+  .terminal-window {
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+
+  .terminal-body {
+    flex: 1 1 auto;
+    min-height: 110px;
+    height: min(370px, 48dvh);
+  }
+
+  .terminal-page.is-kbd-open .terminal-body {
+    height: auto;
+    max-height: none;
+    min-height: 96px;
+  }
+
+  .terminal-send-btn {
+    min-block-size: 36px;
+    padding: 4px 10px;
+  }
+
+  .chip-btn {
+    min-block-size: 36px;
+  }
+}
+
+/* Mobile Horizontal Interaction Dock */
+.mobile-dock-region {
+  display: none;
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  min-width: 0;
+  touch-action: pan-x;
+}
+
+.dock-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.dock-track {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 18px;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 4px 20px;
+}
+
+.dock-track::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-track.fade-left {
+  mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 100%);
+}
+
+.dock-track.fade-right {
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+
+.dock-track.fade-left.fade-right {
+  mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.dock-item-slot {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: none;
+}
+
+.dock-divider {
+  width: 1px;
+  align-self: stretch;
+  margin-block: 8px;
+  background: var(--border-subtle);
+  flex: none;
+}
+
+.dock-card {
+  flex: 0 0 clamp(88px, 24vw, 110px);
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 56px;
+  min-inline-size: 44px;
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--sand);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.dock-card.is-primary {
+  border-color: var(--border-strong);
+  background: rgb(89 68 56 / 0.62);
+  color: var(--cream);
+}
+
+.dock-card.is-active,
+.dock-card:active:not(:disabled) {
+  background: var(--walnut);
+  border-color: var(--sage);
+  color: var(--cream);
+}
+
+.dock-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dock-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sand);
+}
+
+.dock-card.is-primary .dock-card-icon,
+.dock-card.is-active .dock-card-icon {
+  color: var(--cream);
+}
+
+.dock-card-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.dock-chevron {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 44px;
+  border: none;
+  border-radius: 6px;
+  background: rgb(27 22 18 / 0.85);
+  color: var(--sand);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.dock-chevron.is-left {
+  left: 0;
+}
+
+.dock-chevron.is-right {
+  right: 0;
+}
+
+.dock-chevron.is-visible {
+  opacity: 0.92;
+  pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 900px) {
+  .mobile-dock-region {
+    display: block;
+  }
+
+  .lab {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+    padding-block: max(12px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-bottom, 0px));
+    padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  .topbar {
+    order: 1;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .stage {
+    order: 2;
+    flex: 1 1 auto;
+    min-height: clamp(245px, 44dvh, 460px);
+    margin-inline: -12px;
+  }
+
+  .mobile-dock-region {
+    order: 3;
+  }
+
+  .lab > .control-bar {
+    order: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 14px;
+  }
+
+  .tools {
+    order: 1;
+  }
+
+  .room-credit {
+    order: 2;
+    flex-basis: 100%;
+    text-align: center;
+    padding-top: 2px;
+  }
+}
+
+.dock-item-slot {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: none;
+}
+
+.dock-divider {
+  width: 1px;
+  align-self: stretch;
+  margin-block: 8px;
+  background: var(--border-subtle);
+  flex: none;
+}
+
+@media (max-width: 420px) {
+  .dock-card {
+    flex-basis: clamp(82px, 26vw, 96px);
+  }
+}
+
+.terminal-options:not([hidden]) {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  margin: .25rem 0;
+  border: 1px solid currentColor;
+  font: inherit;
+}
+.terminal-options [role="option"] {
+  padding: .25em .75em;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.terminal-options [aria-selected="true"], .terminal-options [role="option"]:hover {
+  background: rgba(180, 195, 166, .18);
+}
+
+/* One-line keyboard reminder under the prompt; same muted tone as other helper lines. */
+.terminal-keys-hint {
+  margin-top: 0.3rem;
+  font-size: 0.68rem;
+  opacity: 0.75;
+  user-select: none;
+}
+
+/* Over a thing PIP knocked over: what happened, and the button that mends it. */
+.fix-box {
+  position: absolute;
+  /* Over PIP's bubble: the button stays in reach. */
+  z-index: 32;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 10px;
+  background: rgb(28 24 20 / 0.92);
+  border: 1px solid rgb(228 134 108 / 0.7);
+  color: #f3ead9;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
+}
+
+.fix-box button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgb(232 188 122 / 0.6);
+  background: rgb(232 188 122 / 0.18);
+  color: #f6e0ba;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fix-box button:hover {
+  background: rgb(232 188 122 / 0.32);
+}
+
+.fix-box.is-mending {
+  padding-right: 10px;
+  border-color: rgb(154 198 146 / 0.7);
+  pointer-events: none;
+}
+
+.fix-box-progress {
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(243 234 217 / 0.18);
+  overflow: hidden;
+}
+
+.fix-box-progress > span {
+  display: block;
+  height: 100%;
+  background: #9ac692;
+  transform-origin: left;
+  animation: fix-box-fill var(--fix-time) linear both;
+}
+
+@keyframes fix-box-fill {
+  from { transform: scaleX(0); }
+}
+
+@media (pointer: coarse) {
+  .fix-box button {
+    min-height: 40px;
+  }
+}

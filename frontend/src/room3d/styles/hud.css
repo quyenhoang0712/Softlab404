@@ -1,0 +1,72 @@
+/* Footer (desktop): credit centered, camera tools right — no left cluster.
+   Mobile keeps the stacked flex layout from the coarse-pointer block below. */
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+  .lab > .control-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .lab > .control-bar .room-credit {
+    grid-column: 2;
+    text-align: center;
+  }
+
+  .lab > .control-bar .tools {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  /* The room fills the whole window: the stage leaves the grid and spans the padding too, so a
+     zoomed room runs on under the header and footer instead of stopping in a hard line at them. */
+  .lab > .stage {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    z-index: var(--z-stage);
+  }
+
+  /* Header and footer float over the room as a transparent HUD: the bars let drags, orbits and
+     wheel zoom through to the canvas; only their pills and buttons take the pointer. */
+  .lab > .topbar,
+  .lab > .control-bar {
+    background: transparent;
+    pointer-events: none;
+  }
+
+  /* With the stage out of the grid, pin the bars to its first and last rows (top and bottom edge). */
+  .lab > .topbar {
+    grid-row: 1;
+  }
+
+  .lab > .control-bar {
+    grid-row: 3;
+  }
+
+  .lab > .topbar :is(button, a, select, label, input, .ui-btn, .ui-segmented),
+  .lab > .control-bar :is(button, a, select, label, input, .ui-btn, .zoom-control) {
+    pointer-events: auto;
+  }
+
+  /* Bare text on the HUD keeps a soft dark halo so it reads over a bright room sliding behind it. */
+  .lab > .topbar :is(.brand, .room-meta),
+  .lab > .control-bar .room-credit {
+    text-shadow: 0 0 1px rgb(20 16 12 / 0.9), 0 1px 3px rgb(20 16 12 / 0.9), 0 0 12px rgb(20 16 12 / 0.6);
+  }
+
+  .lab > .control-bar .room-credit {
+    opacity: 0.92;
+  }
+}
+
+@media (max-width: 720px) {
+  .lab > .control-bar {
+    flex-wrap: wrap;
+  }
+
+  .room-credit {
+    order: 3;
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 0.68rem;
+  }
+}

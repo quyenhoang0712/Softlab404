@@ -1,0 +1,486 @@
+/* ==========================================================================
+   02. 3D VISION ROOM EXTERNAL SHELL
+   ========================================================================== */
+
+.lab {
+  isolation: isolate;
+  /* Two fingers never zoom the page in here (usePinchZoom). */
+  touch-action: pan-x pan-y;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-block: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-bottom, 0px));
+  padding-inline: max(clamp(16px, 3.6vw, 56px), env(safe-area-inset-left, 0px)) max(clamp(16px, 3.6vw, 56px), env(safe-area-inset-right, 0px));
+  overflow: hidden;
+  transition: opacity 0.42s ease;
+}
+
+.lab.is-preloading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lab.is-behind-voxels {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.lab.is-behind-voxels .topbar,
+.lab.is-behind-voxels .control-bar,
+.lab.is-behind-voxels .mobile-dock-region {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+
+.lab.is-revealing {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.lab.is-revealing .topbar,
+.lab.is-revealing .control-bar,
+.lab.is-revealing .mobile-dock-region {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}
+
+.lab.is-visible {
+  opacity: 1;
+}
+
+.lab.is-visible .topbar,
+.lab.is-visible .control-bar,
+.lab.is-visible .mobile-dock-region {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.space-backdrop {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 50%, rgb(89 68 56 / 0.28) 0%, rgb(33 28 24 / 0) 76%),
+    linear-gradient(165deg, #27211C 0%, var(--espresso) 52%, var(--espresso-deep) 100%);
+}
+
+.topbar,
+.control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  z-index: var(--z-hud);
+}
+
+.topbar {
+  align-items: center;
+}
+
+.brand-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.brand-mark {
+  font-family: var(--font-terminal);
+  font-size: 1.18rem;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.room-meta {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Unified interactive controls & toolbar */
+.top-actions,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.top-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.ui-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: var(--control-height);
+  block-size: var(--control-height);
+  padding: 0 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgb(27 23 19 / 0.88);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+}
+
+.ui-btn--primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background: var(--text-primary);
+  color: var(--bg);
+}
+
+.ui-btn--secondary {
+  background: rgb(27 23 19 / 0.88);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.ui-btn--icon {
+  inline-size: var(--control-height);
+  min-inline-size: var(--control-height);
+  padding: 0;
+}
+
+.ui-btn svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.ui-btn--primary svg {
+  color: currentColor;
+}
+
+.ui-segmented {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: stretch;
+  block-size: var(--control-height);
+  border-radius: var(--radius-md);
+  background: rgb(27 23 19 / 0.88);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.ui-segmented__item {
+  min-inline-size: 32px;
+  height: 100%;
+  padding: 0 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.ui-segmented__item + .ui-segmented__item {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.ui-segmented__item:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgb(53 45 37 / 0.55);
+}
+
+.ui-segmented__item[aria-pressed='true'] {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: var(--control-height);
+  block-size: var(--control-height);
+  color: var(--accent);
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.ui-btn--secondary:hover:not(:disabled),
+.tool:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-btn:active:not(:disabled),
+  .button:active:not(:disabled),
+  .chip-btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+}
+
+.tool {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.zoom-control {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  block-size: var(--control-height);
+  border-radius: var(--radius-md);
+  background: rgb(27 23 19 / 0.88);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.zoom-readout {
+  min-inline-size: 42px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  padding-inline: 4px;
+  border-inline: 1px solid var(--border-subtle);
+  line-height: calc(var(--control-height) - 2px);
+}
+
+.zoom-control .tool + .tool {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  margin-inline: calc(-1 * max(clamp(16px, 3.6vw, 56px), env(safe-area-inset-left, 0px)));
+}
+
+.scene-viewport {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* Up close to something, the display's live screen may lie past the canvas's edge: cut it there. */
+.lab:not(.view-room) .scene-viewport {
+  overflow: clip;
+}
+
+.scene-viewport canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* The room behind an object held out of it, blurred while it is (useHeldObject). */
+.scene-viewport .room-behind {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scene-viewport canvas:active {
+  cursor: grabbing !important;
+}
+
+.scene-viewport canvas.is-fixed {
+  cursor: default !important;
+}
+
+.scene-viewport canvas.is-on-book {
+  cursor: pointer !important;
+}
+
+/* ── Minimal Cursor Tooltip for Direct 3D Object Hover ─────────────────── */
+.object-cursor-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgb(24 20 16 / 0.92);
+  border: 1px solid rgb(217 196 165 / 0.22);
+  box-shadow: 0 8px 22px rgb(8 6 4 / 0.44);
+  backdrop-filter: blur(8px);
+  color: var(--text-primary);
+  pointer-events: none;
+  will-change: transform;
+  animation: tooltip-in var(--dur-fast) var(--ease-out);
+}
+
+.object-cursor-tooltip.is-kbd-anchored {
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+}
+
+.object-tooltip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex: none;
+}
+
+.object-tooltip-label {
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.object-tooltip-arrow {
+  color: var(--text-secondary);
+  opacity: 0.85;
+  flex: none;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.loading,
+.unavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: var(--sand);
+  font-family: var(--font-terminal);
+  font-size: 1.25rem;
+}
+
+.unavailable {
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+}
+
+.unavailable p {
+  margin: 0;
+  color: var(--mocha);
+}
+
+.prompt-sigil {
+  color: var(--sage);
+}
+
+.notice {
+  position: absolute;
+  z-index: 25;
+  right: 4%;
+  top: 72px;
+  padding: 10px 14px;
+  font-size: 0.8rem;
+  background: var(--surface);
+  color: var(--cream);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--cream);
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.button.primary {
+  color: var(--espresso);
+  background: var(--sand);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--cream);
+}

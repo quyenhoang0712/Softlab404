@@ -1,13 +1,13 @@
 {
-  "name": "softlab-server",
+  "name": "softlab",
   "private": true,
   "type": "module",
   "engines": { "node": "24.x" },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
-    "dev:api": "node --env-file-if-exists=.env.local server/local.mjs",
-    "admin:provision": "node --env-file-if-exists=.env.local scripts/provision-admin.mjs",
-    "test": "node --test server/tests/*.test.mjs"
+    "dev": "node --env-file-if-exists=.env.local devops/scripts/dev.mjs",
+    "dev:api": "node --env-file-if-exists=.env.local backend/local.mjs",
+    "admin:provision": "node --env-file-if-exists=.env.local devops/scripts/provision-admin.mjs",
+    "test": "node --test backend/tests/*.test.mjs"
   },
   "dependencies": { "postgres": "3.4.8" }
 }

@@ -1,0 +1,806 @@
+/* ==========================================================================
+   01. TERMINAL V2 & SANDBOX VOXEL TRANSITION
+   ========================================================================== */
+
+.terminal-page {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--vv-height, 100dvh);
+  max-height: var(--vv-height, 100dvh);
+  display: grid;
+  place-items: center;
+  padding-block: max(14px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-bottom, 0px));
+  padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+}
+
+.terminal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 72% 60% at 50% 44%, rgb(89 68 56 / 0.26) 0%, rgb(33 28 24 / 0) 76%),
+    linear-gradient(165deg, #251F1A 0%, var(--espresso) 54%, var(--espresso-deep) 100%);
+  opacity: 1;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.terminal-page.is-dissolving {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.terminal-page.is-dissolving .terminal-backdrop {
+  opacity: 0;
+}
+
+.app-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.reconstruction-hud {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-overlay);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.reconstruction-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--target-size);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgb(23 20 16 / 0.86);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+}
+
+.reconstruction-pct {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--espresso);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.lang-btn {
+  min-inline-size: 30px;
+  min-block-size: 26px;
+  padding: 2px 7px;
+  border: none;
+  background: transparent;
+  color: var(--mocha);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.lang-btn[aria-pressed='true'] {
+  background: var(--walnut);
+  color: var(--cream);
+}
+
+.lang-btn:hover:not(:disabled) {
+  color: var(--cream);
+}
+
+.term-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 28px;
+  min-block-size: 26px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--espresso);
+  color: var(--mocha);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.term-ctrl-btn[aria-pressed='true'] {
+  color: var(--sage);
+  border-color: rgb(135 148 125 / 0.45);
+}
+
+.term-ctrl-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--cream);
+}
+
+.room-selector-block {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 440px;
+}
+
+.room-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--cream);
+  text-align: left;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.room-card:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--sage);
+}
+
+.room-card.is-offline {
+  opacity: 0.62;
+  border-style: dashed;
+  border-color: var(--border-subtle);
+  background: rgb(42 35 29 / 0.48);
+  cursor: not-allowed;
+}
+
+.room-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-card-head strong {
+  color: var(--sand);
+  font-size: 0.88rem;
+}
+
+.room-badge {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgb(135 148 125 / 0.45);
+  color: var(--sage);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+}
+
+.room-badge.is-offline {
+  border-color: rgb(212 161 90 / 0.35);
+  color: var(--amber);
+}
+
+.room-card-desc {
+  font-size: 0.79rem;
+  color: var(--cream);
+}
+
+.room-card-caps {
+  font-size: 0.71rem;
+  color: var(--mocha);
+}
+
+.term-error-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgb(194 98 82 / 0.52);
+  background: rgb(194 98 82 / 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.term-error-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.terminal-shell {
+  width: min(760px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-window {
+  container: terminal-win / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #1B1713 0%, var(--bg) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(232 222 206 / 0.05),
+    var(--shadow-lg);
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.38s var(--ease-out), transform 0.38s var(--ease-out);
+}
+
+.terminal-window.is-dissolving {
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+}
+
+.terminal-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  color: var(--mocha);
+}
+
+.terminal-chrome-left,
+.terminal-chrome-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.terminal-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.terminal-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--walnut);
+}
+
+.terminal-dots i:first-child {
+  background: rgb(194 98 82 / 0.65);
+}
+
+.terminal-dots i:nth-child(2) {
+  background: rgb(212 161 90 / 0.65);
+}
+
+.terminal-dots i:last-child {
+  background: rgb(135 148 125 / 0.65);
+}
+
+.terminal-session-title {
+  color: var(--sand);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.terminal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgb(24 20 17 / 0.55);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+
+.terminal-status.is-ready {
+  color: var(--sage);
+  border-color: rgb(135 148 125 / 0.35);
+}
+
+.terminal-status.is-amber {
+  color: var(--amber);
+  border-color: rgb(212 161 90 / 0.42);
+}
+
+.terminal-status.is-amber .status-dot {
+  background: var(--amber);
+}
+
+.terminal-status.is-critical {
+  color: var(--crimson-muted);
+  border-color: rgb(194 98 82 / 0.55);
+}
+
+.terminal-status.is-critical .status-dot {
+  background: var(--crimson-muted);
+}
+
+.terminal-skip {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+  color: var(--sand);
+}
+
+.terminal-skip:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.terminal-body {
+  height: min(392px, 54dvh);
+  min-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 12px;
+  font-size: clamp(0.76rem, 0.72rem + 0.16vw, 0.84rem);
+  line-height: 1.48;
+  color: var(--text-primary);
+  scrollbar-width: thin;
+}
+
+.ascii-banner {
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border-subtle);
+  overflow: hidden;
+}
+
+.ascii-logo {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.28rem, 1.38vw, 0.46rem);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  opacity: 0.92;
+  white-space: pre;
+  user-select: none;
+}
+
+@supports (font-size: 1cqi) {
+  .ascii-logo {
+    font-size: clamp(0.28rem, 1.44cqi, 0.46rem);
+  }
+}
+
+.term-line {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.term-line.tone-muted {
+  color: var(--mocha);
+}
+
+.term-line.tone-sage {
+  color: var(--sage);
+}
+
+.term-line.tone-sand {
+  color: var(--sand);
+}
+
+.term-line.tone-amber {
+  color: var(--amber);
+}
+
+.term-line.tone-error {
+  color: var(--crimson-muted);
+}
+
+.status-ok {
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.status-amber {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.connection-sequence {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.connection-progress-row {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.connection-progress-track {
+  flex: 1 1 auto;
+  max-width: 240px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(76 66 54 / 0.55);
+  overflow: hidden;
+}
+
+.connection-progress-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--success);
+  /* Glides between real steps (each model settled) instead of jumping. */
+  transition: width 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+/* A soft sheen while it waits, so a long model still reads as working. */
+.connection-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 244 222 / 0.32), transparent);
+  transform: translateX(-100%);
+  animation: connection-progress-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes connection-progress-sheen {
+  to { transform: translateX(100%); }
+}
+
+.connection-progress-pct {
+  min-width: 3.2ch;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.connection-progress-detail {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-progress-fill { transition: none; }
+  .connection-progress-fill::after { animation: none; }
+}
+
+.terminal-prompt-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.terminal-prompt-row:focus-within {
+  border-bottom-color: rgb(217 196 165 / 0.22);
+}
+
+.prompt-prefix {
+  color: var(--success);
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+.prompt-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 96px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.prompt-mirror {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+.mirror-typed {
+  color: var(--text-primary);
+}
+
+.mirror-suggestion {
+  color: var(--text-muted);
+}
+
+.prompt-input-wrap input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: transparent;
+  font: inherit;
+  line-height: 1.5;
+  padding: 2px 0;
+  caret-color: var(--accent);
+}
+
+.prompt-input-wrap input:placeholder-shown {
+  text-indent: 0.78em;
+}
+
+.prompt-input-wrap input::placeholder {
+  color: rgb(143 128 110 / 0.72);
+}
+
+.prompt-input-wrap input:focus-visible {
+  outline: none;
+}
+
+.cursor-block {
+  display: inline-block;
+  width: 0.52em;
+  height: 1.05em;
+  margin-left: 1px;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+@media (max-width: 374px) {
+  .terminal-prompt-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .prompt-input-wrap {
+    flex-basis: calc(100% - 68px);
+  }
+}
+
+.blink-cursor {
+  color: var(--sand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .blink-cursor {
+    animation: cursor-blink 1.05s steps(2, start) infinite;
+  }
+}
+
+/* The intro: no window yet, only text on a dark screen. After the Terminal in the page, so it covers it. */
+.terminal-intro {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-terminal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--espresso-deep);
+  font-size: clamp(1rem, 0.92rem + 0.4vw, 1.25rem);
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.terminal-intro-block {
+  display: grid;
+}
+
+.terminal-intro-block > * {
+  grid-area: 1 / 1;
+}
+
+.terminal-intro-sizer {
+  visibility: hidden;
+}
+
+.terminal-intro .lang-switch {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  opacity: 0.45;
+  transition: opacity var(--dur-fast) ease;
+}
+
+.terminal-intro .lang-switch:hover,
+.terminal-intro .lang-switch:focus-within {
+  opacity: 1;
+}
+
+/* The intro's fake errors (IntroErrorStorm) cover the whole screen, over everything. Small Terminal windows,
+   all dark, so a pile of them never flashes. */
+.intro-errors {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay) + 1);
+  overflow: hidden;
+}
+
+/* left, top, width and height come from the grid; a popup may be larger than that to fit its text, never smaller. */
+.intro-error {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 210px;
+  min-height: 88px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgb(8 6 4 / 0.45);
+  font-size: 0.76rem;
+  overflow: hidden;
+}
+
+.intro-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.68rem;
+  color: var(--sand);
+}
+
+.intro-error .term-line {
+  padding: 10px 11px 12px;
+}
+
+.intro-error-count {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  margin: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--espresso-deep);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+
+.terminal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.quick-commands {
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.quick-commands::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-btn {
+  flex: none;
+  min-block-size: 30px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--espresso);
+  color: var(--sand);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.chip-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--cream);
+}
+
+.enter-node-btn {
+  margin-left: auto;
+}
+
+/* Pressed, by the visitor or by PIP (usePressedCommand). It is disabled meanwhile, but should not look it. */
+.enter-node-btn.is-sunk {
+  opacity: 1;
+  transform: translateY(2px) scale(0.95);
+  box-shadow: inset 0 2px 5px rgb(8 6 4 / 0.45);
+}
+
+.terminal-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: #16120F;
+  border-top: 1px solid rgb(216 195 165 / 0.1);
+  font-size: 0.66rem;
+  color: var(--mocha);
+}
+
+.session-info {
+  opacity: 0.82;
+}
+
+.terminal-session-bar a.session-info {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted rgb(216 195 165 / 0.42);
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.terminal-session-bar a.session-info:hover {
+  color: var(--sand);
+  opacity: 1;
+}
+
+.credit-mark {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--mocha);
+  opacity: 0.76;
+}
+
+.room-credit {
+  white-space: nowrap;
+}

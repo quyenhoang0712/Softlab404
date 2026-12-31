@@ -1,0 +1,142 @@
+/* The lamps' popup leaves the room in sight, and clear. */
+.popup.is-lights {
+  width: min(360px, calc(100vw - 48px));
+  margin-right: 24px;
+}
+
+.popup.is-lights::backdrop {
+  background: rgb(20 16 13 / 0.2);
+  backdrop-filter: none;
+}
+
+.popup.is-lights .popup-window {
+  height: auto;
+  max-height: calc(100dvh - 48px);
+}
+
+.popup.is-lights .popup-page {
+  padding: 16px;
+}
+
+.popup-lamps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popup-lamps li {
+  padding: 10px 12px;
+  border: 1px solid var(--popup-line);
+  border-radius: 9px;
+}
+
+.popup-lamps li[aria-current] {
+  border-color: var(--popup-lit);
+  background: var(--popup-screen);
+}
+
+.popup-lamp-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.popup-lamp-switch input {
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--text-secondary);
+  border-radius: 11px;
+  background: var(--popup-tile);
+  cursor: pointer;
+}
+
+.popup-lamp-switch input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--dur-fast);
+}
+
+.popup-lamp-switch input:checked {
+  border-color: var(--popup-lit);
+  background: var(--popup-lit);
+}
+
+.popup-lamp-switch input:checked::before {
+  background: var(--popup-tile);
+  transform: translateX(18px);
+}
+
+.popup-lamp-level {
+  min-width: 4ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+/* A phone, either way up: the whole screen. */
+@media (max-width: 760px), (max-height: 520px) {
+  .popup.is-lights {
+    width: 100%;
+    margin: 0;
+  }
+
+  .popup.is-lights .popup-window {
+    height: 100%;
+    max-height: none;
+  }
+
+  .popup {
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+  }
+
+  .popup-window {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .popup-window > .popup-head {
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  }
+
+  .popup-page {
+    padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .popup-btn {
+    min-height: 40px;
+  }
+
+  .popup-btn.is-icon {
+    width: 44px;
+  }
+
+  /* 16px: any smaller and iOS zooms in on it. */
+  .popup-page input[type='text'],
+  .turntable-panel .turntable-edit input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+
+.ws-muted {
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}

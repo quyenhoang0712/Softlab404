@@ -6,17 +6,17 @@ Softlab collects **opt-in, zero-PII visitor analytics** across the public Termin
 
 ## Overview & Privacy Guarantees
 
-- **Consent-first (`web/src/analytics/privacy.ts`)**: Collection is disabled by default (`localStorage['softlab.analytics.consent'] !== 'yes'`). Visitors can opt in or withdraw consent anytime at `/privacy` (linked from the terminal footer). Opening Privacy and clicking **Return to Softlab** preserves initial landing/campaign attribution when collection begins.
+- **Consent-first (`frontend/src/web/analytics/privacy.ts`)**: Collection is disabled by default (`localStorage['softlab.analytics.consent'] !== 'yes'`). Visitors can opt in or withdraw consent anytime at `/privacy` (linked from the terminal footer). Opening Privacy and clicking **Return to Softlab** preserves initial landing/campaign attribution when collection begins.
 - **DNT / GPC honored on client and server**: Requests carrying `Sec-GPC: 1` or `DNT: 1` override stored consent, disable `/api/analytics/config`, and are discarded (`204`) by `/api/analytics/ingest`.
 - **Admin, dev & non-production isolation**:
   - Requests carrying an admin session cookie (`softlab_admin` / `__Host-softlab_admin`) are excluded from visitor analytics.
-  - `/admin` routes never initialize the public tracker and end any active public session (`web/src/analytics/client.ts`).
+  - `/admin` routes never initialize the public tracker and end any active public session (`frontend/src/web/analytics/client.ts`).
   - Production ingestion requires BOTH `VERCEL_ENV=production`, `ANALYTICS_MODE=production`, AND `softlab.system_settings.dataset = 'production'`. Non-production runtimes can only ingest into isolated `'test'` databases (`ANALYTICS_MODE=test`).
 - **Zero PII**: Raw IPs, full User-Agent strings, query strings, typed terminal arguments, passwords, camera frames, and hand landmarks are never collected or stored.
 
 ---
 
-## Visitor & Session Lifecycle (`web/src/analytics/client.ts`)
+## Visitor & Session Lifecycle (`frontend/src/web/analytics/client.ts`)
 
 | Concept | Behavior |
 | --- | --- |
@@ -28,9 +28,9 @@ Softlab collects **opt-in, zero-PII visitor analytics** across the public Termin
 
 ---
 
-## Strictly Allowlisted Event Vocabulary (`web/src/analytics/spec.ts`)
+## Strictly Allowlisted Event Vocabulary (`frontend/src/shared/analyticsSpec.ts`)
 
-Every event name, detail category, and duration is validated on both client and server (`server/validation.mjs`) against `ROOM_REGISTRY`, `TOOL_REGISTRY`, `TOP_LEVEL_COMMANDS`, and fixed category enums. Unknown fields or strings return HTTP `400`.
+Every event name, detail category, and duration is validated on both client and server (`backend/validation.mjs`) against `ROOM_REGISTRY`, `TOOL_REGISTRY`, `TOP_LEVEL_COMMANDS`, and fixed category enums. Unknown fields or strings return HTTP `400`.
 
 | Group | Events | Recorded Detail / Rules |
 | --- | --- | --- |
@@ -78,4 +78,4 @@ Every event name, detail category, and duration is validated on both client and 
 
 Aggregate report CSV exports (`overview`, `devices`, `sources`, `rooms`, `tools`, `errors`) preserve the selected date range, escape CSV quotes, and neutralize spreadsheet formulas with a leading `'`.
 
-Related documents: [Admin Architecture & Setup](README.md) · [Verification Report](verification.md) · [Production Deployment Guide](../deployment/DEPLOYMENT_GUIDE.md)
+Related documents: [Admin Architecture & Setup](README.md) · [Verification Report](verification.md) · [Production Deployment Guide](../../devops/DEPLOYMENT.md)

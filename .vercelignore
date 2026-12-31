@@ -1,8 +1,8 @@
 .DS_Store
-web/node_modules/
-web/dist/
-web/public/hand-vision/
+frontend/node_modules/
+frontend/dist/
+frontend/public/hand-vision/
 .env*
-artifacts/
-/scripts/
-/ml/
+/docs/
+/devops/
+/pip-ml/

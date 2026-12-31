@@ -1,12 +1,12 @@
 {
   "$schema": "https://openapi.vercel.app/vercel.json",
   "framework": "vite",
-  "installCommand": "npm ci && cd web && npm ci",
-  "buildCommand": "cd web && npm run build",
-  "outputDirectory": "web/dist",
+  "installCommand": "npm ci && cd frontend && npm ci",
+  "buildCommand": "cd frontend && npm run build",
+  "outputDirectory": "frontend/dist",
   "functions": {
     "api/**/*.js": {
-      "includeFiles": "server/certs/**"
+      "includeFiles": "backend/certs/**"
     }
   },
   "rewrites": [

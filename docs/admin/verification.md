@@ -27,10 +27,10 @@ Gzip level 6, bytes per resource summed across each entry's static-import graph,
 
 ## Files for this refinement
 
-- The shared window and route transitions are in `web/src/terminal/TerminalWindow.tsx`, `web/src/terminal/adminMode.ts`, `web/src/main.tsx` and `web/src/public.tsx`. The tracker ends the public session when entering the restricted area in `web/src/analytics/client.ts`.
-- Authentication and report views live in `web/src/admin/Admin.tsx`. The command prompt and whitelist live in `CommandLine.tsx` and `commands.ts`. The presentation uses `admin.css`, `terminal.css` and `i18n.ts` in the same directory.
-- `server/reports.mjs` extends the existing protected live report with its 50 newest non-heartbeat events from the last ten minutes. It displays sanitized names, categories, shortened session IDs and timestamps.
-- `web/tests/admin-commands.test.mjs` covers the command whitelist. [Admin setup, Terminal mode and endpoints](README.md) alongside [event definitions](analytics.md) document the underlying architecture and analytics contract.
-- Screenshots from the isolated build show [authentication](../../artifacts/admin-v1/login.webp), [overview](../../artifacts/admin-v1/overview.webp), [live events](../../artifacts/admin-v1/live.webp), [tools](../../artifacts/admin-v1/tools.webp) and [mobile](../../artifacts/admin-v1/mobile.webp).
+- The shared window and route transitions are in `frontend/src/web/terminal/TerminalWindow.tsx`, `frontend/src/web/terminal/adminMode.ts`, `frontend/src/web/main.tsx` and `frontend/src/web/public.tsx`. The tracker ends the public session when entering the restricted area in `frontend/src/web/analytics/client.ts`.
+- Authentication and report views live in `frontend/src/web/admin/Admin.tsx`. The command prompt and whitelist live in `CommandLine.tsx` and `commands.ts`. The presentation uses `admin.css`, `terminal.css` and `i18n.ts` in the same directory.
+- `backend/reports.mjs` extends the existing protected live report with its 50 newest non-heartbeat events from the last ten minutes. It displays sanitized names, categories, shortened session IDs and timestamps.
+- `frontend/tests/admin-commands.test.mjs` covers the command whitelist. [Admin setup, Terminal mode and endpoints](README.md) alongside [event definitions](analytics.md) document the underlying architecture and analytics contract.
+- Screenshots from the isolated build show [authentication](../../docs/screenshots/admin-v1/login.webp), [overview](../../docs/screenshots/admin-v1/overview.webp), [live events](../../docs/screenshots/admin-v1/live.webp), [tools](../../docs/screenshots/admin-v1/tools.webp) and [mobile](../../docs/screenshots/admin-v1/mobile.webp).
 
 The browser checks used device emulation. Physical iOS keyboard behavior, hosted Vercel routing, production credentials and the hosted retention schedule require verification in their respective environments.

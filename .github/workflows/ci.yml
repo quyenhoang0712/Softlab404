@@ -25,40 +25,40 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            web/package-lock.json
+            frontend/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
 
-      - name: Install web dependencies
-        run: npm ci --prefix web
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
 
-      - name: Type-check web
-        working-directory: web
+      - name: Type-check frontend
+        working-directory: frontend
         run: npx tsc --noEmit
 
-      - name: Lint web
-        run: npm run lint --prefix web
+      - name: Lint frontend
+        run: npm run lint --prefix frontend
 
-      - name: Web tests
-        run: npm test --prefix web
+      - name: Frontend tests
+        run: npm test --prefix frontend
 
-      - name: Build web
-        run: npm run build --prefix web
+      - name: Build frontend
+        run: npm run build --prefix frontend
 
-      - name: Server tests
+      - name: Backend tests
         run: npm test
 
       - name: Model sizes
-        run: npm run models:sizes --prefix web
+        run: npm run models:sizes --prefix frontend
 
-      # Warns (it never fails the build) when PIP's training data in ml/pip_tutor/data lags behind the Terminal's commands.
+      # Warns (it never fails the build) when PIP's training data in pip-ml/tutor/data lags behind the Terminal's commands.
       - name: PIP command drift
-        run: npm run ml:drift --prefix web
+        run: npm run ml:drift --prefix frontend
 
       - name: Verify hand-vision build output
         run: |
-          for f in web/dist/hand-vision/hand_landmarker.task web/dist/hand-vision/tracker.js; do
+          for f in frontend/dist/hand-vision/hand_landmarker.task frontend/dist/hand-vision/tracker.js; do
             if [ ! -s "$f" ]; then
               echo "::error::Missing or empty build output: $f"
               exit 1
