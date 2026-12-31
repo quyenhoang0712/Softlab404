@@ -164,6 +164,9 @@ const NAP_STRETCH = 1.2
 /** Room-sleep transitions, seconds: yawn before heading to the dock, stretch on wake. */
 const ROOM_YAWN_SEC = 1.15
 const ROOM_STRETCH_SEC = 1.15
+/** To bed it goes straight and without dawdling, however sleepy: from the far corner it would be a minute or two at its own pace. */
+const BED_PACE = 2
+const BED_STEP = 1.5
 /** Asleep on its back, rolled this far onto its side (0 … 1), curled up a little. */
 const SLEEP_ROLL = 0.18
 /** The chair stood still this long: PIP gets down. */
@@ -707,14 +710,15 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const toStop = stops[to]
     const dist = Math.hypot(toStop.at[0] - fromPos.x, toStop.at[2] - fromPos.z)
     const isDockLeg = reverse || at === 0 || to === 0
+    const straight = hurry || isDockLeg || roomSleepPhase === 'returning'
     if (isDockLeg) {
       headTarget = 0
       lookUntil = 0
     }
-    const ctrl = kind === 'walk' && !hurry && !isDockLeg ? pickCurveCtrl(fromPos, toStop, reverse) : undefined
+    const ctrl = kind === 'walk' && !straight ? pickCurveCtrl(fromPos, toStop, reverse) : undefined
     const arcLen = ctrl ? dist * 1.04 : Math.max(0.001, dist)
-    const pace = hurry || isDockLeg ? 1 : 0.86 + rand() * 0.30
-    const canPause = kind === 'walk' && !hurry && !isDockLeg && dist > 0.6 && rand() < 0.28
+    const pace = straight ? 1 : 0.86 + rand() * 0.30
+    const canPause = kind === 'walk' && !straight && dist > 0.6 && rand() < 0.28
     const pauseAt = canPause ? 0.38 + rand() * 0.28 : null
     if (at !== null) {
       recentEdges.push(edgeKey(at, to))
@@ -1741,7 +1745,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             stepping = false
           } else {
             const lowBatteryScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_SPEED : 1
-            const speedScale = hurry ? RUN : currentProfile.speedScale * leg.pace * lowBatteryScale
+            const speedScale = hurry ? RUN : roomSleepPhase === 'returning' ? BED_PACE : currentProfile.speedScale * leg.pace * lowBatteryScale
             const step = off < 0.5 ? Math.min(leg.ctrl ? leg.arcLen * (1 - leg.progress) : dist, WALK_SPEED * speedScale * dt) : 0
             if (leg.ctrl) {
               const nextP = Math.min(1, leg.progress + step / Math.max(0.001, leg.arcLen))
@@ -2087,7 +2091,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     walkAmount += ((stepping ? 1 : 0) - walkAmount) * (1 - Math.exp(-dt * 8))
     if (walkAmount > 0.01) {
       const lowStepScale = batteryEnergy < LOW_BATTERY && !hurry ? LOW_BATTERY_STEP : 1
-      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : currentProfile.stepScale * lowStepScale)
+      stepPhase += dt * STEP_RATE * (hurry ? 1.7 : roomSleepPhase === 'returning' ? BED_STEP : currentProfile.stepScale * lowStepScale)
       active = true
     } else {
       walkAmount = 0

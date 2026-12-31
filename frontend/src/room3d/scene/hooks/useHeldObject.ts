@@ -4,6 +4,7 @@ import { INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../../lab/i
 import type { Lang } from '../../../shared/i18n'
 import { createAiLibrary, type AiLibrary } from '../props/aiLibrary'
 import { createMacStudioRig, type MacStudioRig } from '../props/macStudioRig'
+import { reportMacStudio } from '../../../pip/host/macStudio'
 import { getMacStudio, pointAtMac, pressMacPower, pushMacPiece, releaseMacPower, resetMacStudio, seeMacSide, watchMacStudioState, type MacPlug } from '../../lab/macStudio'
 import { getRoomState, watchRoomState } from '../../lab/roomState'
 import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, sideTurn, takeOut, type Area, type HeldObject, type Turn } from '../props/heldObject'
@@ -158,7 +159,10 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       steerRef.current = null
       askRef.current = null
       held.release()
-      if (macRef.current) resetMacStudio()
+      if (macRef.current) {
+        resetMacStudio()
+        reportMacStudio({ kind: 'back' })
+      }
       macRef.current?.dispose()
       macRef.current = roundRef.current = pullRef.current = null
       library?.dispose()
@@ -394,7 +398,10 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       onArrive('room')
       return false
     }
-    if (view === 'focusing' && out === 1) onArrive('focused')
+    if (view === 'focusing' && out === 1) {
+      onArrive('focused')
+      if (macRef.current) reportMacStudio({ kind: 'out' })
+    }
 
     // Let go in the middle of a turn, it spins on and slows down.
     if (Math.abs(spinRef.current) > 0.05 && !gl.domElement.matches(':active')) {

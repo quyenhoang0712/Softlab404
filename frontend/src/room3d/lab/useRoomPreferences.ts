@@ -3,6 +3,7 @@ import { softlabCore } from '../../shared/core'
 import { track } from '../../shared/analyticsEvents'
 import { localDaypart, type LightingMode } from '../scene/lighting'
 import { PIP_LIGHTING_EVENT } from '../../pip/PipContext'
+import { reportMacStudio } from '../../pip/host/macStudio'
 import { requestMove } from '../../pip/room/labMischief'
 import { attachStudyTimer, reportStudyDone, setStudying } from '../../pip/room/studySession'
 import { changeLighting, getRoomState, resetTimer, setWorkMinutes, settleLamps, startTimer, tickTimer, updateRoomState, watchRoomState } from './roomState'
@@ -95,6 +96,12 @@ export function useRoomPreferences() {
     },
     stop: resetTimer,
   }), [])
+  // However it falls asleep and wakes, PIP goes along.
+  useEffect(() => {
+    if (!asleep) return
+    reportMacStudio({ kind: 'room', asleep: true })
+    return () => reportMacStudio({ kind: 'room', asleep: false })
+  }, [asleep])
   // Leaving for the Terminal ends it: nothing would be left to keep its time.
   useEffect(() => () => {
     resetTimer()

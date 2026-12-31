@@ -1,8 +1,10 @@
 import { CV_FILE, OWNER_LINKS } from '../../shared/config/owner'
+import { reportMacStudio } from '../../pip/host/macStudio'
 import { getRoomState, sleepRoom, toggleScreen, wakeRoom } from './roomState'
 
 // The Mac Studio while it is held out of the room: what is plugged in, which side is seen, and what came of it. Its 3D
 // (scene/props/macStudioRig) and its panel (popup/MacStudioPanel) both read and drive this, so either can do everything.
+// PIP is told of each thing as it happens (pip/host/macStudio).
 
 export type MacPort = 'hdmi' | 'ethernet' | 'usb'
 export type MacSide = 'front' | 'back'
@@ -84,7 +86,9 @@ export function resetMacStudio(): void {
 
 /** Which side the visitor sees now, by hand or by the button. */
 export function seeMacSide(side: MacSide): void {
-  if (side !== current.side) set({ side, note: null })
+  if (side === current.side) return
+  set({ side, note: null })
+  reportMacStudio({ kind: 'turned', side })
 }
 
 export function turnMacTo(side: MacSide): void {
@@ -122,6 +126,7 @@ async function readCard(): Promise<void> {
   // Pulled out, or put away, while it was being read.
   if (!current.plugged.card || current.note?.kind !== 'reading') return
   set({ note: { kind: found ? 'cv' : 'noCv' } })
+  reportMacStudio({ kind: 'cv', ready: found })
   if (!found) return
   const link = document.createElement('a')
   link.href = `/${CV_FILE}`
@@ -132,6 +137,7 @@ async function readCard(): Promise<void> {
 function plugIn(port: MacPort): void {
   const href = macLink(port)
   set({ note: { kind: href ? 'opened' : 'empty', port } })
+  reportMacStudio({ kind: 'plugged', port, ready: href !== null })
   if (href) open(href)
 }
 
@@ -171,6 +177,8 @@ export function releaseMacPower(slipped = false): void {
     set({ note: { kind: 'awake' } })
   } else {
     toggleScreen()
-    set({ note: { kind: getRoomState().screenOn ? 'screenOn' : 'screenOff' } })
+    const on = getRoomState().screenOn
+    set({ note: { kind: on ? 'screenOn' : 'screenOff' } })
+    reportMacStudio({ kind: 'screen', on })
   }
 }

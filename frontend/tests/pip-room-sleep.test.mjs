@@ -87,6 +87,16 @@ for (const [name, start] of Object.entries(BUSY)) {
   })
 }
 
+test('from the farthest corner, and as slow as sleepiness makes it, PIP is in bed within the minute', () => {
+  for (let stop = 1; stop < map.buddyStops.length; stop++) {
+    const { buddy, run, now } = make(stop * 7)
+    buddy.visit(stop, now())
+    if (!run(120, () => buddy.standingAt() === stop)) continue
+    buddy.setRoomAsleep(true, now())
+    assert.ok(run(45, () => inBed(buddy)), `${map.buddyStops[stop].name}: not in bed after 45 s`)
+  }
+})
+
 test('switched on and off again and again, PIP ends as the last press says', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const { buddy, run, now } = make(seed * 31)

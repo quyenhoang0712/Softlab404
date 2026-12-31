@@ -8,6 +8,7 @@ import { reportMischief } from '../../../pip/room/labMischief'
 import { getPipBattery } from '../../../pip/moodBridge'
 import { isPipInCorner, watchPipCorner } from '../../../pip/room/corner'
 import { getPipPresence, pipRoutine, rousePip, watchPipPresence } from '../../../pip/presence'
+import { isRoomAsleep, watchMacStudio } from '../../../pip/host/macStudio'
 import { isStudying, watchStudying } from '../../../pip/room/studySession'
 import type { ReconstructionStage } from '../../../shared/transition'
 import { createBuddyDriver, type BuddyMode } from '../../../pip/body/buddyDriver'
@@ -112,14 +113,16 @@ export function useRoomPicking({
       const routine = pipRoutine(getPipPresence())
       // While the visitor works by the timer, PIP keeps to its dock and does not distract.
       buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
+      // The room put to sleep: it yawns, goes to its dock and sleeps too, whatever it was told before.
+      buddy.setRoomAsleep(isRoomAsleep(), pipDriver.now(performance.now() / 1000))
       // In the corner of a popup, it is not here as well.
       buddy.object.visible = routine !== 'away' && !isPipInCorner()
       invalidate()
     }
     sync()
-    const unwatch = [watchPipPresence(sync), watchStudying(sync), watchPipCorner(sync)]
+    const unwatch = [watchPipPresence(sync), watchStudying(sync), watchPipCorner(sync), watchMacStudio(event => { if (event.kind === 'room') sync() })]
     return () => unwatch.forEach(stop => stop())
-  }, [buddy, invalidate])
+  }, [buddy, pipDriver, invalidate])
 
   // Sync subtle 3D highlight when activeHotspotId changes (hover or keyboard focus)
   useEffect(() => {

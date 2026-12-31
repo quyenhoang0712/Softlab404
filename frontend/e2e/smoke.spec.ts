@@ -314,7 +314,7 @@ test('PIP stands in the corner of every popup with something in it, once, and go
   const problems = await watch(page)
   await joinLab(page)
   const pip = page.locator('.corner-pip')
-  for (const object of ['Flip Clock', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp']) {
+  for (const object of ['Flip Clock', 'Mac Studio', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp']) {
     await press(page, object)
     await expect(pip, object).toHaveCount(1)
     await expect(pip.locator('svg')).toBeInViewport()
@@ -408,6 +408,9 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await expect(page.locator('.lab.view-focused')).toBeVisible()
   const mac = page.getByRole('region', { name: 'Mac Studio', exact: true })
   const status = mac.locator('.object-view-status')
+  // What PIP says of it, from the corner.
+  const pip = page.locator('.corner-pip').getByRole('status')
+  await expect(pip).not.toBeEmpty()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // The card: nothing to download while the site has no such file, and then the file.
@@ -415,6 +418,7 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await page.route('**/cv.pdf', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
   await card.click()
   await expect(status).toContainText('The card is empty')
+  await expect(pip).toContainText('casablanca.')
   await card.click()
   await expect(card).toHaveAttribute('aria-pressed', 'false')
   await page.unroute('**/cv.pdf')
@@ -459,6 +463,7 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await expect(page.locator('.lab[data-asleep]')).toHaveCount(1)
   await page.keyboard.up('Enter')
   await expect(status).toContainText('The room is asleep')
+  await expect(pip).toContainText(/yawn/i)
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await expect(page.locator('.room-action-toast')).toContainText('wakes it')
@@ -468,6 +473,7 @@ test('the Mac Studio: cables at the back, the CV card at the front, and a button
   await mac.getByRole('button', { name: 'Turn to the back' }).click()
   await power.click()
   await expect(page.locator('.lab[data-asleep]')).toHaveCount(0)
+  await expect(pip).toContainText(/stretch|dreaming|I’m up/)
   await expect(power).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()

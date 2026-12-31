@@ -141,7 +141,9 @@ test('PIP has a word about everything still being made, that fits its bubble, an
 test('PIP speaks of an unfinished thing only from beside it, each once', () => {
   assert.equal(pickUnfinishedNearby(null, new Set(), all), null)
   assert.equal(pickUnfinishedNearby('bookcase', new Set(), all), null)
-  assert.equal(pickUnfinishedNearby('mac-studio', new Set(), all), 'compute_node')
-  assert.equal(pickUnfinishedNearby('mac-studio', new Set(['compute_node']), all), null)
-  assert.equal(pickUnfinishedNearby('mac-studio', new Set(), id => id !== 'compute_node'), null)
+  // The Mac Studio is done: PIP no longer says it is being put together.
+  assert.equal(pickUnfinishedNearby('mac-studio', new Set(), all), null)
+  assert.equal(pickUnfinishedNearby('cv-screen', new Set(), all), 'main_computer')
+  assert.equal(pickUnfinishedNearby('cv-screen', new Set(['main_computer']), all), null)
+  assert.equal(pickUnfinishedNearby('cv-screen', new Set(), id => id !== 'main_computer'), null)
 })

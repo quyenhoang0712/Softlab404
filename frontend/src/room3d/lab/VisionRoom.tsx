@@ -52,9 +52,11 @@ import {
   getWorkspaceDisplayName,
   isLateNightHour,
   isPositiveTone,
+  isRoomAsleep,
   GUITAR_BRAGS,
   isPipNear,
   loadIntroduced,
+  macStudioLine,
   pickDeskBrag,
   pickNearbyIntro,
   pickUnfinishedNearby,
@@ -389,7 +391,7 @@ function VisionRoomShell({
   /** Whether PIP may do something nobody asked for now: the room is in view, the visitor is not typing, and PIP is free to. */
   const canPipAct = useCallback(() => {
     const now = Date.now()
-    if (!speakGateRef.current || tourActiveRef.current || isStudying() || !pipActsAlone(getPipPresence())) return false
+    if (!speakGateRef.current || tourActiveRef.current || isStudying() || isRoomAsleep() || !pipActsAlone(getPipPresence())) return false
     if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
     return true
   }, [])
@@ -437,6 +439,17 @@ function VisionRoomShell({
     heldLineRef.current = inPanel ? null : { lineId: `focus_${focusMoment}`, mood: 'happy', style: 'nosy', lines: [FOCUS_LINES[focusMoment][lang]] }
   }, [focusMoment, lang, viewedObject])
 
+  // Woken by a lamp or the timer rather than at the Mac Studio, where PIP is in the corner to say so: its word waits for the room.
+  const { asleep } = vision
+  const sleptRef = useRef(asleep)
+  useEffect(() => {
+    if (sleptRef.current === asleep) return
+    sleptRef.current = asleep
+    if (asleep || viewedObject === 'compute_node' || heldLineRef.current) return
+    const line = macStudioLine({ kind: 'room', asleep: false }, lang, pipTone())
+    if (line) heldLineRef.current = { lineId: 'room_wake', mood: 'sleepy', style: 'nosy', lines: [line] }
+  }, [asleep, lang, viewedObject])
+
   const suggestedRef = useRef(new Set<InteractiveId>())
   const idleTurnRef = useRef(0)
   const isShown = useCallback(
@@ -456,7 +469,7 @@ function VisionRoomShell({
     if (!inRoom || !ready || failed || tour.active || !line) return
     heldLineRef.current = null
     emitPipSequence(line, { urgent: true, always: true })
-  }, [inRoom, ready, failed, tour.active, focusMoment, emitPipSequence])
+  }, [inRoom, ready, failed, tour.active, focusMoment, asleep, emitPipSequence])
   // A game with PIP asked for at the Terminal opens once the visitor has seen where they are.
   useEffect(() => {
     if (!inRoom || (!ready && !failed) || tour.active) return
@@ -1019,6 +1032,12 @@ function VisionRoomShell({
       setPipBatteryPeek(false)
       pipBatteryPeekTimerRef.current = null
     }, 4500)
+    // Poked while the whole room sleeps: it mumbles, and sleeps on.
+    if (isRoomAsleep()) {
+      const line = macStudioLine({ kind: 'room', asleep: true }, lang, pipTone())
+      if (line && emitPipSequence({ lineId: 'room_sleep', mood: 'sleepy', style: 'nosy', lines: [line] }, { urgent: true })) playPipEmotionSound('sleepy')
+      return
+    }
     // Disturbed while standing in its dock charging: PIP grumbles instead of playing (no pat for the network, no reward).
     if (chargingInDock) {
       if (emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })) playPipEmotionSound('sulky')

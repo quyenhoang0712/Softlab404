@@ -11,6 +11,7 @@ const bundle = await build({
       export * from './src/room3d/scene/props/heldObject'
       export * from './src/room3d/lab/roomState'
       export { musicEngine } from './src/room3d/lab/music/musicEngine'
+      export { watchMacStudio } from './src/pip/host/macStudio'
       export { createRoomMotion } from './src/room3d/scene/roomMotion'
       export { CV_FILE, OWNER_LINKS } from './src/shared/config/owner'
       export { LOOK_AT, OBJECT_PANELS, isUnfinished } from './src/room3d/lab/interactions'
@@ -159,6 +160,42 @@ test('a short press of the power button turns the computer-vision screen on, and
   releaseMacPower(true)
   assert.equal(getRoomState().screenOn, false)
   assert.equal(heard.playing, true)
+})
+
+test('PIP is told of each thing as it happens: the side seen, a cable and whether it leads anywhere, the card, the screen', async t => {
+  browser(t)
+  const before = { ...OWNER_LINKS }
+  const told = []
+  const stop = mac.watchMacStudio(event => told.push(event))
+  globalThis.fetch = async () => ({ ok: true, headers: new Headers({ 'content-type': 'text/html' }) })
+  t.after(() => { stop(); Object.assign(OWNER_LINKS, before); delete globalThis.fetch })
+  Object.assign(OWNER_LINKS, { github: 'https://github.com/someone', linkedin: '' })
+
+  mac.seeMacSide('front')
+  mac.seeMacSide('back')
+  mac.seeMacSide('back')
+  pushMacPiece('hdmi')
+  assert.equal(told.length, 1, 'nothing until it is in')
+  t.mock.timers.tick(PLUG_MS)
+  pushMacPiece('hdmi')
+  pushMacPiece('ethernet')
+  t.mock.timers.tick(PLUG_MS)
+  pushMacPiece('card')
+  t.mock.timers.tick(PLUG_MS)
+  await new Promise(resolve => setImmediate(resolve))
+  for (let i = 0; i < 2; i++) {
+    mac.pressMacPower()
+    mac.releaseMacPower()
+  }
+  resetMacStudio()
+  assert.deepEqual(told, [
+    { kind: 'turned', side: 'back' },
+    { kind: 'plugged', port: 'hdmi', ready: true },
+    { kind: 'plugged', port: 'ethernet', ready: false },
+    { kind: 'cv', ready: false },
+    { kind: 'screen', on: true },
+    { kind: 'screen', on: false },
+  ])
 })
 
 test('held for two seconds the whole room sleeps, and a press wakes it as it was', t => {
