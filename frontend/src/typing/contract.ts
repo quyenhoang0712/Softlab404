@@ -1,7 +1,7 @@
 // The typing course's contract: the engine (this folder) and its picture in 01 / lab (room3d) are made apart, and meet here.
 // `index.ts` exports everything this file declares as a type, and the values `TypingEngine` lists.
 
-export type LessonGroup = 'home' | 'top' | 'bottom' | 'words' | 'sentences'
+export type LessonGroup = 'home' | 'top' | 'bottom' | 'words' | 'sentences' | 'essays'
 
 export interface Lesson {
   /** Unique, and kept for good: the visitor's last lesson is remembered by it. */

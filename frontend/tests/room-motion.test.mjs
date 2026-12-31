@@ -9,7 +9,7 @@ const { outputFiles } = await build({
       export { makeRoom } from './src/room3d/scene/room';
       export { createDeskBuddy } from './src/pip/body/deskBuddy'; export { createBuddyDriver, buddyMode } from './src/pip/body/buddyDriver';
       export { createPipDock } from './src/pip/body/pipDock';
-      export { findInteractiveTarget } from './src/room3d/scene/hitbox';
+      export { findInteractiveTarget, fitToShape } from './src/room3d/scene/hitbox';
       export { mountGlbProps, PROP_SPECS } from './src/room3d/scene/props/hybridProps';
       export { glbSource, loadGlbProp } from './src/room3d/scene/props/loadGlbProp';
       export { toneArm } from './src/room3d/scene/props/recordPlayer';
@@ -31,7 +31,7 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  makeRoom, createDeskBuddy, createBuddyDriver, buddyMode, createPipDock, findInteractiveTarget, mountGlbProps, PROP_SPECS, glbSource, loadGlbProp, HoverHighlightController,
+  makeRoom, createDeskBuddy, createBuddyDriver, buddyMode, createPipDock, findInteractiveTarget, fitToShape, mountGlbProps, PROP_SPECS, glbSource, loadGlbProp, HoverHighlightController,
   motionModule, layout, map, INTERACTIVE_REGISTRY, T, toneArm, speakerCones, pumpCones, releaseCones, skipLampsOutOfReach, deferPaintings,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 const { createRoomMotion, BLIND_STOPS, CHAIR_POSES, DRAWER_TRAVEL, DOOR_AJAR, DOOR_OPEN, DOOR_OPEN_MS, NEEDLE_S } = motionModule
@@ -355,6 +355,38 @@ test('the blind rolls through its three stops and shades the daylight as it goes
   motion.cycleBlind(t, true)
   motion.update(t, { live: false, still: true })
   assert.equal(motion.state().blindNow, 0.5)
+})
+
+test('what is clicked by its shape leaves the open part of its box to what is behind, wherever it is moved to', () => {
+  // A chair: a seat, and a back at its -z side.
+  const chair = new T.Group(), model = new T.Group()
+  const seat = new T.Mesh(new T.BoxGeometry(0.5, 0.05, 0.5, 20, 2, 20)), back = new T.Mesh(new T.BoxGeometry(0.5, 0.6, 0.05, 20, 24, 2))
+  seat.position.y = 0.45
+  back.position.set(0, 0.75, -0.22)
+  model.add(seat, back)
+  const box = new T.Mesh(new T.BoxGeometry(0.5, 1.05, 0.5))
+  box.position.y = 0.525
+  box.userData.hitbox = true
+  chair.add(model, box)
+  fitToShape(box, model)
+  const across = (y, z) => {
+    const from = chair.localToWorld(new T.Vector3(-3, y, z)), to = chair.localToWorld(new T.Vector3(3, y, z))
+    return new T.Raycaster(from, to.sub(from).normalize()).intersectObject(box)
+  }
+  const check = () => {
+    chair.updateMatrixWorld(true)
+    assert.equal(across(0.45, 0.1).length, 1, 'the seat')
+    assert.equal(across(0.9, -0.22).length, 1, 'the back')
+    assert.equal(across(0.8, 0.1).length, 0, 'over the seat')
+    assert.equal(across(0.2, 0.1).length, 0, 'under the seat')
+    assert.ok(Math.abs(across(0.45, 0.1)[0].distance - 2.75) < 0.04)
+  }
+  check()
+  chair.position.set(1, 0, -2)
+  chair.rotation.y = 0.8
+  check()
+  chair.visible = false
+  assert.equal(across(0.45, 0.1).length, 0, 'hidden')
 })
 
 test('the chair moves through its three poses, its shadow with it, and leaves PIP’s routes clear', () => {

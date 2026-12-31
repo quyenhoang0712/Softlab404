@@ -88,7 +88,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           ? 'annoyed'
           : replyExpressionForFeeling(feeling) ?? 'embarrassed',
       )
-      speakVoice('greeting', moodState.feelings, now)
+      speakVoice('greeting', moodState.feelings)
       playAnimation(alignReplyAnimation('surprised', feeling))
     }
   }, [noteTyping, playAnimation, visible, asleep, setExpression, speakVoice, engines, refs])

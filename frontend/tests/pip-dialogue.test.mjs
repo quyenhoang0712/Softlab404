@@ -25,7 +25,6 @@ const {
   TEASE_DIALOGUE_BANK,
   computeBubbleDurationMs,
   isLateNightHour,
-  workspaceToSituation,
   createDeskBuddy,
   buddyMap,
   layout,
@@ -51,7 +50,7 @@ test('Gentle care guardrail activates on consecutive errors or late night', () =
   }
 })
 
-test('Preference learning adjusts style weights and chained banter remembers recent events', () => {
+test('Preference learning adjusts style weights, and the lines for the room fit the bubble', () => {
   const dlg = new PipDialogue()
   const seq = dlg.speakSpontaneous(undefined, 'vi')
   const before = dlg.getStyleWeights()[seq.style]
@@ -61,16 +60,12 @@ test('Preference learning adjusts style weights and chained banter remembers rec
   dlg.recordPreferenceFeedback(false)
   assert.ok(dlg.getStyleWeights()[seq.style] < before)
 
-  // Memory-backed chained banter produces 2-3 lines
-  dlg.rememberEvent({ vi: 'bật nhạc', en: 'putting on music' }, 50_000)
-  const chained = dlg.speakSituation('room_enter', 'vi', { nowMs: 55_000, allowChain: true, chainRoll: 0.1 })
-  assert.ok(chained.lines.length >= 2, 'expected chained 2+ lines')
-
   // Situational coverage & duration scaling
-  assert.equal(workspaceToSituation('cv_library'), 'workspace_cv_library')
-  assert.equal(workspaceToSituation('dev_terminal'), 'workspace_macbook')
   assert.doesNotMatch(JSON.stringify(SITUATION_DIALOGUE_BANK), /Terminal|gõ lệnh/i)
-  assert.ok(Object.values(SITUATION_DIALOGUE_BANK).every(pool => pool.length >= 2))
+  for (const pool of Object.values(SITUATION_DIALOGUE_BANK)) {
+    assert.ok(pool.length >= 2)
+    for (const { id, vi, en } of pool) assert.ok(vi.length <= 80 && en.length <= 80, `${id} is too long for a bubble`)
+  }
   assert.ok(computeBubbleDurationMs('Hi') < computeBubbleDurationMs('Đây là một câu dài hơn nhiều để kiểm tra thời gian hiển thị!'))
 })
 

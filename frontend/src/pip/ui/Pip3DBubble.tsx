@@ -26,6 +26,8 @@ export interface Pip3DBubbleProps {
   safeBottom: number
   lang: Lang
   reducedMotion: boolean
+  /** The last line is up. */
+  onLastLine?: () => void
   onDone: () => void
 }
 
@@ -54,6 +56,7 @@ export function Pip3DBubble({
   safeBottom,
   lang,
   reducedMotion,
+  onLastLine,
   onDone,
 }: Pip3DBubbleProps) {
   const bubbleRef = useRef<HTMLDivElement>(null)
@@ -64,6 +67,12 @@ export function Pip3DBubble({
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 240, h: 46 })
 
   const activeText = lines[lineIdx] ?? ''
+  // The buttons answer the last line: they are not there before it.
+  const last = lineIdx >= lines.length - 1
+  const asks = Boolean(action || secondary) && last
+  useEffect(() => {
+    if (last) onLastLine?.()
+  }, [last, onLastLine])
 
   // Reset when a new speech sequence arrives
   useEffect(() => {
@@ -90,7 +99,7 @@ export function Pip3DBubble({
 
     const baseHold = computeBubbleDurationMs(activeText)
     // A question with two answers takes longer to decide.
-    const holdMs = action ? Math.max(secondary ? 10_000 : 5400, baseHold) : baseHold
+    const holdMs = asks ? Math.max(secondary ? 10_000 : 5400, baseHold) : baseHold
     const timer = window.setTimeout(() => {
       if (lineIdx + 1 < lines.length) {
         setLineIdx(i => i + 1)
@@ -100,7 +109,7 @@ export function Pip3DBubble({
       }
     }, holdMs)
     return () => window.clearTimeout(timer)
-  }, [activeText, charCount, lineIdx, lines, reducedMotion, action, secondary, sticky])
+  }, [activeText, charCount, lineIdx, lines, reducedMotion, asks, secondary, sticky])
 
   // Measure rendered bubble dimensions so clamping is exact on desktop & mobile
   useLayoutEffect(() => {
@@ -109,7 +118,7 @@ export function Pip3DBubble({
     const w = el.offsetWidth
     const h = el.offsetHeight
     setBox(prev => (Math.abs(prev.w - w) > 2 || Math.abs(prev.h - h) > 2 ? { w, h } : prev))
-  }, [activeText, mood, lang])
+  }, [activeText, mood, lang, asks])
 
   if (!activeText) return null
 
@@ -134,7 +143,7 @@ export function Pip3DBubble({
   return (
     <div
       ref={bubbleRef}
-      className={`pip-3d-bubble is-${mood}${flipBelow ? ' is-below' : ''}${action || secondary ? ' has-actions' : ''}`}
+      className={`pip-3d-bubble is-${mood}${flipBelow ? ' is-below' : ''}${asks ? ' has-actions' : ''}`}
       style={{
         left: `${Math.round(clampedX)}px`,
         top: `${Math.round(clampedY)}px`,
@@ -148,7 +157,7 @@ export function Pip3DBubble({
         {battery}
       </span>
       <span className="pip-3d-bubble-text">{shownText}</span>
-      {(action || secondary) && (
+      {asks && (
         <span className="pip-3d-bubble-actions">
           {secondary && (
             <button type="button" className="pip-3d-bubble-action is-quiet" onClick={secondary.onClick}>

@@ -55,7 +55,7 @@ export const RETURN_GREETING_BANK: readonly ReturnGreetingLine[] = [
   g('rg_min_02', 'minutes', 'care', 'happy', 'Vừa kịp nghỉ mắt xíu là thấy bạn ghé lại rồi.', 'Barely blinked and you’re back—nice!'),
   g('rg_min_03', 'minutes', 'brag', 'happy', 'Phòng vẫn y nguyên nè, tui canh kỹ lắm luôn.', 'Room’s spotless—kept an eye on it for you.'),
   g('rg_min_04', 'minutes', 'tease', 'happy', 'Chưa kịp nguôi máy mà bạn đã ghé nữa rồi ha!', 'My circuits barely cooled down—hey again!'),
-  g('rg_min_05', 'minutes', 'nosy', 'happy', 'Nghỉ giữa hiệp xong rồi hả? Mình chơi tiếp nha!', 'Halftime over? Ready for round two!'),
+  g('rg_min_05', 'minutes', 'nosy', 'happy', 'Nghỉ giữa hiệp xong rồi hả? Hiệp hai là phải bấm đồ, không ngắm nữa nha!', 'Halftime’s over? Second half: hands on things, no more looking!'),
   g('rg_min_06', 'minutes', 'care', 'happy', 'Tui vẫn ngồi ngay góc quen đợi bạn nè.', 'Still right in my usual spot for you.'),
   g('rg_min_07', 'minutes', 'tease', 'excited', 'Ơ kìa, nhớ tui quá hay quên món gì trong lab đây?', 'Missed me already, or did you leave something here?'),
   g('rg_min_08', 'minutes', 'brag', 'happy', 'Tui vừa nạp nhẹ chút pin, đúng lúc bạn về luôn.', 'Just topped off my battery right as you walked in.'),
@@ -63,18 +63,18 @@ export const RETURN_GREETING_BANK: readonly ReturnGreetingLine[] = [
   // --- same day (>= 3 hours away): 8 lines ---
   g('rg_day_01', 'same_day', 'care', 'happy', 'Gặp lại bạn lần nữa trong ngày nè, vui ghê!', 'Round two today—always glad to see you!'),
   g('rg_day_02', 'same_day', 'tease', 'happy', 'Hồi nãy gặp rồi, giờ ghé nữa là hợp rơ lắm á.', 'Back for a second visit today? We’re on a roll.'),
-  g('rg_day_03', 'same_day', 'nosy', 'happy', 'Nãy giờ bên ngoài sao rồi, có gì vui kể tui nghe!', 'How’d the rest of your day go so far?'),
+  g('rg_day_03', 'same_day', 'nosy', 'happy', 'Ủa, ghé hai lần một ngày? Nhớ tui hay nhớ mấy món đồ chơi trong lab đó?', 'Twice in one day? Missed me, or missed my lab toys?'),
   g('rg_day_04', 'same_day', 'care', 'happy', 'Chào bạn nha, nghỉ tay chút rồi ngồi với tui hen.', 'Hey again—take a breather and hang out a bit.'),
   g('rg_day_05', 'same_day', 'brag', 'happy', 'Tui vừa đi tuần một vòng lab xong thì bạn tới.', 'Just wrapped a lab patrol right as you popped back.'),
   g('rg_day_06', 'same_day', 'tease', 'excited', 'Một ngày gặp hai lượt, ăng-ten tui lắc hơi bị hăng!', 'Twice in one day? My antenna’s extra wiggly!'),
   g('rg_day_07', 'same_day', 'care', 'happy', 'Lại thấy bạn rồi, phòng ấm hẳn lên liền.', 'Good to see you again—the room feels livelier already.'),
-  g('rg_day_08', 'same_day', 'nosy', 'happy', 'Quay lại tiếp tục việc hồi nãy hay bày trò mới đây?', 'Picking up from earlier, or trying something new?'),
+  g('rg_day_08', 'same_day', 'nosy', 'happy', 'Quay lại nữa hả? Lần này đụng đồ cho đã nha, đừng ngó suông!', 'Back again? Hands on this time, no window-shopping!'),
 
   // --- next day (yesterday -> today): 8 lines ---
   g('rg_nxt_01', 'next_day', 'care', 'happy', 'Chào ngày mới bạn ơi! Hôm qua vui, nay chơi tiếp hen.', 'New day, fresh vibe! Ready to hang out again?'),
   g('rg_nxt_02', 'next_day', 'tease', 'happy', 'Hôm qua mới gặp, nay ghé tiếp—bạn đúng giữ lời ghê!', 'Yesterday and today—look at you keeping the rhythm!'),
   g('rg_nxt_03', 'next_day', 'brag', 'happy', 'Tui ngủ kỹ tới sáng để nay tỉnh táo chơi với bạn đó.', 'Charged up overnight so I’m sharp for today.'),
-  g('rg_nxt_04', 'next_day', 'nosy', 'happy', 'Hôm nay bạn có kế hoạch gì hay không, kể tui với!', 'Hey! What’s on the agenda for today?'),
+  g('rg_nxt_04', 'next_day', 'nosy', 'happy', 'Qua ngày mới rồi, nay tính đụng món nào hay lại ngồi ngắm tui?', 'New day! Trying something today, or just staring at me again?'),
   g('rg_nxt_05', 'next_day', 'care', 'happy', 'Gặp bạn hôm nay thấy khởi đầu êm ghê á.', 'Seeing you today makes for a pretty great start.'),
   g('rg_nxt_06', 'next_day', 'tease', 'excited', 'Ơ bạn tới rồi! Tui vừa mới lau xong cặp mắt pixel luôn.', 'You’re here! Just polished my pixel eyes for today.'),
   g('rg_nxt_07', 'next_day', 'care', 'happy', 'Mừng bạn ghé lab hôm nay nha, cứ thong thả thôi.', 'Welcome back today—no rush, make yourself comfy.'),
@@ -82,10 +82,10 @@ export const RETURN_GREETING_BANK: readonly ReturnGreetingLine[] = [
 
   // --- some days (2..13 days away): 8 lines ---
   g('rg_som_01', 'some_days', 'care', 'happy', 'Mấy bữa nay mới thấy bạn ghé, mừng quá trời!', 'Been a few days—so good to see you again!'),
-  g('rg_som_02', 'some_days', 'tease', 'happy', 'Ê lâu mấy hôm rồi mới gặp, nay có chuyện gì mới hông?', 'Hey, it’s been a few days! Got any news for me?'),
+  g('rg_som_02', 'some_days', 'tease', 'happy', 'Trốn đâu mấy bữa nay đó? Đồ trong lab sắp mọc rêu rồi kìa!', 'Where’d you hide these few days? My gadgets are growing moss!'),
   g('rg_som_03', 'some_days', 'care', 'happy', 'Ghé lại lúc nào cũng vui, tui vẫn ở đây chờ bạn nè.', 'Always nice when you drop back in—I’m right here.'),
   g('rg_som_04', 'some_days', 'brag', 'happy', 'Mấy ngày qua tui vẫn giữ phòng gọn gàng đợi bạn đó.', 'Kept the desk tidy the past few days for you.'),
-  g('rg_som_05', 'some_days', 'nosy', 'happy', 'Mấy bữa nay bạn bận làm gì vui không, kể tui nghe với!', 'Been up to anything fun the last few days?'),
+  g('rg_som_05', 'some_days', 'nosy', 'happy', 'Mấy bữa không ai đụng, mấy cái nút bấm trong lab buồn thiu luôn á!', 'Days without a click! The buttons in here were getting bored!'),
   g('rg_som_06', 'some_days', 'care', 'excited', 'Aaa bạn ghé lại rồi! Ăng-ten tui bắt sóng liền luôn.', 'Hey, you’re back! My antenna perked right up.'),
   g('rg_som_07', 'some_days', 'tease', 'happy', 'Lâu mấy bữa mới thấy mặt, để tui khởi động chân cái coi!', 'Few days between visits—let me stretch my little legs!'),
   g('rg_som_08', 'some_days', 'care', 'happy', 'Gặp lại bạn thấy ấm áp ghê, cứ từ từ chơi nha.', 'Feels really warm having you back—take it easy.'),
@@ -95,7 +95,7 @@ export const RETURN_GREETING_BANK: readonly ReturnGreetingLine[] = [
   g('rg_wks_02', 'weeks', 'care', 'excited', 'Ôi bạn quay lại rồi! Tui mừng tới rung ăng-ten luôn á!', 'Whoa, great to see you again! My antenna’s buzzing!'),
   g('rg_wks_03', 'weeks', 'care', 'happy', 'Bao lâu cũng không sao, bạn ghé là phòng vui liền.', 'Doesn’t matter how long it’s been—glad you’re here.'),
   g('rg_wks_04', 'weeks', 'brag', 'happy', 'Tui vẫn giữ nguyên chỗ quen cho bạn suốt thời gian qua đó.', 'Saved your favorite corner the whole time.'),
-  g('rg_wks_05', 'weeks', 'tease', 'happy', 'Gặp lại cố nhân rồi kìa! Nào, kể tui nghe dạo này sao!', 'Look who’s here! Catch me up on how you’ve been!'),
+  g('rg_wks_05', 'weeks', 'tease', 'happy', 'Cố nhân đây rồi! Coi còn nhớ món nào trong lab bấm ra cái gì hông!', 'Look who’s here! Let’s see if you remember what everything does!'),
   g('rg_wks_06', 'weeks', 'care', 'happy', 'Lâu ngày gặp lại thấy thân ghê, cứ tự nhiên như cũ nha.', 'So nice to see a familiar face again—jump right in.'),
   g('rg_wks_07', 'weeks', 'nosy', 'happy', 'Dạo này bạn khỏe hông? Tui vẫn chờ bạn ghé chơi nè.', 'Hope you’ve been well! Happy to hang out anytime.'),
   g('rg_wks_08', 'weeks', 'care', 'excited', 'Mừng bạn trở lại lab! Hôm nay mình nghịch gì trước đây?', 'Welcome back to the lab! What are we poking at first?'),
@@ -103,12 +103,12 @@ export const RETURN_GREETING_BANK: readonly ReturnGreetingLine[] = [
   // --- hour-flavoured lines (morning 4, afternoon 3, evening 3, late_night 5 = 15 lines) ---
   g('rg_hr_m1', 'morning', 'care', 'happy', 'Chào buổi sáng nha bạn! Nạp cà phê chưa, tui đầy pin rồi.', 'Good morning! Coffee ready? My battery’s at full.'),
   g('rg_hr_m2', 'morning', 'tease', 'excited', 'Sáng sớm đã gặp bạn, nay chắc năng suất lắm đây!', 'Morning! Starting early with you feels awesome.'),
-  g('rg_hr_m3', 'morning', 'care', 'happy', 'Sáng nay nắng đẹp ghê, chúc bạn một ngày mượt mà nha.', 'Bright morning—wishing you a smooth one today.'),
+  g('rg_hr_m3', 'morning', 'care', 'happy', 'Sáng rồi, tỉnh chưa? Chưa thì kiếm món gì bấm cho tỉnh đi bạn!', 'Morning! Awake yet? If not, click something until you are!'),
   g('rg_hr_m4', 'morning', 'brag', 'happy', 'Tui dậy sớm hơn bạn một nhịp để mở cửa phòng đó!', 'Woke up one tick ahead of you to open the lab!'),
 
   g('rg_hr_a1', 'afternoon', 'care', 'happy', 'Chào buổi chiều nha, nghỉ tay xíu chơi với tui cho đỡ buồn ngủ.', 'Good afternoon! Good time for a little desk break.'),
   g('rg_hr_a2', 'afternoon', 'tease', 'happy', 'Giờ chiều dễ lừ đừ lắm, để tui nhảy nhẹ kéo mood cho!', 'Afternoon slump? Let me bounce your energy back up!'),
-  g('rg_hr_a3', 'afternoon', 'nosy', 'happy', 'Chiều nay có món gì hay không, mở ra tui ngó phụ!', 'Afternoon! Anything fun on the bench today?'),
+  g('rg_hr_a3', 'afternoon', 'nosy', 'happy', 'Chiều rồi đó, đừng ngồi ngáp nữa, kiếm món trong lab mà nghịch đi!', 'Afternoon! Stop yawning and go fiddle with something in the lab!'),
 
   g('rg_hr_e1', 'evening', 'care', 'happy', 'Chào buổi tối nha bạn, ngồi chill trong lab chút cho êm.', 'Good evening—nice time to unwind in the lab.'),
   g('rg_hr_e2', 'evening', 'care', 'happy', 'Tối rồi, lên đèn dịu dịu ngồi chơi với tui nè.', 'Evening! Cozy lights and good company.'),

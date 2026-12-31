@@ -5,116 +5,36 @@ export interface DialogueLine {
   style: DialogueStyle
   vi: string
   en: string
-  followUp?: {
-    vi: string
-    en: string
-    third?: { vi: string; en: string }
-  }
 }
 
-export type PipSituationId =
-  | 'room_enter'
-  | 'workspace_vision_workspace'
-  | 'workspace_cv_library'
-  | 'workspace_vehicle_vision'
-  | 'workspace_lighting_panel'
-  | 'workspace_music_player'
-  | 'workspace_clock_panel'
-  | 'workspace_porsche_gallery'
-  | 'workspace_macbook'
-  | 'workspace_hidden_archive'
-  | 'workspace_other'
-  | 'camera_start'
-  | 'lighting_change'
-  | 'music_play'
-  | 'late_night'
+export type PipSituationId = 'room_enter' | 'lighting_change' | 'music_play' | 'late_night'
 
 export type PokeStage = 1 | 2 | 3 | 4
 
-const line = (
-  id: string,
-  style: DialogueStyle,
-  vi: string,
-  en: string,
-  followUp?: DialogueLine['followUp'],
-): DialogueLine => ({ id, style, vi, en, ...(followUp ? { followUp } : {}) })
+const line = (id: string, style: DialogueStyle, vi: string, en: string): DialogueLine => ({ id, style, vi, en })
 
+/** What to try next comes after these, from room/nudges.ts. */
 export const SITUATION_DIALOGUE_BANK: Record<PipSituationId, readonly DialogueLine[]> = {
   room_enter: [
-    line('sit_enter_1', 'tease', 'Ồ, khách quý tới lab rồi hả? Tui chờ nãy giờ đó!', 'Oh, VIP finally showed up! Been waiting on you!', {
-      vi: 'Nay bạn tính nghịch món nào trước đây?',
-      en: 'Which gadget are we messing with first today?',
-    }),
-    line('sit_enter_2', 'brag', 'Chào bạn nha! Phòng sạch bóng là nhờ tui đứng canh đó.', 'Hey there! Kept the lab spotless while you were out.'),
-    line('sit_enter_3', 'nosy', 'Vào phòng rồi kìa, nay có kế hoạch gì hay không kể tui nghe!', 'You’re in! Got anything fun planned today?'),
-    line('sit_enter_4', 'care', 'Mừng bạn quay lại lab nha, cứ tự nhiên như ở nhà!', 'Welcome back to the lab—make yourself at home!'),
-  ],
-  workspace_vision_workspace: [
-    line('sit_ws_vis_1', 'nosy', 'Nãy trong Vision Studio bạn giơ tay làm gì đó, kể tui nghe coi!', 'What were you doing with your hands in Vision Studio? Tell me!'),
-    line('sit_ws_vis_2', 'tease', 'Ra khỏi Vision Studio rồi hả? Tay mỏi chưa đó!', 'Out of Vision Studio already? Arms tired yet?'),
-    line('sit_ws_vis_3', 'brag', 'Tui soi từng khớp ngón tay của bạn luôn đó, đỉnh chưa!', 'I followed every knuckle of yours in there. Neat, huh?'),
-  ],
-  workspace_cv_library: [
-    line('sit_ws_lib_1', 'tease', 'Ơ hôm nay chăm đọc sách dữ vậy ta? Tui nể rồi nha!', 'Whoa, hitting the books today? Color me impressed!'),
-    line('sit_ws_lib_2', 'nosy', 'Đang đọc AI20K tới ngày mấy rồi, kể tui nghe ké với!', 'Which day of AI20K are you on? Tell me the good bits!'),
-    line('sit_ws_lib_3', 'care', 'Đọc từ từ thôi nha, phần nào hay tui ngồi nghe chung.', 'Read at your own pace—I’ll chill right here.'),
-  ],
-  workspace_vehicle_vision: [
-    line('sit_ws_veh_1', 'nosy', 'Xoay cái Mac Studio đã tay hông? Nhớ ngó cả mặt trước lẫn sau nha!', 'Fun spinning the Mac Studio? Make sure you checked both front and back!'),
-    line('sit_ws_veh_2', 'tease', 'Cắm thử hết dây sau Mac Studio chưa đó, hay đang nhắm nút nguồn?', 'Tried the cables on the back of the Mac Studio, or eyeing the power button?'),
-  ],
-  workspace_lighting_panel: [
-    line('sit_ws_lgt_1', 'nosy', 'Chỉnh đèn hả? Đừng tối quá tui lại lăn ra ngủ đó nha!', 'Tweaking the lights? Too dim and I’ll fall right asleep!'),
-    line('sit_ws_lgt_2', 'tease', 'Đang tìm ánh sáng chụp ảnh sống ảo cho phòng hả bạn?', 'Dialing in the aesthetic lighting for the lab?'),
-    line('sit_ws_lgt_3', 'care', 'Chỉnh sáng vừa mắt thôi nha bạn, đỡ mỏi mắt.', 'Pick whatever feels easiest on your eyes.'),
-  ],
-  workspace_music_player: [
-    line('sit_ws_mus_1', 'brag', 'Mở nhạc đi bạn ơi, bật bài nào sung sung tui nhảy cho coi!', 'Put on a banger and watch me bust a pixel move!'),
-    line('sit_ws_mus_2', 'nosy', 'Nay bạn nghe gu nhạc gì vậy? Cho tui nghe ké với!', 'What’s on your playlist today? Let me listen in!'),
-    line('sit_ws_mus_3', 'tease', 'Có nhạc vô là phòng lên mood liền, chọn bài xịn nha!', 'Music always upgrades the vibe—pick a good one!'),
-  ],
-  workspace_clock_panel: [
-    line('sit_ws_clk_1', 'tease', 'Xem giờ hoài vậy, sắp trễ hẹn hay đang canh giờ nghỉ đó?', 'Checking the clock? Got a deadline or waiting for break time?'),
-    line('sit_ws_clk_2', 'nosy', 'Đồng hồ 24h hay 12h vậy? Tui thì chỉ biết giờ… đi chơi.', '24-hour or 12-hour? I only track playtime.'),
-  ],
-  workspace_porsche_gallery: [
-    line('sit_ws_car_1', 'nosy', 'Soi chiếc Porsche 911 hoài luôn, mê lắm rồi đúng không?', 'Admiring that Porsche 911 again—big fan, huh?'),
-    line('sit_ws_car_2', 'tease', 'Xe đẹp thiệt, nhưng chạy trong lab sao nhanh bằng tui!', 'Nice ride, still can’t beat my desk-hop speed though!'),
-  ],
-  workspace_macbook: [
-    line('sit_ws_mac_1', 'tease', 'Nói chuyện với tui trong MacBook vui hông? Ở đó tui bự hơn hẳn ha!', 'Fun chatting with me in the MacBook? I’m so much bigger in there!'),
-    line('sit_ws_mac_2', 'brag', 'Ra rồi hả? 18 động tác của tui trong MacBook, bạn coi hết chưa đó?', 'Back already? Eighteen moves in that MacBook, seen them all yet?'),
-    line('sit_ws_mac_3', 'nosy', 'Nãy trong MacBook bạn có đọc lén nhật ký của tui hông đó?', 'Did you sneak a look at my diary in the MacBook just now?'),
-    line('sit_ws_mac_4', 'care', 'Có gì muốn hỏi thì cứ vô MacBook, tui chờ sẵn trong đó nha.', 'Anything to ask, just open the MacBook. I’ll be waiting.'),
-  ],
-  workspace_hidden_archive: [
-    line('sit_ws_arc_1', 'nosy', 'Ơ kìa, bạn tìm ra Tập lưu trữ ẩn luôn hả? Mắt tinh ghê!', 'Whoa, you found the Unlisted Volume? Sharp eyes!'),
-    line('sit_ws_arc_2', 'tease', 'Chỗ bí mật mà bạn cũng mò ra được, tui phục sát đất!', 'Even found the secret stash—I’m genuinely impressed!'),
-  ],
-  workspace_other: [
-    line('sit_ws_oth_1', 'nosy', 'Mới ngó món mới xong hả, bên trong có gì hay không bạn?', 'Just looked at something new? What’s good inside?'),
-    line('sit_ws_oth_2', 'tease', 'Khám phá kỹ ghê, tui ngồi ngoài này hóng nha!', 'Thorough explorer—I’ll be waiting out here!'),
-  ],
-  camera_start: [
-    line('sit_cam_1', 'nosy', 'Camera bật rồi kìa! Nào, biểu diễn cử chỉ cho tui coi đi!', 'Camera’s live! Go on, show me some hand tricks!'),
-    line('sit_cam_2', 'tease', 'Tui đang nhìn qua camera đó nha, tạo dáng ngầu lên coi!', 'Watching through the feed—strike a cool pose!'),
-    line('sit_cam_3', 'brag', 'Đưa tay lên thử đi, hệ thống nhận diện này nhạy lắm đó!', 'Raise a hand—this tracking pipeline is snappy!'),
+    line('sit_enter_1', 'tease', 'Ồ, khách quý! Vô lab tui là phải đụng đồ nha, đứng ngắm là tui cười đó!', 'A VIP! In my lab you touch things. Just looking gets you laughed at!'),
+    line('sit_enter_2', 'brag', 'Chào bạn! Cả phòng này bấm được, trừ mấy món casablanca. còn đang làm.', 'Hey! Nearly everything here is clickable. The rest is still in the works.'),
+    line('sit_enter_3', 'nosy', 'Khách tới! Để coi bạn dám bấm món nào trước, hay chỉ biết xoay phòng.', 'A visitor! What will you click first, or will you just spin the room?'),
+    line('sit_enter_4', 'care', 'Mừng bạn ghé lab! Cứ bấm thoải mái, hư gì cứ đổ thừa tui.', 'Welcome to the lab! Click anything you like. If it breaks, blame me.'),
   ],
   lighting_change: [
-    line('sit_lgt_1', 'tease', 'Đổi đèn phát là phòng khác hẳn luôn, bạn có gu đó nha!', 'One light switch and the whole vibe shifts—nice taste!'),
-    line('sit_lgt_2', 'nosy', 'Ánh sáng kiểu này hợp làm việc hay hợp… ngủ trưa đây?', 'Is this lighting for deep work or a sneaky nap?'),
-    line('sit_lgt_3', 'care', 'Chỉnh đèn vừa tầm nhìn là chuẩn rồi, đỡ chói mắt.', 'Good call adjusting the light—much gentler on the eyes.'),
+    line('sit_lgt_1', 'tease', 'Đèn đẹp rồi đó, giờ rút cuốn sách trên kệ ra đọc cho đáng tiền điện đi!', 'Nice light. Now make it worth the bill: pull a book off the shelf!'),
+    line('sit_lgt_2', 'nosy', 'Chỉnh đèn để học hay để ngủ đó? Học thì bấm bàn phím luyện gõ kìa!', 'Is that light for work or a nap? If it’s work, click the keyboard!'),
+    line('sit_lgt_3', 'care', 'Chói quá thì kéo thêm rèm cửa sổ, bấm một cái là xuống một nấc nha.', 'Still too bright? Click the window blind, one stop at a time.'),
   ],
   music_play: [
-    line('sit_mus_1', 'brag', 'Nhạc lên rồi kìa! Để tui lắc nhẹ theo nhịp cho vui phòng!', 'Music’s on! Time for my signature antenna bob!'),
-    line('sit_mus_2', 'tease', 'Bài này êm ghê, bạn chọn nhạc cũng có tâm phết đó!', 'Solid track—didn’t know you had DJ skills!'),
-    line('sit_mus_3', 'care', 'Có chút nhạc nền làm việc thấy thư giãn hẳn ha bạn.', 'Background tunes really take the edge off work.'),
+    line('sit_mus_1', 'nosy', 'Có nhạc rồi đó, qua bàn phím gõ theo nhịp coi được mấy WPM!', 'Music’s on! Go type to the beat. How many WPM can you do?'),
+    line('sit_mus_2', 'tease', 'Nhạc lên rồi mà để nhỏ xíu vậy ai nghe? Bấm cặp loa chỉnh coi!', 'Music’s on, but is it loud enough? Click the speakers and set it!'),
+    line('sit_mus_3', 'care', 'Có nhạc nền rồi, bấm đồng hồ lật đặt Pomodoro làm việc luôn đi bạn.', 'Got your background music. Click the flip clock and start a Pomodoro.'),
   ],
   late_night: [
-    line('sit_night_1', 'care', 'Khuya lắm rồi đó bạn, làm nốt chỗ này rồi nghỉ sớm nha.', 'It’s getting really late—wrap this up and get some rest.'),
-    line('sit_night_2', 'care', 'Đêm khuya tui không chọc nữa đâu, nhớ giữ sức khỏe nha bạn.', 'No roasting this late—just looking out for you, okay?'),
-    line('sit_night_3', 'care', 'Mắt bạn chắc cũng mỏi rồi, uống nước rồi ngủ sớm đi nè.', 'Your eyes must be tired—hydrate and head to bed soon.'),
-    line('sit_night_4', 'care', 'Khuya rồi vẫn còn cày hả? Tui ngồi đây thức cùng bạn xíu nha.', 'Still up late? I’ll stay up with you for a bit.'),
+    line('sit_night_1', 'care', 'Khuya lắm rồi đó bạn, làm nốt chỗ này rồi nghỉ sớm nha.', 'It’s getting really late. Wrap this up and get some rest.'),
+    line('sit_night_3', 'care', 'Khuya rồi, uống miếng nước đi bạn. Đồ trong lab mai vẫn còn đó.', 'It’s late, have some water. The lab will still be here tomorrow.'),
+    line('sit_night_4', 'care', 'Khuya vậy còn thức hả? Tui thức cùng, mà bạn nhớ ngủ sớm nha.', 'Still up? I’ll keep you company, but do get some sleep soon.'),
   ],
 }
 

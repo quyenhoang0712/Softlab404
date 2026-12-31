@@ -135,14 +135,14 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         lastObservationRef.current = r01Line
         moveToAndSpeak(decision.plan.targetAnchor, r01Line, { autoDismissMs: 5200, soft: true })
       } else {
-        speakVoice('spontaneous', moodState.feelings, now)
+        speakVoice('spontaneous', moodState.feelings)
       }
     } else if (canSpeakAutonomously && (decision.plan.goal === 'rest' || decision.plan.goal === 'sleep') && moodState.mood === 'tired') {
       spoke()
-      speakVoice('spontaneous', moodState.feelings, now)
+      speakVoice('spontaneous', moodState.feelings)
     } else if (canSpeakAutonomously && decision.plan.goal === 'play' && moodState.mood === 'happy') {
       spoke()
-      speakVoice('spontaneous', moodState.feelings, now)
+      speakVoice('spontaneous', moodState.feelings)
     }
     setExpression(decision.plan.expression)
     if (map && decision.plan.targetAnchor !== engines.movement.getCurrentAnchor() && !isTyping && !isReading) {

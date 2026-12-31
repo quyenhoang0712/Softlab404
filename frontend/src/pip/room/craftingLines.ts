@@ -17,9 +17,9 @@ export const CRAFTING_AT_WORK: readonly Say[] = [
 /** Out in the room, of the one it is next to or that was just closed. */
 export const CRAFTING_IN_ROOM: readonly Say[] = [
   { vi: '{it} hả? casablanca. còn đang làm, xong tui hú nha!', en: '{it}? casablanca. is still on it. I will shout when it is done!' },
-  { vi: '{it}: still working! casablanca. đang làm đó.', en: '{it}: still working! casablanca. is making it.' },
+  { vi: '{it}: still working! Hối nữa là casablanca. dỗi đó.', en: '{it}: still working! Rush casablanca. and they sulk.' },
   { vi: '{it} chưa xong đâu, tui mới phụ casablanca. siết ốc nè.', en: '{it} is not done yet. I just helped casablanca. with the bolts.' },
-  { vi: '{it} là một trong mấy món casablanca. đang làm đó, chờ xíu.', en: '{it} is one of the things casablanca. is making. Hang on.' },
+  { vi: '{it} chưa chơi được đâu, bấm hoài cũng vậy à!', en: '{it} is not ready, however often you click it!' },
 ]
 
 /** Each line once, in any order, before any of them again. */

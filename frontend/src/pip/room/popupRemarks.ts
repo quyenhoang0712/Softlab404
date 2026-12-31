@@ -71,30 +71,40 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
   'bench-lamp': LIGHTS,
 }
 
-/** What it is, then how to use it, a joke after every second thing to know. */
-function wordsFor(object: InteractiveId): readonly Say[] {
-  const know = HOW_TO[object]
-  const jokes = [...(JOKES[object] ?? [])]
-  if (!know) return jokes
-  const words = [know.what, ...know.steps].flatMap((say, i) => {
-    const joke = i % 2 === 1 ? jokes.shift() : undefined
-    return joke ? [say, joke] : [say]
-  })
-  return [...words, ...jokes]
-}
+/** What PIP has to say once the thing is introduced: how to use it, and the jokes. */
+const more = (object: InteractiveId): readonly Say[] => [...(HOW_TO[object]?.steps ?? []), ...(JOKES[object] ?? [])]
 
 /**
- * PIP's words for one visit, the next of them each time, wherever it left off. By itself it says none twice, and nothing
- * at all when it is out of sorts; `asked`, it always has something to say, from the start again if need be.
+ * PIP's words in the corner of what is open. Each time something opens it is introduced first, with what must be known
+ * of it; the rest comes in any order, none again before all of it is said. By itself PIP then has no more to say, and
+ * says nothing at all when it is out of sorts; `asked`, it goes on.
  */
-export function createPopupTalk() {
-  const said = new Map<InteractiveId, number>()
-  return (object: InteractiveId, lang: Lang, tone: VoiceTone['tone'], asked = false): string | null => {
-    if (!asked && (tone === 'huffy' || tone === 'hurt')) return null
-    const words = wordsFor(object)
-    const at = said.get(object) ?? 0
-    if (!words.length || (!asked && at >= words.length)) return null
-    said.set(object, at + 1)
-    return words[at % words.length][lang === 'vi' ? 0 : 1]
+export function createPopupTalk(random: () => number = Math.random) {
+  const unsaid = new Map<InteractiveId, Say[]>()
+  const last = new Map<InteractiveId, Say>()
+  let introduced = false
+  return {
+    /** Something has opened. */
+    open: () => { introduced = false },
+    /** What has opened was introduced in other words. */
+    skipIntro: () => { introduced = true },
+    next: (object: InteractiveId, lang: Lang, tone: VoiceTone['tone'], asked = false): string | null => {
+      if (!asked && (tone === 'huffy' || tone === 'hurt')) return null
+      const at = lang === 'vi' ? 0 : 1
+      const what = HOW_TO[object]?.what
+      if (!introduced) {
+        introduced = true
+        if (what) return what[at]
+      }
+      let left = unsaid.get(object)
+      if (!left || (asked && !left.length)) unsaid.set(object, left = [...more(object)])
+      if (!left.length) return null
+      // Starting over, not with the one it ended on.
+      const choice = left.length > 1 ? left.filter(say => say !== last.get(object)) : left
+      const say = choice[Math.floor(random() * choice.length)]
+      left.splice(left.indexOf(say), 1)
+      last.set(object, say)
+      return say[at]
+    },
   }
 }

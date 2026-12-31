@@ -202,7 +202,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
       playAnimation(alignReplyAnimation('happy', feeling))
       // A pat never covers the walkthrough, its choices or a command waiting to be run.
       if (!refs.introActive.current) {
-        const seq = dialogue.speakPat(nextMood.feelings, lang, { nowMs: now })
+        const seq = dialogue.speakPat(nextMood.feelings, lang)
         refs.speechId.current += 1
         const line = { id: refs.speechId.current, text: seq.lines[0], autoDismissMs: 2800 }
         setSpeechBubble(prev => (prev?.command || prev?.choices ? prev : line))

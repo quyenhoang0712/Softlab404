@@ -54,8 +54,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'The next key lights up with its finger guide; a wrong key flashes red.',
       ],
       [
-        'Bấm tên bài ở trên để mở danh sách 15 bài, muốn nhảy tới bài nào cũng được.',
-        'Click the lesson’s name up top for all 15 lessons, and jump to any of them.',
+        'Bấm tên bài ở trên để chọn trong 21 bài, cuối danh sách có mấy bài văn ngắn.',
+        'Click the lesson’s name up top for all 21 lessons, short essays at the end.',
       ],
       [
         'Cột Switch bên trái cho bạn đổi tiếng phím cơ và bấm nghe thử từng loại.',
