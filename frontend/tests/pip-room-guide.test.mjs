@@ -15,6 +15,7 @@ const { outputFiles } = await build({
     contents: `
       export * from './src/pip/room/roomGuide';
       export * from './src/pip/room/craftingLines';
+      export * from './src/pip/room/nudges';
       export { buddyStops, buddyStopNear } from './src/room3d/scene/buddyMap';
       export { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, isUnfinished } from './src/room3d/lab/interactions';
       export { PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName } from './src/pip/autonomy/dialogue';
@@ -27,8 +28,8 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  ROOM_TOUR, DESK_BRAGS, GUITAR_BRAGS, pickDeskBrag, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
-  pickUnvisitedObject, favoriteWorkspace, buddyStops, buddyStopNear,
+  ROOM_TOUR, DESK_BRAGS, pickDeskBrag, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
+  favoriteWorkspace, NUDGES, createNudger, loadUsed, saveUsed, buddyStops, buddyStopNear,
   CRAFTING_AT_WORK, CRAFTING_IN_ROOM, createCraftingTalk, pickUnfinishedNearby, isUnfinished,
   INTERACTIVE_LIST, INTERACTIVE_REGISTRY, PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
@@ -89,17 +90,57 @@ test('PIP is near a stop only on the same level and within reach', () => {
   assert.equal(buddyStopNear({ x, y: y - 0.74, z }), null)
 })
 
-test('PIP points at unopened panels, one after another, and never at a switch or the secret', () => {
-  const suggested = new Set()
-  for (let id = pickUnvisitedObject({}, suggested, all); id; id = pickUnvisitedObject({}, suggested, all)) suggested.add(id)
-  assert.ok(suggested.has('main_computer') && suggested.has('bookshelf'))
-  for (const id of ['lighting_lamp', 'coffee', 'pip-dock', 'lab-door', 'hidden_archive']) assert.ok(!suggested.has(id), id)
-  assert.equal(pickUnvisitedObject({ vision_workspace: 1 }, new Set(), all), 'macbook')
+test('PIP has a tease for everything that can be used, and none for the unfinished, its dock, the way out or the secret', () => {
+  const without = new Set(['pip-dock', 'lab-door', 'hidden_archive'])
+  assert.deepEqual(
+    NUDGES.map(({ id }) => id).sort(),
+    INTERACTIVE_LIST.map(({ id }) => id).filter(id => !isUnfinished(id) && !without.has(id)).sort(),
+  )
+  const lines = new Set(NUDGES.flatMap(({ dare, more }) => [...dare, ...more]))
+  assert.equal(new Set([...lines].map(line => line.vi)).size, lines.size, 'a line is there twice')
+  for (const { id, dare, more } of NUDGES) {
+    assert.ok(dare.length > 0, id)
+    for (const { vi, en } of dare) assert.ok(/bấm/i.test(vi) && /click/i.test(en), `${id} does not say what to do: ${vi}`)
+    for (const { vi, en } of [...dare, ...more]) {
+      assert.ok(vi.length <= 80 && en.length <= 80, `${id} is too long for a bubble: ${vi}`)
+      assert.doesNotMatch(vi, /(?<!\p{L})tôi(?!\p{L})/iu)
+    }
+  }
+})
+
+test('PIP teases about what is near and unused first, repeats nothing before all is said, and never runs dry', () => {
+  const nudger = createNudger(() => 0)
+  const near = nudger.next('vi', { stop: 'bookcase', used: new Set(), isShown: all })
+  assert.ok(isPipNear(near.id, 'bookcase'))
+  // Far from everything: the ones most worth trying.
+  assert.equal(nudger.next('vi', { stop: null, used: new Set(), isShown: all }).id, 'keyboard')
+  assert.notEqual(nudger.next('vi', { stop: null, used: new Set(), isShown: all }, 'keyboard').id, 'keyboard')
+  assert.equal(nudger.next('vi', { stop: null, used: new Set(), isShown: () => false }), null)
+
+  const used = new Set(NUDGES.map(({ id }) => id))
+  const said = []
+  const total = new Set(NUDGES.flatMap(({ more }) => more)).size
+  const knows = createNudger()
+  for (let i = 0; i < total; i++) said.push(knows.next('vi', { stop: null, used, isShown: all }).text)
+  assert.equal(new Set(said).size, total)
+  assert.ok(knows.next('vi', { stop: null, used, isShown: all }))
+})
+
+test('back from a thing, PIP says what else it does, each once, and remembers it was used', () => {
+  const nudger = createNudger()
+  const { more } = NUDGES.find(({ id }) => id === 'compute_node')
+  const said = more.map(() => nudger.more('en', 'compute_node'))
+  assert.deepEqual([...said].sort(), more.map(line => line.en).sort())
+  assert.equal(nudger.more('en', 'compute_node'), null)
+  assert.equal(nudger.more('en', 'office-chair'), null)
+  saveUsed(new Set(['compute_node', 'clock']))
+  assert.deepEqual([...loadUsed()].sort(), ['clock', 'compute_node'])
 })
 
 test('a favourite takes three visits', () => {
   assert.equal(favoriteWorkspace({ cv_library: 2 }), null)
   assert.equal(favoriteWorkspace({ cv_library: 3, dev_terminal: 5, coffee_break: 9 }), 'dev_terminal')
+  assert.equal(favoriteWorkspace({ vision_workspace: 9 }), null, 'nothing in there yet')
 })
 
 test('PIP names every workspace instead of reading out its id', () => {
@@ -120,7 +161,7 @@ test('a reload does not open with the same line', () => {
 test('PIP shows off the mouse from beside it, once, in lines that fit its bubble', () => {
   const names = new Set(buddyStops.map(stop => stop.name))
   for (const brag of DESK_BRAGS) assert.ok(brag.near.every(name => names.has(name)), brag.id)
-  for (const brag of [...DESK_BRAGS, ...GUITAR_BRAGS]) assert.ok(brag.vi.length <= 80 && brag.en.length <= 80, `${brag.id} is too long for a bubble`)
+  for (const brag of DESK_BRAGS) assert.ok(brag.vi.length <= 80 && brag.en.length <= 80, `${brag.id} is too long for a bubble`)
   assert.equal(pickDeskBrag(null, new Set()), null)
   assert.equal(pickDeskBrag('door', new Set()), null)
   assert.equal(pickDeskBrag('cv-screen', new Set()).id, 'mouse')

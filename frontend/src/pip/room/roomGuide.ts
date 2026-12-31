@@ -1,9 +1,9 @@
 /**
  * PIP as the lab's guide: the line it says about a thing when its stroll brings it up to it, the tour
  * of everything that can be clicked (from the top bar), and the small
- * habits PIP draws on (which things the visitor never opened, which one they keep coming back to).
+ * habit PIP draws on (which thing the visitor keeps coming back to). What it teases them to try is in nudges.ts.
  */
-import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, NO_POPUP, type InteractiveId, type WorkspaceId } from '../host'
+import { INTERACTIVE_LIST, isUnfinished, NO_POPUP, type InteractiveId, type WorkspaceId } from '../host'
 
 export interface RoomTourStop {
   /** The object the room highlights while PIP talks about it. */
@@ -95,37 +95,37 @@ export interface ObjectIntro {
   en: string
 }
 
-/** What PIP says about each thing the first time it walks up to it. The hidden archive stays a secret. */
+/** What PIP says about each thing the first time it walks up to it: what a click does, with a tease. The hidden archive stays a secret. */
 export const OBJECT_INTROS: readonly ObjectIntro[] = [
-  { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này còn trống, sắp có đồ chơi đó.', en: 'The big display is still empty. Something’s coming!' },
-  { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình: bấm để chỉnh sáng tối nha.', en: 'The light bar up there: click to set it.' },
-  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Cặp loa này: bấm vô chỉnh to nhỏ, có nhạc là nó đập theo.', en: 'These speakers set the volume. They thump to the music.' },
-  { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật nè, bấm vô đếm giờ làm việc nha.', en: 'A flip clock. Click it to time your work.' },
-  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Bấm vô bàn phím để luyện gõ 10 ngón tiếng Anh đó, đổi tiếng switch được luôn!', en: 'Click the keyboard to learn ten-finger typing. You can swap its switches too!' },
-  { id: 'compute_node', near: ['mac-studio'], vi: 'Bấm vô Mac Studio đi: profile của casablanca., người làm web này, ở trong đó.', en: 'Click the Mac Studio: that’s where casablanca., who built this, has a profile.' },
-  { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui: bấm lệnh hay nhắn tin cho tui ở đó.', en: 'The MacBook is my corner: my commands, and a chat with me.' },
-  { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê nè, bấm vô lấy ra xoay coi.', en: 'The coffee: click to pick it up and turn it.' },
-  { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ kéo được ba nấc đó, bấm thử đi.', en: 'The blind has three stops. Give it a click.' },
-  { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Bàn này có ngăn kéo mở được đó, bấm thử coi có gì.', en: 'This desk has a drawer that opens. Click to peek inside.' },
-  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Sổ tay trên bàn: bấm vô ghi việc cần làm nha.', en: 'The notebook on the desk: click to jot down your tasks.' },
-  { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Đèn bàn kìa: bấm là chỉnh sáng tối được.', en: 'The desk lamp: click to set it.' },
-  { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ sách này có AI20K, Python với Computer Vision, bấm vô đọc nha.', en: 'This bookshelf holds AI20K, Python and Computer Vision. Click to read.' },
-  { id: 'turntable', near: ['bookcase'], vi: 'Mâm đĩa than nè, bấm vô lấy ra coi đĩa quay.', en: 'The turntable: click to pick it up and watch it spin.' },
-  { id: 'electric-guitar', near: ['bookcase', 'aisle-north'], vi: 'Đàn guitar của tui đó, ngầu hông? Bấm vô nghe thử một phát!', en: 'My guitar. Cool, huh? Click it and hear it sing!' },
-  { id: 'porsche-911', near: ['bookcase'], vi: 'Con Porsche trên kệ kìa, bấm vô lấy ra xoay coi.', en: 'The Porsche on the shelf: click to pick it up and turn it.' },
-  { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng trên kệ tường kìa, sóng chạy hoài luôn.', en: 'The oscilloscope on the wall shelf. The wave never stops.' },
-  { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng treo dụng cụ của lab nè, món nào chỗ nấy.', en: 'The tool pegboard. Everything in its place.' },
-  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng nghiên cứu của tui đó, bấm vô lấy ra đọc cho đã!', en: 'My research board! Click to pull it out and read it.' },
-  { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè, bấm vô lấy ra xoay coi.', en: 'The snake plant: click to pick it up and turn it.' },
-  { id: 'lab-door', near: ['door'], vi: 'Cửa này dẫn về Terminal đó.', en: 'This door leads back to the Terminal.' },
-  { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè, bấm vô lấy ra tháo tung coi.', en: 'A robot arm. Click to pick it up and take it apart.' },
-  { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng: đo điện áp, dòng, điện trở.', en: 'The multimeter: volts, amps and ohms.' },
-  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch với breadboard nè, bấm để bật tắt nguồn.', en: 'The PCB and breadboard: click to switch the power.' },
-  { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab: bấm để chỉnh sáng tối.', en: 'The bench lamp: click to set it.' },
-  { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn nè: bấm để bật tắt mỏ hàn.', en: 'The soldering station: click to switch the iron.' },
-  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ ghi chép lab trên bàn: bấm vô ghi việc cần làm.', en: 'The lab notebook up here: click to jot down your tasks.' },
-  { id: 'office-chair', near: ['aisle-east', 'aisle-middle', 'aisle-desk'], vi: 'Ghế xoay nè: bấm vô là nó xoay, tui hay ngủ ké ở đây.', en: 'The swivel chair: click to turn it. I nap here sometimes.' },
-  { id: 'pip-dock', near: ['home'], vi: 'Dock sạc của tui nè, bấm để gọi tui ra vô.', en: 'My charging dock. Click it to call me in or out.' },
+  { id: 'main_computer', near: ['cv-screen'], vi: 'Màn hình bự này casablanca. còn đang làm. Bấm bàn phím ngay dưới chơi trước đi!', en: 'casablanca. is still building the big display. Click the keyboard below instead!' },
+  { id: 'lighting_bar', near: ['cv-screen'], vi: 'Đèn thanh trên màn hình nè: bấm vô kéo độ sáng, ngồi tối chi cho cận!', en: 'The light bar up there: click to set how bright. Stop squinting!' },
+  { id: 'speakers', near: ['cv-screen', 'macbook'], vi: 'Bấm cặp loa để vặn nhạc với đàn to lên. Nhát thì để nhỏ xíu cũng được!', en: 'Click the speakers to turn the music and guitar up. Or stay quiet, chicken!' },
+  { id: 'clock', near: ['cv-screen'], vi: 'Đồng hồ lật này đếm Pomodoro đó. Bấm vô coi bạn ngồi yên nổi mấy phút!', en: 'This flip clock runs a Pomodoro. Click it: how long can you sit still?' },
+  { id: 'keyboard', near: ['cv-screen', 'mac-studio'], vi: 'Gõ mổ cò hả? Bấm bàn phím tập 10 ngón đi. Nhớ tắt Unikey, Vietkey nha!', en: 'Hunt and peck? Click the keyboard, learn ten fingers. Unikey, Vietkey off!' },
+  { id: 'compute_node', near: ['mac-studio'], vi: 'Bấm Mac Studio coi ai làm ra web này: CV, GitHub, LinkedIn của casablanca. đó!', en: 'Click the Mac Studio to meet casablanca., who made this: CV, GitHub, LinkedIn!' },
+  { id: 'macbook', near: ['macbook'], vi: 'MacBook là góc của tui. Bấm vô hỏi tui, sai tui diễn trò, hay đấu oẳn tù tì!', en: 'The MacBook is my corner. Click to chat, order me about, or play me!' },
+  { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê này bấm lấy ra xoay được. Uống thì không, đừng có ráng!', en: 'Click the coffee to pick it up and spin it. Drinking it? Don’t even try!' },
+  { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ bấm một cái xuống một nấc. Kéo đi, đừng bắt robot lùn như tui kéo!', en: 'Each click moves the blind one stop. You do it, I’m too short!' },
+  { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Ngăn kéo bàn này bấm là mở. Coi lén đi, tui quay mặt chỗ khác cho!', en: 'Click this desk drawer and it opens. Snoop away, I’ll look elsewhere!' },
+  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Hay quên việc hả? Bấm sổ tay ghi ra đi, tui đâu có nhớ giùm bạn!', en: 'Forgetful? Click the notebook and write it down. I won’t remember for you!' },
+  { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Bấm đèn bàn là chỉnh được cả ba đèn trong lab. Ngồi tối chi vậy bạn?', en: 'Click the desk lamp to set all three lamps. Why sit in the dark?' },
+  { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ có AI20K, Python, Computer Vision. Bấm rút một cuốn, đừng ngắm gáy không!', en: 'AI20K, Python, Computer Vision. Click, pull one out, don’t just look!' },
+  { id: 'turntable', near: ['bookcase'], vi: 'Bấm mâm đĩa để thêm nhạc MP3 hay mở Spotify. Để coi gu bạn tới đâu!', en: 'Click the turntable to add MP3s or open Spotify. Let’s judge your taste!' },
+  { id: 'electric-guitar', near: ['bookcase', 'aisle-north'], vi: 'Đàn guitar của tui đó. Bấm gảy thử một phát, không biết đàn cũng kêu!', en: 'My guitar. Click it for a chord. It works even if you can’t play!' },
+  { id: 'porsche-911', near: ['bookcase'], vi: 'Porsche nè, bấm lấy ra tháo tung được. Xe thiệt thì đừng có thử nha!', en: 'A Porsche! Click it and take it apart. Don’t try that on a real one!' },
+  { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng casablanca. còn đang làm. Rảnh thì qua tháo tay máy robot kìa!', en: 'casablanca. is still making the oscilloscope. Go take the robot arm apart!' },
+  { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng dụng cụ chưa lấy đồ được đâu, đừng với! Bấm bảng kính đọc đỡ đi.', en: 'The pegboard tools stay put for now, hands off! Read the glass board instead.' },
+  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng nghiên cứu của tui đó. Bấm lấy ra đọc, coi bạn hiểu được mấy dòng!', en: 'My research board. Click to bring it closer. How much do you get?' },
+  { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè, bấm một cái là tưới. Đứng ngó không thì cây khát đó!', en: 'The snake plant: one click waters it. Staring won’t!' },
+  { id: 'lab-door', near: ['door'], vi: 'Cửa này bấm vô là ra khỏi lab, về Terminal. Mà chưa quậy đủ thì đừng về!', en: 'Click this door and you’re out, back at the Terminal. Too soon, though!' },
+  { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè. Bấm vô rồi Tách rời, coi bạn gan tới đâu!', en: 'A robot arm. Click it, then Take apart. Let’s see how brave you are!' },
+  { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng chưa đo được đâu, casablanca. đang làm. Chọt tay máy kìa!', en: 'The multimeter can’t measure yet, it’s in the works. Poke the robot arm!' },
+  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch này còn đang làm, mà bấm vô là đèn TX/RX nháy đó. Bấm cho vui đi!', en: 'The circuit isn’t done, but a click makes its TX/RX lights blink. Go on!' },
+  { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab nè: bấm vô chỉnh sáng, rồi soi tay máy robot cho rõ mà tháo!', en: 'The bench lamp: click to set it, then take a good look at the robot arm!' },
+  { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn còn đang làm, bấm chỉ bật tắt mỏ hàn thôi. Đừng có sờ thử nha!', en: 'The soldering station isn’t done: a click just heats the iron. Don’t touch!' },
+  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ trên bàn lab chung danh sách với sổ tay. Bấm ghi việc đi, hết đường trốn!', en: 'The bench notebook shares your task list. Click and add one, no hiding!' },
+  { id: 'office-chair', near: ['aisle-east', 'aisle-middle', 'aisle-desk'], vi: 'Ghế xoay, bấm là quay. Trễ là tui leo lên ngủ mất chỗ đó!', en: 'The swivel chair turns when clicked. Be quick or I’ll nap on it!' },
+  { id: 'pip-dock', near: ['home'], vi: 'Dock sạc của tui. Bấm là tui phải lết về, bạn khoái sai tui lắm chứ gì!', en: 'My charging dock. Click it and I have to come home. You’d love that!' },
 ]
 
 export interface Brag {
@@ -136,14 +136,7 @@ export interface Brag {
 
 /** New things on the desk that take no click: PIP shows them off, once a visit, from the stop right by them. */
 export const DESK_BRAGS: readonly (Brag & { near: readonly string[] })[] = [
-  { id: 'mouse', near: ['cv-screen', 'mac-studio'], vi: 'Chuột gaming đó nha! Trong phòng này chỉ có tui bấm nhanh hơn nó.', en: 'That’s a gaming mouse! Only I click faster around here.' },
-]
-
-/** What PIP says once the visitor is back from playing the guitar, one after another. */
-export const GUITAR_BRAGS: readonly Brag[] = [
-  { id: 'guitar_1', vi: 'Nghe đã hông? Đàn của tui chỉnh dây hết đó, khỏi khen!', en: 'Sweet, right? I tuned every string. Hold the applause!' },
-  { id: 'guitar_2', vi: 'Mi thứ bảy đó nha! Tui mà có thêm tay là thành rock star rồi.', en: 'E minor seven! With bigger hands I’d be a rock star.' },
-  { id: 'guitar_3', vi: 'Cây này màu sunburst, độc nhất lab luôn. Gảy nhẹ tay thôi nha!', en: 'Sunburst finish, the only one in the lab. Easy on the strings!' },
+  { id: 'mouse', near: ['cv-screen', 'mac-studio'], vi: 'Chuột gaming đó, chỉ để ngắm. Muốn khoe tay nhanh thì bấm bàn phím kế bên!', en: 'A gaming mouse, just for looks. Fast hands? Prove it: click the keyboard!' },
 ]
 
 /** The next thing on the desk by `stop` that PIP has not shown off yet this visit. */
@@ -185,34 +178,14 @@ export function saveIntroduced(introduced: ReadonlySet<InteractiveId>): void {
   }
 }
 
-/** A click on these sets a light, pauses the room or lets PIP out: no panel to read. */
-const SWITCHES: ReadonlySet<InteractiveId> = new Set(['lighting_lamp', 'lighting_bar', 'bench-lamp', 'coffee', 'pip-dock'])
-
-/** The first clickable thing this visitor has never opened and PIP hasn't pointed at yet. */
-export function pickUnvisitedObject(
-  visits: Readonly<Record<string, number>>,
-  alreadySuggested: ReadonlySet<InteractiveId>,
-  isShown: (id: InteractiveId) => boolean,
-): InteractiveId | null {
-  for (const stop of ROOM_TOUR) {
-    const id = stop.focus
-    const { workspace } = INTERACTIVE_REGISTRY[id]
-    // Room actions and the door open no workspace, so no visit is ever counted for them.
-    if (workspace === 'room_action' || workspace === 'lab_exit' || SWITCHES.has(id)) continue
-    if ((visits[workspace] ?? 0) > 0 || alreadySuggested.has(id) || !isShown(id)) continue
-    return id
-  }
-  return null
-}
-
 /** The workspace this visitor keeps coming back to (3 visits or more), or null. */
 export function favoriteWorkspace(visits: Readonly<Record<string, number>>): WorkspaceId | null {
   let best: WorkspaceId | null = null
   let bestCount = 2
   for (const meta of INTERACTIVE_LIST) {
     const { workspace } = meta
-    // No popup to reopen.
-    if (workspace === 'lab_exit' || NO_POPUP.has(meta.id)) continue
+    // No popup to reopen, or nothing in it yet.
+    if (workspace === 'lab_exit' || NO_POPUP.has(meta.id) || isUnfinished(meta.id)) continue
     const count = visits[workspace] ?? 0
     if (count > bestCount) {
       best = workspace

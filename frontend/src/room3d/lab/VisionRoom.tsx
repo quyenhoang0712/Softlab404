@@ -14,7 +14,7 @@ import type { FallenItem } from '../scene/hooks/useLabMischief'
 import type { GlbProgress } from '../scene/props/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../shared/transition'
 import { getRoom } from '../registry'
-import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, isUnfinished, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
+import { INTERACTIVE_REGISTRY, isUnfinished, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
 import { PipBattery } from '../../pip/ui/PipBattery'
 import { PipGame } from '../../pip/game/PipGame'
 import { FixBoxes } from './FixBoxes'
@@ -42,6 +42,7 @@ import {
   dialogueHistoryStore,
   CRAFTING_IN_ROOM,
   createCraftingTalk,
+  createNudger,
   faceForTone,
   faceWhileSaying,
   feelingsOverrideBond,
@@ -54,15 +55,14 @@ import {
   isLateNightHour,
   isPositiveTone,
   isRoomAsleep,
-  GUITAR_BRAGS,
-  isPipNear,
   loadIntroduced,
+  loadUsed,
   macStudioLine,
   pickDeskBrag,
   pickNearbyIntro,
   pickUnfinishedNearby,
-  pickUnvisitedObject,
   saveIntroduced,
+  saveUsed,
   pipActsAlone,
   pipBondStore,
   PipDialogue,
@@ -75,7 +75,7 @@ import {
   watchPipBattery,
   watchPipMood,
   watchPipPresence,
-  workspaceToSituation,
+  type NextThing,
   type Pip3DEmotionId,
   type PipBatterySnapshot,
   type PipMoodId,
@@ -89,6 +89,8 @@ import { Pip3DBubble, type Pip3DBubbleAction } from '../../pip/ui/Pip3DBubble'
 export const IDLE_AFTER_MS = 55_000
 export const ROOM_MOOD_SPEECH_GAP_MS = 18_000
 export const ROOM_IDLE_SPEECH_GAP_MS = 36_000
+/** PIP teasing the visitor to try something, unasked: not more often than this. */
+const ROOM_NUDGE_GAP_MS = 30_000
 
 const RoomScene = lazy(() => import('../scene/RoomScene'))
 
@@ -408,26 +410,40 @@ function VisionRoomShell({
   }, [inRoom, pipTalks])
 
   // What PIP answers to a click on its dock, or says of the clock's timer: said once the room is in view, not behind a popup.
-  const heldLineRef = useRef<SpokenSequence | null>(null)
-  const strumsRef = useRef(0)
+  const heldLineRef = useRef<(SpokenSequence & { next?: () => NextThing | null }) | null>(null)
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
+  // The speech whose last line is up: what it is about is outlined from then on, not while PIP is on about something else.
+  const [lastLineOf, setLastLineOf] = useState(0)
+  const pipSpeechId = pipSpeech?.id ?? 0
+  const handleLastLine = useCallback(() => setLastLineOf(pipSpeechId), [pipSpeechId])
+  const clickFromPipRef = useRef<(id: InteractiveId) => void>(() => {})
 
-  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction; focus?: InteractiveId }) => {
+  const emitPipSequence = useCallback((seq: SpokenSequence, opts?: { urgent?: boolean; always?: boolean; minGapMs?: number; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction; focus?: InteractiveId; next?: () => NextThing | null }) => {
     // Drop lines while the tour owns the bubble or the room is out of view; held lines wait in heldLineRef.
     if (!speakGateRef.current || tourActiveRef.current || !pipMayTalk(getPipPresence())) return false
     const now = Date.now()
     const minGap = opts?.minGapMs ?? 14_000
     if (!opts?.urgent && now - lastPipSpokeAtRef.current < minGap) return false
     // Whatever the occasion, two lines at most to someone sitting still, but for what they asked to be told.
-    const lines = opts?.always ? seq.lines : seq.lines.slice(0, idleBudgetRef.current.take(seq.lines.length, lastUserActionAtRef.current, now))
-    if (lines.length === 0) return false
+    const may = (lines: string[]) => opts?.always ? lines : lines.slice(0, idleBudgetRef.current.take(lines.length, lastUserActionAtRef.current, now))
+    const lines = may(seq.lines)
+    // Then what to try next, with a button that clicks it.
+    const next = lines.length === seq.lines.length ? opts?.next?.() : null
+    const tried = next ? may([next.text]) : []
+    if (lines.length + tried.length === 0) return false
+    const nextUp = tried.length > 0 ? next : null
     lastPipSpokeAtRef.current = now
     pipSpeechIdRef.current += 1
     const mood = seq.tone ? seq.mood : faceWhileSaying(seq.mood, getPipMood().feelings)
-    setPipSpeech({ id: pipSpeechIdRef.current, mood, lines, action: opts?.action, secondary: opts?.secondary, focus: opts?.focus })
+    setPipSpeech({
+      id: pipSpeechIdRef.current, mood, lines: [...lines, ...tried],
+      action: nextUp ? { label: lang === 'vi' ? 'Bấm thử' : 'Try it', onClick: () => { setPipSpeech(null); clickFromPipRef.current(nextUp.id) } } : opts?.action,
+      secondary: opts?.secondary,
+      focus: nextUp?.id ?? opts?.focus,
+    })
     return true
-  }, [])
+  }, [lang])
 
   const { focusMoment } = vision
   const saidFocusRef = useRef(focusMoment)
@@ -451,25 +467,68 @@ function VisionRoomShell({
     if (line) heldLineRef.current = { lineId: 'room_wake', mood: 'sleepy', style: 'nosy', lines: [line] }
   }, [asleep, lang, viewedObject])
 
-  const suggestedRef = useRef(new Set<InteractiveId>())
-  const idleTurnRef = useRef(0)
   const isShown = useCallback(
     (id: InteractiveId) => toolAvailable(controlsRef.current, INTERACTIVE_REGISTRY[id].workspace) && !missingObjects.includes(id),
     [missingObjects],
   )
   const isShownRef = useRef(isShown)
   isShownRef.current = isShown
+
+  // What the visitor has used, and what PIP teases them to try next.
+  const pipNearRef = useRef<string | null>(null)
+  const usedRef = useRef<Set<InteractiveId> | null>(null)
+  const [nudger] = useState(() => createNudger())
+  const markUsed = useCallback((id: InteractiveId) => {
+    const used = (usedRef.current ??= loadUsed())
+    if (used.has(id)) return
+    used.add(id)
+    saveUsed(used)
+  }, [])
+  const nextThing = useCallback((not?: InteractiveId) => nudger.next(lang, {
+    stop: pipNearRef.current,
+    used: (usedRef.current ??= loadUsed()),
+    // A click on a knocked-over mug mends it: no moment to say what the mug does.
+    isShown: id => isShownRef.current(id) && !(id === 'coffee' && isKnocked('mug')),
+  }, not), [lang, nudger])
   const tour = usePipRoomTour(lang, isShown)
   const { end: endTour } = tour
   tourActiveRef.current = tour.active
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
 
+  // What casablanca. is still making: a word about each once a visit, as PIP walks by it or once its popup has closed.
+  const craftingToldRef = useRef(new Set<InteractiveId>())
+  const [craftingTalk] = useState(() => createCraftingTalk(CRAFTING_IN_ROOM))
+  // Something was just put back: what else it does, and the first time also what to try next.
+  const shownObject = vision.openedObject ?? viewedObject
+  const lastShownRef = useRef<InteractiveId | null>(null)
+  const putBackRef = useRef(new Set<InteractiveId>())
+  useEffect(() => {
+    const back = lastShownRef.current
+    lastShownRef.current = shownObject
+    if (shownObject) markUsed(shownObject)
+    // What was said in there, or asked of PIP, comes first; asleep or counting down with the visitor, it keeps quiet.
+    if (shownObject || !back || heldLineRef.current || tourActiveRef.current || isRoomAsleep() || isStudying()) return
+    const tone = pipTone()
+    if (!tone || tone === 'huffy' || tone === 'hurt') return
+    const first = !putBackRef.current.has(back)
+    putBackRef.current.add(back)
+    const unfinished = isUnfinished(back)
+    if (unfinished && craftingToldRef.current.has(back)) return
+    craftingToldRef.current.add(back)
+    const line = unfinished ? craftingTalk(lang, back) : nudger.more(lang, back)
+    heldLineRef.current = {
+      lineId: `back_${back}`, mood: faceForTone(tone, getPipMood().feelings), style: 'tease',
+      lines: line ? [line] : [],
+      next: first || !line ? () => nextThing(back) : undefined,
+    }
+  }, [shownObject, lang, markUsed, craftingTalk, nudger, nextThing])
+
   useEffect(() => {
     const line = heldLineRef.current
     if (!inRoom || !ready || failed || tour.active || !line) return
     heldLineRef.current = null
-    emitPipSequence(line, { urgent: true, always: true })
+    emitPipSequence(line, { urgent: true, always: true, next: line.next })
   }, [inRoom, ready, failed, tour.active, focusMoment, asleep, emitPipSequence])
   // A game with PIP asked for at the Terminal opens once the visitor has seen where they are.
   useEffect(() => {
@@ -534,36 +593,24 @@ function VisionRoomShell({
       autoDockChargingRef.current = true
       if (dlg && now - lastCritBatAtRef.current >= 60_000) {
         lastCritBatAtRef.current = now
-        emitPipSequence(dlg.speakBattery('critical', lang, { nowMs: now }), { urgent: true })
+        emitPipSequence(dlg.speakBattery('critical', lang), { urgent: true })
       }
     } else if (snap.low && !snap.critical && !snap.charging && canPipSpeakFreely()) {
       if (dlg && now - lastLowBatWarnAtRef.current >= 75_000) {
         lastLowBatWarnAtRef.current = now
-        emitPipSequence(dlg.speakBattery('low', lang, { nowMs: now }), { urgent: true })
+        emitPipSequence(dlg.speakBattery('low', lang), { urgent: true })
       }
     } else if (autoDockChargingRef.current && snap.energy >= 0.995) {
       autoDockChargingRef.current = false
       if (dlg && canPipSpeakFreely()) {
-        emitPipSequence(dlg.speakBattery('full', lang, { nowMs: now }), { urgent: true })
+        emitPipSequence(dlg.speakBattery('full', lang), { urgent: true })
       }
     }
   }), [lang, canPipAct, canPipSpeakFreely, emitPipSequence])
 
   // PIP introduces a thing once, when its stroll brings it up to it: never from across the room.
-  const pipNearRef = useRef<string | null>(null)
   const introducedRef = useRef<Set<InteractiveId> | null>(null)
   const braggedRef = useRef(new Set<string>())
-  // What casablanca. is still making: a word about each once a visit, as PIP walks by it or once its popup has closed.
-  const craftingToldRef = useRef(new Set<InteractiveId>())
-  const [craftingTalk] = useState(() => createCraftingTalk(CRAFTING_IN_ROOM))
-  const { openedObject } = vision
-  useEffect(() => {
-    if (!openedObject || !isUnfinished(openedObject) || craftingToldRef.current.has(openedObject)) return
-    const tone = pipTone()
-    if (!tone || tone === 'huffy' || tone === 'hurt') return
-    craftingToldRef.current.add(openedObject)
-    heldLineRef.current = { lineId: `crafting_${openedObject}`, mood: faceForTone(tone, getPipMood().feelings), style: 'brag', lines: [craftingTalk(lang, openedObject)] }
-  }, [openedObject, lang, craftingTalk])
   const handlePipNear = useCallback((stop: string | null) => {
     pipNearRef.current = stop
     if (stop === null || !canPipSpeakFreely()) return
@@ -581,20 +628,22 @@ function VisionRoomShell({
         braggedRef.current.add(brag.id)
       }
       const unfinished = !brag && isPositiveTone(tone) ? pickUnfinishedNearby(stop, craftingToldRef.current, isShownRef.current) : null
-      if (unfinished && emitPipSequence({ lineId: `crafting_${unfinished}`, mood: faceForTone(tone, feelings), style: 'brag', lines: [craftingTalk(lang, unfinished)] }, { minGapMs: 12_000, focus: unfinished })) {
+      if (unfinished && emitPipSequence({ lineId: `crafting_${unfinished}`, mood: faceForTone(tone, feelings), style: 'brag', lines: [craftingTalk(lang, unfinished)] }, { minGapMs: 12_000, next: () => nextThing(unfinished) })) {
         craftingToldRef.current.add(unfinished)
       }
       return
     }
     const said = emitPipSequence(
-      { lineId: `intro_${intro.id}`, mood: 'curious', style: 'nosy', lines: [intro[lang]] },
+      { lineId: `intro_${intro.id}`, mood: 'curious', style: 'tease', lines: [intro[lang]] },
       { minGapMs: 12_000, focus: intro.id },
     )
     if (!said) return
     introduced.add(intro.id)
     saveIntroduced(introduced)
-  }, [lang, canPipSpeakFreely, emitPipSequence, craftingTalk])
+  }, [lang, canPipSpeakFreely, emitPipSequence, craftingTalk, nextThing])
 
+  // Late at night PIP says once to get some rest; after that it is itself again.
+  const saidLateRef = useRef(false)
   // Greeting on entering the 3D room: follows PIP's real feelings, with favorite/late-night only when upbeat.
   useEffect(() => {
     if (!ready || !visible || failed || greetedRoomRef.current) return
@@ -623,7 +672,7 @@ function VisionRoomShell({
               style: greeting.style,
               lines: [greeting.text],
             },
-            { urgent: true },
+            { urgent: true, next: greeting.stance === 'cool' ? undefined : () => nextThing() },
           )
           if (said) playPipEmotionSound(greeting.mood)
           return
@@ -648,13 +697,18 @@ function VisionRoomShell({
         return
       }
       const caring = late && (isPositiveTone(tone) || tone === 'drowsy')
-      const seq = caring
-        ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
-        : pipDialogueRef.current.speakSituation('room_enter', lang, { nowMs: now, allowChain: true, feelings })
-      emitPipSequence(seq, { urgent: true })
+      const seq = pipDialogueRef.current.speakSituation(caring ? 'late_night' : 'room_enter', lang, { nowMs: now, feelings })
+      if (caring) saidLateRef.current = true
+      emitPipSequence(seq, { urgent: true, next: !caring && isPositiveTone(tone) ? () => nextThing() : undefined })
     }, 1400)
     return () => window.clearInterval(timer)
-  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip, nextThing])
+
+  /** In a good mood PIP does not talk about its mood: it teases the visitor to try something. */
+  const teaseToTry = useCallback((feelings: ReturnType<typeof getPipMood>['feelings']) => emitPipSequence(
+    { lineId: 'nudge', mood: feelings ? faceForTone(toneFor(feelings).tone, feelings) : 'happy', style: 'tease', lines: [] },
+    { minGapMs: ROOM_NUDGE_GAP_MS, next: () => nextThing() },
+  ), [emitPipSequence, nextThing])
 
   const lastEmotion3dRef = useRef<Pip3DEmotionId>('happy')
   const pettingPipRef = useRef(false)
@@ -675,44 +729,22 @@ function VisionRoomShell({
     }
     if (state.mood === prevMood) return
     if (!canPipSpeakFreely() || !pipDialogueRef.current) return
-    const now = Date.now()
-    const seq = pipDialogueRef.current.speakSpontaneous(state.feelings, lang, {
-      nowMs: now,
-      allowChain: true,
-    })
-    emitPipSequence(seq, { minGapMs: ROOM_MOOD_SPEECH_GAP_MS })
-  }), [lang, canPipSpeakFreely, emitPipSequence])
+    if (!state.feelings || isPositiveTone(toneFor(state.feelings).tone)) {
+      teaseToTry(state.feelings)
+      return
+    }
+    emitPipSequence(pipDialogueRef.current.speakSpontaneous(state.feelings, lang), { minGapMs: ROOM_MOOD_SPEECH_GAP_MS })
+  }), [lang, canPipSpeakFreely, emitPipSequence, teaseToTry])
 
-  // Situational 3D comments from Core Event Bus (workspace visits, camera, lighting)
+  // What PIP says as the lights change
   useEffect(() => softlabCore.readOnlyEvents.onAny(event => {
     const dlg = pipDialogueRef.current
     if (!dlg) return
     const now = event.timestamp
-    if (event.type === 'room.workspace.closed') {
-      const p = event.payload as CoreEventMap['room.workspace.closed']
-      dlg.rememberEvent({
-        vi: `xem ${getWorkspaceDisplayName(p.workspace, 'vi')}`,
-        en: `checking ${getWorkspaceDisplayName(p.workspace, 'en')}`,
-      }, now)
-      // Of what is still being made it has its own word: see craftingToldRef.
-      const unfinished = INTERACTIVE_LIST.some(({ id, workspace }) => workspace === p.workspace && isUnfinished(id))
-      if (canPipSpeakFreely() && !unfinished) {
-        emitPipSequence(dlg.speakSituation(workspaceToSituation(p.workspace), lang, { nowMs: now, allowChain: true }), { minGapMs: 15_000 })
-      }
-      return
-    }
-    if (event.type === 'camera.started') {
-      dlg.rememberEvent({ vi: 'bật camera', en: 'camera session' }, now)
-      if (canPipSpeakFreely()) {
-        emitPipSequence(dlg.speakSituation('camera_start', lang, { nowMs: now }), { minGapMs: 15_000 })
-      }
-      return
-    }
     if (event.type === 'room.preference.changed') {
       const p = event.payload as CoreEventMap['room.preference.changed']
       if (p.key === 'lighting_preset' || p.key === 'desk_lamp' || p.key === 'light_bar') {
         const turnedOff = p.value === false || p.value === 'night'
-        dlg.rememberEvent({ vi: turnedOff ? 'tắt đèn phòng' : 'đổi đèn phòng', en: turnedOff ? 'turning the lights down' : 'changing the lights' }, now)
         if (canPipSpeakFreely()) {
           const feelings = getPipMood().feelings
           const upbeat = !feelings || isPositiveTone(toneFor(feelings).tone)
@@ -761,8 +793,8 @@ function VisionRoomShell({
         }
         const tone = feelings ? toneFor(feelings).tone : 'warm'
         const seq = isLateNightHour(now) && (isPositiveTone(tone) || tone === 'drowsy')
-          ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now, allowChain: true })
-          : pipDialogueRef.current.speakGreeting(feelings, lang, { nowMs: now })
+          ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now })
+          : pipDialogueRef.current.speakGreeting(feelings, lang)
         emitPipSequence(seq, { urgent: true })
       }
       hiddenAt = 0
@@ -866,33 +898,18 @@ function VisionRoomShell({
       const feelings = getPipMood().feelings
       const tone = feelings ? toneFor(feelings).tone : 'warm'
       const late = isLateNightHour(now)
-      // Now and then, when upbeat, point out something clickable PIP is next to that they have never opened.
-      if (!late && isPositiveTone(tone) && suggestedRef.current.size < 2 && now - lastPipSpokeAtRef.current >= 42_000 && idleTurnRef.current++ % 2 === 0) {
-        const id = pickUnvisitedObject(
-          getPipRoomVisits(), suggestedRef.current, id => isShownRef.current(id) && isPipNear(id, pipNearRef.current),
-        )
-        if (id) {
-          const meta = INTERACTIVE_REGISTRY[id]
-          suggestedRef.current.add(id)
-          emitPipSequence(
-            {
-              lineId: `habit_unvisited_${id}`,
-              mood: faceForTone(tone, feelings),
-              style: 'nosy',
-              lines: [lang === 'vi' ? `${meta.name.vi} bạn chưa mở lần nào đó. Ngó thử không?` : `You’ve never opened the ${meta.name.en}. Peek?`],
-            },
-            { urgent: true, action: { label: lang === 'vi' ? 'Mở' : 'Open', onClick: () => openFromPip(id) } },
-          )
-          return
-        }
+      const restNow = late && !saidLateRef.current && isPositiveTone(tone)
+      if (isPositiveTone(tone) && !restNow) {
+        teaseToTry(feelings)
+        return
       }
-      const seq = late && isPositiveTone(tone)
+      const seq = restNow
         ? pipDialogueRef.current.speakSituation('late_night', lang, { nowMs: now })
-        : pipDialogueRef.current.speakSpontaneous(feelings, lang, { nowMs: now })
-      emitPipSequence(seq, { minGapMs: ROOM_IDLE_SPEECH_GAP_MS })
+        : pipDialogueRef.current.speakSpontaneous(feelings, lang)
+      if (emitPipSequence(seq, { minGapMs: ROOM_IDLE_SPEECH_GAP_MS }) && restNow) saidLateRef.current = true
     }, 20_000)
     return () => window.clearInterval(id)
-  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, openFromPip])
+  }, [ready, visible, failed, canPipSpeakFreely, emitPipSequence, lang, teaseToTry])
 
   // PIP's antics (zap, chair nap, knocking mug/tape) all speak through PIP's 3D speech bubble in cheeky voice.
   useEffect(() => watchMischief(event => {
@@ -1042,7 +1059,7 @@ function VisionRoomShell({
     }
     // Disturbed while standing in its dock charging: PIP grumbles instead of playing (no pat for the network, no reward).
     if (chargingInDock) {
-      if (emitPipSequence(dlg.speakBattery('charging_grumble', lang, { nowMs: now }), { urgent: true })) playPipEmotionSound('sulky')
+      if (emitPipSequence(dlg.speakBattery('charging_grumble', lang), { urgent: true })) playPipEmotionSound('sulky')
       return
     }
     pettingPipRef.current = true
@@ -1059,8 +1076,8 @@ function VisionRoomShell({
       dlg.recordPreferenceFeedback(true)
     }
     const seq = stage === 1 || (stage === 2 && !isPositiveTone(tone))
-      ? dlg.speakPat(feelings, lang, { nowMs: now })
-      : dlg.speakPoke(stage, lang, { nowMs: now })
+      ? dlg.speakPat(feelings, lang)
+      : dlg.speakPoke(stage, lang)
     const soundEmotion: Pip3DEmotionId =
       seq.mood === 'happy' || seq.mood === 'sad' || seq.mood === 'sulky' || seq.mood === 'excited' || seq.mood === 'shy' || seq.mood === 'sleepy'
         ? seq.mood
@@ -1080,12 +1097,10 @@ function VisionRoomShell({
       requestRight('mug')
       return
     }
+    markUsed(id)
     if (id === 'electric-guitar') {
       strumGuitar()
       requestProp('guitar', 'trigger')
-      // Said once the camera is back in the room.
-      const brag = GUITAR_BRAGS[strumsRef.current++ % GUITAR_BRAGS.length]
-      heldLineRef.current = { lineId: `brag_${brag.id}`, mood: 'happy', style: 'brag', lines: [brag[lang]] }
     } else if (id === 'porsche-911' && !reducedMotion && pipActsAlone(getPipPresence())) {
       requestProp('porsche', 'trigger')
     } else if (id === 'speakers' && !reducedMotion && pipActsAlone(getPipPresence())) {
@@ -1118,7 +1133,7 @@ function VisionRoomShell({
         recentRoomClicksRef.current = []
         emitPipSequence(
           pipDialogueRef.current.speakTease('random_clicking', lang, { nowMs: clickNow }),
-          { minGapMs: 10_000 },
+          { minGapMs: 10_000, next: () => nextThing(id) },
         )
       }
     }
@@ -1165,7 +1180,8 @@ function VisionRoomShell({
       showRoomToast(reactionToast(reaction, vi))
     }
     showObject(id)
-  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject])
+  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject, markUsed, nextThing])
+  clickFromPipRef.current = handleSelectInteractive
 
   useEffect(() => () => {
     if (leavingRef.current !== null) window.clearTimeout(leavingRef.current)
@@ -1192,7 +1208,7 @@ function VisionRoomShell({
   const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace
   const pointedId = hotspotHoveredId ?? hoveredObject
   // What PIP is talking about is outlined, unless the pointer is on something.
-  const pipFocus = tour.focus ?? pipSpeech?.focus ?? null
+  const pipFocus = tour.focus ?? (pipSpeech && lastLineOf === pipSpeech.id ? pipSpeech.focus : null) ?? null
   const activeHotspotId = showHotspots ? (pointedId ?? pipFocus) : null
 
   useEffect(() => {
@@ -1276,7 +1292,6 @@ function VisionRoomShell({
     prevMusicPlayingRef.current = music.playing
     if (!started || !pipDialogueRef.current) return
     const now = Date.now()
-    pipDialogueRef.current.rememberEvent({ vi: 'bật nhạc', en: 'putting on music' }, now)
     if (canPipSpeakFreely()) {
       emitPipSequence(pipDialogueRef.current.speakSituation('music_play', lang, { nowMs: now }), { minGapMs: 14_000 })
     }
@@ -1490,7 +1505,7 @@ function VisionRoomShell({
               {...(tour.bubble
                 ? { ...tour.bubble, sticky: true }
                 : { mood: pipSpeech!.mood, lines: pipSpeech!.lines, sequenceId: pipSpeech!.id, action: pipSpeech!.action, secondary: pipSpeech!.secondary })}
-              key={tour.bubble ? 'tour' : 'speech'}
+              key={tour.bubble ? 'tour' : `speech-${pipSpeech!.id}`}
               battery={showPipBattery ? <PipBattery battery={pipBattery} lang={lang} /> : undefined}
               pos={pipBubblePos}
               stageSize={stageSize}
@@ -1498,6 +1513,7 @@ function VisionRoomShell({
               safeBottom={hudInsets.bottom}
               lang={lang}
               reducedMotion={reducedMotion}
+              onLastLine={handleLastLine}
               onDone={clearPipSpeech}
             />
           )}

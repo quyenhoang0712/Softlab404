@@ -233,7 +233,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
             engines.internal.importState({ ...restored.internalState, energy: recoveredEnergy })
             const cleanedInternal = engines.internal.getState()
             engines.emotion.applyHistoryContext({ ...restored, internalState: cleanedInternal }, now)
-            dialogue?.hydrateFromMemory(restored, now)
+            dialogue?.hydrateFromMemory(restored)
           } else {
             const sampleCount = model.getSnapshot(now, storage.backend).sampleCount
             const completedLessonsCount = tutor.getCompletedLessonIds().length

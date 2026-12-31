@@ -18,7 +18,6 @@ export {
   computeBubbleDurationMs,
   getWorkspaceDisplayName,
   isLateNightHour,
-  workspaceToSituation,
 } from './autonomy/dialogue'
 export type {
   PokeStage,
@@ -45,15 +44,13 @@ export {
 export {
   availableTourStops,
   favoriteWorkspace,
-  GUITAR_BRAGS,
-  isPipNear,
   loadIntroduced,
   pickDeskBrag,
   pickNearbyIntro,
-  pickUnvisitedObject,
   saveIntroduced,
   type RoomTourStop,
 } from './room/roomGuide'
+export { createNudger, loadUsed, saveUsed, type NextThing } from './room/nudges'
 export { CRAFTING_IN_ROOM, createCraftingTalk, pickUnfinishedNearby } from './room/craftingLines'
 export {
   isRoomAsleep,

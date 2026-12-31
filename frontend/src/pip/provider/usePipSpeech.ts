@@ -49,12 +49,9 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
   }, [dialogue, interfaceLang, visible, paused, engines, refs])
 
-  const speakVoice = useCallback((category: VoiceCategory, feelings: Feelings | undefined, nowMs = Date.now()) => {
+  const speakVoice = useCallback((category: VoiceCategory, feelings: Feelings | undefined) => {
     if (!visible || getPipPresence().asleep || paused || refs.introActive.current) return
-    const seq = dialogue.speakVoice(category, feelings, interfaceLang, {
-      nowMs,
-      recentErrors: refs.recentErrorCount.current,
-    })
+    const seq = dialogue.speakVoice(category, feelings, interfaceLang)
     const line = { id: ++refs.speechId.current, text: seq.lines[0], autoDismissMs: 3600 }
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
   }, [dialogue, interfaceLang, visible, paused, refs])
