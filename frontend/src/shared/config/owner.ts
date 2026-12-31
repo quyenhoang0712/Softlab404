@@ -7,3 +7,6 @@ export const OWNER_LINKS = {
   linkedin: '',
   email: '',
 }
+
+/** The CV the SD card downloads: the file of this name in frontend/public/. Without the file the card says it is not there yet. */
+export const CV_FILE = 'cv.pdf'

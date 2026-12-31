@@ -1,14 +1,19 @@
 import { useSyncExternalStore } from 'react'
-import { Cable, FlipHorizontal2, Mail, Network, type LucideIcon } from 'lucide-react'
-import { getMacStudio, MAC_PIECES, MAC_PORTS, pushMacPiece, turnMacTo, watchMacStudioState, type MacNote, type MacPort } from '../macStudio'
+import { Cable, FileDown, FlipHorizontal2, Mail, Network, type LucideIcon } from 'lucide-react'
+import { getMacStudio, MAC_PIECES, MAC_PORTS, pushMacPiece, turnMacTo, watchMacStudioState, type MacNote, type MacPiece } from '../macStudio'
 import { useVision } from '../VisionContext'
 
-const ICONS: Record<MacPort, LucideIcon> = { hdmi: Cable, ethernet: Network, usb: Mail }
+const ICONS: Record<MacPiece, LucideIcon> = { hdmi: Cable, ethernet: Network, usb: Mail, card: FileDown }
+const PIECES: readonly MacPiece[] = ['card', ...MAC_PORTS]
 
 function noteText(note: MacNote, vi: boolean): string {
-  const { to } = MAC_PIECES[note.port]
-  if (note.kind === 'empty') return vi ? `casablanca. chưa gắn link ${to} vào dây này.` : `casablanca. has not put a ${to} link on this one yet.`
-  return vi ? `Đã cắm: đang mở ${to}.` : `Plugged in: opening ${to}.`
+  switch (note.kind) {
+    case 'reading': return vi ? 'Đang đọc thẻ…' : 'Reading the card…'
+    case 'cv': return vi ? 'CV đang tải về máy bạn.' : 'The CV is on its way to your computer.'
+    case 'noCv': return vi ? 'Thẻ còn trống: casablanca. chưa chép CV vào.' : 'The card is empty: casablanca. has not put the CV on it yet.'
+    case 'empty': return vi ? `casablanca. chưa gắn link ${MAC_PIECES[note.port].to} vào dây này.` : `casablanca. has not put a ${MAC_PIECES[note.port].to} link on this one yet.`
+    case 'opened': return vi ? `Đã cắm: đang mở ${MAC_PIECES[note.port].to}.` : `Plugged in: opening ${MAC_PIECES[note.port].to}.`
+  }
 }
 
 /** What the pointer is on, for the panel's hint. */
@@ -29,16 +34,16 @@ export function MacStudioPanel({ turns }: { turns: boolean }) {
     ? noteText(note, vi)
     : at('back')
       ? (vi ? 'Cắm dây nào thì mở chỗ đó.' : 'Each cable opens where it leads.')
-      : (vi ? 'Mấy sợi dây ở mặt sau.' : 'The cables are at the back.')
+      : (vi ? 'Đẩy thẻ SD vào khe để tải CV. Mặt sau có mấy sợi dây.' : 'Push the SD card in to download the CV. There are cables at the back.')
   return (
     <div className="object-view-page">
       <p className="popup-muted object-view-status" role="status">{status}</p>
       <div className="popup-row">
-        {at('back') && MAC_PORTS.map(port => {
-          const Icon = ICONS[port]
+        {PIECES.filter(piece => at(MAC_PIECES[piece].side)).map(piece => {
+          const Icon = ICONS[piece]
           return (
-            <button key={port} type="button" className="popup-btn mac-piece" aria-pressed={Boolean(plugged[port])} title={vi ? MAC_PIECES[port].vi : MAC_PIECES[port].en} onClick={() => pushMacPiece(port)}>
-              <Icon size={14} strokeWidth={1.75} aria-hidden="true" />{MAC_PIECES[port].to}
+            <button key={piece} type="button" className="popup-btn mac-piece" aria-pressed={Boolean(plugged[piece])} title={vi ? MAC_PIECES[piece].vi : MAC_PIECES[piece].en} onClick={() => pushMacPiece(piece)}>
+              <Icon size={14} strokeWidth={1.75} aria-hidden="true" />{MAC_PIECES[piece].to}
             </button>
           )
         })}

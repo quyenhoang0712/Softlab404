@@ -1,4 +1,4 @@
-import { OWNER_LINKS } from '../../shared/config/owner'
+import { CV_FILE, OWNER_LINKS } from '../../shared/config/owner'
 
 // The Mac Studio while it is held out of the room: what is plugged in, which side is seen, and what came of it. Its 3D
 // (scene/props/macStudioRig) and its panel (popup/MacStudioPanel) both read and drive this, so either can do everything.
@@ -6,7 +6,7 @@ import { OWNER_LINKS } from '../../shared/config/owner'
 export type MacPort = 'hdmi' | 'ethernet' | 'usb'
 export type MacSide = 'front' | 'back'
 /** What can be pressed on it. */
-export type MacPiece = MacPort
+export type MacPiece = MacPort | 'card'
 
 export const MAC_PORTS: readonly MacPort[] = ['hdmi', 'ethernet', 'usb']
 
@@ -15,10 +15,11 @@ export const MAC_PIECES: Record<MacPiece, { side: MacSide; en: string; vi: strin
   hdmi: { side: 'back', en: 'HDMI cable', vi: 'Dây HDMI', to: 'GitHub' },
   ethernet: { side: 'back', en: 'Network cable', vi: 'Dây mạng', to: 'LinkedIn' },
   usb: { side: 'back', en: 'USB plug', vi: 'Đầu USB', to: 'Email' },
+  card: { side: 'front', en: 'SD card', vi: 'Thẻ SD', to: 'CV' },
 }
 
 /** What the visitor's last move came to. */
-export type MacNote = { kind: 'opened' | 'empty'; port: MacPort }
+export type MacNote = { kind: 'opened' | 'empty'; port: MacPort } | { kind: 'reading' | 'cv' | 'noCv' }
 
 export interface MacState {
   side: MacSide
@@ -95,13 +96,36 @@ function open(href: string): void {
   link.click()
 }
 
+/** Whether the CV is on the site. Where a file is missing the site answers with its own page instead (vercel.json). */
+async function hasCv(): Promise<boolean> {
+  try {
+    const answer = await fetch(`/${CV_FILE}`, { method: 'HEAD' })
+    return answer.ok && !answer.headers.get('content-type')?.includes('text/html')
+  } catch {
+    return false
+  }
+}
+
+async function readCard(): Promise<void> {
+  set({ note: { kind: 'reading' } })
+  const found = await hasCv()
+  // Pulled out, or put away, while it was being read.
+  if (!current.plugged.card || current.note?.kind !== 'reading') return
+  set({ note: { kind: found ? 'cv' : 'noCv' } })
+  if (!found) return
+  const link = document.createElement('a')
+  link.href = `/${CV_FILE}`
+  link.download = CV_FILE
+  link.click()
+}
+
 function plugIn(port: MacPort): void {
   const href = macLink(port)
   set({ note: { kind: href ? 'opened' : 'empty', port } })
   if (href) open(href)
 }
 
-/** Pushes a plug in, or pulls it out again. What it opens, it opens once it is in. */
+/** Pushes a plug or the card in, or pulls it out again. What it opens, it opens once it is in. */
 export function pushMacPiece(piece: MacPiece): void {
   const plugged = !current.plugged[piece]
   clearTimeout(pending.get(piece))
@@ -109,6 +133,7 @@ export function pushMacPiece(piece: MacPiece): void {
   set({ plugged: { ...current.plugged, [piece]: plugged }, note: null })
   if (plugged) pending.set(piece, setTimeout(() => {
     pending.delete(piece)
-    plugIn(piece)
+    if (piece === 'card') void readCard()
+    else plugIn(piece)
   }, PLUG_MS))
 }

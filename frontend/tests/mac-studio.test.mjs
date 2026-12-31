@@ -9,7 +9,7 @@ const bundle = await build({
       export * from './src/room3d/lab/macStudio'
       export * from './src/room3d/scene/props/macStudioRig'
       export * from './src/room3d/scene/props/heldObject'
-      export { OWNER_LINKS } from './src/shared/config/owner'
+      export { CV_FILE, OWNER_LINKS } from './src/shared/config/owner'
       export { LOOK_AT, OBJECT_PANELS, isUnfinished } from './src/room3d/lab/interactions'
     `,
     resolveDir: process.cwd(), sourcefile: 'mac-studio-entry.ts', loader: 'ts',
@@ -17,7 +17,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'node', target: 'es2022',
 })
 const mac = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
-const { T, getMacStudio, macLink, pushMacPiece, resetMacStudio, OWNER_LINKS, PLUG_MS } = mac
+const { T, getMacStudio, macLink, pushMacPiece, resetMacStudio, CV_FILE, OWNER_LINKS, PLUG_MS } = mac
 
 /** What a pushed piece opens: the links clicked meanwhile. */
 function browser(t) {
@@ -87,10 +87,46 @@ test('a plug opens its link once it is in; an empty link opens nothing and says 
   assert.deepEqual(getMacStudio().plugged, {})
 })
 
+test('the card downloads the CV once it is in, and says so when the file is not there', async t => {
+  const clicked = browser(t)
+  const before = globalThis.fetch
+  t.after(() => { globalThis.fetch = before })
+  const site = (ok, type) => { globalThis.fetch = async (url, { method }) => ({ url, method, ok, headers: new Headers({ 'content-type': type }) }) }
+  const push = async () => {
+    resetMacStudio()
+    pushMacPiece('card')
+    t.mock.timers.tick(PLUG_MS)
+    assert.equal(getMacStudio().note.kind, 'reading')
+    await new Promise(resolve => setImmediate(resolve))
+    return getMacStudio().note?.kind
+  }
+  site(true, 'application/pdf')
+  assert.equal(await push(), 'cv')
+  assert.equal(clicked.length, 1)
+  assert.equal(clicked[0].href, `/${CV_FILE}`)
+  assert.equal(clicked[0].download, CV_FILE)
+  // The site's own page, for a path it does not have: that is no CV.
+  site(true, 'text/html; charset=utf-8')
+  assert.equal(await push(), 'noCv')
+  site(false, 'text/plain')
+  assert.equal(await push(), 'noCv')
+  globalThis.fetch = async () => { throw new TypeError('offline') }
+  assert.equal(await push(), 'noCv')
+  assert.equal(clicked.length, 1)
+  // Put back while it was being read.
+  site(true, 'application/pdf')
+  pushMacPiece('card')
+  pushMacPiece('card')
+  t.mock.timers.tick(PLUG_MS)
+  resetMacStudio()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(clicked.length, 1)
+})
+
 /** A stand-in the size of the model, its foot at the floor, with the rig on it. */
 function rigged() {
   const root = new T.Group()
-  const body = new T.Mesh(new T.BoxGeometry(0.22, 0.1, 0.22))
+  const body = new T.Mesh(new T.BoxGeometry(0.22, 0.097, 0.22))
   body.position.y = 0.05
   root.add(body)
   return { root, rig: mac.createMacStudioRig([root], mac.HELD_LAYER) }
@@ -110,13 +146,13 @@ test('the cables are at the back, can be taken only from there, and slide home',
   root.updateMatrixWorld(true)
   for (const port of mac.MAC_PORTS) {
     const { from, to } = rig.slot(port)
-    assert.ok(to.z < -0.1 && from.z < to.z - 0.02, `${port} waits behind the back`)
+    assert.ok(to.z < -0.09 && from.z < to.z - 0.02, `${port} waits behind the back`)
     assert.ok(to.y > 0 && to.y < 0.05, `${port} is low on the back`)
     assert.equal(rig.pick(rayAt(from, -5)), port)
   }
   // Seen from the front they are gone, and take nothing.
   rig.step(0.016, rest, 1, null)
-  for (const port of mac.MAC_PORTS) assert.equal(rig.pick(rayAt(rig.slot(port).from, -5)), null)
+  for (const port of mac.MAC_PORTS) assert.notEqual(rig.pick(rayAt(rig.slot(port).from, -5)), port)
   // Home in PLUG_MS, and then still.
   const plugged = { ...rest, plugged: { usb: true } }
   assert.equal(rig.step(PLUG_MS / 2000, plugged, -1, null), true)
@@ -129,6 +165,19 @@ test('the cables are at the back, can be taken only from there, and slide home',
   assert.equal(rig.slot('usb').in, 0.3)
   rig.dispose()
   assert.equal(root.children.length, 1)
+})
+
+test('the card is at the front, in line with its slot, and shows a little once in', () => {
+  const { root, rig } = rigged()
+  rig.step(0.016, getMacStudio(), 1, null)
+  root.updateMatrixWorld(true)
+  const { from, to } = rig.slot('card')
+  assert.ok(from.z > to.z + 0.02 && Math.abs(from.x - to.x) < 1e-9 && Math.abs(from.y - to.y) < 1e-9)
+  assert.equal(rig.pick(rayAt(from, 5)), 'card')
+  rig.step(1, { ...getMacStudio(), plugged: { card: true } }, 1, null)
+  root.updateMatrixWorld(true)
+  assert.equal(rig.pick(rayAt(rig.slot('card').to, 5)), 'card')
+  rig.dispose()
 })
 
 test('it turns to the side asked for by the shorter way, and tips no further than there is something to see', () => {

@@ -4,21 +4,24 @@ import { MAC_PIECES, PLUG_MS, type MacPiece, type MacSide, type MacState } from 
 import { boundsIn } from '../hitbox'
 
 // What the Mac Studio gets while it is held out of the room: a clean back panel over the model's, whose ports are torn
-// into triangles, and the cables to plug into it. All in the model's own units, front to +z, its middle at x 0 and z 0;
+// into triangles, the cables to plug into it, and at the front an SD card for its slot. All in the model's own units, front to +z, its middle at x 0 and z 0;
 // seen from behind, right is -x.
 
-/** The model's width and depth, and the height of its foot, in its own units. */
-const WIDTH = 2.57
-const HALF = WIDTH / 2
-const FOOT = 0.144
+/** Half the case's width and depth, and the height of its foot, in the model's own units. */
+const HALF = 1.285
+const FOOT = 0.036
 /** The panel: its half width, its bottom and top, and how far its face stands out from the back. */
-const PANEL = { half: 1.0, low: 0.19, high: 0.66, face: HALF + 0.012 }
+const PANEL = { half: 1.0, low: 0.2, high: 0.575, face: HALF + 0.012 }
 /** How far a plug waits from its port. */
 const WAITS = 0.4
 /** Seen from the side a plug has faded; it is all there once the back is turned this much to the eye (a cosine). */
 const FADE = { from: 0.05, to: 0.4 }
 
-const PORT_Y = 0.37
+/** The slot at the front, as drawn on the model: its middle and its size. */
+const SLOT = { x: -0.32, y: 0.364, width: 0.35, height: 0.05 }
+const CARD = { width: 0.31, height: 0.03, length: 0.42 }
+
+const PORT_Y = 0.35
 /** Where each port is, as seen from behind (right positive), and the size of its opening. */
 const PORTS = {
   ethernet: { at: -0.42, width: 0.17, height: 0.14 },
@@ -60,7 +63,7 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   const parent = roots[0]
   const box = roots.reduce((all, root) => all.union(boundsIn(root, parent)), new T.Box3())
   const group = new T.Group()
-  const scale = (box.max.x - box.min.x) / WIDTH
+  const scale = (box.max.x - box.min.x) / (2 * HALF)
   group.scale.setScalar(scale)
   group.position.set((box.min.x + box.max.x) / 2, box.min.y - FOOT * scale, (box.min.z + box.max.z) / 2)
 
@@ -82,6 +85,11 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   cable('ethernet', -0.35)
   cable('usb', 0.12)
   cable('hdmi', 0.42)
+
+  const front = new T.Group()
+  group.add(front)
+  const card = sdCard(front)
+  pieces.push(card)
 
   group.traverse(o => {
     o.layers.set(layer)
@@ -189,7 +197,7 @@ function backPanel(back: T.Object3D): void {
     mesh(back, new T.CylinderGeometry(0.017, 0.017, 0.03, 16), rim, [x, PORT_Y + y, face]).rotation.x = Math.PI / 2
   }
   const names = nameplate(2 * half, 0.09, Object.entries(PORTS).map(([id, { at }]) => ({ x: at, text: MAC_PIECES[id as MacPiece].to })))
-  if (names) mesh(back, new T.PlaneGeometry(2 * half, 0.09), names, [0, 0.555, face + 0.002])
+  if (names) mesh(back, new T.PlaneGeometry(2 * half, 0.09), names, [0, 0.5, face + 0.002])
 }
 
 /** Words printed on a strip `width` by `height`, each centred on its x. Null where there is no canvas (tests). */
@@ -233,4 +241,62 @@ function plug(id: keyof typeof PORTS, look: (typeof LOOKS)['usb'], drop: number)
   mesh(group, new T.TubeGeometry(way, 72, 0.03, 12), cord, [0, 0, 0])
   const hit = hitbox(group, [look.width + 0.09, look.height + 0.12, 0.62], [0, 0, 0.2])
   return { id, group, hit, materials: [tip, grip, cord], home: new T.Vector3(), away: new T.Vector3(), in: 0 }
+}
+
+/** The SD card, its label up, and the mouth of its slot. In, it still shows enough to be pulled out by. */
+function sdCard(front: T.Object3D): Piece {
+  const { width, height, length } = CARD
+  const lip = new T.MeshStandardMaterial({ color: '#7d7f82', roughness: 0.4, metalness: 0.7 })
+  const dark = new T.MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.9 })
+  mesh(front, box(SLOT.width + 0.03, SLOT.height + 0.03, 0.02, 0.02), lip, [SLOT.x, SLOT.y, HALF])
+  mesh(front, box(SLOT.width, SLOT.height, 0.02, 0.012), dark, [SLOT.x, SLOT.y, HALF + 0.004])
+
+  const group = new T.Group()
+  front.add(group)
+  const paint = (color: string, roughness: number, metalness = 0) =>
+    new T.MeshStandardMaterial({ color, roughness, metalness, emissive: color, emissiveIntensity: 0 })
+  const shell = paint('#5d7480', 0.55)
+  const paper = paint('#efe7d8', 0.8)
+  const gold = paint('#c9a865', 0.3, 0.8)
+  // The corner cut off every SD card, at the end that goes in (-z).
+  const cut = 0.07
+  const outline = new T.Shape([
+    new T.Vector2(-width / 2, -length / 2), new T.Vector2(width / 2, -length / 2),
+    new T.Vector2(width / 2, length / 2 - cut), new T.Vector2(width / 2 - cut, length / 2), new T.Vector2(-width / 2, length / 2),
+  ])
+  mesh(group, new T.ExtrudeGeometry(outline, { depth: height, bevelEnabled: false }), shell, [0, -height / 2, 0]).rotation.x = -Math.PI / 2
+  for (let i = 0; i < 6; i++) mesh(group, new T.BoxGeometry(0.022, 0.004, 0.07), gold, [-0.105 + i * 0.034, height / 2, -length / 2 + 0.06])
+  const label = mesh(group, new T.PlaneGeometry(width * 0.84, length * 0.5), paper, [0, height / 2 + 0.002, length * 0.17])
+  label.rotation.x = -Math.PI / 2
+  paper.map = cardLabel()
+  if (paper.map) paper.color.set('#ffffff')
+  const hit = hitbox(group, [width + 0.08, 0.16, length + 0.1], [0, 0, 0.04])
+  return {
+    id: 'card', group, hit, materials: [shell, paper, gold], in: 0,
+    home: new T.Vector3(SLOT.x, SLOT.y, HALF - length / 2 + 0.09),
+    away: new T.Vector3(0, 0, length + 0.02),
+  }
+}
+
+/** "CV" on the card's label. Null where there is no canvas (tests). */
+function cardLabel(): T.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 210
+  const pen = canvas.getContext('2d')
+  if (!pen) return null
+  pen.fillStyle = '#efe7d8'
+  pen.fillRect(0, 0, 256, 210)
+  pen.fillStyle = '#b5714e'
+  pen.fillRect(0, 0, 256, 34)
+  pen.fillStyle = '#33353a'
+  pen.textAlign = 'center'
+  pen.textBaseline = 'middle'
+  pen.font = '700 118px system-ui, sans-serif'
+  pen.fillText('CV', 128, 126)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
+  return map
 }
