@@ -17,7 +17,7 @@ const { outputFiles } = await build({
   bundle: true, write: false, format: 'esm', logLevel: 'silent',
 })
 const {
-  T, KEYS, BOARD_UNITS, keyAt, keyName, shiftFor, linesAround, signOf, getBoard, setBoard, holdKey, letGoOfKeys, resetBoard, watchBoard,
+  T, KEYS, BOARD_UNITS, keyAt, keyName, shiftFor, linesAround, getBoard, setBoard, holdKey, letGoOfKeys, resetBoard, watchBoard,
   createTypingBoard, boardArea, heldTransform, takeOut, firstTurn,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -131,14 +131,6 @@ test('the keys held are kept until they are let go, and the end of a lesson leav
   holdKey('KeyC', true)
   assert.equal(told, 5)
   resetBoard()
-})
-
-test('the hint names the sign a key adds, and only then', () => {
-  const state = (mark, code) => ({ marks: [mark], at: 0, next: { code, shift: false } })
-  assert.equal(signOf(state('part', 'KeyS'), 'telex').vi, 'dấu sắc')
-  assert.equal(signOf(state('part', 'Digit5'), 'vni').vi, 'dấu nặng')
-  assert.equal(signOf(state('todo', 'KeyS'), 'telex'), null)
-  assert.equal(signOf(state('part', 'KeyS'), 'en'), null)
 })
 
 test('three lines are on show, with the one being typed', () => {

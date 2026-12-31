@@ -18,8 +18,30 @@
   position: fixed;
 }
 
-.corner-pip > svg {
+.corner-pip svg {
   flex: none;
+}
+
+/* PIP itself, to be asked for one more thing to know. */
+.corner-pip-ask {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.corner-pip-ask:hover {
+  transform: translateY(-3px);
+}
+
+.corner-pip-ask:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: 2px;
 }
 
 .corner-pip-says {

@@ -6,6 +6,7 @@ import type { PartName } from '../../scene/props/explode'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
 import { musicEngine } from '../music/musicEngine'
+import { reportPopup } from '../../../pip/host/popups'
 import { PopupPip } from '../../../pip/ui/CornerPip'
 import { useRoomy } from './roomy'
 import { SpeakerVolume } from './SpeakerVolume'
@@ -85,7 +86,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
     </span>
   )
   const takeApart = onApart && COMES_APART.has(object) && (
-    <button type="button" className="object-view-action" onClick={() => onApart(!apart)}>
+    <button type="button" className="object-view-action" onClick={() => { onApart(!apart); reportPopup({ kind: apart ? 'together' : 'apart' }) }}>
       {apart ? <Blocks size={15} strokeWidth={1.75} aria-hidden="true" /> : <Ungroup size={15} strokeWidth={1.75} aria-hidden="true" />}
       {apart ? (vi ? 'Ráp lại' : 'Put together') : (vi ? 'Tách rời' : 'Take apart')}
     </button>
@@ -178,6 +179,11 @@ function Timer({ pipTalks, extra }: { pipTalks: boolean; extra: ReactNode }) {
       : resting
         ? (vi ? `Đang nghỉ ${BREAK_MINUTES} phút.` : `On a ${BREAK_MINUTES}-minute break.`)
         : (vi ? `Làm ${timer.minutes} phút, nghỉ ${BREAK_MINUTES} phút.` : `${timer.minutes} minutes of work, ${BREAK_MINUTES} off.`)
+  const toggle = () => {
+    if (running) pauseTimer()
+    else startTimer()
+    reportPopup(running ? { kind: 'timerPaused' } : { kind: 'timerStarted', minutes: timer.minutes })
+  }
   return (
     <div className="object-view-page">
       <div className="popup-row is-spread">
@@ -199,10 +205,10 @@ function Timer({ pipTalks, extra }: { pipTalks: boolean; extra: ReactNode }) {
       </div>
       <p className="popup-muted object-view-status" role="status">{status}</p>
       <div className="popup-row">
-        <button type="button" className="popup-btn is-primary" onClick={() => (running ? pauseTimer() : startTimer())}>
+        <button type="button" className="popup-btn is-primary" onClick={toggle}>
           {running ? (vi ? 'Tạm dừng' : 'Pause') : (vi ? 'Bắt đầu' : 'Start')}
         </button>
-        <button type="button" className="popup-btn" disabled={!counting} onClick={resetTimer}>{vi ? 'Đặt lại' : 'Reset'}</button>
+        <button type="button" className="popup-btn" disabled={!counting} onClick={() => { resetTimer(); reportPopup({ kind: 'timerReset' }) }}>{vi ? 'Đặt lại' : 'Reset'}</button>
         {extra}
       </div>
     </div>

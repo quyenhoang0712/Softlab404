@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SWITCHES, playKey, setSwitch, type SwitchInfo } from '../../../typing'
+import { reportPopup } from '../../../pip/host/popups'
 import { useVision } from '../VisionContext'
 
 const FEEL = { linear: { en: 'linear', vi: 'trơn' }, tactile: { en: 'tactile', vi: 'có khấc' }, clicky: { en: 'clicky', vi: 'lách cách' } }
@@ -36,7 +37,8 @@ export function SwitchPicker({ chosen, onChoose }: { chosen: string; onChoose: (
     }
   }, [])
 
-  const tryOut = (id: string) => {
+  const tryOut = ({ id, feel }: SwitchInfo) => {
+    if (id !== chosen) reportPopup({ kind: 'switch', feel })
     onChoose(id)
     put(id, () => {
       window.clearTimeout(timerRef.current)
@@ -55,7 +57,7 @@ export function SwitchPicker({ chosen, onChoose }: { chosen: string; onChoose: (
       <ul>
         {SWITCHES.map(info => (
           <li key={info.id}>
-            <button type="button" aria-pressed={info.id === chosen} onClick={() => tryOut(info.id)}>
+            <button type="button" aria-pressed={info.id === chosen} onClick={() => tryOut(info)}>
               <SwitchDrawing info={info} down={trying === info.id} />
               <span>
                 {info.name}

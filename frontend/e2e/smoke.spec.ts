@@ -260,6 +260,9 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   const message = app.getByLabel('Message to PIP')
   const says = app.locator('.pip-chat-says')
   await expect(message).toBeFocused()
+  // One of the things to ask: what is in the room, PIP knows by heart.
+  await app.getByRole('button', { name: 'Who is casablanca.?' }).click()
+  await expect(says.getByRole('status')).toContainText('Mac Studio')
   await message.fill('What is an embedding?')
   await message.press('Enter')
   await expect(says.getByRole('button', { name: 'Open the book' })).toBeVisible()
@@ -518,7 +521,6 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await expect.poll(() => [...sounds]).toEqual(['alpaca'])
 
   // The first lesson starts with f, which the left index finger presses.
-  await lesson.getByRole('button', { name: 'English', exact: true }).click()
   const hint = lesson.locator('.typing-hint p')
   await expect(hint).toHaveText('Key F: left index finger')
   // A key held down is down on the drawn keyboard too, and comes up with it. Shift types nothing: nothing else changes there.
@@ -557,22 +559,45 @@ test('a typing lesson: the keyboard comes out of the room, its keys follow the v
   await page.keyboard.press('KeyJ')
   await expect(lesson.locator('.typing-text .is-missed')).toHaveText(['f', 'j'])
 
-  // Vietnamese: the accents are keys of their own, and Unikey is to be off.
-  await lesson.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
-  await lesson.getByRole('button', { name: 'VNI', exact: true }).click()
-  await expect(lesson.getByText(/Turn off Unikey/)).toBeVisible()
-  await lesson.getByLabel('Lesson').selectOption('vi-sentences-1')
-  await expect(hint).toHaveText('Key D: left middle finger, with Shift held by the right little finger')
-  await page.keyboard.press('Shift+KeyD')
-  await expect(hint).toHaveText('Key 9 (the bar of đ): right ring finger')
+  // An input method caught at work: PIP asks to turn it off.
+  const words = page.locator('.corner-pip-says')
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Process', bubbles: true, cancelable: true })))
+  await expect(words).toContainText('Unikey')
+  // Clicked, PIP in the corner says one more thing to know, and the lesson keeps the keyboard.
+  const ask = page.getByRole('button', { name: 'Ask PIP how to use this' })
+  await ask.click()
+  await expect(words).toHaveClass(/is-on/)
+  const first = await words.textContent()
+  await ask.click()
+  await expect(words).not.toHaveText(first!)
+  await expect(lesson.locator('.typing-text .is-done, .typing-text .is-missed')).toHaveCount(6)
+  await page.keyboard.press('KeyJ')
+  await expect(lesson.locator('.typing-text .is-done, .typing-text .is-missed')).toHaveCount(7)
+
+  // The list of lessons is the room's own. Escape closes it and nothing else; the arrows go through it.
+  const lessons = lesson.getByRole('button', { name: /^Lesson: / })
+  await lessons.click()
+  const list = lesson.getByRole('listbox', { name: 'Lesson' })
+  await expect(list.getByRole('option')).toHaveCount(15)
+  await expect(list.getByRole('option', { selected: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(list.locator('[data-lesson="en-home-2"]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(page.locator('.lab.view-focused')).toBeVisible()
+  await lessons.click()
+  await list.locator('[data-lesson="en-sentences-1"]').click()
+  await expect(list).toHaveCount(0)
+  await expect(hint).toHaveText('Key K: right middle finger, with Shift held by the left little finger')
+  await page.keyboard.press('Shift+KeyK')
+  await expect(hint).toHaveText('Key E: left middle finger')
 
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
   await expect(lesson).toHaveCount(0)
   // What was chosen is still there the next time.
   await press(page, 'Keyboard')
-  await expect(lesson.getByRole('button', { name: 'VNI', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(lesson.getByLabel('Lesson')).toHaveValue('vi-sentences-1')
+  await expect(lessons).toHaveText('Short notes')
   await expect(lesson.getByRole('button', { name: /^Cherry MX Blue/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()

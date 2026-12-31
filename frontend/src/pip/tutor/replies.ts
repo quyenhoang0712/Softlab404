@@ -227,14 +227,14 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   ],
   // Mac Studio actions in 01 / lab: CV (front SD card), contact cables (back), and room sleep/wake (back power button)
   'say:cv': [
-    say("CV nằm trong Mac Studio ở 01 / lab đó! Vô 'join lab', bấm Mac Studio rồi đẩy thẻ SD mặt trước nha.", "The CV lives in the Mac Studio in 01 / lab! Run 'join lab', click the Mac Studio, and push the front SD card."),
-    say("Muốn tải CV hả? Vào 01 / lab ('join lab'), lấy hộp Mac Studio ra rồi ấn khe thẻ SD phía trước.", "Looking for the CV? Head into 01 / lab ('join lab'), pull out the Mac Studio, and push the SD card in front."),
-    say("Bấm Mac Studio trong 01 / lab, nhét thẻ SD mặt trước là tải CV liền. Chưa vô phòng thì gõ 'join lab' nha.", "Click the Mac Studio in 01 / lab and push the front SD card for the CV. Not in yet? Type 'join lab'."),
+    say("Profile của casablanca. nằm trong Mac Studio ở 01 / lab! Gõ 'join lab', bấm Mac Studio rồi đẩy thẻ SD mặt trước tải CV.", "casablanca.’s profile lives in the Mac Studio in 01 / lab! Run 'join lab', click it, and push the front SD card for CV."),
+    say("Tìm CV hả? Vô 01 / lab ('join lab'), mở Mac Studio chứa profile của casablanca. rồi đẩy thẻ SD phía trước nha.", "Want the CV? Enter 01 / lab ('join lab'), open the Mac Studio holding casablanca.’s profile, and push the front SD card."),
+    say("Profile của casablanca. ở Mac Studio trong 01 / lab ('join lab'): nhét thẻ SD mặt trước là tải CV về máy liền.", "casablanca.’s profile is on the Mac Studio in 01 / lab ('join lab'): push the front SD card to download the CV."),
   ],
   'say:contact': [
-    say("Liên hệ nằm sau lưng Mac Studio ở 01 / lab ('join lab'): HDMI là GitHub, dây mạng là LinkedIn, USB là email.", "Contacts are on the back of the Mac Studio in 01 / lab ('join lab'): HDMI is GitHub, Ethernet LinkedIn, USB email."),
-    say("Vô 'join lab', bấm Mac Studio rồi xoay ra sau: cắm HDMI mở GitHub, dây mạng mở LinkedIn, USB gửi mail nha.", "Type 'join lab', click the Mac Studio, spin it round: HDMI opens GitHub, Ethernet LinkedIn, USB email."),
-    say("Muốn nhắn casablanca. hả? Ở 01 / lab ('join lab'), lật sau Mac Studio cắm dây HDMI, mạng hoặc USB đó.", "Want to reach casablanca.? In 01 / lab ('join lab'), flip the Mac Studio round and plug HDMI, Ethernet, or USB."),
+    say("Profile và liên hệ của casablanca. ở sau Mac Studio trong 01 / lab ('join lab'): HDMI là GitHub, mạng LinkedIn, USB mail.", "casablanca.’s profile is behind the Mac Studio in 01 / lab ('join lab'): HDMI GitHub, Ethernet LinkedIn, USB email."),
+    say("Gõ 'join lab', mở Mac Studio xem profile của casablanca.: lật ra sau cắm HDMI mở GitHub, dây mạng LinkedIn, USB gửi mail.", "Type 'join lab', open the Mac Studio for casablanca.’s profile: flip it for HDMI GitHub, Ethernet LinkedIn, USB email."),
+    say("Muốn liên hệ casablanca. hả? Trong 01 / lab ('join lab'), Mac Studio giữ cả profile: cắm HDMI, mạng hay USB sau lưng nha.", "Want to reach casablanca.? In 01 / lab ('join lab'), the Mac Studio holds the profile: plug HDMI, Ethernet, or USB back."),
   ],
   'say:room_sleep': [
     say("Muốn cả phòng ngủ hả? Vô 01 / lab ('join lab'), bấm Mac Studio, xoay ra sau, cắm dây nguồn rồi giữ nút nguồn 2 giây nha.", "Want the room asleep? In 01 / lab ('join lab'), flip the Mac Studio round, plug in its power cord, and hold power for 2s."),

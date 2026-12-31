@@ -67,8 +67,8 @@ export const APP_SWITCHES: readonly AppSwitch[] = [
 
 /** Things to ask PIP, for whoever does not know where to start. */
 export const STARTERS: Record<Lang, readonly string[]> = {
-  vi: ['Hôm nay bạn thế nào?', 'Agent là gì?', 'Embedding là gì?', 'Bạn làm được gì?'],
-  en: ['How are you today?', 'What is an agent?', 'What is an embedding?', 'What can you do?'],
+  vi: ['casablanca. là ai?', 'Luyện gõ 10 ngón ở đâu?', 'Agent là gì?', 'Bạn làm được gì?'],
+  en: ['Who is casablanca.?', 'Where can I practise typing?', 'What is an agent?', 'What can you do?'],
 }
 
 export interface PipReply {

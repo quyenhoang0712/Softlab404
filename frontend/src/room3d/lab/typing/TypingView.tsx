@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { LESSONS, SWITCHES, createSession, playKey, type LessonGroup, type TypingLang, type TypingMethod, type TypingState } from '../../../typing'
+import { LESSONS, SWITCHES, createSession, playKey, type TypingState } from '../../../typing'
 import { PopupPip } from '../../../pip/ui/CornerPip'
+import { reportPopup } from '../../../pip/host/popups'
 import { INTERACTIVE_REGISTRY } from '../interactions'
 import { PopupClose } from '../popup/PopupClose'
 import { useVision } from '../VisionContext'
 import { getBoard, holdKey, letGoOfKeys, resetBoard, setBoard } from './board'
-import { linesAround, signOf } from './hints'
+import { linesAround } from './hints'
 import { FINGER_NAMES, keyAt, keyName, shiftFor, type Finger } from './layout'
+import { LessonPicker, stepThroughLessons } from './LessonPicker'
 import { SwitchPicker } from './SwitchPicker'
 import './typing.css'
 
@@ -15,38 +17,27 @@ const SAVED = 'softlab.typing.v1'
 const TICK_MS = 500
 /** Caps Lock tells of being pressed only: it comes up again by itself, after this long, ms. */
 const CAPS_MS = 120
+/** Missed this often in a row, a key gets a word from PIP. */
+const MISSED_OFTEN = 3
 
 interface Choice {
-  lang: TypingLang
-  /** For Vietnamese. */
-  method: Exclude<TypingMethod, 'en'>
   lesson: string
   switchId: string
 }
 
-function savedChoice(lang: TypingLang): Choice {
+function savedChoice(): Choice {
   let saved: Partial<Record<keyof Choice, unknown>> = {}
   try {
     saved = JSON.parse(localStorage.getItem(SAVED) ?? '{}') ?? {}
   } catch { /* Nothing to go by. */ }
   return {
-    lang: saved.lang === 'en' || saved.lang === 'vi' ? saved.lang : lang,
-    method: saved.method === 'vni' ? 'vni' : 'telex',
     lesson: typeof saved.lesson === 'string' ? saved.lesson : '',
     switchId: SWITCHES.some(({ id }) => id === saved.switchId) ? String(saved.switchId) : SWITCHES[0].id,
   }
 }
 
-const GROUPS: readonly { id: LessonGroup; en: string; vi: string }[] = [
-  { id: 'home', en: 'Home row', vi: 'Hàng cơ sở' },
-  { id: 'top', en: 'Top row', vi: 'Hàng trên' },
-  { id: 'bottom', en: 'Bottom row', vi: 'Hàng dưới' },
-  { id: 'words', en: 'Words', vi: 'Từ' },
-  { id: 'sentences', en: 'Sentences', vi: 'Câu' },
-]
-
-/** A key pressed on something else than the lesson: its lists and buttons keep their keys. */
-const onControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('button, select, input, textarea, a, [contenteditable="true"]'))
+/** A key pressed on something else than the lesson: its buttons and the list of lessons keep their keys. */
+const onControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('button, input, textarea, a, [contenteditable="true"]'))
 
 /**
  * The screen's part of a typing lesson, while the keyboard is held out of the room: the text over it, the switches on its
@@ -55,21 +46,22 @@ const onControl = (target: EventTarget | null) => target instanceof Element && B
 export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at the bottom. */ bottom: number; onClose: () => void }) {
   const { lang } = useVision()
   const vi = lang === 'vi'
-  const [choice, setChoice] = useState(() => savedChoice(lang))
+  const [choice, setChoice] = useState(savedChoice)
   const [round, setRound] = useState(0)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
-  /** The system's own Vietnamese typing was caught at work. */
-  const [imeOn, setImeOn] = useState(false)
   const [away, setAway] = useState(false)
+  const [picking, setPicking] = useState(false)
+  /** The key that keeps being missed, and how often in a row. */
+  const missRef = useRef({ code: '', times: 0 })
+  /** Unikey was caught at work, and PIP told: once is enough. */
+  const imeRef = useRef(false)
   const pageRef = useRef<HTMLElement>(null)
   const spotRef = useRef<HTMLDivElement>(null)
 
-  const lessons = useMemo(() => LESSONS.filter(lesson => lesson.lang === choice.lang), [choice.lang])
-  const at = Math.max(0, lessons.findIndex(({ id }) => id === choice.lesson))
-  const lesson = lessons[at]
-  const method: TypingMethod = choice.lang === 'en' ? 'en' : choice.method
+  const at = Math.max(0, LESSONS.findIndex(({ id }) => id === choice.lesson))
+  const lesson = LESSONS[at]
   // A new round is a new session of the same lesson.
-  const { session } = useMemo(() => ({ session: createSession(lesson, method), round }), [lesson, method, round])
+  const { session } = useMemo(() => ({ session: createSession(lesson), round }), [lesson, round])
   const state = session.state()
   const { finished, next, wrong } = state
 
@@ -78,7 +70,7 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
     if (!('switchId' in patch)) setRound(n => n + 1)
   }
   const goOn = () => {
-    if (at + 1 < lessons.length) choose({ lesson: lessons[at + 1].id })
+    if (at + 1 < LESSONS.length) choose({ lesson: LESSONS[at + 1].id })
     else setRound(n => n + 1)
   }
   /** Back to the text: the next key is typed, not pressed on a button. */
@@ -102,26 +94,51 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
 
   // All keys are the lesson's while it is open: none of them reaches the room's shortcuts, or PIP's. Escape still closes.
   const pressRef = useRef<(event: KeyboardEvent) => void>(() => {})
+  /** The keys of the open list of lessons: whether it took this one. Escape closes only the list then. */
+  const listKeysRef = useRef<(event: KeyboardEvent) => boolean>(() => false)
   useLayoutEffect(() => {
     pressRef.current = event => {
       if (finished) {
         if (event.code === 'Enter') goOn()
         return
       }
-      session.press(event.code, event.shiftKey)
+      const wanted = session.state().next?.code ?? ''
+      const came = session.press(event.code, event.shiftKey)
       refresh()
+      if (came === 'ignored') return
+      const miss = missRef.current
+      missRef.current = { code: wanted, times: came === 'right' ? 0 : miss.code === wanted ? miss.times + 1 : 1 }
+      if (missRef.current.times === MISSED_OFTEN) reportPopup({ kind: 'mistakes', key: keyName(wanted, vi) })
+      const { finished: done, wpm, accuracy } = session.state()
+      if (done) reportPopup({ kind: 'lessonDone', wpm: Math.round(wpm), accuracy, last: at + 1 >= LESSONS.length })
+    }
+    listKeysRef.current = event => {
+      const list = pageRef.current?.querySelector('.typing-lesson-list')
+      if (!list) return false
+      if (event.key !== 'Escape') return stepThroughLessons(list, event.key)
+      setPicking(false)
+      toText()
+      return true
     }
   })
   useEffect(() => {
     let caps = 0
     const down = (event: KeyboardEvent) => {
+      if (listKeysRef.current(event)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       if (event.key === 'Escape') return
       event.stopImmediatePropagation()
       if (onControl(event.target)) return
-      if (event.isComposing || event.key === 'Process') setImeOn(true)
       // The browser's own shortcuts, and the way to the buttons, stay.
       const shortcut = event.ctrlKey || event.metaKey || event.altKey
       if (!shortcut && event.key !== 'Tab' && !/^F\d+$/.test(event.key)) event.preventDefault()
+      if ((event.isComposing || event.key === 'Process') && !imeRef.current) {
+        imeRef.current = true
+        reportPopup({ kind: 'ime' })
+      }
       if (!event.code || event.repeat) return
       holdKey(event.code, true)
       playKey(event.code, 'press')
@@ -180,7 +197,8 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
 
   return (
     <>
-      <PopupPip object="keyboard" lang={lang} above />
+      {/* Its words go beside it: over it are the switches. */}
+      <PopupPip object="keyboard" lang={lang} />
       <PopupClose onClose={onClose} />
       <section
         ref={pageRef}
@@ -189,7 +207,7 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
         tabIndex={-1}
         aria-labelledby="typing-title"
         // A press of the mouse leaves the lists and buttons as soon as they have done their work.
-        onClick={event => { if (event.detail > 0 && !(event.target instanceof Element && event.target.closest('select'))) toText() }}
+        onClick={event => { if (event.detail > 0 && !(event.target instanceof Element && event.target.closest('.typing-lessons'))) toText() }}
       >
         <SwitchPicker chosen={choice.switchId} onChoose={switchId => choose({ switchId })} />
 
@@ -197,44 +215,31 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
           <div className="typing-card typing-lesson">
             <header>
               <h2 id="typing-title" className="sr-only">{INTERACTIVE_REGISTRY.keyboard.description[lang]}</h2>
-              <Pick label={vi ? 'Ngôn ngữ' : 'Language'} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} value={choice.lang} onPick={value => choose({ lang: value })} />
-              {choice.lang === 'vi' && <Pick label={vi ? 'Kiểu gõ' : 'Typing method'} options={[['telex', 'Telex'], ['vni', 'VNI']]} value={choice.method} onPick={value => choose({ method: value })} />}
-              <select
-                aria-label={vi ? 'Bài' : 'Lesson'}
-                value={lesson.id}
-                onChange={event => {
-                  choose({ lesson: event.target.value })
+              <LessonPicker
+                lesson={lesson}
+                open={picking}
+                onOpen={setPicking}
+                onPick={id => {
+                  choose({ lesson: id })
+                  setPicking(false)
                   toText()
                 }}
-              >
-                {GROUPS.map(group => (
-                  <optgroup key={group.id} label={group[lang]}>
-                    {lessons.filter(({ group: id }) => id === group.id).map(({ id, title }) => <option key={id} value={id}>{title[lang]}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              />
               <button type="button" className="popup-btn" onClick={() => setRound(n => n + 1)}>{vi ? 'Gõ lại' : 'Start over'}</button>
             </header>
             {finished ? (
               <div className="typing-done" role="status">
                 <p>{vi ? 'Xong bài!' : 'Lesson done!'} {Math.round(state.wpm)} WPM, {percent(state.accuracy)}.</p>
                 <button type="button" className="popup-btn is-primary" onClick={goOn}>
-                  {at + 1 < lessons.length ? (vi ? 'Bài tiếp theo (Enter)' : 'Next lesson (Enter)') : (vi ? 'Gõ lại bài này (Enter)' : 'Type it again (Enter)')}
+                  {at + 1 < LESSONS.length ? (vi ? 'Bài tiếp theo (Enter)' : 'Next lesson (Enter)') : (vi ? 'Gõ lại bài này (Enter)' : 'Type it again (Enter)')}
                 </button>
               </div>
-            ) : <Text state={state} lang={choice.lang} />}
+            ) : <Text state={state} />}
           </div>
           <div ref={spotRef} className="typing-spot" />
           <div className="typing-card typing-hint">
-            <Hint state={state} method={method} vi={vi} away={away} />
+            <Hint state={state} vi={vi} away={away} />
           </div>
-          {(choice.lang === 'vi' || imeOn) && (
-            <p className={`typing-ime${imeOn ? ' is-on' : ''}`}>
-              {vi
-                ? `${imeOn ? 'Bộ gõ tiếng Việt của máy đang bật. ' : ''}Nhớ tắt Unikey, EVKey hoặc bộ gõ của máy nhé: bài tự ghép dấu theo phím bạn bấm.`
-                : `${imeOn ? 'Your Vietnamese input method is on. ' : ''}Turn off Unikey, EVKey or the system’s input method: the lesson puts the accents on by itself.`}
-            </p>
-          )}
         </div>
 
         <section className="typing-card typing-score" aria-label={vi ? 'Kết quả' : 'Results'}>
@@ -254,20 +259,10 @@ export function TypingView({ bottom, onClose }: { /** Pixels the HUD takes at th
 
 const percent = (part: number) => `${Math.round(part * 100)}%`
 
-function Pick<V extends string>({ label, options, value, onPick }: { label: string; options: readonly (readonly [V, string])[]; value: V; onPick: (value: V) => void }) {
-  return (
-    <div className="typing-pick" role="group" aria-label={label}>
-      {options.map(([id, name]) => (
-        <button key={id} type="button" className="popup-btn" aria-pressed={id === value} onClick={() => { if (id !== value) onPick(id) }}>{name}</button>
-      ))}
-    </div>
-  )
-}
-
-function Text({ state, lang }: { state: TypingState; lang: TypingLang }) {
+function Text({ state }: { state: TypingState }) {
   const { text, marks, at, wrong } = state
   return (
-    <div className="typing-text" lang={lang}>
+    <div className="typing-text" lang="en">
       <p className="sr-only">{text}</p>
       {linesAround(text, at).map(({ line, from, now }) => (
         <p key={from} className={now ? 'is-now' : undefined} aria-hidden="true">
@@ -287,12 +282,11 @@ const HANDS: readonly { finger: Finger; tall: number }[] = [
 ]
 
 /** Which key is next, and the finger for it. */
-function Hint({ state, method, vi, away }: { state: TypingState; method: TypingMethod; vi: boolean; away: boolean }) {
+function Hint({ state, vi, away }: { state: TypingState; vi: boolean; away: boolean }) {
   const { next } = state
   const lang = vi ? 'vi' : 'en'
   const finger = next && keyAt(next.code)?.finger
   const shift = next?.shift ? keyAt(shiftFor(next.code))?.finger : undefined
-  const sign = signOf(state, method)
   return (
     <>
       <svg viewBox="0 0 126 28" width="126" height="28" aria-hidden="true">
@@ -304,7 +298,7 @@ function Hint({ state, method, vi, away }: { state: TypingState; method: TypingM
         {away ? (vi ? 'Bấm vào đây để gõ tiếp.' : 'Click here to go on typing.')
           : next && finger ? (
             <>
-              {vi ? 'Phím' : 'Key'} <kbd>{keyName(next.code, vi)}</kbd>{sign && ` (${sign[lang]})`}: {FINGER_NAMES[finger][lang]}
+              {vi ? 'Phím' : 'Key'} <kbd>{keyName(next.code, vi)}</kbd>: {FINGER_NAMES[finger][lang]}
               {shift && (vi ? `, giữ Shift bằng ${FINGER_NAMES[shift].vi}` : `, with Shift held by the ${FINGER_NAMES[shift].en}`)}
             </>
           ) : (vi ? 'Đặt hai ngón trỏ lên phím F và J.' : 'Rest your index fingers on F and J.')}

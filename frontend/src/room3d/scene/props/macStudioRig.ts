@@ -2,14 +2,12 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MAC_PIECES, PLUG_MS, type MacPiece, type MacPlug, type MacSide, type MacState } from '../../lab/macStudio'
 import { boundsIn } from '../hitbox'
+import { createMacStudioBody, FOOT, HALF } from './macStudioBody'
 
-// What the Mac Studio gets while it is held out of the room: a clean back panel over the model's, whose ports are torn
-// into triangles, the cables to plug into it, its power button, and at the front an SD card for its slot. All in the model's own units, front to +z, its middle at x 0 and z 0;
-// seen from behind, right is -x.
+// The Mac Studio while it is held out of the room: a case of its own in place of the desk's (macStudioBody.ts), a back
+// panel with the cables to plug into it and its power button, and at the front an SD card for its slot. All in the model's
+// own units, front to +z, its middle at x 0 and z 0; seen from behind, right is -x.
 
-/** Half the case's width and depth, and the height of its foot, in the model's own units. */
-const HALF = 1.285
-const FOOT = 0.036
 /** The panel: its half width, its bottom and top, and how far its face stands out from the back. */
 const PANEL = { half: 1.0, low: 0.2, high: 0.575, face: HALF + 0.012 }
 /** How far a plug waits from its port. */
@@ -17,7 +15,7 @@ const WAITS = 0.4
 /** Seen from the side a plug has faded; it is all there once the back is turned this much to the eye (a cosine). */
 const FADE = { from: 0.05, to: 0.4 }
 
-/** The slot at the front, as drawn on the model: its middle and its size. */
+/** The slot at the front: its middle and its size. */
 const SLOT = { x: -0.32, y: 0.364, width: 0.35, height: 0.05 }
 const CARD = { width: 0.31, height: 0.03, length: 0.42 }
 
@@ -33,6 +31,10 @@ const POWER = { at: -0.85, radius: 0.052, press: 0.02 }
 /** The ring round the power button: without power, plugged in, the screen on, the room asleep. */
 const RING = { off: '#3a3a3b', ready: '#9fae86', on: '#f6e3b4', asleep: '#d98a3d' }
 export type MacPower = keyof typeof RING
+/** The light at the front: only while the screen is on, or the room asleep. */
+const LED: Record<MacPower, string> = { off: '#2c2c2e', ready: '#2c2c2e', on: '#ffffff', asleep: RING.asleep }
+/** How far the cables hang: their ends are out of sight however it is turned. */
+const HANGS = 16
 
 /** The power cord's round socket. */
 const SOCKET = { at: 0, radius: 0.115 }
@@ -70,7 +72,7 @@ export interface MacStudioRig {
   dispose: () => void
 }
 
-/** Adds the rig to `roots[0]`, over the Mac Studio it is a part of. */
+/** Adds the rig to `roots[0]`, the Mac Studio it stands in for until it is disposed of. */
 export function createMacStudioRig(roots: readonly T.Object3D[], layer: number): MacStudioRig {
   const parent = roots[0]
   const box = roots.reduce((all, root) => all.union(boundsIn(root, parent)), new T.Box3())
@@ -78,6 +80,12 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
   const scale = (box.max.x - box.min.x) / (2 * HALF)
   group.scale.setScalar(scale)
   group.position.set((box.min.x + box.max.x) / 2, box.min.y - FOOT * scale, (box.min.z + box.max.z) / 2)
+
+  const hidden: T.Object3D[] = []
+  for (const root of roots) root.traverse(o => { if ((o as T.Mesh).isMesh && o.visible) hidden.push(o) })
+  hidden.forEach(o => { o.visible = false })
+  const { group: body, led } = createMacStudioBody()
+  group.add(body)
 
   const pieces: Piece[] = []
   const back = new T.Group()
@@ -124,6 +132,7 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
       seen.back = T.MathUtils.smoothstep(-facing, FADE.from, FADE.to)
       pointed = state.pointed
       ring.color.set(RING[power])
+      led.color.set(LED[power])
       for (const piece of pieces) {
         const target = Number(Boolean(piece.id === 'power' ? state.pressing : state.plugged[piece.id]))
         if (pull?.piece === piece.id) piece.in = pull.in
@@ -163,11 +172,13 @@ export function createMacStudioRig(roots: readonly T.Object3D[], layer: number):
       }
     },
     dispose: () => {
+      hidden.forEach(o => { o.visible = true })
       group.removeFromParent()
       group.traverse(o => {
         const mesh = o as T.Mesh
         if (!mesh.isMesh) return
         mesh.geometry.dispose()
+        if (mesh instanceof T.InstancedMesh) mesh.dispose()
         const material = mesh.material as T.MeshStandardMaterial
         material.map?.dispose()
         material.dispose()
@@ -275,8 +286,9 @@ function plug(id: Cable, look: (typeof LOOKS)['usb'], drop: number): Piece {
   const way = new T.CatmullRomCurve3([
     new T.Vector3(0, 0, 0.36), new T.Vector3(0, -0.01, 0.52), new T.Vector3(drop * 0.15, -0.16, 0.74),
     new T.Vector3(drop * 0.45, -0.6, 0.86), new T.Vector3(drop * 0.8, -1.4, 0.84), new T.Vector3(drop, -2.6, 0.78),
+    new T.Vector3(drop, -HANGS / 2, 0.76), new T.Vector3(drop, -HANGS, 0.76),
   ])
-  mesh(group, new T.TubeGeometry(way, 72, thick, 12), cord, [0, 0, 0])
+  mesh(group, new T.TubeGeometry(way, 160, thick, 16), cord, [0, 0, 0])
   const hit = hitbox(group, [look.width + 0.09, look.height + 0.12, 0.62], [0, 0, 0.2])
   return { id, group, hit, materials: [tip, grip, cord], home: new T.Vector3(), away: new T.Vector3(), in: 0 }
 }

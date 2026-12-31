@@ -17,23 +17,23 @@ const PORT_LABEL: Record<MacPort, Say> = {
 }
 
 const OUT: readonly Say[] = [
-  ['Nhét thẻ SD phía trước lấy CV, hay xoay ra sau coi dây cắm nha!', 'Push the SD card in front for the CV, or spin it round for cables!'],
-  ['Mặt trước có khe thẻ SD đó, đẩy vô coi. Sau lưng còn đồ chơi nữa!', 'There’s an SD slot up front—push it in. Spin it round for the back too!'],
-  ['Xoay vòng vòng coi đi bạn! Trước lấy CV, sau cắm dây với nút nguồn.', 'Give it a spin! Front’s for the CV, back has cables and the power button.'],
-  ['Hộp nhỏ mà có võ á: đẩy thẻ SD phía trước, hay lật sau coi cổng cắm.', 'Small box, big tricks: push the SD card in front, or flip to the back.'],
+  ['Coi profile của casablanca. ở đây nè: trước lấy CV, sau có GitHub, LinkedIn.', 'Here’s casablanca.’s profile: the CV in front, GitHub and LinkedIn behind.'],
+  ['Đẩy thẻ SD là có CV của casablanca., còn link thì lật ra sau coi nha!', 'Push the SD card in for casablanca.’s CV, and turn it round for the links!'],
+  ['Muốn biết casablanca. là ai thì xoay coi nha: trước có CV, sau có đủ dây!', 'Who’s casablanca.? Turn it and see: a CV in front, cables to the rest behind!'],
+  ['casablanca. là người làm web này đó. Đẩy thẻ SD lấy CV, cắm dây sau coi link!', 'casablanca. built this site. SD card for the CV, cables behind for the links!'],
 ]
 
 const TURNED_BACK: readonly Say[] = [
-  ['HDMI là GitHub, dây mạng là LinkedIn, USB gửi mail. Cắm thử đi bạn!', 'HDMI is GitHub, network cable is LinkedIn, USB is email. Plug one in!'],
-  ['Cắm dây nguồn rồi bấm nút: màn hình sáng. Giữ 2 giây là cả phòng ngủ á!', 'Power cord in, press the button: screen on. Hold it 2s: the room sleeps!'],
-  ['Cổng sau đủ đồ nghề: HDMI GitHub, mạng LinkedIn, USB mail, nút nguồn nữa.', 'All the ports live back here: HDMI GitHub, Ethernet LinkedIn, USB email.'],
-  ['Coi chừng giữ nút nguồn 2 giây nha, tắt hết đèn nhạc là tui đi ngủ liền.', 'Careful holding that power button 2s—lights out, music off, nap time for me!'],
+  ['Cắm thử đi: HDMI ra GitHub, dây mạng ra LinkedIn, USB gửi mail casablanca.', 'Plug one in: HDMI opens GitHub, network opens LinkedIn, USB writes an email.'],
+  ['Sau lưng có GitHub (HDMI), LinkedIn (mạng), mail (USB) và nút nguồn nha bạn.', 'Behind: HDMI for GitHub, network for LinkedIn, USB for email, and the power.'],
+  ['Cắm dây nguồn rồi bấm nút bật màn hình, giữ 2 giây là cả phòng đi ngủ á!', 'Power cord in, press for the screen, hold 2 s and the whole room sleeps!'],
+  ['Cắm dây nào là mở trang đó của casablanca. ở tab mới, softlab vẫn còn đây nha!', 'Each cable opens one of casablanca.’s pages in a new tab. I’ll be right here!'],
 ]
 
 const TURNED_FRONT: readonly Say[] = [
-  ['Mặt trước gọn bâng ha! Đẩy cái thẻ SD vô khe để tải CV của casablanca. nè.', 'Clean front, right? Push that SD card into the slot for casablanca.’s CV.'],
-  ['Quay lại mặt trước rồi! Khe thẻ SD ngay đó, ấn vô coi có CV chưa.', 'Back to the front! The SD slot’s right there—push the card in for the CV.'],
-  ['Mặt trước có khe thẻ SD thôi, muốn cắm dây hay tắt phòng thì lật sau nha.', 'Just the SD card slot up front. Flip it back for cables or the power button.'],
+  ['Mặt trước giữ CV của casablanca. nè: đẩy thẻ SD vô khe để tải về máy nha.', 'Front holds casablanca.’s CV: push the SD card in to download it right away.'],
+  ['Quay lại mặt trước rồi! Đẩy thẻ SD lấy CV casablanca., lật sau xem link nha.', 'Back to the front! SD card for casablanca.’s CV, links are round the back.'],
+  ['Khe thẻ SD mặt trước để tải CV của casablanca.; sau lưng có GitHub, LinkedIn.', 'The SD slot gives you casablanca.’s CV. GitHub, LinkedIn, email: behind.'],
 ]
 
 const PLUGGED_READY: Record<MacPort, readonly Say[]> = {
