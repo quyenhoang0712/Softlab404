@@ -1,6 +1,7 @@
-import { INTERACTIVE_REGISTRY, OBJECT_PANELS, type InteractiveId } from '../interactions'
+import { INTERACTIVE_REGISTRY, isUnfinished, OBJECT_PANELS, type InteractiveId } from '../interactions'
 import { useVision } from '../VisionContext'
 import { PopupPip } from '../../../pip/ui/CornerPip'
+import { CraftingPip } from '../../../pip/ui/CraftingPip'
 import { Panel } from './panels'
 import { PipApp } from '../../../pip/app/PipApp'
 import { PopupDialog } from './PopupDialog'
@@ -12,7 +13,7 @@ export function ObjectPopup() {
 }
 
 /**
- * A card headed with the object's name; the page under it is the object's own.
+ * A card headed with the object's name; the page under it is the object's own, or PIP at work on it until there is one.
  * PIP's app has no window: PIP floats over the blurred room, as the clock and the turntable do.
  */
 function Popup({ object }: { object: InteractiveId }) {
@@ -20,6 +21,7 @@ function Popup({ object }: { object: InteractiveId }) {
   // The three lamps share one popup, small and to the side, so the room's light shows as it is set.
   const panel = OBJECT_PANELS[object]
   const lights = panel === 'lights'
+  const unfinished = isUnfinished(object)
   const name = lights ? { en: 'Lights', vi: 'Đèn' } : INTERACTIVE_REGISTRY[object].name
 
   return (
@@ -28,9 +30,9 @@ function Popup({ object }: { object: InteractiveId }) {
         <>
           <div className="popup-window">
             <header className="popup-head"><h1 id="popup-title">{name[lang]}</h1></header>
-            <div className="popup-page"><Panel object={object} /></div>
+            <div className="popup-page">{unfinished ? <CraftingPip object={object} lang={lang} /> : <Panel object={object} />}</div>
           </div>
-          <PopupPip object={object} lang={lang} />
+          {!unfinished && <PopupPip object={object} lang={lang} />}
         </>
       )}
     </PopupDialog>

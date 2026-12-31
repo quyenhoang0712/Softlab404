@@ -5,7 +5,7 @@ import type { Pip3DEmotionId, PipMoodId } from '../autonomy/emotionEngine'
 import type { Feelings } from '../feelings/feelingsModel'
 import type { PipPose, PipThemeMode } from '../types'
 import { PipMlOverlay } from './PipMlOverlay'
-import { PIP_COLORS } from '../palette'
+import { PIP_COLORS, PIP_GEAR } from '../palette'
 
 export interface PipCharacterSvgProps {
   expression?: PipExpressionId
@@ -21,6 +21,8 @@ export interface PipCharacterSvgProps {
   label?: string
   /** True when wrapped inside a labelled button so screen readers ignore the inner SVG. */
   decorative?: boolean
+  /** At work: a yellow hard hat on, a wrench in its right hand. */
+  builder?: boolean
 }
 
 export interface Pip2DFaceState {
@@ -165,6 +167,7 @@ export function PipCharacterSvg({
   className = '',
   label = 'PIP Machine Learning Companion',
   decorative = false,
+  builder = false,
 }: PipCharacterSvgProps) {
   const screenClipId = useId()
   const bodyFill = PIP_COLORS.body
@@ -372,9 +375,24 @@ export function PipCharacterSvg({
               </g>
             </g>
           </g>
+          {builder && (
+            <g className="pip-part-hard-hat" transform="translate(0 2)">
+              <path fill={PIP_GEAR.hat} d="M36 8h28v3h5v5h3v8H28v-8h3v-5h5z" />
+              <path fill={PIP_GEAR.hatShade} d="M64 11h5v5h3v8h-8zM22 24h56v5H22z" />
+              <path fill={PIP_GEAR.hatLight} d="M45 5h10v19H45zM34 13h4v7h-4zM22 24h56v2H22z" />
+            </g>
+          )}
           <g className="pip-part-status-indicator"><rect x="61" y="68" width="8" height="3" fill={heated ? PIP_COLORS.heat : bodyStroke}/></g>
           <g className="pip-part-left-arm" transform={leftArmTransform}>{folded ? <path transform="rotate(7 35 66)" d="M17 61h13v3h21v7H24v-3h-7z"/> : <path d="M13 43h9v10h-3v7H9V48h4z"/>}</g>
-          <g className="pip-part-right-arm" transform={rightArmTransform}>{folded ? <path transform="rotate(-7 65 66)" d="M83 61H70v3H48v7h28v-3h7z"/> : <path d="M78 43h9v5h4v12H81v-7h-3z"/>}</g>
+          <g className="pip-part-right-arm" transform={rightArmTransform}>
+            {builder && (
+              // Upright once the arm is raised by about 120 degrees.
+              <g className="pip-part-wrench" transform="translate(84.5 57) rotate(132)">
+                <path fill={PIP_GEAR.steel} d="M-2.5 9V-17H-7V-31h5v8h4v-8h5v14H2.5V9H5v7H-5V9z" />
+                <path fill={PIP_GEAR.steelShade} d="M.5 9V-17h2V9zM4.5-31H7v14H4.5zM-2 11h4v3h-4z" />
+              </g>
+            )}
+            {folded ? <path transform="rotate(-7 65 66)" d="M83 61H70v3H48v7h28v-3h7z"/> : <path d="M78 43h9v5h4v12H81v-7h-3z"/>}</g>
           <g className="pip-part-emotion-effects" transform={`translate(0 ${(-pulse * 0.6 + moodFloat * 1.4).toFixed(2)})`}>
             {heated && <path fill={PIP_COLORS.heat} d="M75 22v-6h4v-5h4v7h-4v4zM84 26v-6h4v6z"/>}
             {expression === 'surprised' && <path fill={bodyFill} d="M25 42h12v2H25zM65 54h11v2H65z"/>}

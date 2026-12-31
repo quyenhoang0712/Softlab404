@@ -12,3 +12,12 @@ export const PIP_COLORS = {
   /** Status light and steam when PIP is cross. */
   heat: '#CB7962',
 } as const
+
+/** What the 2D PIP puts on to work: a hard hat and a wrench. */
+export const PIP_GEAR = {
+  hat: '#F2BE2E',
+  hatShade: '#C98F16',
+  hatLight: '#FFDD7A',
+  steel: '#C6CBCE',
+  steelShade: '#8D959A',
+} as const

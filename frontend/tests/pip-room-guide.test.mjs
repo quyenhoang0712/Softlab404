@@ -14,8 +14,9 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export * from './src/pip/room/roomGuide';
+      export * from './src/pip/room/craftingLines';
       export { buddyStops, buddyStopNear } from './src/room3d/scene/buddyMap';
-      export { INTERACTIVE_LIST, INTERACTIVE_REGISTRY } from './src/room3d/lab/interactions';
+      export { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, isUnfinished } from './src/room3d/lab/interactions';
       export { PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName } from './src/pip/autonomy/dialogue';
     `,
     resolveDir: process.cwd(),
@@ -28,6 +29,7 @@ const { outputFiles } = await build({
 const {
   ROOM_TOUR, DESK_BRAGS, GUITAR_BRAGS, pickDeskBrag, availableTourStops, OBJECT_INTROS, isPipNear, pickNearbyIntro, loadIntroduced, saveIntroduced,
   pickUnvisitedObject, favoriteWorkspace, buddyStops, buddyStopNear,
+  CRAFTING_AT_WORK, CRAFTING_IN_ROOM, createCraftingTalk, pickUnfinishedNearby, isUnfinished,
   INTERACTIVE_LIST, INTERACTIVE_REGISTRY, PipDialogue, dialogueHistoryStore, getWorkspaceDisplayName,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
@@ -121,4 +123,25 @@ test('PIP shows off the keyboard and the mouse from beside them, each once, in l
   assert.equal(pickDeskBrag('cv-screen', new Set()).id, 'keyboard')
   assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard'])).id, 'mouse')
   assert.equal(pickDeskBrag('cv-screen', new Set(['keyboard', 'mouse'])), null)
+})
+
+test('PIP has a word about everything still being made, that fits its bubble, and repeats none before all are said', () => {
+  const unfinished = INTERACTIVE_LIST.map(meta => meta.id).filter(isUnfinished)
+  assert.ok(unfinished.includes('main_computer') && unfinished.includes('soldering-station'))
+  for (const id of ['macbook', 'notebook', 'bookshelf', 'coffee', 'electric-guitar', 'lab-door']) assert.ok(!unfinished.includes(id), id)
+  for (const lines of [CRAFTING_AT_WORK, CRAFTING_IN_ROOM]) for (const lang of ['vi', 'en']) for (const id of unfinished) {
+    const talk = createCraftingTalk(lines)
+    const said = lines.map(() => talk(lang, id))
+    assert.equal(new Set(said).size, lines.length)
+    assert.ok(talk(lang, id))
+    for (const line of said) assert.ok(line.length <= 80 && !line.includes('{'), line)
+  }
+})
+
+test('PIP speaks of an unfinished thing only from beside it, each once', () => {
+  assert.equal(pickUnfinishedNearby(null, new Set(), all), null)
+  assert.equal(pickUnfinishedNearby('bookcase', new Set(), all), null)
+  assert.equal(pickUnfinishedNearby('mac-studio', new Set(), all), 'compute_node')
+  assert.equal(pickUnfinishedNearby('mac-studio', new Set(['compute_node']), all), null)
+  assert.equal(pickUnfinishedNearby('mac-studio', new Set(), id => id !== 'compute_node'), null)
 })

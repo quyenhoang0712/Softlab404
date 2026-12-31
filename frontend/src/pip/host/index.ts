@@ -12,6 +12,7 @@ export {
   INTERACTIVE_LIST,
   INTERACTIVE_REGISTRY,
   type InteractiveId,
+  isUnfinished,
   NO_POPUP,
   type WorkspaceId,
 } from '../../room3d/lab/interactions'

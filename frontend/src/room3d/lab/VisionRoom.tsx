@@ -14,7 +14,7 @@ import type { FallenItem } from '../scene/hooks/useLabMischief'
 import type { GlbProgress } from '../scene/props/hybridProps'
 import type { AssetProgress, ReconstructionStage } from '../../shared/transition'
 import { getRoom } from '../registry'
-import { INTERACTIVE_REGISTRY, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
+import { INTERACTIVE_LIST, INTERACTIVE_REGISTRY, isUnfinished, LOOK_AT, OBJECT_PANELS, objectOfWorkspace, ZOOM_TO, type InteractiveId } from './interactions'
 import { PipBattery } from '../../pip/ui/PipBattery'
 import { PipGame } from '../../pip/game/PipGame'
 import { FixBoxes } from './FixBoxes'
@@ -27,6 +27,7 @@ import { openWishedGame, requestHandsGame, watchHandsMoment } from '../../pip/ha
 import { gameInviter, macbookInviter } from '../../pip/room/invite'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
+import { pipTone } from '../../pip/ui/CornerPip'
 import { playPipEmotionSound } from '../../pip/ui/pipVoice'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { ObjectPopup } from './popup/ObjectPopup'
@@ -38,6 +39,8 @@ import { attachBookRoom, takePendingBookRequest, type BookOpenRequest } from '..
 import { isKnocked, requestBondGreet, requestMove, requestProp, requestRight, requestWake, watchMischief, type MischiefEvent } from '../../pip/room/labMischief'
 import {
   dialogueHistoryStore,
+  CRAFTING_IN_ROOM,
+  createCraftingTalk,
   faceForTone,
   faceWhileSaying,
   feelingsOverrideBond,
@@ -54,6 +57,7 @@ import {
   loadIntroduced,
   pickDeskBrag,
   pickNearbyIntro,
+  pickUnfinishedNearby,
   pickUnvisitedObject,
   saveIntroduced,
   pipActsAlone,
@@ -531,6 +535,17 @@ function VisionRoomShell({
   const pipNearRef = useRef<string | null>(null)
   const introducedRef = useRef<Set<InteractiveId> | null>(null)
   const braggedRef = useRef(new Set<string>())
+  // What casablanca. is still making: a word about each once a visit, as PIP walks by it or once its popup has closed.
+  const craftingToldRef = useRef(new Set<InteractiveId>())
+  const [craftingTalk] = useState(() => createCraftingTalk(CRAFTING_IN_ROOM))
+  const { openedObject } = vision
+  useEffect(() => {
+    if (!openedObject || !isUnfinished(openedObject) || craftingToldRef.current.has(openedObject)) return
+    const tone = pipTone()
+    if (!tone || tone === 'huffy' || tone === 'hurt') return
+    craftingToldRef.current.add(openedObject)
+    heldLineRef.current = { lineId: `crafting_${openedObject}`, mood: faceForTone(tone, getPipMood().feelings), style: 'brag', lines: [craftingTalk(lang, openedObject)] }
+  }, [openedObject, lang, craftingTalk])
   const handlePipNear = useCallback((stop: string | null) => {
     pipNearRef.current = stop
     if (stop === null || !canPipSpeakFreely()) return
@@ -547,6 +562,10 @@ function VisionRoomShell({
       if (brag && emitPipSequence({ lineId: `brag_${brag.id}`, mood: faceForTone(tone, feelings), style: 'brag', lines: [brag[lang]] }, { minGapMs: 12_000 })) {
         braggedRef.current.add(brag.id)
       }
+      const unfinished = !brag && isPositiveTone(tone) ? pickUnfinishedNearby(stop, craftingToldRef.current, isShownRef.current) : null
+      if (unfinished && emitPipSequence({ lineId: `crafting_${unfinished}`, mood: faceForTone(tone, feelings), style: 'brag', lines: [craftingTalk(lang, unfinished)] }, { minGapMs: 12_000, focus: unfinished })) {
+        craftingToldRef.current.add(unfinished)
+      }
       return
     }
     const said = emitPipSequence(
@@ -556,7 +575,7 @@ function VisionRoomShell({
     if (!said) return
     introduced.add(intro.id)
     saveIntroduced(introduced)
-  }, [lang, canPipSpeakFreely, emitPipSequence])
+  }, [lang, canPipSpeakFreely, emitPipSequence, craftingTalk])
 
   // Greeting on entering the 3D room: follows PIP's real feelings, with favorite/late-night only when upbeat.
   useEffect(() => {
@@ -657,7 +676,9 @@ function VisionRoomShell({
         vi: `xem ${getWorkspaceDisplayName(p.workspace, 'vi')}`,
         en: `checking ${getWorkspaceDisplayName(p.workspace, 'en')}`,
       }, now)
-      if (canPipSpeakFreely()) {
+      // Of what is still being made it has its own word: see craftingToldRef.
+      const unfinished = INTERACTIVE_LIST.some(({ id, workspace }) => workspace === p.workspace && isUnfinished(id))
+      if (canPipSpeakFreely() && !unfinished) {
         emitPipSequence(dlg.speakSituation(workspaceToSituation(p.workspace), lang, { nowMs: now, allowChain: true }), { minGapMs: 15_000 })
       }
       return

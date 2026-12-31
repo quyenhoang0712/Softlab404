@@ -510,7 +510,7 @@ export const NO_POPUP: ReadonlySet<InteractiveId> = new Set([
 /** What a popup can hold. */
 export type PanelId = 'tasks' | 'lights' | 'pip'
 
-/** The objects whose popup has something in it; the popup of any other is still empty. */
+/** The objects whose popup has something in it; any other is still being made: see isUnfinished. */
 export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
   notebook: 'tasks',
   'bench-notebook': 'tasks',
@@ -519,6 +519,11 @@ export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
   'bench-lamp': 'lights',
   macbook: 'pip',
   'pip-dock': 'pip',
+}
+
+/** Whether a click opens a popup that has nothing in it yet but the word that it is being made. */
+export function isUnfinished(id: InteractiveId): boolean {
+  return id !== 'lab-door' && !OBJECT_PANELS[id] && !LOOK_AT.has(id) && !ZOOM_TO.has(id) && !NO_POPUP.has(id)
 }
 
 export const INTERACTIVE_LIST: readonly InteractiveMeta[] = Object.values(INTERACTIVE_REGISTRY)

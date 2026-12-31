@@ -6,7 +6,7 @@ import { addTask, loadTasks, saveTasks, TASK_MAX_LENGTH, toggleTask, type Task }
 
 const PANELS: Record<Exclude<PanelId, 'pip'>, ComponentType<{ object: InteractiveId }>> = { tasks: Tasks, lights: Lights }
 
-/** What is in an object's popup; nothing yet for some. PIP's app is a popup of its own: see ObjectPopup. */
+/** What is in an object's popup. PIP's app is a popup of its own: see ObjectPopup. */
 export function Panel({ object }: { object: InteractiveId }) {
   const id = OBJECT_PANELS[object]
   const Content = id && id !== 'pip' && PANELS[id]
@@ -78,7 +78,7 @@ function Lights({ object }: { object: InteractiveId }) {
         const percent = Math.round(lighting[lamp.level] * 100)
         return (
           <li key={lamp.object} aria-current={lamp.object === object || undefined}>
-            <label className="popup-lamp-switch">
+            <label className="popup-switch">
               <span>{name}</span>
               <input
                 type="checkbox"

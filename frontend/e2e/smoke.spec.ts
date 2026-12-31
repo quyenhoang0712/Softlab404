@@ -139,11 +139,13 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await expect(dialogs).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
-  // The objects are where they were. The display's popup is still empty; the button under the top bar closes it, and so does a click outside.
+  // The objects are where they were. The display is still being made, and its popup says so; the button under the top bar closes it, and so does a click outside.
   await hover(page, MAIN_DISPLAY, 'Main Display')
   await page.mouse.click(MAIN_DISPLAY.x, MAIN_DISPLAY.y)
   const display = await expectPopup(page, 'Main Display')
-  await expect(display.locator('.popup-page')).toBeEmpty()
+  await expect(display.getByRole('heading', { name: 'Still crafting!' })).toBeVisible()
+  await expect(display.getByRole('img', { name: 'PIP in a yellow hard hat, holding a wrench' })).toBeVisible()
+  await expect(display.locator('.corner-pip')).toHaveCount(0)
   expect((await display.boundingBox())!.width).toBe(900)
   await display.getByRole('button', { name: 'Close' }).click()
   await expect(dialogs).toHaveCount(0)
@@ -228,7 +230,7 @@ test('join lab opens the room, and objects drawn by their models take hover and 
     }
     if (OBJECT_PANELS[id] === 'pip') await expect(popup.getByLabel('Message to PIP')).toBeVisible()
     else if (OBJECT_PANELS[id]) await expect(popup.locator('.popup-page')).not.toBeEmpty()
-    else await expect(popup.locator('.popup-page')).toBeEmpty()
+    else await expect(popup.getByRole('heading', { name: 'Still crafting!' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialogs).toHaveCount(0)
   }
@@ -262,15 +264,18 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   await expect(says.getByRole('button', { name: 'Open the book' })).toBeVisible()
   await expect(says.getByRole('status')).toContainText('embedding')
   await expect(message).toHaveValue('')
+  await app.getByText('Have PIP do a move').click()
   await app.getByRole('button', { name: 'full backward flip' }).click()
   await expect(says.getByRole('status')).toHaveText('Watch this!')
   // Asleep until it is called, or spoken to.
-  await app.getByRole('button', { name: /pip sleep$/ }).click()
+  const awake = app.getByRole('switch', { name: 'PIP is awake' })
+  await awake.click()
+  await expect(awake).not.toBeChecked()
   await expect(app.getByRole('button', { name: 'Wake PIP', exact: true })).toBeVisible()
   await message.fill('hello')
   await message.press('Enter')
-  await expect(app.getByRole('button', { name: /pip sleep$/ })).toBeVisible()
-  await app.getByRole('button', { name: /pip read python$/ }).click()
+  await expect(awake).toBeChecked()
+  await app.getByRole('group', { name: 'Open a book' }).getByRole('button', { name: 'Python' }).click()
   await expect(page.locator('.pip-app')).toHaveCount(0)
   await expect(page.locator('.book3d').first()).toBeVisible()
   await page.keyboard.press('Escape')
@@ -278,7 +283,7 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
   app = await open()
-  await app.getByRole('button', { name: /pip game$/ }).click()
+  await app.getByRole('button', { name: 'Rock-paper-scissors with PIP' }).click()
   // The game is a popup of its own, with nothing of Vision Studio in it.
   const game = page.getByRole('dialog', { name: 'Rock-paper-scissors with PIP' })
   await expect(game.locator('.pip-stage canvas')).toBeVisible()
@@ -304,11 +309,11 @@ test('pip read opens the book at the lesson asked for, and a window of another s
   await expect(title.filter({ hasText: 'Cứu ảnh' }).first()).toBeInViewport()
 })
 
-test('PIP stands in the corner of every popup, once, and goes back to the room as it closes', async ({ page }) => {
+test('PIP stands in the corner of every popup with something in it, once, and goes back to the room as it closes', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)
   const pip = page.locator('.corner-pip')
-  for (const object of ['Flip Clock', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp', 'Soldering Station']) {
+  for (const object of ['Flip Clock', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp']) {
     await press(page, object)
     await expect(pip, object).toHaveCount(1)
     await expect(pip.locator('svg')).toBeInViewport()
@@ -331,6 +336,14 @@ test('PIP stands in the corner of every popup, once, and goes back to the room a
   await press(page, 'MacBook & PIP')
   await expect(page.locator('.pip-stage canvas')).toBeVisible()
   await expect(pip).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  // In the popup of what is still being made PIP is at work instead; back in the room, it has a word about it.
+  await press(page, 'Soldering Station')
+  await expect(page.locator('.crafting').getByRole('status')).not.toBeEmpty()
+  await expect(pip).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pip-3d-bubble')).toContainText('Soldering Station')
   expect(problems.console).toEqual([])
 })
 

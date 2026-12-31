@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 
 const { outputFiles } = await build({
   stdin: {
-    contents: `export * from './src/pip/room/popupRemarks'; export * from './src/pip/room/corner'; export { INTERACTIVE_LIST, OBJECT_PANELS, NO_POPUP, LOOK_AT, ZOOM_TO } from './src/room3d/lab/interactions'`,
+    contents: `export * from './src/pip/room/popupRemarks'; export * from './src/pip/room/corner'; export { INTERACTIVE_LIST, OBJECT_PANELS, NO_POPUP, LOOK_AT, ZOOM_TO, isUnfinished } from './src/room3d/lab/interactions'`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -12,8 +12,8 @@ const { outputFiles } = await build({
 })
 const mod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
-test('PIP has two short things to say in every popup, and says neither twice', () => {
-  const opens = mod.INTERACTIVE_LIST.filter(({ id }) => (mod.LOOK_AT.has(id) || mod.ZOOM_TO.has(id) || !mod.NO_POPUP.has(id)) && mod.OBJECT_PANELS[id] !== 'pip')
+test('PIP has two short things to say in every popup with something in it, and says neither twice', () => {
+  const opens = mod.INTERACTIVE_LIST.filter(({ id }) => (mod.LOOK_AT.has(id) || mod.ZOOM_TO.has(id) || !mod.NO_POPUP.has(id)) && mod.OBJECT_PANELS[id] !== 'pip' && id !== 'lab-door' && !mod.isUnfinished(id))
   assert.ok(opens.length > 12)
   for (const { id } of opens) for (const lang of ['vi', 'en']) {
     const say = mod.createPopupRemarks(() => 0)

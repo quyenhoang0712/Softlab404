@@ -13,13 +13,8 @@ const TASKS: readonly Say[] = [
   ['Ghi ra đi cho nhẹ đầu. Để tui nhìn chừng cho.', 'Write it down and clear your head. I will keep watch.'],
   ['Việc nhỏ làm trước đi, tick một cái là đã liền.', 'Start with a small one. That first tick feels great.'],
 ]
-/** For what has nothing in it yet. */
-const EMPTY: readonly Say[] = [
-  ['Chỗ này còn trống trơn, tui cũng đang hóng nè.', 'Nothing in here yet. I am waiting for it too.'],
-  ['Chưa có gì đâu. Tui ngó trước cho bạn rồi.', 'Not ready yet. I already peeked for you.'],
-]
 
-/** The MacBook and PIP's dock are not here: PIP itself is what they open. */
+/** The MacBook and PIP's dock are not here: PIP itself is what they open. What is still being made has craftingLines.ts. */
 const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
   bookshelf: [
     ['Lựa cuốn nào đi, tui đọc ké với.', 'Pick one. I will read over your shoulder.'],
@@ -73,7 +68,7 @@ export function createPopupRemarks(random: () => number = Math.random) {
   const used = new Set<Say>()
   return (object: InteractiveId, lang: Lang, tone: VoiceTone['tone']): string | null => {
     if (tone === 'huffy' || tone === 'hurt') return null
-    const left = (POPUP_REMARKS[object] ?? EMPTY).filter(way => !used.has(way))
+    const left = (POPUP_REMARKS[object] ?? []).filter(way => !used.has(way))
     if (!left.length) return null
     const line = left[Math.min(left.length - 1, Math.floor(random() * left.length))]
     used.add(line)

@@ -54,4 +54,5 @@ export {
   saveIntroduced,
   type RoomTourStop,
 } from './room/roomGuide'
+export { CRAFTING_IN_ROOM, createCraftingTalk, pickUnfinishedNearby } from './room/craftingLines'
 export * from './types'
