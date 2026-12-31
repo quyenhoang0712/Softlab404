@@ -58,7 +58,8 @@ jobs:
 
       - name: Verify hand-vision build output
         run: |
-          for f in frontend/dist/hand-vision/hand_landmarker.task frontend/dist/hand-vision/tracker.js; do
+          # The build puts these under a folder named after their contents: hand-vision/<hash>/.
+          for f in frontend/dist/hand-vision/*/hand_landmarker.task frontend/dist/hand-vision/*/tracker.js; do
             if [ ! -s "$f" ]; then
               echo "::error::Missing or empty build output: $f"
               exit 1
