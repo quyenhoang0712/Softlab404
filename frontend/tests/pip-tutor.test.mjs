@@ -70,6 +70,13 @@ test('Python vs Browser TF-IDF Logistic Regression inference matches 100% across
   const meta = getIntentModelMetadata()
   assert.equal(meta.modelVersion, 'pip-intent-v1.2')
   assert.equal(meta.labelCount, 13)
+
+  // Guard compact format 2 encoding so the model stays well under its former ~1 MB raw size.
+  const modelPath = path.resolve(process.cwd(), 'src/pip/tutor/intentModel.json')
+  const modelBytes = fs.statSync(modelPath).size
+  const rawModel = JSON.parse(fs.readFileSync(modelPath, 'utf-8'))
+  assert.equal(rawModel.format, 2)
+  assert.ok(modelBytes < 330 * 1024, `intentModel.json grew to ${(modelBytes / 1024).toFixed(1)} KB`)
 })
 
 test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_target, and unsupported without auto-executing', () => {

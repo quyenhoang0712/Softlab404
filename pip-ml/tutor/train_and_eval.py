@@ -17,9 +17,11 @@ JSON model (`frontend/src/pip/tutor/intentModel.json`), and writes golden parity
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import re
+import struct
 import time
 import unicodedata
 from collections import Counter
@@ -55,6 +57,10 @@ PRUNE_BELOW = 0.1
 REJECT_BELOW = 0.25
 # The same for the command model, which has more classes and matters less in its small weights.
 PRUNE_COMMANDS_BELOW = 0.2
+# Compact format 2 quantization scales (matches frontend/src/pip/tutor/intentClassifier.ts).
+IDF_SCALE = 100
+INTENT_WEIGHT_SCALE = 100
+COMMAND_WEIGHT_SCALE = 20
 # Intents whose command is a word in the question ("what does clear do", "hepl"): the browser reads it there.
 COMMAND_IS_NAMED = {"command_explanation", "command_syntax", "typo_correction", "unknown_unsupported"}
 # Several commands do the same thing: PIP suggests the one the Terminal teaches.
@@ -183,8 +189,143 @@ def train_command_model(rows: list[dict], vec: FeatureUnion) -> dict:
             for intent in sorted({r["intent"] for r in asked})
         },
         "bias": [round(float(b), 3) for b in clf.intercept_],
-        "weights": sparse_rows(clf.coef_, PRUNE_COMMANDS_BELOW),
+        "weightScale": COMMAND_WEIGHT_SCALE,
+        "weights": encode_csr_weights(sparse_rows(clf.coef_, PRUNE_COMMANDS_BELOW), COMMAND_WEIGHT_SCALE),
     }
+
+
+def _push_varint(out: bytearray, n: int) -> None:
+    while n >= 0x80:
+        out.append((n & 0x7F) | 0x80)
+        n >>= 7
+    out.append(n)
+
+
+def _zigzag(n: int) -> int:
+    return n * 2 if n >= 0 else (-n) * 2 - 1
+
+
+def _read_all_varints(b64: str) -> list[int]:
+    raw = base64.b64decode(b64)
+    out: list[int] = []
+    p = 0
+    n = len(raw)
+    while p < n:
+        v = 0
+        shift = 0
+        while True:
+            b = raw[p]
+            p += 1
+            v |= (b & 0x7F) << shift
+            if not (b & 0x80):
+                break
+            shift += 7
+        out.append(v)
+    return out
+
+
+def _unzigzag(z: int) -> int:
+    return -((z + 1) >> 1) if (z & 1) else (z >> 1)
+
+
+def pack_terms(vocab: dict[str, int]) -> str:
+    ordered = [""] * len(vocab)
+    for term, idx in vocab.items():
+        if "\n" in term:
+            raise ValueError(f"Newline in vocabulary term: {term!r}")
+        ordered[int(idx)] = term
+    return "\n".join(ordered)
+
+
+def pack_idf(idf, scale: int) -> str:
+    packed = struct.pack(f"<{len(idf)}H", *(round(float(x) * scale) for x in idf))
+    return base64.b64encode(packed).decode("ascii")
+
+
+def encode_csc_weights(rows: list[dict], n_features: int, scale: int) -> dict[str, str]:
+    """Column-major sparse weights: 16-bit class mask per feature + zigzag varint values."""
+    if len(rows) > 16:
+        raise ValueError(f"CSC 16-bit mask supports at most 16 classes, got {len(rows)}")
+    cols: list[list[tuple[int, int]]] = [[] for _ in range(n_features)]
+    for c, row in enumerate(rows):
+        for idx, val in zip(row["i"], row["v"]):
+            q = round(val * scale)
+            if q != 0:
+                cols[idx].append((c, q))
+    masks = []
+    vals = bytearray()
+    for col in cols:
+        mask = 0
+        for c, q in col:
+            mask |= 1 << c
+            _push_varint(vals, _zigzag(q))
+        masks.append(mask)
+    return {
+        "m": base64.b64encode(struct.pack(f"<{n_features}H", *masks)).decode("ascii"),
+        "v": base64.b64encode(bytes(vals)).decode("ascii"),
+    }
+
+
+def decode_csc_weights(enc: dict[str, str], n_features: int, n_classes: int, scale: int) -> list[dict]:
+    masks = struct.unpack(f"<{n_features}H", base64.b64decode(enc["m"]))
+    zv = _read_all_varints(enc["v"])
+    rows = [{"i": [], "v": []} for _ in range(n_classes)]
+    k = 0
+    for f, mask in enumerate(masks):
+        c = 0
+        while mask:
+            if mask & 1:
+                rows[c]["i"].append(f)
+                rows[c]["v"].append(_unzigzag(zv[k]) / scale)
+                k += 1
+            mask >>= 1
+            c += 1
+    return rows
+
+
+def encode_csr_weights(rows: list[dict], scale: int) -> dict[str, str]:
+    """Row-major sparse weights: row lengths + delta-coded indices + zigzag varint values."""
+    lens, ib, vb = bytearray(), bytearray(), bytearray()
+    for row in rows:
+        kept_i: list[int] = []
+        kept_v: list[int] = []
+        prev = 0
+        for idx, val in zip(row["i"], row["v"]):
+            q = round(val * scale)
+            if q == 0:
+                continue
+            kept_i.append(idx - prev)
+            prev = idx
+            kept_v.append(_zigzag(q))
+        _push_varint(lens, len(kept_i))
+        for d in kept_i:
+            _push_varint(ib, d)
+        for v in kept_v:
+            _push_varint(vb, v)
+    return {
+        "n": base64.b64encode(bytes(lens)).decode("ascii"),
+        "i": base64.b64encode(bytes(ib)).decode("ascii"),
+        "v": base64.b64encode(bytes(vb)).decode("ascii"),
+    }
+
+
+def decode_csr_weights(enc: dict[str, str], n_rows: int, scale: int) -> list[dict]:
+    lens = _read_all_varints(enc["n"])
+    di = _read_all_varints(enc["i"])
+    zv = _read_all_varints(enc["v"])
+    rows: list[dict] = []
+    k = 0
+    for r in range(n_rows):
+        idx = 0
+        ri: list[int] = []
+        rv: list[float] = []
+        for _ in range(lens[r]):
+            idx += di[k]
+            ri.append(idx)
+            rv.append(_unzigzag(zv[k]) / scale)
+            k += 1
+        rows.append({"i": ri, "v": rv})
+    return rows
 
 
 def sparse_rows(weights: np.ndarray, prune_below: float) -> list[dict]:
@@ -258,7 +399,9 @@ def export_linear_model(
         bias = clf.intercept_
         score_mode = "softmax" if isinstance(clf, LogisticRegression) else "margin"
 
+    n_features = len(word_v.idf_) + len(char_v.idf_)
     payload = {
+        "format": 2,
         "modelVersion": MODEL_VERSION,
         "selectedModel": model_name,
         "scoreMode": score_mode,
@@ -272,17 +415,20 @@ def export_linear_model(
         "wordVectorizer": {
             "ngramRange": [1, 2],
             "sublinearTf": True,
-            "vocab": {k: int(v) for k, v in word_v.vocabulary_.items()},
-            "idf": [round(float(x), 3) for x in word_v.idf_],
+            "terms": pack_terms(word_v.vocabulary_),
+            "idfScale": IDF_SCALE,
+            "idf": pack_idf(word_v.idf_, IDF_SCALE),
         },
         "charVectorizer": {
             "ngramRange": [3, 5],
             "sublinearTf": True,
-            "vocab": {k: int(v) for k, v in char_v.vocabulary_.items()},
-            "idf": [round(float(x), 3) for x in char_v.idf_],
+            "terms": pack_terms(char_v.vocabulary_),
+            "idfScale": IDF_SCALE,
+            "idf": pack_idf(char_v.idf_, IDF_SCALE),
         },
-        "bias": [round(float(b), 5) for b in bias],
-        "weights": sparse_rows(weights, PRUNE_BELOW),
+        "bias": [round(float(b), 4) for b in bias],
+        "weightScale": INTENT_WEIGHT_SCALE,
+        "weights": encode_csc_weights(sparse_rows(weights, PRUNE_BELOW), n_features, INTENT_WEIGHT_SCALE),
         "commands": command_model,
         "metadata": metadata,
     }
@@ -297,28 +443,43 @@ def export_linear_model(
 def predict_with_exported(payload: dict, text: str) -> dict:
     """Reference Python implementation of exact browser inference over exported JSON."""
     s = preprocess_text(text)
-    wv = payload["wordVectorizer"]
-    cv = payload["charVectorizer"]
-    w_dim = len(wv["idf"])
-    c_dim = len(cv["idf"])
+    if payload.get("format") == 2:
+        wv_terms = payload["wordVectorizer"]["terms"].split("\n")
+        w_vocab = {t: i for i, t in enumerate(wv_terms)}
+        w_idf_raw = struct.unpack(f"<{len(wv_terms)}H", base64.b64decode(payload["wordVectorizer"]["idf"]))
+        w_idf = [x / payload["wordVectorizer"]["idfScale"] for x in w_idf_raw]
+        cv_terms = payload["charVectorizer"]["terms"].split("\n")
+        c_vocab = {t: i for i, t in enumerate(cv_terms)}
+        c_idf_raw = struct.unpack(f"<{len(cv_terms)}H", base64.b64decode(payload["charVectorizer"]["idf"]))
+        c_idf = [x / payload["charVectorizer"]["idfScale"] for x in c_idf_raw]
+        intent_weights = decode_csc_weights(payload["weights"], len(w_idf) + len(c_idf), len(payload["labels"]), payload["weightScale"])
+        cmd_weights = decode_csr_weights(payload["commands"]["weights"], len(payload["commands"]["labels"]), payload["commands"]["weightScale"])
+    else:
+        w_vocab = payload["wordVectorizer"]["vocab"]
+        w_idf = payload["wordVectorizer"]["idf"]
+        c_vocab = payload["charVectorizer"]["vocab"]
+        c_idf = payload["charVectorizer"]["idf"]
+        intent_weights = payload["weights"]
+        cmd_weights = payload["commands"]["weights"]
+    w_dim = len(w_idf)
 
     # Word n-grams
     tokens = re.findall(r"\b\w+\b", s, flags=re.UNICODE)
     w_counts: dict[int, int] = {}
     for i, tok in enumerate(tokens):
-        idx = wv["vocab"].get(tok)
+        idx = w_vocab.get(tok)
         if idx is not None:
             w_counts[idx] = w_counts.get(idx, 0) + 1
         if i + 1 < len(tokens):
             bg = f"{tok} {tokens[i + 1]}"
-            bidx = wv["vocab"].get(bg)
+            bidx = w_vocab.get(bg)
             if bidx is not None:
                 w_counts[bidx] = w_counts.get(bidx, 0) + 1
 
     w_feats: dict[int, float] = {}
     w_norm_sq = 0.0
     for idx, cnt in w_counts.items():
-        val = (1.0 + math.log(cnt)) * wv["idf"][idx]
+        val = (1.0 + math.log(cnt)) * w_idf[idx]
         w_feats[idx] = val
         w_norm_sq += val * val
     if w_norm_sq > 0:
@@ -336,14 +497,14 @@ def predict_with_exported(payload: dict, text: str) -> dict:
                 continue
             for j in range(plen - n + 1):
                 gram = padded[j : j + n]
-                idx = cv["vocab"].get(gram)
+                idx = c_vocab.get(gram)
                 if idx is not None:
                     c_counts[idx] = c_counts.get(idx, 0) + 1
 
     c_feats: dict[int, float] = {}
     c_norm_sq = 0.0
     for idx, cnt in c_counts.items():
-        val = (1.0 + math.log(cnt)) * cv["idf"][idx]
+        val = (1.0 + math.log(cnt)) * c_idf[idx]
         c_feats[idx] = val
         c_norm_sq += val * val
     if c_norm_sq > 0:
@@ -357,7 +518,7 @@ def predict_with_exported(payload: dict, text: str) -> dict:
         combined[w_dim + idx] = val
 
     # Score classes
-    logits = score_rows(payload["bias"], payload["weights"], combined)
+    logits = score_rows(payload["bias"], intent_weights, combined)
     arr = np.array([logits], dtype=np.float64)
     probs = softmax(arr)[0]
     top_idx = int(np.argmax(probs))
@@ -372,7 +533,7 @@ def predict_with_exported(payload: dict, text: str) -> dict:
     allowed = cm["byIntent"].get(label)
     command = None
     if allowed:
-        command_scores = score_rows(cm["bias"], cm["weights"], combined)
+        command_scores = score_rows(cm["bias"], cmd_weights, combined)
         command = cm["labels"][max(allowed, key=lambda i: command_scores[i])]
 
     return {
