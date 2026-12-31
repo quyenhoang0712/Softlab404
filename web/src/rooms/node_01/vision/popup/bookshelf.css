@@ -1,9 +1,20 @@
 /* The bookcase itself is drawn in 3D (scene/aiLibrary.ts); this is what the screen has round it. */
 .object-view.is-shelf {
-  width: min(380px, calc(100% - 24px));
+  width: min(300px, calc(100% - 24px));
+  border-radius: 16px;
+}
+
+/* Its name, and under it the book pointed at. */
+.object-view.is-shelf .popup-head {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 10px 16px 11px;
+  text-align: center;
 }
 
 .object-view.is-shelf .object-view-hint {
+  margin: 0;
   overflow-wrap: anywhere;
 }
 

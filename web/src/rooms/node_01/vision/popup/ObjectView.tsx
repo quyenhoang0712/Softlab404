@@ -124,7 +124,7 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
       <section ref={viewRef} className={`object-view ${hasPanel ? 'is-panel' : 'is-label'}${turntable ? ' is-turntable' : ''}${turntable && !open ? ' is-small' : ''}${speakers ? ' is-speakers' : ''}`} style={{ bottom: lift }} aria-labelledby="object-view-title">
         {hasPanel ? (
           <>
-            <header className="popup-strip"><div className="popup-tab"><h2 id="object-view-title">{name[lang]}</h2></div>{turntable ? drawers : hint}</header>
+            <header className="popup-head"><h2 id="object-view-title">{name[lang]}</h2>{turntable ? drawers : hint}</header>
             {clock ? (
               <Timer pipTalks={pipTalks} extra={takeApart} />
             ) : speakers ? (

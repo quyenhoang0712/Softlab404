@@ -13,7 +13,7 @@ export function ObjectPopup() {
 }
 
 /**
- * Like a browser window with one tab: the tab names the object, the page under it is the object's own.
+ * A card headed with the object's name; the page under it is the object's own.
  * PIP's app has no window: PIP floats over the blurred room, as the clock and the turntable do.
  */
 function Popup({ object }: { object: InteractiveId }) {
@@ -54,7 +54,7 @@ function Popup({ object }: { object: InteractiveId }) {
       {panel === 'pip' ? <><h1 id="popup-title" className="sr-only">{name[lang]}</h1><PipApp /></> : (
         <>
           <div className="popup-window">
-            <header className="popup-strip"><div className="popup-tab"><h1 id="popup-title">{name[lang]}</h1></div></header>
+            <header className="popup-head"><h1 id="popup-title">{name[lang]}</h1></header>
             <div className="popup-page"><Panel object={object} /></div>
           </div>
           <PopupPip object={object} lang={lang} />

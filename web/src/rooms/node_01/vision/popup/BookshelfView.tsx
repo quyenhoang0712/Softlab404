@@ -112,10 +112,8 @@ export function BookshelfView({ bottom, in3d, near, taken, onNear, onTake, onAsi
       {!open && <PopupPip object="bookshelf" lang={lang} />}
       {!reading && <PopupClose ref={closeRef} onClose={onClose} />}
       <section ref={viewRef} className="object-view is-panel is-shelf" style={{ bottom: lift }} aria-labelledby="object-view-title" inert={reading}>
-        <header className="popup-strip">
-          <div className="popup-tab">
-            <h2 id="object-view-title">{INTERACTIVE_REGISTRY.bookshelf.name[lang]}</h2>
-          </div>
+        <header className="popup-head">
+          <h2 id="object-view-title">{INTERACTIVE_REGISTRY.bookshelf.name[lang]}</h2>
           <span className={`object-view-hint${pointed ? ' is-part' : ''}`}>
             {pointed ? `${pointed.name} · ${pointed.title[lang]}` : vi ? 'Chọn một cuốn sách' : 'Pick a book'}
           </span>
