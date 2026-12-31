@@ -9,7 +9,7 @@ const MAX_DECISION_LOG = 24
 const MAX_ROOM01_RECENT = 20
 const MAX_ROOM01_TRANSITIONS = 32
 
-export interface Room01GestureOutcome {
+interface Room01GestureOutcome {
   started: number
   completed: number
   totalDurationMs: number
@@ -45,7 +45,7 @@ export function createInitialRoom01Memory(): Room01MemoryState {
   }
 }
 
-export interface VoluntaryFeedbackRecord {
+interface VoluntaryFeedbackRecord {
   timestamp: number
   helpful: boolean
   contextTag: string

@@ -49,7 +49,7 @@ function classifyDirection(dx: number, dy: number, speed: number): MotionDirecti
   return dy > 0 ? 'down' : 'up'
 }
 
-export function extractHandFeatures(
+function extractHandFeatures(
   hand: Hand,
   aspect: number,
   prevCenter?: Point,

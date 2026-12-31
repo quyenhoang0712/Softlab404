@@ -11,7 +11,7 @@ import { classifyTutorIntent, isIntentModelReady, type IntentPrediction, type Tu
 import { TERMINAL_KNOWLEDGE_BASE } from './knowledgeBase'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
 
-export type CommandErrorKind =
+type CommandErrorKind =
   | 'valid'
   | 'typo'
   | 'syntax'
@@ -41,7 +41,7 @@ export interface CommandCorrectionResult {
 
 const PUBLIC_COMMANDS = TOP_LEVEL_COMMANDS.filter(c => c !== 'secret')
 
-export function levenshteinDistance(a: string, b: string): number {
+function levenshteinDistance(a: string, b: string): number {
   const m = a.length
   const n = b.length
   const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
@@ -56,7 +56,7 @@ export function levenshteinDistance(a: string, b: string): number {
   return dp[m][n]
 }
 
-export function commandSimilarity(a: string, b: string): number {
+function commandSimilarity(a: string, b: string): number {
   const maxLen = Math.max(a.length, b.length, 1)
   const dist = Math.min(levenshteinDistance(a, b), damerauLevenshteinDistance(a, b))
   return Number((1 - dist / maxLen).toFixed(4))
@@ -88,7 +88,7 @@ function isSlipFor(closest: { match: string; dist: number; sim: number }, wordsA
 const TAKES_A_ROOM = new Set(['join', 'joinroom', 'enterroom', 'enter', 'cd'])
 
 /** The command misspelled somewhere in a sentence ("i typed hepl by mistake" → help), or null. */
-export function findMisspelledCommand(sentence: string): string | null {
+function findMisspelledCommand(sentence: string): string | null {
   const words = sentence.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
   let best: { match: string; dist: number; sim: number; at: number } | null = null
   words.forEach((word, at) => {
@@ -127,7 +127,7 @@ export function extractMentionedCommand(query: string): string | null {
   return null
 }
 
-export function defaultCommandForIntent(intent: TutorIntentId): string | null {
+function defaultCommandForIntent(intent: TutorIntentId): string | null {
   switch (intent) {
     case 'room_navigation':
       return 'join lab'

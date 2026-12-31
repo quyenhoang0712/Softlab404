@@ -2,7 +2,7 @@ import type { Pip3DEmotionId } from '../../../pip/autonomy/emotionEngine'
 import { getPipPresence, pipMayTalk } from '../../../pip/presence'
 import { audioContext } from './chime'
 
-export interface EmotionSoundSpec {
+interface EmotionSoundSpec {
   wave: OscillatorType
   /** Sequence of frequency notes (Hz) played in order. */
   notes: readonly number[]

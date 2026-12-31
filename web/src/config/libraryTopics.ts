@@ -1,13 +1,8 @@
 // Re-exported from Shared Core (single source of truth for Vision Library & Server).
-import { CATEGORIES as SHARED_CATEGORIES, TOPICS as SHARED_TOPICS } from '../../../shared/libraryTopics.mjs'
+import { TOPICS as SHARED_TOPICS } from '../../../shared/libraryTopics.mjs'
 import type { LibraryCategoryId } from '../../../shared/libraryTopics.mjs'
 
-export type CategoryId = LibraryCategoryId
-
-export interface CategoryMeta {
-  id: CategoryId
-  label: { en: string; vi: string }
-}
+type CategoryId = LibraryCategoryId
 
 export interface Topic {
   id: string
@@ -32,5 +27,4 @@ export interface Topic {
     | 'neural'
 }
 
-export const CATEGORIES: readonly CategoryMeta[] = SHARED_CATEGORIES
 export const TOPICS: readonly Topic[] = SHARED_TOPICS

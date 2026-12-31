@@ -1,6 +1,6 @@
 export type AdminLang = 'en' | 'vi'
 
-export const adminLangKey = 'softlab.admin.lang'
+const adminLangKey = 'softlab.admin.lang'
 
 export function readAdminLang(): AdminLang {
   try {
@@ -43,8 +43,6 @@ export type Page = (typeof pages)[number]
 
 export const adminCopy = {
   en: {
-    analyticsGroup: 'Analytics',
-    systemGroup: 'System',
     pages: {
       availability: { label: 'Room management', desc: 'Control access to Softlab rooms.' },
       features: { label: 'Feature management', desc: 'Choose which workspace tools visitors can open.' },
@@ -185,9 +183,7 @@ export const adminCopy = {
       rollupValue: '730 days (UTC timestamptz storage)',
     },
     security: {
-      sessionTitle: 'Current administrator session',
       expiresLabel: 'Expires at (Ho Chi Minh City)',
-      activeSessionsLabel: 'Active admin sessions',
       revokeOthers: 'Revoke other sessions',
       revoked: 'Other sessions revoked.',
     },
@@ -233,8 +229,6 @@ export const adminCopy = {
     },
   },
   vi: {
-    analyticsGroup: 'Phân tích',
-    systemGroup: 'Hệ thống',
     pages: {
       availability: { label: 'Quản lý phòng', desc: 'Điều chỉnh quyền truy cập các phòng của Softlab.' },
       features: { label: 'Quản lý tính năng', desc: 'Chọn các công cụ mà khách có thể mở trong Workspace.' },
@@ -375,9 +369,7 @@ export const adminCopy = {
       rollupValue: '730 ngày (lưu DB dạng UTC timestamptz)',
     },
     security: {
-      sessionTitle: 'Phiên quản trị hiện tại',
       expiresLabel: 'Hết hạn lúc (Giờ TP.HCM)',
-      activeSessionsLabel: 'Tổng phiên quản trị đang mở',
       revokeOthers: 'Thu hồi các phiên khác',
       revoked: 'Đã thu hồi các phiên khác.',
     },

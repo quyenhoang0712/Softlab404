@@ -50,7 +50,7 @@ const halfScreen = 1.71 * monitorScale / 2
 export const riserLeft = monitorPosition[0] - halfScreen - 0.05
 export const riserRight = monitorPosition[0] + halfScreen + 0.05
 /** Keyboard and chair sit square to the display. */
-export const pairCenterX = monitorPosition[0]
+const pairCenterX = monitorPosition[0]
 export const keyboardPosition: V3 = [pairCenterX, deskHeight, deskFront - 0.2]
 /** The desk pad's top: the keyboard and the mouse stand on it. */
 export const deskPadTop = deskHeight + 0.018 * deskPieceScale
@@ -63,7 +63,7 @@ export const lampPosition: V3 = [deskLeft + 0.12, deskHeight, deskBack + 0.16]
 // diagonally over the notebook and laptop.
 export const lampYaw = -0.68
 // Where the lamp's head throws its light: over the notebook, in front of the laptop.
-export const lampLightPosition: V3 = [lampPosition[0] + 0.3, deskHeight + 0.4, lampPosition[2] + 0.22]
+const lampLightPosition: V3 = [lampPosition[0] + 0.3, deskHeight + 0.4, lampPosition[2] + 0.22]
 // The 0.27 m speakers stand 7 cm clear of the riser's ends.
 const speakerHalf = 0.135
 export const speakerLeft: V3 = [riserLeft - speakerHalf - 0.07, deskHeight, -2.52]
@@ -150,7 +150,7 @@ export const buddyDeskStops = {
   /** Far enough in from the desk's edge for PIP to turn over backwards. */
   stage: [miniPosition[0] + 0.06, deskHeight, deskFront - 0.19] as V3,
 } as const
-export const barPosition: V3 = [monitorPosition[0], monitorPosition[1] + 0.511 * monitorScale, monitorPosition[2] + 0.057 * monitorScale]
+const barPosition: V3 = [monitorPosition[0], monitorPosition[1] + 0.511 * monitorScale, monitorPosition[2] + 0.057 * monitorScale]
 
 // World-space values for code outside the desk frame (camera, lights, shadows, the main display).
 export const monitorWorldPosition = deskToWorld(monitorPosition)

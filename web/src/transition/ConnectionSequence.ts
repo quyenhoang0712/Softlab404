@@ -25,7 +25,7 @@ export interface ConnectionProgressInput {
 }
 
 /** Share of the models settled, 0..1; no models (or none reported yet) count as none settled. */
-export function assetFraction(assets?: AssetProgress | null): number {
+function assetFraction(assets?: AssetProgress | null): number {
   if (!assets) return 0
   if (assets.total <= 0) return 1
   return Math.max(0, Math.min(1, assets.settled / assets.total))

@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import type { RectBox } from './spatial/terminalEnvironment'
 import { placeSpeechBubble } from './speechPlacement'
 
-export interface PipSpeechChoice {
+interface PipSpeechChoice {
   label: string
   primary?: boolean
   onSelect: () => void

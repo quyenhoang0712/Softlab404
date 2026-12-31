@@ -3,10 +3,6 @@ class SoftlabSoundEngine {
   private enabled = false
   private activeNodes: Set<AudioNode> = new Set()
 
-  isEnabled(): boolean {
-    return this.enabled
-  }
-
   setEnabled(next: boolean): void {
     this.enabled = next
     if (next) {

@@ -63,7 +63,6 @@ export const commands = [
   entry('settings', 'settings hide', 'hide', 'Ẩn PIP', 'Hide PIP'),
   entry('settings', 'settings show', 'show', 'Hiện PIP', 'Show PIP'),
   entry('settings', 'settings auto', 'auto', 'Bật/tắt hành vi tự chủ', 'Toggle autonomous behavior', ['on','off']),
-  entry('ml', 'ml learn', 'learn', 'Củng cố mô hình', 'Consolidate learning'),
   entry('ml', 'ml predict', 'predict', 'Dự đoán lệnh', 'Predict a command'),
   entry('ml', 'ml feedback', 'feedback', 'Gửi đánh giá', 'Give feedback', ['good','bad']),
   entry('ml', 'ml model', 'model', 'Xem kiến trúc mô hình', 'Inspect the model'),

@@ -118,7 +118,7 @@ export function buildRetroClock(at: V3, yaw: number) {
 }
 
 /** How many drops splash out of the mug as it lands. */
-export const COFFEE_DROPS = 7
+const COFFEE_DROPS = 7
 /**
  * Which way a knocked mug falls, in the coaster's frame: its -z turned this far about y. Mostly
  * across the room view rather than away from it (the mug would hide its own puddle), its handle
@@ -265,4 +265,3 @@ export function buildNotebookAndPen(at: V3, yaw: number) {
   nb.rotation.y = yaw
   return tagInteractive(nb, 'notebook')
 }
-

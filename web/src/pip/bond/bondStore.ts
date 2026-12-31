@@ -23,7 +23,7 @@ import {
   type ReturnGreetingChoice,
 } from './greetings.ts'
 
-export const BOND_STORAGE_KEY = 'softlab.pip.bond.v1'
+const BOND_STORAGE_KEY = 'softlab.pip.bond.v1'
 /** Hard upper bound on serialized bond JSON so storage can never grow unbounded. */
 export const MAX_BOND_STORAGE_BYTES = 8192
 
@@ -61,7 +61,7 @@ function createBrowserLocalStorageAdapter(key = BOND_STORAGE_KEY): BondPersisten
   }
 }
 
-export interface StageCelebration {
+interface StageCelebration {
   stage: Exclude<BondStageIndex, 1>
   text: string
 }
@@ -74,7 +74,7 @@ interface PendingReturn {
 }
 
 /** What the store tells of as it happens, for PIP's diary. */
-export type BondStoreEvent =
+type BondStoreEvent =
   | { type: 'visit'; atMs: number; awayDays: number; stageReached: BondStageIndex | null }
   | { type: 'event'; kind: BondEventKind; atMs: number; stageReached: BondStageIndex | null }
   | { type: 'reset' }
@@ -252,8 +252,4 @@ export const pipBondStore: PipBondStore = createPipBondStore()
 
 export function getPipBond(): Readonly<PipBondState> {
   return pipBondStore.getState()
-}
-
-export function watchPipBond(listener: () => void): () => void {
-  return pipBondStore.subscribe(listener)
 }

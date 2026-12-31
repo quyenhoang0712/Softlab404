@@ -696,7 +696,7 @@ const layout = {
  * 0.12 m out and 0.27 m up at its fitted height): turned by φ about y, +x points along
  * (cos φ, -sin φ) in the bench's x and z.
  */
-export function lampYawToward(from: readonly [number, number], to: readonly [number, number]) {
+function lampYawToward(from: readonly [number, number], to: readonly [number, number]) {
   return Math.atan2(-(to[1] - from[1]), to[0] - from[0])
 }
 /** Bench-local: the lamp's foot, the board it lights, and its turn, the head over the board. */
@@ -781,4 +781,3 @@ export function labGear(root: T.Group) {
   } satisfies Record<string, PropSlot>
   return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, accessories }
 }
-

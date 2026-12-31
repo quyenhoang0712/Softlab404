@@ -12,7 +12,7 @@ export type Inline =
   | { t: 'link'; href: string; c: Inline[] }
   | { t: 'br' }
 
-export type Align = 'left' | 'center' | 'right' | null
+type Align = 'left' | 'center' | 'right' | null
 
 export type Block =
   | { type: 'heading'; level: number; text: Inline[] }

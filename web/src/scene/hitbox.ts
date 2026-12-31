@@ -8,7 +8,7 @@ import { INTERACTIVE_REGISTRY, type InteractiveId } from '../rooms/node_01/visio
  * skipped, so it never steals the pointer from what is shown.
  */
 
-export const HITBOX_NAME = 'interactive-hitbox'
+const HITBOX_NAME = 'interactive-hitbox'
 
 /**
  * Whether `object` and every ancestor are visible. three.js ray-casts hidden objects too, so a

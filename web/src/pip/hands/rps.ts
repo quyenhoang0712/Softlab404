@@ -17,26 +17,19 @@ import {
 
 export type { HandSign, RpsSign } from './handSigns.ts'
 export {
-  RPS_SIGNS,
   RPS_STORAGE_KEY,
-  RPS_STORAGE_VERSION,
   RpsLearner,
-  counterSign,
   createRpsLearner,
   loadRpsLearner,
   resolveRpsRound,
   sanitizeLearnerSnapshot,
   saveRpsLearner,
   type DetectedHabit,
-  type HabitKind,
-  type RpsLearnerSnapshot,
-  type RpsRoundResult,
-  type StorageLike,
 } from './rpsLearner.ts'
 
 export type RpsPhase = 'idle' | 'countdown' | 'window' | 'reveal' | 'paused' | 'match_over'
 export type RpsOutcome = RpsRoundResult | 'retry'
-export type RpsBeatIndex = 0 | 1 | 2
+type RpsBeatIndex = 0 | 1 | 2
 
 export const RPS_BEATS = {
   vi: ['Oẳn…', 'Tù…', 'Tì!'],
@@ -49,7 +42,7 @@ export const RPS_SIGN_LABELS: Readonly<Record<RpsSign, { readonly vi: string; re
   scissors: { vi: 'Kéo', en: 'Scissors' },
 }
 
-export interface RpsConfig {
+interface RpsConfig {
   /** Best-of-N match length (default 5 -> first to 3 wins). */
   bestOf?: number
   /** Duration of each countdown beat in ms. */
@@ -66,7 +59,7 @@ export interface RpsConfig {
   idleMs?: number
 }
 
-export interface RpsCommitment {
+interface RpsCommitment {
   readonly round: number
   readonly committedAt: number
   readonly windowOpensAt: number

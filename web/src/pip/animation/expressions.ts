@@ -18,7 +18,7 @@ export const PIP_EXPRESSION_IDS = [
 
 export type PipExpressionId = (typeof PIP_EXPRESSION_IDS)[number]
 
-export interface ExpressionDelta {
+interface ExpressionDelta {
   bodyRotate?: number
   bodyScaleX?: number
   bodyScaleY?: number
@@ -36,7 +36,7 @@ export interface ExpressionDelta {
 }
 
 // The existing ear channels drive the pixel robot’s articulated arms.
-export const PIP_EXPRESSIONS: Record<PipExpressionId, ExpressionDelta> = {
+const PIP_EXPRESSIONS: Record<PipExpressionId, ExpressionDelta> = {
   neutral: {},
   angry: { leftEyeRotate: 22, rightEyeRotate: -22, leftEyeScaleY: -0.48, rightEyeScaleY: -0.48, leftEarRotate: -46, rightEarRotate: 46 },
   rage: { bodyRotate: -5, leftEyeRotate: 32, rightEyeRotate: -32, leftEyeScaleY: -0.65, rightEyeScaleY: -0.65, leftEarRotate: 135, rightEarRotate: -135 },

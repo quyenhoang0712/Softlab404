@@ -18,7 +18,7 @@ export interface PipTourStep {
   passes?: (rawCmd: string, outcome: CommandOutcome) => boolean
 }
 
-export type PipIntroAction =
+type PipIntroAction =
   /** PIP runs to the command's button and presses it. */
   | { kind: 'press'; button: SpatialAnchorId; command: string }
   | { kind: 'tour'; steps: readonly PipTourStep[] }

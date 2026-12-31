@@ -90,15 +90,6 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     return pred
   }, [playAnimation, persistModel, engines, setActiveSuggestion])
 
-  const runLearn = useCallback(() => {
-    const model = engines.model
-    const res = model.consolidate(Date.now())
-    playAnimation('training')
-    flashNote(`LinUCB consolidated (${res.sampleCount} samples)`)
-    persistModel()
-    return res
-  }, [playAnimation, flashNote, persistModel, engines])
-
   const giveFeedback = useCallback(
     (positive: boolean) => {
       const model = engines.model
@@ -300,7 +291,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   }, [playAnimation, flashNote, syncSnapshot, engines, setActiveSuggestion])
 
   return {
-    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
+    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, giveFeedback, handlePetClick,
     handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   }
 }

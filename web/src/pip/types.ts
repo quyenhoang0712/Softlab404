@@ -142,7 +142,7 @@ export const PIP_FEATURE_NAMES = [
   'timeOfDay',
 ] as const
 
-export type PipFeatureName = (typeof PIP_FEATURE_NAMES)[number]
+type PipFeatureName = (typeof PIP_FEATURE_NAMES)[number]
 
 export interface PipArmScore {
   arm: PipActionArmId
@@ -184,7 +184,7 @@ export interface PipRewardEntry {
 
 export interface PipLearningEvent {
   timestamp: number
-  type: 'feedback' | 'command' | 'consolidation' | 'reset'
+  type: 'feedback' | 'command' | 'reset'
   detail: string
   rewardDelta?: number
   sampleCount: number

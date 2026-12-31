@@ -21,9 +21,9 @@ export type SpatialAnchorId =
   | 'error_spot'
   | 'behind_edge'
 
-export type SurfaceKind = 'top' | 'bottom' | 'left_wall' | 'right_wall' | 'peek_top' | 'behind' | 'corner'
+type SurfaceKind = 'top' | 'bottom' | 'left_wall' | 'right_wall' | 'peek_top' | 'behind' | 'corner'
 
-export interface SpatialAnchor {
+interface SpatialAnchor {
   id: SpatialAnchorId
   x: number
   y: number
@@ -83,7 +83,7 @@ export const PIP_COLLISION_HALF = 20
  * No-go zones are clipped to the content box inset by this band, so PIP can sit on the
  * frame edge without ever covering text, input or controls.
  */
-export const PIP_FRAME_BAND = 16
+const PIP_FRAME_BAND = 16
 
 /** Ordered fallback anchors on the outer ring, used when a requested anchor is unsafe. */
 export const SAFE_FALLBACK_ANCHORS: readonly SpatialAnchorId[] = [

@@ -7,7 +7,7 @@ import { resolveCommand } from './resolver'
 import { findClosestCommand, FRONT_COMMANDS } from './completion'
 import { formatNodesSummary, isRoomAvailable, ROOM_REGISTRY, resolveRoomTarget, type RoomId } from '../rooms/registry'
 
-export type TerminalTone = 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error'
+type TerminalTone = 'default' | 'muted' | 'sage' | 'sand' | 'amber' | 'error'
 
 export interface TerminalLine {
   id: string

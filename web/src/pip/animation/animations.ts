@@ -2,7 +2,7 @@ import { PIP_ANIMATION_IDS, type PipAnimationId, type PipPose } from '../types'
 import { createNeutralPose, withPose } from './pose'
 import { clamp, easeInOutSine, easeOutCubic } from './spring'
 
-export interface PipAnimationContext {
+interface PipAnimationContext {
   /** Elapsed time inside the current animation in seconds */
   t: number
   /** Normalized progress 0..1 for finite animations, or looping phase 0..1 */

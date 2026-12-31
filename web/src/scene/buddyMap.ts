@@ -24,10 +24,10 @@ export const PIP_RADIUS = 0.125
  */
 export const PIP_CLEARANCE = 0.07
 
-export interface Rect { x0: number; x1: number; z0: number; z1: number }
+interface Rect { x0: number; x1: number; z0: number; z1: number }
 /** A turned rectangle: centre, half its width (along its own x) and depth (along its own z), and its turn. */
-export interface Box { x: number; z: number; hw: number; hd: number; yaw: number }
-export type Footprint = { name: string } & ({ rect: Rect } | { circle: { x: number; z: number; r: number } } | { box: Box })
+interface Box { x: number; z: number; hw: number; hd: number; yaw: number }
+type Footprint = { name: string } & ({ rect: Rect } | { circle: { x: number; z: number; r: number } } | { box: Box })
 
 /** (x, z) in a box's own frame: x across it, z out of its front. */
 export function inBox(b: Box, x: number, z: number): [number, number] {
@@ -64,7 +64,7 @@ const [dockX, , dockZ] = deskToWorld(dockPosition)
 export const dockBox: Box = { x: dockX, z: dockZ, hw: PIP_DOCK.width / 2, hd: PIP_DOCK.depth / 2, yaw: roomViewYaw }
 
 /** Real-world shelf top heights (metres) for the two bookcases and the wall rack. */
-export const SHELF_HEIGHTS = {
+const SHELF_HEIGHTS = {
   sideLower: (shelfLevels[0] + 0.03) * bookcaseScale,
   sideUpper: (shelfLevels[2] + 0.03) * bookcaseScale,
   backMid: (shelfLevels[1] + 0.03) * bookcaseScale,
@@ -90,7 +90,7 @@ const wallShelfRect: Rect = {
   z1: wallRack.face + wallRack.shelf.depth,
 }
 
-export interface BuddySurface extends Rect {
+interface BuddySurface extends Rect {
   name: string
   y: number
   /** A turned surface: (x, z) must be inside this box too, not just its world rectangle. */
@@ -215,7 +215,7 @@ export const buddyViewYaw = roomViewYaw
 export type BuddyActivity =
   | 'dock' | 'cv-screen' | 'macbook' | 'robot-arm' | 'pcb-solder' | 'turntable-shelf' | 'whiteboard-wall' | 'rug' | 'door-plant'
 
-export interface BuddyPoi {
+interface BuddyPoi {
   kind: BuddyActivity
   /** What PIP looks at; for door-plant, then `also` (the plant). */
   look?: V3
@@ -625,7 +625,7 @@ const STATIC_HIDE_SPOTS: Record<Exclude<BuddyHideKind, 'chair'>, BuddyHideSpot> 
 }
 
 /** Computes a safe hiding spot directly behind the office chair relative to the default camera. */
-export function hideSpotBehindChair(chairSeat?: { at: V3; yaw: number } | null): BuddyHideSpot {
+function hideSpotBehindChair(chairSeat?: { at: V3; yaw: number } | null): BuddyHideSpot {
   const cx = chairSeat ? chairSeat.at[0] - Math.sin(chairSeat.yaw) * CHAIR_SEAT.forward : chairWorldPosition[0]
   const cz = chairSeat ? chairSeat.at[2] - Math.cos(chairSeat.yaw) * CHAIR_SEAT.forward : chairWorldPosition[2]
   // Camera looks from (+8.8, +10.8): hide on the (-x, -z) far side of the chair, clamped clear of desk & bench.

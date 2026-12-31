@@ -237,10 +237,10 @@ test('musicEngine manages empty state, interleaved Play All, auto-next, mute, an
     assert.equal(musicEngine.getSnapshot().index, 1)
 
     // Mute silences active audio element.
-    musicEngine.toggleMute()
+    musicEngine.setMuted(true)
     assert.equal(musicEngine.getSnapshot().muted, true)
     assert.equal(createdAudios.at(-1).volume, 0)
-    musicEngine.toggleMute()
+    musicEngine.setMuted(false)
     assert.equal(musicEngine.getSnapshot().muted, false)
     assert.ok(createdAudios.at(-1).volume > 0)
 

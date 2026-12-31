@@ -10,7 +10,7 @@ export const FRIENDLY_COOLDOWN_MS = 20_000
 /** Brief grace window after drawing/pinching ends so releasing a stroke does not fire a reaction. */
 export const POST_DRAW_GRACE_MS = 600
 
-export type FriendlyKind = 'wave' | 'thumbs_up'
+type FriendlyKind = 'wave' | 'thumbs_up'
 
 export interface FriendlyHandTrigger {
   readonly kind: FriendlyKind

@@ -1,10 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
-import { deploymentLogPlugin } from './scripts/deployment-log.mjs'
 
 export default defineConfig(({ mode }) => ({
   base: '/',
-  plugins: [react(), deploymentLogPlugin()],
+  plugins: [react()],
   build: {
     rollupOptions: {
       output: {

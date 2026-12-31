@@ -68,7 +68,7 @@ export const TAPE_ROLL = { radius: 0.033, half: 0.0125, distance: 0.28 } as cons
  * end stays stuck where it lay: the strip runs from there to where the roll touches the bench, and
  * winds back up as it is put back.
  */
-export function tapeRig(tape: T.Object3D, strip: T.Object3D | null) {
+function tapeRig(tape: T.Object3D, strip: T.Object3D | null) {
   const home = tape.position.clone()
   const homeQuaternion = tape.quaternion.clone()
   const { radius, half, distance } = TAPE_ROLL
@@ -97,7 +97,7 @@ export function tapeRig(tape: T.Object3D, strip: T.Object3D | null) {
  * which spreads from the lip (and dries back to nothing as the mug is stood up). The coffee in the
  * mug is gone while any lies on the desk.
  */
-export function spillRig(spill: T.Object3D, coffee: T.Object3D | null) {
+function spillRig(spill: T.Object3D, coffee: T.Object3D | null) {
   const anchor = spill.getObjectByName('coffee-puddle-anchor')
   const puddle = spill.getObjectByName('coffee-puddle') as T.Mesh | undefined
   const material = puddle?.material as T.MeshStandardMaterial | undefined

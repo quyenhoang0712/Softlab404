@@ -1,4 +1,4 @@
-export type V3 = [number, number, number]
+type V3 = [number, number, number]
 
 export type InteractiveId =
   | 'main_computer'
@@ -32,7 +32,7 @@ export type InteractiveId =
   | 'electric-guitar'
 
 /** The lab's hands-on stations: each has a workspace of its own. */
-export type StationWorkspaceId =
+type StationWorkspaceId =
   | 'station_robot_arm'
   | 'station_pcb_bench'
   | 'station_soldering_station'

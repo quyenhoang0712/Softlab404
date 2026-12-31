@@ -28,7 +28,7 @@ import { VOICE_LINE_BANK, type VoiceLine, type VoiceOccasion } from './voiceBank
 
 export type { BatteryEventKind, DialogueLine, DialogueStyle, PipSituationId, PipTeaseEventId, PokeStage } from './dialogueBank'
 export { BATTERY_DIALOGUE, POKE_STAGE_DIALOGUE, SITUATION_DIALOGUE_BANK, TEASE_DIALOGUE_BANK } from './dialogueBank'
-export { VOICE_LINE_BANK, type ToneVoicePools, type VoiceCategory, type VoiceLine, type VoiceOccasion } from './voiceBank'
+export { VOICE_LINE_BANK, type VoiceCategory, type VoiceLine, type VoiceOccasion } from './voiceBank'
 
 // Tool names come straight from the shared registry so PIP says exactly what the room's labels say;
 // the lab stations aren't tools there, so they go by their object's name.
@@ -147,7 +147,6 @@ const lines = {
 } as const
 
 export const RECENT_HISTORY_LIMIT = 14
-const ALL_STYLES: readonly DialogueStyle[] = ['brag', 'tease', 'sulky', 'blunt', 'nosy', 'care']
 
 const SITUATION_MOOD: Record<PipSituationId, PipMoodId | Pip3DEmotionId> = {
   room_enter: 'happy',
@@ -447,12 +446,5 @@ export class PipDialogue {
       style: chosen.style,
       lines: out,
     }
-  }
-
-  resetPreferences(): void {
-    for (const s of ALL_STYLES) this.styleWeights[s] = 1
-    this.recentIds = []
-    this.lastStyle = null
-    this.lastMemory = null
   }
 }

@@ -159,7 +159,7 @@ interface GoalDefinition {
   completionCondition: string
 }
 
-export const GOAL_DEFINITIONS: Record<AutonomousGoalId, GoalDefinition> = {
+const GOAL_DEFINITIONS: Record<AutonomousGoalId, GoalDefinition> = {
   avoid_interruption: {
     id: 'avoid_interruption',
     priority: 10,

@@ -350,31 +350,11 @@ export const musicEngine = {
     startActivePlayback(wasPlaying ? 0 : leadIn, !wasPlaying)
   },
 
-  setOrder(order: PlaybackOrder) {
-    if (state.order === order) return
-    const activeId = currentTrack()?.id ?? null
-    state.order = order
-    rebuildQueue(activeId)
-    emit()
-  },
-
   stepTrack(delta: -1 | 1) {
     if (state.tracks.length === 0) return
     const base = state.index < 0 ? 0 : state.index
     const next = (base + delta + state.tracks.length) % state.tracks.length
     this.selectTrack(next, state.playing, 0)
-  },
-
-  toggleRepeat() {
-    state.repeat = !state.repeat
-    if (audioEl) audioEl.loop = state.repeat
-    emit()
-  },
-
-  toggleMute() {
-    state.muted = !state.muted
-    if (audioEl && !inLeadIn) audioEl.volume = state.muted ? 0 : state.volume
-    emit()
   },
 
   setMuted(muted: boolean) {

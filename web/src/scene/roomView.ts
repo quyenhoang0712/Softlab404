@@ -57,16 +57,12 @@ export const closeUps: Partial<Record<InteractiveId, CloseUp>> = {
   // From its front, a little to its left as one faces it: clear of the bookcase.
   'electric-guitar': { target: guitarMiddle, eye: guitarMiddle.clone().add(new T.Vector3(2.6, 1.2, 4.2)), width: 0.62, height: 1.24 },
 }
-export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
 
 export const NO_TARGET: InteractiveTarget = { id: null, pip: false }
 
 /** Ms after pressing on PIP that a click still counts as on PIP, even if it walked out from under the pointer. */
 export const PIP_PRESS_MS = 700
-/** Ms of PIP's hop before its terminal opens over the room. */
-export const PIP_OPEN_DELAY = 380
-
 export type RoomPointerEvent = {
   pointerType?: string
   delta: number

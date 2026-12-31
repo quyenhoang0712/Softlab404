@@ -7,7 +7,7 @@
 
 import type { RpsSign } from './handSigns.ts'
 
-export const RPS_SIGNS: readonly RpsSign[] = ['rock', 'paper', 'scissors'] as const
+const RPS_SIGNS: readonly RpsSign[] = ['rock', 'paper', 'scissors'] as const
 export type RpsRoundResult = 'pip_win' | 'player_win' | 'draw'
 
 export type HabitKind =
@@ -54,7 +54,7 @@ export interface StorageLike {
 }
 
 export const RPS_STORAGE_KEY = 'softlab.pip.rps.v1'
-export const RPS_STORAGE_VERSION = 1
+const RPS_STORAGE_VERSION = 1
 const MAX_STORAGE_BYTES = 4096
 const MAX_COUNT = 100
 const MAX_STAT = 100_000
@@ -84,11 +84,6 @@ function signIndex(sign: RpsSign): 0 | 1 | 2 {
 
 function outcomeIndex(result: RpsRoundResult): 0 | 1 | 2 {
   return result === 'player_win' ? 0 : result === 'pip_win' ? 1 : 2
-}
-
-/** What beats `sign` (rock -> paper -> scissors -> rock). */
-export function counterSign(sign: RpsSign): RpsSign {
-  return sign === 'rock' ? 'paper' : sign === 'paper' ? 'scissors' : 'rock'
 }
 
 /** Resolves a single RPS round from PIP's and the visitor's signs. */
@@ -221,20 +216,6 @@ export class RpsLearner {
     this.prevPlayer = null
     this.prev2Player = null
     this.prevOutcome = null
-  }
-
-  resetAll(): void {
-    this.totalRounds = 0
-    this.totalMatches = 0
-    this.pipWins = 0
-    this.playerWins = 0
-    this.draws = 0
-    this.unigram = zeroTriple()
-    this.order1 = [zeroTriple(), zeroTriple(), zeroTriple()]
-    this.order2 = Array.from({ length: 9 }, zeroTriple)
-    this.outcomeShift = [zeroTriple(), zeroTriple(), zeroTriple()]
-    this.weights = [1, 1, 1, 1]
-    this.resetSessionHistory()
   }
 
   /** Predicts the player's next sign probabilities [rock, paper, scissors]. Starts strictly uniform. */

@@ -1,4 +1,3 @@
-// Re-exported from Shared Core (single source of truth for Analytics & Server).
-import { eventGroups as sharedEventGroups } from '../../../shared/analyticsSpec.mjs'
-export const eventGroups = sharedEventGroups
+// Typed after Shared Core (single source of truth for Analytics & Server).
+import type { eventGroups } from '../../../shared/analyticsSpec.mjs'
 export type EventName = (typeof eventGroups)[keyof typeof eventGroups][number]

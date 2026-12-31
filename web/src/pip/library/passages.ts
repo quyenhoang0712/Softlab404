@@ -10,7 +10,7 @@ const ABBREVIATION_END = /(?:^|[\s(])(?:vd|e\.g|i\.e|v\.v|tp|dr|mr|ms|mrs|no|fig
  * Splits clean plain prose into whole sentences without cutting decimals (0.50),
  * Python dotted expressions (np.array, user.get), or common abbreviations.
  */
-export function splitSentences(text: string): string[] {
+function splitSentences(text: string): string[] {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (!clean) return []
 
@@ -55,7 +55,7 @@ function collectInlineSignals(nodes: readonly Inline[], boldOut: string[], codeO
  * Extracts code identifiers from a code block while stripping string literals and `#` comments,
  * so example strings like `"phở"` or `"Lan"` never pollute search.
  */
-export function extractCodeIdentifiers(code: string, lang: string): string[] {
+function extractCodeIdentifiers(code: string, lang: string): string[] {
   // 'text' blocks hold printed program output or directory trees, not source code identifiers.
   if (lang.toLowerCase() === 'text') return []
   // Strip triple-quoted strings, single/double-quoted strings, and line comments.

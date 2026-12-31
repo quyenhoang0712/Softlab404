@@ -76,7 +76,7 @@ export const SMALL_TALK_ANIMATION: Readonly<Record<string, PipAnimationId>> = {
   'say:laugh': 'bounce',
 }
 
-export const SMALL_TALK_TO_ACTIVITY: Readonly<Record<string, FeelingEvent>> = {
+const SMALL_TALK_TO_ACTIVITY: Readonly<Record<string, FeelingEvent>> = {
   'say:greeting': 'say_greeting',
   'say:how_are_you': 'say_how_are_you',
   'say:thanks': 'say_thanks',

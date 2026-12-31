@@ -3,8 +3,8 @@ import type { DualPinchMetrics, PinchEndReason } from './pinch'
 
 export type ElectricLinkPhase = 'IDLE' | 'LINKED' | 'FADING'
 
-export const ELECTRIC_BURST_MS = 280
-export const ELECTRIC_FADE_MS = 320
+const ELECTRIC_BURST_MS = 280
+const ELECTRIC_FADE_MS = 320
 
 export interface ElectricLinkRenderState {
   readonly phase: ElectricLinkPhase

@@ -14,9 +14,9 @@ export type StaticHandSign = 'rock' | 'paper' | 'scissors' | 'thumbs_up' | 'open
 export type HandSign = StaticHandSign | 'waving'
 export type RpsSign = 'rock' | 'paper' | 'scissors'
 
-export type FingerState = 'straight' | 'curled' | 'half'
+type FingerState = 'straight' | 'curled' | 'half'
 
-export interface FingerMetrics {
+interface FingerMetrics {
   readonly state: FingerState
   readonly pipAngle: number
   readonly dipAngle: number

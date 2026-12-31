@@ -223,7 +223,7 @@ export interface PickedHandsReaction {
 }
 
 /** Picks PIP's expressive face and 2D/3D movement for an RPS or friendly-hand moment. */
-export function reactionVisuals(
+function reactionVisuals(
   outcome: RpsDialogueOutcome,
   feelings?: Feelings,
 ): { face: Pip3DEmotionId; animation: PipAnimationId; move: BuddyMoveId | null } {

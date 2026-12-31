@@ -7,7 +7,7 @@
 export type HandsGameAnswer = 'opened' | 'unavailable' | 'away'
 
 /** A game asked for at the Terminal waits this long (ms) for the visitor to come into the room. */
-export const GAME_WISH_KEPT = 5 * 60_000
+const GAME_WISH_KEPT = 5 * 60_000
 
 export type HandsMoment =
   | { readonly kind: 'match_played'; readonly winner: 'pip' | 'player' }

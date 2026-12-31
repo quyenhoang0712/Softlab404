@@ -6,7 +6,7 @@ const MAX_STORED_BYTES = 16_384
 const MAX_LESSONS_PER_BOOK = 200
 const MAX_LESSON_NUMBER = 999
 
-export interface BookReadingState {
+interface BookReadingState {
   readonly lastLesson: number | null
   readonly opened: readonly number[]
   readonly completed: readonly number[]
@@ -76,7 +76,7 @@ function sanitizeBookState(raw: unknown): BookReadingState {
 }
 
 /** Validates and normalizes untrusted JSON from localStorage without dropping older compatible fields. */
-export function parseReadingProgress(raw: unknown): ReadingProgressSnapshot {
+function parseReadingProgress(raw: unknown): ReadingProgressSnapshot {
   if (!raw || typeof raw !== 'object') return emptySnapshot()
   const obj = raw as Record<string, unknown>
   // Support both `{ version: 1, books: { ... } }` and flat `{ ai20k: ..., python: ... }` older shapes.

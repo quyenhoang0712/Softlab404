@@ -23,7 +23,7 @@ export function glow(ctx: Brush, p: Point, radius: number, color: string) {
  * Draws the SGP-004 PINCH spatial Anchor Point at the midpoint of landmarks 4 & 8:
  * small white core, thin red ring, and subtle soft glow.
  */
-export function pinchAnchor(ctx: Brush, at: Point, radius: number) {
+function pinchAnchor(ctx: Brush, at: Point, radius: number) {
   ctx.save()
   glow(ctx, at, radius * 4.2, '#FF5252')
   ctx.strokeStyle = '#FF5252'

@@ -10,7 +10,7 @@
  */
 
 export type RuntimeMode = 'lite' | 'full_local' | 'production'
-export type ServiceStatus = 'online' | 'checking' | 'degraded' | 'offline' | 'timeout' | 'disabled'
+type ServiceStatus = 'online' | 'checking' | 'degraded' | 'offline' | 'timeout' | 'disabled'
 
 export interface ServiceHealthReport {
   mode: RuntimeMode

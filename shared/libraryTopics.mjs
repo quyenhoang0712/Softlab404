@@ -1,13 +1,4 @@
 // Shared Core: Vision Library Topics (Node.js & Frontend compatible)
-export const CATEGORIES = [
-  { id: 'foundations', label: { en: 'Foundations', vi: 'Nền tảng' } },
-  { id: 'image_processing', label: { en: 'Image Processing', vi: 'Xử lý ảnh' } },
-  { id: 'object_detection', label: { en: 'Object Detection', vi: 'Nhận diện vật thể' } },
-  { id: 'tracking', label: { en: 'Tracking', vi: 'Theo dõi chuyển động' } },
-  { id: 'camera_geometry', label: { en: 'Camera Geometry', vi: 'Hình học Camera' } },
-  { id: 'deep_learning', label: { en: 'Deep Learning', vi: 'Học sâu' } },
-]
-
 export const TOPICS = [
   {
     id: 'pixels',

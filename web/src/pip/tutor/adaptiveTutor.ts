@@ -8,7 +8,7 @@ import {
   matVecMul,
 } from '../ml/linearAlgebra'
 
-export const TEACHING_ACTIONS = [
+const TEACHING_ACTIONS = [
   'do_not_disturb',
   'short_hint',
   'syntax_explain',

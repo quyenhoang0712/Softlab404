@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Brain, Play, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Play, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { PIP_EXPRESSION_IDS } from '../animation/expressions'
 import { BOND_STAGES, MOMENT_LABELS, effectiveStage, stageInfoFor } from '../bond'
@@ -38,7 +38,6 @@ export function PipDashboard({ open, onClose }: PipDashboardProps) {
     setExpression,
     runAutonomousCycle,
     runPredict,
-    runLearn,
     giveFeedback,
     setSpatialDebugOverlay,
     resetModel,
@@ -512,10 +511,6 @@ export function PipDashboard({ open, onClose }: PipDashboardProps) {
             <button type="button" className="pip-dash-btn" onClick={() => runPredict()}>
               <Sparkles size={13} aria-hidden="true" />
               <span>{lang === 'vi' ? 'Dự đoán (Predict)' : 'Run Predict'}</span>
-            </button>
-            <button type="button" className="pip-dash-btn" onClick={() => runLearn()}>
-              <Brain size={13} aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Củng cố (Learn)' : 'Consolidate'}</span>
             </button>
             <button type="button" className="pip-dash-btn" onClick={() => giveFeedback(true)}>
               <ThumbsUp size={13} aria-hidden="true" />

@@ -27,7 +27,7 @@ interface EmissiveRecord {
  * A mesh whose material has `userData.recon === 'skip'` is left out entirely: it keeps its own
  * material and emissive intensity, gets no edges, and as an opaque surface it hides the edges behind it.
  */
-export type ReconUserData = {
+type ReconUserData = {
   recon?: 'skip'
   reconEdges?: 'bbox'
   reconOrder?: number

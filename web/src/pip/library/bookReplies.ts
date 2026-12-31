@@ -19,14 +19,14 @@ function pickBookOpening(lang: Lang, feelings?: Feelings): string {
   return pickReply('book:found')![lang]
 }
 
-export function formatBookSource(hit: LibrarySearchHit, lang: Lang): string {
+function formatBookSource(hit: LibrarySearchHit, lang: Lang): string {
   const book = getBookMeta(hit.passage.bookId)
   const unit = book.unit[lang]
   const title = hit.passage.lessonTitle
   return title ? `${book.name} · ${unit} ${hit.passage.day} · ${title}` : `${book.name} · ${unit} ${hit.passage.day}`
 }
 
-export function formatReadCommand(hit: LibrarySearchHit): string {
+function formatReadCommand(hit: LibrarySearchHit): string {
   return `pip read ${hit.passage.bookId} ${hit.passage.day}`
 }
 

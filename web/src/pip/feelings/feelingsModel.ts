@@ -92,13 +92,13 @@ export interface FeelingsSnapshot {
   h: number[]
 }
 
-export interface QuantizedMatrixJson {
+interface QuantizedMatrixJson {
   shape: readonly [number, number] | readonly number[]
   q: string
   scales: string
 }
 
-export interface FloatVectorJson {
+interface FloatVectorJson {
   shape: readonly [number] | readonly number[]
   f32: string
 }

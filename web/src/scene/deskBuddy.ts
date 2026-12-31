@@ -76,7 +76,7 @@ import {
  */
 const DRAWN_HEIGHT = 74
 
-export type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout' | 'grumble' | 'startle'
+type DeskBuddyReaction = 'hover' | 'click' | 'tickle' | 'annoyed' | 'pout' | 'grumble' | 'startle'
 
 export interface DeskBuddy {
   object: T.Group
@@ -215,7 +215,7 @@ export interface BuddyNap {
   onWake?: (nowSec: number) => void
 }
 
-export interface BuddyZap {
+interface BuddyZap {
   /** Where PIP jumps from, on the surface by its stop. */
   spot: V3
   /** Where its feet are as its hands catch the shelf's edge. */
@@ -228,7 +228,7 @@ export interface BuddyZap {
   onZap?: (nowSec: number) => void
 }
 
-export interface BuddyMischief {
+interface BuddyMischief {
   /** The thing, in PIP's parent's frame, and how far it reaches round its middle (metres). */
   target: V3
   radius: number
@@ -4385,7 +4385,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
  * than `maxGap` between two readings is taken out, so after a pause PIP carries on from the very
  * step it froze on, instead of catching up (finishing a walk, a play or a stroll) in one jump.
  */
-export function createBuddyClock(maxGap = 0.25) {
+function createBuddyClock(maxGap = 0.25) {
   let offset = 0
   let last = -1
   return {

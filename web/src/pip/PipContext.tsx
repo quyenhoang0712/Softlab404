@@ -44,7 +44,6 @@ import type {
 } from './types'
 
 export { PIP_LIGHTING_EVENT } from './provider/usePipPresence'
-export type { TerminalRecovery } from './provider/usePipTerminalBridge'
 
 export interface PipContextValue {
   /** Put to sleep by the visitor, until woken. */
@@ -118,7 +117,6 @@ export interface PipContextValue {
   setDashboardOpen: (open: boolean) => void
   setTheme: (theme: PipThemeMode) => void
   runPredict: () => PipPredictionResult
-  runLearn: () => { parameterNorm: number; sampleCount: number }
   giveFeedback: (positive: boolean) => PipRewardEntry
   handlePetClick: () => void
   acceptSuggestion: (confirmedCommand?: string) => void
@@ -179,7 +177,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     noteTyping, noteCommand, playAnimation, setExpression, quip, speakVoice, navigateToAnchor, moveToAndSpeak, persistModel,
   })
   const {
-    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, runLearn, giveFeedback, handlePetClick,
+    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, giveFeedback, handlePetClick,
     handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
   } = usePipCare(engines, refs, {
     interfaceLang, dialogue, paused, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
@@ -295,7 +293,6 @@ export function PipProvider({ children }: { children: ReactNode }) {
       setDashboardOpen,
       setTheme,
       runPredict,
-      runLearn,
       giveFeedback,
       handlePetClick,
       acceptSuggestion,
@@ -362,7 +359,6 @@ export function PipProvider({ children }: { children: ReactNode }) {
       setPaused,
       setDashboardOpen,
       runPredict,
-      runLearn,
       giveFeedback,
       handlePetClick,
       acceptSuggestion,

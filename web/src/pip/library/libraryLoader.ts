@@ -1,22 +1,12 @@
 import type { BookLibraryRuntime } from './libraryRuntime'
 import type { LibrarySearchResult } from './types'
 
-export type BookLibraryLoadState = 'idle' | 'loading' | 'ready' | 'failed'
-
 let runtime: BookLibraryRuntime | null = null
 let loading: Promise<void> | null = null
-let lastLoadFailed = false
 
 /** True once the shared books + search chunk is loaded in memory. */
 export function isBookLibraryReady(): boolean {
   return runtime !== null
-}
-
-/** Where the lazy books load stands ('failed' persists until a later call retries). */
-export function getBookLibraryLoadState(): BookLibraryLoadState {
-  if (runtime) return 'ready'
-  if (loading) return 'loading'
-  return lastLoadFailed ? 'failed' : 'idle'
 }
 
 /**
@@ -29,11 +19,9 @@ export function loadBookLibrary(): Promise<void> {
     loading = import('./libraryRuntime')
       .then(mod => {
         runtime = mod.getLibraryRuntime()
-        lastLoadFailed = false
       })
       .catch(err => {
         loading = null
-        lastLoadFailed = true
         throw err
       })
   }
@@ -53,5 +41,4 @@ export function searchLoadedBooks(query: string): LibrarySearchResult | null {
 export function setLoadedBookLibrary(next: BookLibraryRuntime | null): void {
   runtime = next
   loading = null
-  lastLoadFailed = false
 }

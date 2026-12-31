@@ -56,7 +56,7 @@ function decodeText(frame: Uint8Array): string | null {
 }
 
 /** Reads an ID3v2.2, 2.3 or 2.4 tag from the bytes a file starts with. */
-export function parseId3v2(file: Uint8Array): AudioTags {
+function parseId3v2(file: Uint8Array): AudioTags {
   if (file.length < 10 || ascii(file, 0, 3) !== 'ID3') return NO_TAGS
   const version = file[3]
   if (version < 2 || version > 4) return NO_TAGS

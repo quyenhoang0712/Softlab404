@@ -6,7 +6,7 @@ export type PipRewardSource = PipRewardEntry['source']
  * Principled, bounded reward table for PIP's online Disjoint LinUCB bandit.
  * All rewards lie strictly in [-1, +1] to keep ridge updates well-conditioned.
  */
-export const PIP_REWARD_WEIGHTS: Record<PipRewardSource, number> = {
+const PIP_REWARD_WEIGHTS: Record<PipRewardSource, number> = {
   explicit_positive: 1.0,
   explicit_negative: -1.0,
   suggestion_accepted: 0.85,

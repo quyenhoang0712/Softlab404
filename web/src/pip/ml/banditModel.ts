@@ -30,8 +30,8 @@ import {
 import { computeBoundedReward } from './reward'
 import type { PipStorageBackend } from './storage'
 
-export const PIP_MODEL_VERSION = 'linucb-v1.0'
-export const PIP_ARCHITECTURE = 'Disjoint LinUCB Contextual Bandit (d=8, K=6) + Online Markov Command Predictor'
+const PIP_MODEL_VERSION = 'linucb-v1.0'
+const PIP_ARCHITECTURE = 'Disjoint LinUCB Contextual Bandit (d=8, K=6) + Online Markov Command Predictor'
 const FEATURE_DIM = PIP_FEATURE_NAMES.length
 const DEFAULT_ALPHA = 0.65
 const DEFAULT_LAMBDA = 1.0
@@ -387,31 +387,6 @@ export class PipBanditModel {
     }
 
     return entry
-  }
-
-  /**
-   * Explicit consolidation (`pip learn`): refreshes context, verifies matrix norms,
-   * and logs a real consolidation event without fabricating synthetic samples.
-   */
-  consolidate(nowMs = Date.now()): { parameterNorm: number; sampleCount: number } {
-    const context = this.computeContextVector(nowMs)
-    const scores = this.scoreArms(context)
-    const norm = this.computeParameterL2Norm()
-    this.pushLearningEvent({
-      timestamp: nowMs,
-      type: 'consolidation',
-      detail: `Consolidated ${this.sampleCount} samples · ||theta||2 = ${norm.toFixed(3)}`,
-      sampleCount: this.sampleCount,
-    })
-    if (this.lastPrediction) {
-      this.lastPrediction = {
-        ...this.lastPrediction,
-        armScores: scores,
-        contextVector: context,
-        timestamp: nowMs,
-      }
-    }
-    return { parameterNorm: norm, sampleCount: this.sampleCount }
   }
 
   reset(nowMs = Date.now()): void {

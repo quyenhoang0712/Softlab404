@@ -1,6 +1,6 @@
 import { rectOverlapsZone, type RectBox } from './spatial/terminalEnvironment'
 
-export type SpeechBubbleSide = 'above' | 'right' | 'left' | 'below'
+type SpeechBubbleSide = 'above' | 'right' | 'left' | 'below'
 
 export interface SpeechBubblePlacementInput {
   /** PIP's centre, in stage (Terminal) coordinates. */

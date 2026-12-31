@@ -1,7 +1,7 @@
 import { ROOM_REGISTRY as SHARED_ROOM_REGISTRY } from '../../../shared/rooms.mjs'
 
 export type RoomId = 'node_01' | 'node_02'
-export type RoomStatus = 'active' | 'offline'
+type RoomStatus = 'active' | 'offline'
 
 export interface RoomNode {
   id: RoomId

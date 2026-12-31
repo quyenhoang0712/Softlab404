@@ -51,10 +51,6 @@ export class PipAnimationStateMachine {
     return this.current
   }
 
-  getExpression(): PipExpressionId {
-    return this.expression
-  }
-
   setExpression(expression: PipExpressionId): void {
     this.expression = expression
   }

@@ -4,9 +4,6 @@ import { CoreLifecycleManager } from './lifecycle.ts'
 import type { CoreEvent, ReadOnlyCoreEvents } from './types.ts'
 
 export * from './types.ts'
-export { CoreEventBus } from './eventBus.ts'
-export { CoreEventLogger } from './eventLogger.ts'
-export { CoreLifecycleManager } from './lifecycle.ts'
 
 /**
  * The app-wide event bus and its room-scoped cleanup. Terminal, rooms, vision and PIP talk through

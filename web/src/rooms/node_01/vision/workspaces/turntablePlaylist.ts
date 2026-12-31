@@ -1,7 +1,7 @@
 import type { AudioTags } from './id3.ts'
 
 /** What the artist of a track is when nothing says who it is. Shown as "Chưa rõ nghệ sĩ". */
-export const UNKNOWN_ARTIST = ''
+const UNKNOWN_ARTIST = ''
 
 export type PlaybackOrder = 'grouped' | 'interleaved'
 

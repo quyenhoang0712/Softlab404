@@ -660,7 +660,7 @@ export const BUDDY_GESTURE_KINDS = ['sulky', 'shy', 'sad', 'excited', 'sleepy'] 
 export type BuddyGestureKind = (typeof BUDDY_GESTURE_KINDS)[number]
 
 export const GESTURE_COOLDOWN_SEC = 25
-export const GESTURE_MIN_PROB = 0.3
+const GESTURE_MIN_PROB = 0.3
 
 export const GESTURE_DURATIONS: Record<BuddyGestureKind, number> = {
   sulky: 3.6,

@@ -5,7 +5,7 @@ import type { PipContextValue } from '../../PipContext'
 export type LineOut = Omit<TerminalLine, 'id'>
 
 /** What a 'pip …' subcommand gets once its path is resolved: `args[0]` is the action, `arg1` the next word, lowercased. */
-export interface PipCommandContext {
+interface PipCommandContext {
   readonly args: readonly string[]
   readonly arg1: string | undefined
   readonly lang: Lang

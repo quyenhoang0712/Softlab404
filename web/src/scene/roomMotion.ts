@@ -40,7 +40,7 @@ export const DOOR_AJAR = (4 * Math.PI) / 180
 export const DOOR_OPEN = (35 * Math.PI) / 180
 export const DOOR_OPEN_MS = 300
 /** 33⅓ rpm, in radians a second. */
-export const RECORD_SPEED = 3.49
+const RECORD_SPEED = 3.49
 /** Seconds for the arm to rise off its rest, swing over and set the needle down. */
 export const NEEDLE_S = 1.5
 /** How fast the needle may cross the record to catch up with the music (another song, a seek), per second. */

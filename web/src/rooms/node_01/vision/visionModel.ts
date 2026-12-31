@@ -7,7 +7,7 @@ export interface Settings {
   skeleton: boolean
 }
 export const DEFAULT_SETTINGS: Settings = { tracking: true, skeleton: true }
-export type ModelStatus = 'idle' | 'loading' | 'ready' | 'error'
+type ModelStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type WebGLStatus = 'webgl2' | 'webgl' | 'unavailable'
 
 export interface LightingState {
@@ -53,7 +53,7 @@ export const INITIAL_SCENE_METRICS: SceneMetrics = {
   textures: 0,
 }
 
-export interface TrackedHandSummary {
+interface TrackedHandSummary {
   label: Hand['label']
   fingers: number | null
   confidence: number

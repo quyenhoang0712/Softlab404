@@ -30,7 +30,7 @@ export function computeInferenceProfile(opts: {
 }
 
 /** How long the hand model may take to load before tracking reports an error. */
-export const MODEL_LOAD_TIMEOUT_MS = 22_000
+const MODEL_LOAD_TIMEOUT_MS = 22_000
 
 export function startTracking(
   video: HTMLVideoElement,

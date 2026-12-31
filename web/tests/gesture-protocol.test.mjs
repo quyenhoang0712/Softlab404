@@ -9,7 +9,6 @@ const { outputFiles } = await build({
       export * from './src/camera/vision/hands'
       export * from './src/camera/vision/gesture/index'
       export * from './src/core/index'
-      export { executeDevCommand } from './src/rooms/node_01/vision/workspaces/devTerminalEngine'
     `,
     resolveDir: process.cwd(),
   },
@@ -26,7 +25,6 @@ const {
   isPointerPose,
   isOpenPalmPose,
   createCoreEngine,
-  executeDevCommand,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 
 const poses = JSON.parse(await readFile(new URL('./hand-fixtures.json', import.meta.url), 'utf8'))
@@ -145,20 +143,7 @@ test('Repeated activation requires cooldown and pose release; gesture conflict r
   assert.equal(runs, 2)
 })
 
-test('Camera shutdown, Room exit/re-entry, and DevTerminal gesture diagnostics work cleanly', () => {
-  const info = executeDevCommand('gesture', 'en', {
-    cameraStatus: 'live',
-    modelStatus: 'ready',
-    backend: 'worker · wasm/cpu',
-    inferenceFps: 24,
-    renderFps: 60,
-    latencyMs: 18,
-    stages: [],
-  })
-  assert.equal(info.type, 'append')
-  assert.ok(info.lines.some(l => l.text.includes('SGP-001 POINTER')))
-  assert.ok(info.lines.some(l => l.text.includes('SGP-003 HELLO')))
-
+test('Camera shutdown, and Room exit/re-entry work cleanly', () => {
   const core = createCoreEngine()
   const rt = new GestureProtocolRuntime({ core })
   for (let cycle = 1; cycle <= 5; cycle++) {

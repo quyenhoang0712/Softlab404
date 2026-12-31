@@ -33,7 +33,7 @@ import { DRAWER_TRAVEL, type ChairPose, type RoomRig } from './roomMotion'
 
 export { makeMonitor } from './workstation'
 export { monitorWorldPosition, monitorWorldYaw, monitorScale, lampLightWorldPosition, barWorldPosition } from './workstationLayout'
-export { roomBounds, roomFloorCenter } from './architecture'
+export { roomFloorCenter } from './architecture'
 
 /** The record on the turntable, metres: 1.6 mm, as they are. */
 const RECORD_THICK = 0.0016

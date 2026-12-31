@@ -5,21 +5,21 @@ import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
  * Zero DOM, zero Three.js, zero typed text stored — only bounded counts, dates, and event kinds.
  */
 
-export const BOND_SCHEMA_VERSION = 1
+const BOND_SCHEMA_VERSION = 1
 /** A new visit starts after 30 minutes away; page reloads stay in the same visit. */
 export const NEW_VISIT_GAP_MS = 30 * 60_000
 /** Maximum memorable moments kept per device. */
 export const MAX_BOND_MOMENTS = 12
 /** Recent return greeting IDs kept so PIP does not repeat opening lines. */
-export const MAX_RECENT_GREETINGS = 16
+const MAX_RECENT_GREETINGS = 16
 /** Active time in one visit before recording a long-play-session moment. */
 export const LONG_SESSION_MS = 15 * 60_000
 /** Calendar days away before recording a return-after-a-long-time moment. */
-export const LONG_RETURN_DAYS = 7
+const LONG_RETURN_DAYS = 7
 /** Cap on raw positive friendship credits earned inside one local calendar day. */
 export const DAILY_RAW_CAP = 0.080
 /** Per-kind geometric decay inside one day so repeating one action never matches varied kindness. */
-export const SAME_KIND_DAILY_DECAY = 0.35
+const SAME_KIND_DAILY_DECAY = 0.35
 
 export type BondStageIndex = 1 | 2 | 3 | 4 | 5
 
@@ -86,7 +86,7 @@ export interface BondMoment {
   date: string
 }
 
-export interface LastVisitEnd {
+interface LastVisitEnd {
   feeling: Pip3DEmotionId
   unforgivenHurt: boolean
 }
@@ -166,7 +166,7 @@ const VALID_FEELINGS: ReadonlySet<string> = new Set<Pip3DEmotionId>([
   'sleepy',
 ])
 
-export interface DailyBondBudget {
+interface DailyBondBudget {
   dayKey: string
   credits: number
   byKind: Partial<Record<BondEventKind, number>>
@@ -287,7 +287,7 @@ export function calendarDaysBetween(fromDay: string, toDay: string): number {
   return Math.round((utc2 - utc1) / 86_400_000)
 }
 
-export function stageForValue(friendship: number): BondStageIndex {
+function stageForValue(friendship: number): BondStageIndex {
   const f = clamp01(friendship)
   let stage: BondStageIndex = 1
   for (const s of BOND_STAGES) {
@@ -341,7 +341,7 @@ export function createInitialBondState(): PipBondState {
   }
 }
 
-export function cloneBondState(state: PipBondState): PipBondState {
+function cloneBondState(state: PipBondState): PipBondState {
   return {
     ...state,
     lastVisitEnd: state.lastVisitEnd ? { ...state.lastVisitEnd } : null,

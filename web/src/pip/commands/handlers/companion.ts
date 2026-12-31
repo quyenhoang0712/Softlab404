@@ -65,7 +65,7 @@ for (const entry of PIP_MOVE_CATALOG) {
   }
 }
 
-export function resolvePlayAnimation(raw: string): PipAnimationId | null {
+function resolvePlayAnimation(raw: string): PipAnimationId | null {
   const trimmed = raw.trim().toLowerCase()
   if (isPipAnimationId(trimmed)) return trimmed
   const normalized = normalizePlayQuery(raw)

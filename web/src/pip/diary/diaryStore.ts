@@ -84,5 +84,3 @@ export function createPipDiary(bond: PipBondStore, storage: DiaryStorage | null 
     close: unwatch,
   }
 }
-
-export type PipDiary = ReturnType<typeof createPipDiary>

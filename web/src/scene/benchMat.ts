@@ -190,7 +190,7 @@ function toCanvas(x: number, z: number): [number, number] {
 }
 
 /** The rounded slab, lying on y = 0 with its top at the mat's thickness, centred on the origin. */
-export function benchMatGeometry() {
+function benchMatGeometry() {
   const { length: L, depth: D, thickness, radius: r } = labBenchMat
   const shape = new T.Shape()
   shape.moveTo(-L / 2 + r, -D / 2)

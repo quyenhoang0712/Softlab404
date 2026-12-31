@@ -231,7 +231,7 @@ function stickyNote(ctx: Ctx, rand: Rand, x: number, y: number, size: number, co
   ctx.restore()
 }
 
-export function paintGlassBoard(ctx: Ctx) {
+function paintGlassBoard(ctx: Ctx) {
   const rand = seeded(5121)
   const base = ctx.createLinearGradient(0, 0, W, H)
   base.addColorStop(0, '#fbfcfb')

@@ -138,7 +138,7 @@ function notReadyPrediction(): IntentPrediction {
 /**
  * Deterministic preprocessing matching Python `preprocess_text()` 1:1.
  */
-export function preprocessTutorText(text: string): string {
+function preprocessTutorText(text: string): string {
   return text.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ')
 }
 

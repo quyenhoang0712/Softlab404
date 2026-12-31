@@ -2,7 +2,7 @@ import type { WorkspaceId } from '../rooms/node_01/vision/interactions'
 import type { RoomId } from '../rooms/registry'
 import { TOOL_REGISTRY as SHARED_TOOL_REGISTRY } from '../../../shared/tools.mjs'
 
-export interface FeatureFlags {
+interface FeatureFlags {
   soundEnabledByDefault: boolean
   spatialReconstruction: boolean
   handTracking: boolean

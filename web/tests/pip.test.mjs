@@ -155,10 +155,6 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
   const baseNow = 1_760_000_000_000
   const model = new PipBanditModel(baseNow)
 
-  // Before any feedback, sampleCount = 0 and consolidation does NOT fabricate samples
-  const cons0 = model.consolidate(baseNow + 1000)
-  assert.equal(cons0.sampleCount, 0)
-
   // Observe real command transitions for Markov predictor
   model.recordCommand('rooms', baseNow + 2000)
   model.recordCommand('joinroom 01', baseNow + 3000)
@@ -278,7 +274,6 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     setDashboardOpen: v => { dashboardOpen = v },
     setTheme: () => {},
     runPredict: () => model.predict(Date.now()),
-    runLearn: () => model.consolidate(Date.now()),
     giveFeedback: pos => model.recordFeedback(pos ? 1 : -1, pos ? 'explicit_positive' : 'explicit_negative'),
     handlePetClick: () => {},
     acceptSuggestion: () => {},
@@ -300,10 +295,11 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     assert.equal(rows('dev sttaus').length, 1)
     assert.equal(autocompletePipCommand('pip interact play cel'), 'pip interact play celebration')
     assert.equal(autocompletePipCommand('pip ml fe'), 'pip ml feedback')
+    assert.equal(autocompletePipCommand('pip le'), 'pip lesson', "'pip learn' is gone")
+    assert.ok(!rows('ml').join(' ').includes('pip ml learn'))
     assert.ok(mockPip.tutor.ask('pip settings?', lang).lines.some(l => l.text.includes('settings auto')))
   }
   assert.ok(executePipCommand(['status'], 'en', mockPip).some(l => l.text.includes('visible')))
-  assert.ok(executePipCommand(['learn'], 'en', mockPip).some(l => l.text.includes('LinUCB')))
   assert.ok(executePipCommand(['predict'], 'en', mockPip).some(l => l.text.includes('chosen arm')))
   assert.ok(executePipCommand(['feedback', 'good'], 'en', mockPip).some(l => l.text.includes('+1.0')))
   assert.ok(executePipCommand(['feedback', 'bad'], 'vi', mockPip).some(l => l.text.includes('-1.0')))

@@ -15,14 +15,13 @@ function readStoredLang(): Lang {
 }
 
 /** A boot line carries its own tone; `kind: 'api'` marks the line replaced by the live API check. */
-export interface BootLine {
+interface BootLine {
   text: string
   tone: 'default' | 'muted' | 'sage' | 'sand' | 'amber'
   kind?: 'api'
 }
 
 export interface Dictionary {
-  brandSlogan: string
   terminal: {
     skip: string
     /** Typed out before the Terminal (see TerminalIntro); the last line is the hint to go on. */
@@ -32,7 +31,6 @@ export interface Dictionary {
     introErrorCount: (count: number) => string
     introErrors: readonly string[]
     ready: string
-    connectedReady: string
     connecting: string
     reconstructing: string
     mapping: string
@@ -41,10 +39,6 @@ export interface Dictionary {
     soundOff: string
     promptPlaceholder: string
     selectRoomPlaceholder: string
-    quickHelp: string
-    quickLs: string
-    quickAbout: string
-    enterroomBtn: string
     joinPrimaryBtn: string
     backBtn: string
     retryBtn: string
@@ -98,65 +92,11 @@ export interface Dictionary {
     webglUnavailable: string
     openWorkspace: string
   }
-  monitor: {
-    focus: string
-    room: string
-    expand: string
-    tabs: {
-      camera: string
-      pipeline: string
-      tracking: string
-      system: string
-    }
-  }
   camera: {
-    standbyTitle: string
-    standbyHint: string
-    initBtn: string
-    openStudio: string
-    awaitingTitle: string
     awaitingHint: string
-    errorPrefix: string
-    retry: string
-    studio: string
-    live: string
-    mirroredInStudio: string
     playStream: string
-    front: string
-    rear: string
-    flip: string
-    expand: string
-    stop: string
-    flipCamera: string
-    stopCamera: string
-    returnToMonitor: string
-    workspaceTitle: string
-    privacyNotice: string
-    handPaused: string
     loadingModel: string
     trackingError: string
-    showHands: string
-    handDetected: string
-    cameraStandby: string
-    retryModel: string
-    totalLabel: string
-    fingerSingular: string
-    fingerPlural: string
-    gesturesTitle: string
-    gestureGuides: readonly { name: string; desc: string }[]
-    switches: {
-      tracking: string
-      skeleton: string
-      heart: string
-      cube: string
-      portal: string
-    }
-    effects: {
-      heart: string
-      heartPair: string
-      cube: string
-      portal: string
-    }
     errors: {
       inAppBlocked: string
       denied: string
@@ -168,70 +108,9 @@ export interface Dictionary {
       ended: string
     }
   }
-  pipeline: {
-    modelLabel: string
-    camLabel: string
-    trackLabel: string
-    infLabel: string
-    latLabel: string
-    stages: {
-      input: string
-      preprocess: string
-      inference: string
-      landmarks: string
-      gesture: string
-      ar: string
-      output: string
-    }
-    states: {
-      idle: string
-      paused: string
-      muted: string
-      standby: string
-      scanning: string
-      handsCount: (n: number, pts: number) => string
-      zeroHands: string
-      skeletonOnly: string
-      frontStream: string
-      rearStream: string
-      preprocessActive: string
-      studioOut: string
-      monitorOut: string
-    }
-  }
-  tracking: {
-    handsDetected: string
-    totalLandmarks: string
-    totalFingers: string
-    trackingFps: string
-    leftHand: string
-    rightHand: string
-    confidence: string
-    gestureAr: string
-    notDetected: string
-    none: string
-    perHandSuffix: string
-  }
-  system: {
-    appVersion: string
-    activeNode: string
-    runtime: string
-    webgl: string
-    cameraStatus: string
-    modelStatus: string
-    inferenceBackend: string
-    renderFps: string
-    inferenceFps: string
-    processingLatency: string
-    paused: string
-    idle: string
-    worker: string
-    mainThread: string
-  }
 }
 
 const en: Dictionary = {
-  brandSlogan: 'a little space for curious minds.',
   terminal: {
     skip: 'skip',
     introLines: [
@@ -263,7 +142,6 @@ const en: Dictionary = {
       '404: free time not found',
     ],
     ready: 'ready',
-    connectedReady: 'connected / ready',
     connecting: 'connecting',
     reconstructing: 'reconstructing',
     mapping: 'mapping materials',
@@ -272,10 +150,6 @@ const en: Dictionary = {
     soundOff: 'sound: off',
     promptPlaceholder: "type 'help' or 'join lab'...",
     selectRoomPlaceholder: "type '01', 'lab', or 'back'...",
-    quickHelp: 'help',
-    quickLs: 'ls',
-    quickAbout: 'about',
-    enterroomBtn: 'enterroom',
     joinPrimaryBtn: 'join lab',
     backBtn: 'back',
     retryBtn: 'retry',
@@ -347,69 +221,11 @@ const en: Dictionary = {
     webglUnavailable: 'WebGL context unavailable on this browser.',
     openWorkspace: 'open vision studio',
   },
-  monitor: {
-    focus: 'focus',
-    room: 'room',
-    expand: 'expand',
-    tabs: {
-      camera: 'Camera',
-      pipeline: 'Pipeline',
-      tracking: 'Tracking',
-      system: 'System',
-    },
-  },
   camera: {
-    standbyTitle: 'camera: standby',
-    standbyHint: 'on-device processing · permission requested only on click',
-    initBtn: '> initialize camera',
-    openStudio: 'open studio',
-    awaitingTitle: 'camera: awaiting permission...',
     awaitingHint: 'allow webcam access in your browser prompt',
-    errorPrefix: 'camera',
-    retry: 'retry',
-    studio: 'studio',
-    live: 'live',
-    mirroredInStudio: 'stream active in expanded studio',
     playStream: 'play stream',
-    front: 'front',
-    rear: 'rear',
-    flip: 'flip',
-    expand: 'expand',
-    stop: 'stop',
-    flipCamera: 'flip camera',
-    stopCamera: 'stop camera',
-    returnToMonitor: 'return to monitor',
-    workspaceTitle: 'Vision Studio',
-    privacyNotice: 'on-device inference only — video frames are never uploaded or stored.',
-    handPaused: 'Hand tracking paused',
     loadingModel: 'Loading MediaPipe hand model…',
     trackingError: 'Could not initialize hand tracking.',
-    showHands: 'Show your hands in frame',
-    handDetected: 'hand detected',
-    cameraStandby: 'camera standby',
-    retryModel: 'retry model',
-    totalLabel: 'Total',
-    fingerSingular: 'finger',
-    fingerPlural: 'fingers',
-    gesturesTitle: 'Gestures & AR toggles',
-    gestureGuides: [
-      { name: 'Heart', desc: 'Cross thumb and index finger, or form a two-hand heart for ~0.4s.' },
-      { name: 'Energy Cube', desc: 'Open both hands and spread apart; bring palms close to collapse and burst.' },
-      { name: 'Portal', desc: 'Point index up, curl middle/ring/pinky, and extend thumb into an L shape.' },
-    ],
-    switches: {
-      tracking: 'Hand Tracking',
-      skeleton: 'Hand Skeleton',
-      heart: 'Heart',
-      cube: 'Energy Cube',
-      portal: 'Portal',
-    },
-    effects: {
-      heart: 'Heart',
-      heartPair: 'Two-hand heart',
-      cube: 'Energy Cube',
-      portal: 'Energy Portal',
-    },
     errors: {
       inAppBlocked: 'In-app browser blocked camera access. Open this page in Safari or Chrome over HTTPS.',
       denied: 'Camera permission was denied. Enable camera access in your browser settings and retry.',
@@ -421,70 +237,9 @@ const en: Dictionary = {
       ended: 'Webcam stream ended. Reconnect camera and retry.',
     },
   },
-  pipeline: {
-    modelLabel: 'model: MediaPipe HandLandmarker',
-    camLabel: 'cam',
-    trackLabel: 'track',
-    infLabel: 'inf',
-    latLabel: 'lat',
-    stages: {
-      input: 'Camera Input',
-      preprocess: 'Frame Preprocessing',
-      inference: 'Model Inference',
-      landmarks: 'Hand Landmarks',
-      gesture: 'Gesture Recognition',
-      ar: 'AR Rendering',
-      output: 'Output',
-    },
-    states: {
-      idle: 'idle',
-      paused: 'paused',
-      muted: 'muted',
-      standby: 'standby',
-      scanning: 'scanning',
-      handsCount: (n, pts) => `${n} hand(s) · ${pts} pts`,
-      zeroHands: '0 hands',
-      skeletonOnly: 'skeleton',
-      frontStream: 'front stream',
-      rearStream: 'rear stream',
-      preprocessActive: '640px scale · ImageBitmap',
-      studioOut: 'studio',
-      monitorOut: '3d monitor',
-    },
-  },
-  tracking: {
-    handsDetected: 'hands detected',
-    totalLandmarks: 'total landmarks',
-    totalFingers: 'total fingers',
-    trackingFps: 'tracking fps',
-    leftHand: 'left hand',
-    rightHand: 'right hand',
-    confidence: 'confidence',
-    gestureAr: 'gesture / AR',
-    notDetected: 'not detected',
-    none: 'none',
-    perHandSuffix: '21/hand',
-  },
-  system: {
-    appVersion: 'app version',
-    activeNode: 'active node',
-    runtime: 'runtime',
-    webgl: 'webgl',
-    cameraStatus: 'camera status',
-    modelStatus: 'model status',
-    inferenceBackend: 'inference backend',
-    renderFps: 'render fps',
-    inferenceFps: 'inference fps',
-    processingLatency: 'processing latency',
-    paused: 'paused',
-    idle: 'idle',
-    worker: 'web worker',
-    mainThread: 'main thread',
-  },
 }
 
 const vi: Dictionary = {
-  brandSlogan: 'một góc nhỏ cho những tâm hồn tò mò.',
   terminal: {
     skip: 'bỏ qua',
     introLines: [
@@ -516,7 +271,6 @@ const vi: Dictionary = {
       '404: không tìm thấy thời gian rảnh',
     ],
     ready: 'sẵn sàng',
-    connectedReady: 'đã kết nối / sẵn sàng',
     connecting: 'đang kết nối',
     reconstructing: 'tái dựng hình học',
     mapping: 'ánh xạ vật liệu',
@@ -525,10 +279,6 @@ const vi: Dictionary = {
     soundOff: 'âm: tắt',
     promptPlaceholder: "nhập 'help' hoặc 'join lab'...",
     selectRoomPlaceholder: "nhập '01', 'lab', hoặc 'back'...",
-    quickHelp: 'help',
-    quickLs: 'ls',
-    quickAbout: 'about',
-    enterroomBtn: 'enterroom',
     joinPrimaryBtn: 'join lab',
     backBtn: 'quay lại',
     retryBtn: 'thử lại',
@@ -600,69 +350,11 @@ const vi: Dictionary = {
     webglUnavailable: 'Trình duyệt này chưa hỗ trợ ngữ cảnh WebGL.',
     openWorkspace: 'mở vision studio',
   },
-  monitor: {
-    focus: 'phóng',
-    room: 'phòng',
-    expand: 'mở rộng',
-    tabs: {
-      camera: 'Camera',
-      pipeline: 'Pipeline',
-      tracking: 'Tracking',
-      system: 'System',
-    },
-  },
   camera: {
-    standbyTitle: 'camera: chờ kích hoạt',
-    standbyHint: 'xử lý trực tiếp trên thiết bị · chỉ xin quyền khi bạn bấm',
-    initBtn: '> initialize camera',
-    openStudio: 'mở studio',
-    awaitingTitle: 'camera: đang chờ cấp quyền...',
     awaitingHint: 'vui lòng cho phép dùng camera trong hộp thoại trình duyệt',
-    errorPrefix: 'camera',
-    retry: 'thử lại',
-    studio: 'studio',
-    live: 'trực tiếp',
-    mirroredInStudio: 'luồng camera đang mở ở chế độ studio mở rộng',
     playStream: 'phát luồng video',
-    front: 'trước',
-    rear: 'sau',
-    flip: 'đổi cam',
-    expand: 'mở rộng',
-    stop: 'tắt',
-    flipCamera: 'đổi camera',
-    stopCamera: 'tắt camera',
-    returnToMonitor: 'thu nhỏ về màn hình',
-    workspaceTitle: 'Vision Studio',
-    privacyNotice: 'xử lý cục bộ trên thiết bị — video không bao giờ được tải lên hay lưu trữ.',
-    handPaused: 'Nhận diện bàn tay đang tắt',
     loadingModel: 'Đang tải model MediaPipe…',
     trackingError: 'Không thể khởi tạo nhận diện tay.',
-    showHands: 'Đưa tay vào trước camera',
-    handDetected: 'đã nhận diện tay',
-    cameraStandby: 'camera đang chờ',
-    retryModel: 'tải lại model',
-    totalLabel: 'Tổng',
-    fingerSingular: 'ngón',
-    fingerPlural: 'ngón',
-    gesturesTitle: 'Cử chỉ & hiệu ứng AR',
-    gestureGuides: [
-      { name: 'Trái tim', desc: 'Bắt chéo ngón cái và ngón trỏ, hoặc ghép hai tay tạo trái tim ~0,4 giây.' },
-      { name: 'Khối năng lượng', desc: 'Mở hai bàn tay rồi tách ra; đưa hai lòng bàn tay lại gần để nén và nổ.' },
-      { name: 'Cổng năng lượng', desc: 'Dựng ngón trỏ, gập ba ngón còn lại và mở ngón cái thành hình chữ L.' },
-    ],
-    switches: {
-      tracking: 'Nhận diện tay',
-      skeleton: 'Khung xương tay',
-      heart: 'Trái tim',
-      cube: 'Khối năng lượng',
-      portal: 'Cổng năng lượng',
-    },
-    effects: {
-      heart: 'Trái tim',
-      heartPair: 'Trái tim hai tay',
-      cube: 'Khối năng lượng',
-      portal: 'Cổng năng lượng',
-    },
     errors: {
       inAppBlocked: 'Trình duyệt trong ứng dụng đã chặn camera. Hãy mở trang bằng Safari hoặc Chrome qua HTTPS.',
       denied: 'Quyền camera đã bị từ chối. Hãy bật quyền camera trong cài đặt trình duyệt rồi thử lại.',
@@ -673,66 +365,6 @@ const vi: Dictionary = {
       apiUnavailable: 'Webcam yêu cầu kết nối HTTPS (hoặc localhost) và trình duyệt tương thích.',
       ended: 'Luồng webcam đã ngắt. Hãy kết nối lại camera và thử lại.',
     },
-  },
-  pipeline: {
-    modelLabel: 'model: MediaPipe HandLandmarker',
-    camLabel: 'cam',
-    trackLabel: 'track',
-    infLabel: 'inf',
-    latLabel: 'độ trễ',
-    stages: {
-      input: 'Camera Input',
-      preprocess: 'Frame Preprocessing',
-      inference: 'Model Inference',
-      landmarks: 'Hand Landmarks',
-      gesture: 'Gesture Recognition',
-      ar: 'AR Rendering',
-      output: 'Output',
-    },
-    states: {
-      idle: 'chờ',
-      paused: 'tạm dừng',
-      muted: 'tắt',
-      standby: 'chờ',
-      scanning: 'đang quét',
-      handsCount: (n, pts) => `${n} bàn tay · ${pts} điểm`,
-      zeroHands: '0 bàn tay',
-      skeletonOnly: 'khung xương',
-      frontStream: 'luồng cam trước',
-      rearStream: 'luồng cam sau',
-      preprocessActive: 'thu nhỏ 640px · ImageBitmap',
-      studioOut: 'studio mở rộng',
-      monitorOut: 'màn hình 3D',
-    },
-  },
-  tracking: {
-    handsDetected: 'số bàn tay',
-    totalLandmarks: 'tổng landmarks',
-    totalFingers: 'tổng số ngón',
-    trackingFps: 'tracking fps',
-    leftHand: 'tay trái',
-    rightHand: 'tay phải',
-    confidence: 'độ tin cậy',
-    gestureAr: 'cử chỉ / AR',
-    notDetected: 'chưa thấy',
-    none: 'không có',
-    perHandSuffix: '21/tay',
-  },
-  system: {
-    appVersion: 'phiên bản',
-    activeNode: 'node hiện tại',
-    runtime: 'môi trường chạy',
-    webgl: 'webgl',
-    cameraStatus: 'trạng thái camera',
-    modelStatus: 'trạng thái model',
-    inferenceBackend: 'backend suy luận',
-    renderFps: 'render fps',
-    inferenceFps: 'inference fps',
-    processingLatency: 'độ trễ xử lý',
-    paused: 'đang tắt',
-    idle: 'chờ',
-    worker: 'web worker',
-    mainThread: 'luồng chính',
   },
 }
 

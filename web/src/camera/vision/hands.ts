@@ -14,14 +14,13 @@ export interface Hand {
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y })
 export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y
-export const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x
 export const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n))
 export const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
 export function angle(a: Point, b: Point, c: Point) {
   const u = sub(a, b), v = sub(c, b)
   return Math.acos(clamp(dot(u, v) / Math.max(1e-9, dist(a, b) * dist(c, b)), -1, 1)) * 180 / Math.PI
 }
-export const longFingers = [5, 9, 13, 17]
+const longFingers = [5, 9, 13, 17]
 export function centerOf(p: Point[], indices: number[]) {
   const result = { x: 0, y: 0 }
   for (const i of indices) { result.x += p[i].x; result.y += p[i].y }

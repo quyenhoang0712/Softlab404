@@ -111,7 +111,7 @@ export const CONCEPT_SYNONYMS: readonly (readonly string[])[] = [
 ]
 
 /** Exact-diacritic Vietnamese stopwords so e.g. 'tối' (night) isn't swallowed by 'tôi' (I), or 'nay' (today) by 'này' (this). */
-export const EXACT_VI_STOPWORDS = new Set([
+const EXACT_VI_STOPWORDS = new Set([
   'là', 'gì', 'cái', 'nào', 'sao', 'vậy', 'nha', 'nhé', 'với', 'của', 'trong', 'ở',
   'và', 'hay', 'hoặc', 'có', 'không', 'được', 'thì', 'mà', 'này', 'kia', 'đó', 'đây',
   'mình', 'bạn', 'tui', 'tôi', 'em', 'anh', 'chị', 'pip', 'ơi', 'à', 'ạ', 'hả', 'nhỉ',
@@ -187,7 +187,7 @@ export const STOPWORDS = new Set([
  * Kept when they appear in a Vietnamese query or as the subject of a Python question,
  * dropped when used merely as English prepositions/connectives.
  */
-export const DUAL_USE_PYTHON_KEYWORDS = new Set(['with', 'for', 'while', 'if', 'else', 'any', 'all'])
+const DUAL_USE_PYTHON_KEYWORDS = new Set(['with', 'for', 'while', 'if', 'else', 'any', 'all'])
 
 /** Words that are strongly indicative of a Vietnamese query (folded). */
 const VI_MARKERS = new Set([

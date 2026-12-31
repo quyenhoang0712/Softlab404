@@ -23,8 +23,8 @@ export const COMMAND_KNOCK_WITHIN = 90
  */
 export const NAP_CHANCE = 0.35
 export const ZAP_CHANCE = 0.3
-export const HIDE_CHANCE = 0.14
-export const PROP_CHANCE = 0.25
+const HIDE_CHANCE = 0.14
+const PROP_CHANCE = 0.25
 export const ANTIC_COOLDOWN = 150
 export const MISCHIEF_GAP = 45
 export const NAP_LENGTH = 22
@@ -51,7 +51,7 @@ export function stepPendingMove(
   return { pending, ran: false }
 }
 
-export interface MischiefPlan {
+interface MischiefPlan {
   /** The stop PIP stands on, or null between two. */
   standing: number | null
   /** The stop it stood on last frame. */
@@ -73,7 +73,7 @@ export type MischiefStep =
   | { kind: 'go'; item: KnockItem; stop: number }
   | { kind: 'give-up' }
 
-export interface AnticPlan {
+interface AnticPlan {
   standing: number | null
   previous: number | null
   now: number

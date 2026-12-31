@@ -74,7 +74,7 @@ const MACBOOK_AGAIN: readonly Words[] = [
 ]
 
 /** When PIP may ask for one thing, and what it says. */
-export class Inviter {
+class Inviter {
   private nextAt = Infinity
   private asks = 0
   private said: Words | null = null

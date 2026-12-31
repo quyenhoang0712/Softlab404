@@ -30,7 +30,7 @@ export interface SparkBurst {
 }
 
 /** How long a spark flies, seconds. */
-export const SPARK_LIFE = 0.55
+const SPARK_LIFE = 0.55
 const SPARKS = 30
 const ZEDS = 3
 /** Seconds each Z takes to rise and fade. */

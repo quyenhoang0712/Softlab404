@@ -126,15 +126,6 @@ const observe: PipCommandHandler = ({ arg1, lang, pip }) => {
   return lines
 }
 
-const learn: PipCommandHandler = ({ lang, pip }) => {
-  const res = pip.runLearn()
-  const norm = res.parameterNorm.toFixed(3)
-  return [
-    say(lang, `[ OK ] đã củng cố tham số LinUCB (${res.sampleCount} mẫu thực tế · ||θ||₂ = ${norm}).`, `[ OK ] LinUCB online consolidation complete (${res.sampleCount} real samples · ||θ||₂ = ${norm}).`, 'sage'),
-    say(lang, '  lưu ý: không tạo mẫu giả lập; dùng pip feedback +|- hoặc tương tác để cung cấp dữ liệu học thực tế.', '  note: zero synthetic samples fabricated; use pip feedback +|- or interact to supply real reward data.', 'muted'),
-  ]
-}
-
 const predict: PipCommandHandler = ({ lang, pip }) => {
   const pred = pip.runPredict()
   const topArm = pred.armScores.find(a => a.arm === pred.chosenArm)
@@ -219,4 +210,4 @@ const debug: PipCommandHandler = ({ arg1, lang, pip }) => {
   return [say(lang, "[ OK ] đã mở PIP Intelligence Dashboard (dùng 'pip dev spatial debug' để bật lưới không gian).", "[ OK ] opened PIP Intelligence Dashboard (use 'pip dev spatial debug' to toggle spatial overlay).", 'sage')]
 }
 
-export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, learn, predict, feedback, model, stats, reset, debug, feel, us }
+export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, predict, feedback, model, stats, reset, debug, feel, us }

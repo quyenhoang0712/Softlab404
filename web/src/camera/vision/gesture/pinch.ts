@@ -1,9 +1,9 @@
 import { clamp, dist, lerp, type Hand, type Point } from '../hands'
 
 export const PINCH_ACTIVATE_THRESHOLD = 0.22
-export const PINCH_RELEASE_THRESHOLD = 0.32
+const PINCH_RELEASE_THRESHOLD = 0.32
 export const PINCH_CONFIRM_MS = 100
-export const PINCH_MAX_GAP_MS = 260
+const PINCH_MAX_GAP_MS = 260
 const DISTANCE_EMA_ALPHA = 0.45
 
 export type PinchEndReason = 'released' | 'tracking_loss' | 'camera_stop' | 'reset'

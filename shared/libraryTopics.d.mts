@@ -6,11 +6,6 @@ export type LibraryCategoryId =
   | 'camera_geometry'
   | 'deep_learning'
 
-export declare const CATEGORIES: readonly {
-  readonly id: LibraryCategoryId
-  readonly label: { readonly en: string; readonly vi: string }
-}[]
-
 export declare const TOPICS: readonly {
   readonly id: string
   readonly category: LibraryCategoryId

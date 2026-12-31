@@ -18,7 +18,7 @@ export const ROOM_D = 4.8
 export const WALL_H = 2.75
 const wallA = -3.725
 const wallB = -2.82
-export const roomBounds = { x0: wallA - 0.175, x1: wallA + ROOM_W, z0: wallB - 0.18, z1: wallB + ROOM_D } as const
+const roomBounds = { x0: wallA - 0.175, x1: wallA + ROOM_W, z0: wallB - 0.18, z1: wallB + ROOM_D } as const
 /** The ROOM_W × ROOM_D floor between the walls' inner faces and the two open edges. */
 export const roomFloor = { x0: wallA, x1: wallA + ROOM_W, z0: wallB, z1: wallB + ROOM_D } as const
 /** The floorboards' face: the rug and everything standing on the floor rest on it. */
@@ -45,13 +45,13 @@ export const backBookcaseZ = wallB + bookcaseBackDepth
 export const sideBookcasePosition: V3 = [wallA + bookcaseBackDepth, 0, windowPostStart - 0.01 - BOOKCASE.width / 2]
 
 /** The door, just left of the back bookcase: clear opening and head height. */
-export const DOOR = { width: 0.9, height: 2.1 } as const
+const DOOR = { width: 0.9, height: 2.1 } as const
 const casing = 0.068
 export const doorCenterX = backBookcaseX - BOOKCASE.width / 2 - 0.02 - casing / 2 - DOOR.width / 2
-export const doorCasingLeft = doorCenterX - DOOR.width / 2 - casing / 2
+const doorCasingLeft = doorCenterX - DOOR.width / 2 - casing / 2
 
 /** The night window on wall A, centred over the desk. */
-export const WINDOW = { width: 2.35, height: 1.35, sill: 0.95 } as const
+const WINDOW = { width: 2.35, height: 1.35, sill: 0.95 } as const
 const windowCenterZ = deskToWorld([(deskLeft + deskRight) / 2, 0, 0])[2]
 
 /** The messy glass board on wall B, left of the plant. */

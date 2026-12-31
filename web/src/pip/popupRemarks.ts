@@ -21,7 +21,7 @@ const EMPTY: readonly Say[] = [
 ]
 
 /** The MacBook and PIP's dock are not here: PIP itself is what they open. */
-export const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
+const POPUP_REMARKS: Partial<Record<InteractiveId, readonly Say[]>> = {
   bookshelf: [
     ['Lựa cuốn nào đi, tui đọc ké với.', 'Pick one. I will read over your shoulder.'],
     ['Ba cuốn này tui đọc hết rồi đó, hỏi thử đi.', 'I have read all three. Go on, quiz me.'],

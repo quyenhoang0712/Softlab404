@@ -1,7 +1,7 @@
-import { commandRegistry, TOP_LEVEL_COMMANDS } from '../../config/commandNames'
-import { ROOM_REGISTRY, TOOL_REGISTRY } from '../../config/system_bridge'
+import { commandRegistry } from '../../config/commandNames'
+import { ROOM_REGISTRY } from '../../config/system_bridge'
 import { isRoomAvailable } from '../../rooms/registry'
-import { commands, groups, PIP_SUBCOMMANDS } from '../commands/registry'
+import { commands, groups } from '../commands/registry'
 
 export type SkillGroupId =
   | 'basics'
@@ -489,9 +489,6 @@ export const TERMINAL_KNOWLEDGE_BASE: readonly CommandKnowledgeEntry[] = [
     })),
 ]
 
-export const VALID_TOP_LEVEL_COMMAND_SET = new Set<string>(TOP_LEVEL_COMMANDS)
-export const VALID_PIP_SUBCOMMAND_SET = new Set<string>(PIP_SUBCOMMANDS)
-
 export function getCommandKnowledge(cmd: string): CommandKnowledgeEntry | null {
   const clean = cmd.trim().toLowerCase()
   return (
@@ -499,25 +496,4 @@ export function getCommandKnowledge(cmd: string): CommandKnowledgeEntry | null {
       entry => entry.command === clean || entry.aliases.includes(clean),
     ) ?? TERMINAL_KNOWLEDGE_BASE.find(entry => clean.startsWith(entry.command + ' ') && entry.command.includes(' ')) ?? null
   )
-}
-
-export function getRoomKnowledgeSummary() {
-  return ROOM_REGISTRY.map(r => ({
-    id: r.id,
-    code: r.code,
-    slug: r.slug,
-    status: r.status,
-    implemented: r.implemented,
-    aliases: r.aliases,
-    capabilities: r.capabilities,
-  }))
-}
-
-export function getToolKnowledgeSummary() {
-  return TOOL_REGISTRY.map(t => ({
-    id: t.id,
-    slug: t.slug,
-    category: t.category,
-    title: t.title,
-  }))
 }

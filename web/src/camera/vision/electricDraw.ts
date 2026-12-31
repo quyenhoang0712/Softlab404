@@ -24,7 +24,7 @@ function mulberry32(seed: number) {
 /**
  * Generates a procedural midpoint-displacement fractal lightning polyline between `a` and `b`.
  */
-export function buildFractalBolt(
+function buildFractalBolt(
   a: Point,
   b: Point,
   depth: number,

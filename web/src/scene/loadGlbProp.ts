@@ -17,7 +17,7 @@ export const japandi = {
 } as const
 
 /** A light material override. It applies to every material unless `match` narrows it. */
-export interface MaterialOverride {
+interface MaterialOverride {
   /** Tested against the material name and the mesh name. */
   match?: RegExp
   color?: T.ColorRepresentation

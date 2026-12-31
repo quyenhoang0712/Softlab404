@@ -14,8 +14,8 @@ import {
 } from './bondModel.ts'
 
 export type ReturnAbsenceBucket = 'minutes' | 'same_day' | 'next_day' | 'some_days' | 'weeks'
-export type ReturnHourBucket = 'morning' | 'afternoon' | 'evening' | 'late_night'
-export type ReturnCategory =
+type ReturnHourBucket = 'morning' | 'afternoon' | 'evening' | 'late_night'
+type ReturnCategory =
   | ReturnAbsenceBucket
   | ReturnHourBucket
   | 'streak'
@@ -185,7 +185,7 @@ export function classifyAbsence(awayMs: number, awayDays: number): ReturnAbsence
   return 'minutes'
 }
 
-export function classifyHour(hour: number): ReturnHourBucket {
+function classifyHour(hour: number): ReturnHourBucket {
   const h = ((hour % 24) + 24) % 24
   if (h >= 23 || h < 5) return 'late_night'
   if (h < 11) return 'morning'
@@ -326,7 +326,7 @@ export const MOMENT_LABELS: Record<BondMomentKind, { vi: string; en: string }> =
   first_prop_play: { vi: 'lần đầu nghịch đồ trong phòng', en: 'first room prop play' },
 }
 
-export function lookingForwardLine(state: PipBondState, lang: Lang): string {
+function lookingForwardLine(state: PipBondState, lang: Lang): string {
   const stage = effectiveStage(state)
   const next = nextStageInfoFor(stage)
   const owned = new Set(state.moments.map(m => m.kind))
