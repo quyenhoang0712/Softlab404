@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
 import {
@@ -147,4 +148,39 @@ test('overlay filters jitter per hand, preserves identity across model reorderin
   assert.equal(opacityAt(lost[1], 1136), .5)
   assert.equal(opacityAt(lost[1], 1207), 0)
   assert.equal(updateOverlay(lost, [], 1500).length, 0)
+})
+
+test('hand-vision assets stay lazy (never imported eagerly) and prepare-vision outputs only the 6 runtime files', async t => {
+  const sessionSrc = await readFile(new URL('../src/room3d/camera/session.ts', import.meta.url), 'utf8')
+  const pipelineSrc = await readFile(new URL('../src/room3d/lab/useVisionPipeline.ts', import.meta.url), 'utf8')
+  // Main-thread MediaPipe SDK is only loaded via dynamic import inside mainFallback.
+  assert.doesNotMatch(sessionSrc, /^\s*import\s+(?!type\b).*['"](\.\/detector|@mediapipe\/tasks-vision)['"]/m)
+  assert.match(sessionSrc, /import\('\.\/detector'\)/)
+  // Tracking starts only once the camera panel is expanded and a live stream is playing.
+  assert.match(pipelineSrc, /if\s*\(!expanded\s*\|\|\s*!stream\s*\|\|\s*!videoPlaying\s*\|\|\s*!video\)/)
+
+  const dir = new URL('../public/hand-vision/', import.meta.url)
+  try {
+    await access(dir)
+  } catch {
+    t.skip('public/hand-vision not generated yet (run scripts/prepare-vision.mjs)')
+    return
+  }
+  const files = []
+  async function walk(at, prefix = '') {
+    for (const e of await readdir(at, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name
+      if (e.isDirectory()) await walk(join(at.pathname ?? at, e.name), rel)
+      else if (e.isFile()) files.push(rel)
+    }
+  }
+  await walk(dir.pathname)
+  assert.deepEqual(files.sort(), [
+    'hand_landmarker.task',
+    'tracker.js',
+    'wasm/vision_wasm_internal.js',
+    'wasm/vision_wasm_internal.wasm',
+    'wasm/vision_wasm_nosimd_internal.js',
+    'wasm/vision_wasm_nosimd_internal.wasm',
+  ])
 })
