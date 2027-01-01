@@ -4,6 +4,7 @@
   "installCommand": "npm ci && cd frontend && npm ci",
   "buildCommand": "cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
+  "regions": ["icn1"],
   "functions": {
     "api/**/*.js": {
       "includeFiles": "backend/certs/**"

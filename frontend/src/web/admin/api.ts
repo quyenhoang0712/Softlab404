@@ -7,13 +7,16 @@ export class ApiError extends Error {
   }
 }
 
+// Longer than the backend's own 9 s deadline, so its answer (or its 504) arrives before we give up.
+const TIMEOUT_MS = 12_000
+
 export async function request(path: string, fallback: string, options?: RequestInit) {
   let res: Response
   try {
     res = await fetch('/api/admin/' + path, {
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
-      signal: options?.signal ?? AbortSignal.timeout(5000),
+      signal: options?.signal ?? AbortSignal.timeout(TIMEOUT_MS),
       ...options,
     })
   } catch (err) {
