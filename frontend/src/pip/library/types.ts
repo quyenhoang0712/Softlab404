@@ -1,5 +1,11 @@
 export type BookId = 'ai20k' | 'python' | 'cv'
 
+/** A lesson in one of the books. */
+export interface LessonRef {
+  readonly book: BookId
+  readonly lesson: number
+}
+
 export type PassageSectionKind = 'intro' | 'body' | 'pitfalls' | 'summary'
 
 export type LibraryQueryKind = 'definition' | 'howto' | 'comparison' | 'pitfalls' | 'general'

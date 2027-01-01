@@ -12,9 +12,8 @@ import '@fontsource-variable/playpen-sans'
 import './notebook.css'
 
 /** A notebook taken out of the room: its 3D is scene/props/notebook, what is written on it is here. */
-export function NotebookView({ object, in3d, onClose }: { object: NotebookId; in3d: boolean; onClose: () => void }) {
-  const Book = object === 'notebook' ? StudyBook : GuestBook
-  return <Book in3d={in3d} onClose={onClose} />
+export function NotebookView({ object, in3d, atToday, onClose }: { object: NotebookId; in3d: boolean; atToday: boolean; onClose: () => void }) {
+  return object === 'notebook' ? <StudyBook in3d={in3d} atToday={atToday} onClose={onClose} /> : <GuestBook in3d={in3d} onClose={onClose} />
 }
 
 /** Redrawn whenever more of the handwriting font has come: until then lines break elsewhere. */

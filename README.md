@@ -18,10 +18,11 @@ Một căn phòng 3D chạy ngay trong trình duyệt. Bạn vào phòng, nghe n
 | `pip read python` | Mở sách trên kệ (`ai20k`, `python`, `cv`) |
 | `pip seek` | Chơi trốn tìm trong phòng |
 | `pip quiz` | Ôn lại những bài bạn đã đọc |
-| `pip focus 25` | Ngồi học cùng bạn 25 phút |
+| `pip focus 25` | Ngồi học cùng bạn 25 phút, hết giờ hỏi lại 3 câu về bài vừa đọc |
+| `pip week` | Kể lại tuần này bạn học được gì |
 | `pip help` | Xem các lệnh khác |
 
-Trong phòng cứ nói thẳng với PIP trên MacBook, như “mở sách python” hay “đố tui đi”, là nó làm luôn.
+Trong phòng cứ nói thẳng với PIP trên MacBook, như “mở sách python” hay “đố tui đi”, là nó làm luôn. Nói nối tiếp cũng được: “bài sau đi”, “giải thích rõ hơn”, “ừ”.
 
 Mở đồng hồ và bật “PIP nhắc bỏ điện thoại xuống” thì lúc bạn học, PIP nhìn qua camera và nhắc khi thấy bạn cầm điện thoại.
 
@@ -37,7 +38,7 @@ Hình từ camera được xử lý ngay trên máy bạn, không gửi đi đâ
 | [`frontend/src/shared/`](frontend/src/shared) | Phần web, phòng và PIP cùng dùng: ngôn ngữ, sách, cấu hình | Bản dịch, nội dung sách |
 | [`backend/`](backend) | **Backend**: API, đăng nhập admin, thống kê, database | API, báo cáo, bảng dữ liệu |
 | [`api/`](api) | Cửa vào của từng API trên Vercel, mỗi file một dòng gọi sang `backend/` | Thêm một địa chỉ API |
-| [`pip-ml/`](pip-ml) | **PIP ML**: dữ liệu và code Python huấn luyện hai model của PIP | Dạy PIP hiểu câu hỏi, có cảm xúc |
+| [`pip-ml/`](pip-ml) | **PIP ML**: dữ liệu và code Python huấn luyện các model của PIP | Dạy PIP hiểu câu hỏi, có cảm xúc |
 | [`shared/`](shared) | Danh sách lệnh, phòng, công cụ mà cả frontend và backend cùng đọc | Thêm lệnh, thêm phòng |
 | [`devops/`](devops) | **DevOps**: chạy ở máy, đưa lên mạng | Script, hướng dẫn triển khai |
 | [`docs/`](docs) | Tài liệu admin, thống kê, ảnh chụp | Đọc thêm |
@@ -86,7 +87,7 @@ Mỗi lần đẩy lên `main`, GitHub chạy lại các bước này (trừ `e2
 
 - [Frontend](frontend/README.md): cách chia code, quy tắc giữa các phần
 - [PIP](frontend/src/pip/README.md): PIP gồm những gì, **cách tách PIP ra dự án riêng**
-- [PIP ML](pip-ml/README.md): hai model của PIP và cách huấn luyện lại
+- [PIP ML](pip-ml/README.md): các model của PIP và cách huấn luyện lại
 - [Backend](backend/README.md): API và database
 - [DevOps](devops/README.md): chạy ở máy, triển khai
 - [Trang admin](docs/admin/README.md) và [thống kê](docs/admin/analytics.md)

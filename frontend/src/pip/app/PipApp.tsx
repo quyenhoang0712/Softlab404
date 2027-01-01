@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, EyeOff, GraduationCap, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BookOpen, CalendarDays, ChevronDown, ChevronRight, ChevronUp, EyeOff, GraduationCap, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
 import { isBuddyMoveId } from '../body/buddyMoves'
 import { PIP_MOVE_CATALOG } from '../commands/moveCatalog'
-import { resolvePipPath } from '../commands/registry'
 import { loadBookLibrary } from '../library/libraryLoader'
 import { getPipBattery, getPipMood, watchPipBattery, watchPipMood } from '../moodBridge'
 import { getPipPresence, rousePip, updatePipPresence, watchPipPresence, type PipPresence } from '../presence'
-import { attachQuizApp, takePendingQuizStart } from '../quiz/bridge'
-import { loadIntentModel } from '../tutor/intentClassifier'
+import { attachQuizApp, type QuizScope, takePendingQuizStart } from '../quiz/bridge'
+import { loadFollowModel, loadIntentModel } from '../tutor/intentClassifier'
 import type { PipAnimationId } from '../types'
 import { FOCUS_LINES, usePrefersReducedMotion, useVision, useRoomy } from '../host/room'
 import { PipBattery } from '../ui/PipBattery'
@@ -16,7 +15,7 @@ import { PipSpeechBox } from '../ui/PipSpeechBox'
 import { PipStage } from '../ui/PipStage'
 import { playPipEmotionSound } from '../ui/pipVoice'
 import {
-  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMANDS, QUIZ_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
+  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMANDS, QUIZ_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS, WEEK_COMMAND,
   type AppCommand, type PipReply,
 } from './pipChat'
 import { PipAsksBack, TaughtList } from './PipLearning'
@@ -58,18 +57,21 @@ export function PipApp() {
   const [typing, setTyping] = useState(false)
   const [act, setAct] = useState<{ id: PipAnimationId; seq: number } | null>({ id: 'greeting', seq: 0 })
   const [quizSession, setQuizSession] = useState(0)
+  const [quizAbout, setQuizAbout] = useState<QuizScope | null>(null)
   const [quizFace, setQuizFace] = useState<Pip3DEmotionId | null>(null)
   const quizActive = quizSession > 0
   const turnRef = useRef(0)
+  const offeredRef = useRef<string | null>(null)
   useEffect(() => () => { turnRef.current = -1 }, [])
 
-  const startQuiz = useCallback(() => {
+  const startQuiz = useCallback((scope: QuizScope | null) => {
     // An answer still on its way is for before.
     turnRef.current += 1
     rousePip()
     setThinking(false)
     setAsked(null)
     setQuizFace('happy')
+    setQuizAbout(scope)
     setQuizSession(n => n + 1)
   }, [])
 
@@ -91,8 +93,10 @@ export function PipApp() {
   useEffect(() => {
     turnRef.current = 0
     loadIntentModel().catch(() => {})
+    loadFollowModel().catch(() => {})
     loadBookLibrary().catch(() => {})
-    if (takePendingQuizStart()) startQuiz()
+    const quiz = takePendingQuizStart()
+    if (quiz) startQuiz(quiz.scope)
   }, [startQuiz])
 
   const say = useCallback((reply: PipReply) => {
@@ -105,18 +109,13 @@ export function PipApp() {
 
   const send = useCallback(async (message: string) => {
     const parsed = readMessage(message)
-    if (resolvePipPath(parsed)?.command.action === 'quiz') {
-      pipRef.current.recordTerminalCommand('pip quiz', 'ok')
-      startQuiz()
-      return
-    }
     leaveQuiz()
     const turn = ++turnRef.current
     // Spoken to, PIP wakes and comes out; a command leaves it as it is.
     if (parsed[0] === 'ask') rousePip()
     setAsked(message)
     setThinking(true)
-    const reply = await askPip(message, lang, () => pipRef.current).catch((): PipReply => ({
+    const reply = await askPip(message, lang, () => pipRef.current, offeredRef.current).catch((): PipReply => ({
       text: lang === 'vi' ? 'Ủa, tui bị vấp chỗ nào rồi. Hỏi lại giúp tui nha.' : 'Oops, I tripped over something. Ask me again?',
       command: null,
       animation: 'confused',
@@ -126,9 +125,11 @@ export function PipApp() {
     if (turnRef.current !== turn) return
     setThinking(false)
     say(reply)
-  }, [lang, leaveQuiz, say, startQuiz])
+  }, [lang, leaveQuiz, say])
 
   const proposed = answer ? answer.command : focusMoment ? null : 'pip game'
+  // What PIP asked last is answered with a plain 'ừ'; what it says in an answer, askPip remembers by itself.
+  offeredRef.current = answer ? null : proposed
   const out = !presence.visible || presence.asleep
   const greeting = focusMoment
     ? FOCUS_LINES[focusMoment][lang]
@@ -154,6 +155,7 @@ export function PipApp() {
           {quizActive ? (
             <PipQuiz
               key={quizSession}
+              scope={quizAbout}
               lang={lang}
               battery={<PipBattery battery={battery} lang={lang} />}
               onReact={reactQuiz}
@@ -179,7 +181,7 @@ export function PipApp() {
                   {answer?.asks && <PipAsksBack asks={answer.asks} onReply={say} />}
                   {proposed && (
                     <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
-                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : (proposed === 'pip game' || proposed === 'pip seek') ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
+                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed.startsWith('pip quiz') ? (vi ? 'Ôn luôn' : 'Review now') : (proposed === 'pip game' || proposed === 'pip seek') ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
                     </button>
                   )}
                 </>
@@ -257,6 +259,7 @@ function Commands({ presence, onRun, onAsk }: { presence: PipPresence; onRun: (r
       <section>
         <h2>{vi ? 'Học cùng PIP' : 'Study with PIP'}</h2>
         {row(QUIZ_COMMAND, GraduationCap)}
+        {row(WEEK_COMMAND, CalendarDays)}
         <div className="pip-books" role="group" aria-label={vi ? 'Mở sách' : 'Open a book'}>
           <span><BookOpen size={17} aria-hidden="true" />{vi ? 'Mở sách' : 'Open a book'}</span>
           <div className="pip-moves">

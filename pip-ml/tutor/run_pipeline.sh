@@ -11,15 +11,18 @@ if [[ ! -x "${VENV_PY}" ]]; then
   "${VENV_PY}" -m pip install --quiet -r "${ROOT_DIR}/pip-ml/tutor/requirements.txt"
 fi
 
-echo "[1/4] Extracting Softlab Terminal Knowledge Base..."
+echo "[1/5] Extracting Softlab Terminal Knowledge Base..."
 "${VENV_PY}" "${ROOT_DIR}/pip-ml/tutor/extract_knowledge.py"
 
-echo "[2/4] Generating & validating bilingual dataset (train/val/test group split)..."
+echo "[2/5] Generating & validating bilingual dataset (train/val/test group split)..."
 "${VENV_PY}" "${ROOT_DIR}/pip-ml/tutor/generate_dataset.py"
 
-echo "[3/4] Training, comparing, evaluating & exporting browser intent model..."
+echo "[3/5] Training, comparing, evaluating & exporting browser intent model..."
 "${VENV_PY}" "${ROOT_DIR}/pip-ml/tutor/train_and_eval.py"
 
-echo "[4/4] Running Node unit tests & Python-vs-Browser inference parity check..."
+echo "[4/5] Training the follow-up model (sentences that lean on the one before)..."
+(cd "${ROOT_DIR}/pip-ml/tutor" && "${VENV_PY}" train_follow_ups.py)
+
+echo "[5/5] Running Node unit tests & Python-vs-Browser inference parity check..."
 cd "${ROOT_DIR}/frontend" && npm test
 echo "[Done] PIP Terminal Tutor training pipeline complete."

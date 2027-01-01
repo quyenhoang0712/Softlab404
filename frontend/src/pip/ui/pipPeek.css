@@ -1,5 +1,5 @@
-/* PIP about the phone: at the top of the screen, above any open popup. */
-.phone-nudge {
+/* PIP looking in at the top of the screen, above any open popup. */
+.pip-peek {
   position: fixed;
   inset: 68px auto auto 50%; /* under the top bar, whose buttons stay in reach */
   margin: 0;
@@ -12,24 +12,39 @@
   pointer-events: none;
 }
 
-.phone-nudge:popover-open {
+.pip-peek:popover-open {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.phone-nudge p {
+.pip-peek p {
   max-width: 340px;
   margin: 0;
   font: 500 14px/1.45 var(--font-sans);
 }
 
+.pip-peek.is-asking {
+  pointer-events: auto;
+}
+
+.pip-peek-answers {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.pip-peek-answers .pip-3d-bubble-action {
+  padding: 5px 12px;
+  font-size: 0.75rem;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .phone-nudge {
-    animation: phone-nudge-in 0.25s ease-out;
+  .pip-peek {
+    animation: pip-peek-in 0.25s ease-out;
   }
 }
 
-@keyframes phone-nudge-in {
+@keyframes pip-peek-in {
   from { opacity: 0; transform: translate(-50%, -14px); }
 }

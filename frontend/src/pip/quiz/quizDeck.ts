@@ -1,7 +1,7 @@
 import { dayOf, type Notes } from '../host/notes'
 import { BOOK_IDS } from '../library/bookCatalog'
 import type { ReadingProgressSnapshot } from '../library/readingProgress'
-import type { BookId } from '../library/types'
+import type { BookId, LessonRef } from '../library/types'
 import type { QuizBank, QuizBankItem, QuizWords } from './types'
 
 export const QUIZ_STORAGE_KEY = 'softlab.pip.quiz.v1'
@@ -73,6 +73,9 @@ export interface BuildQuizSessionInput {
   readonly today: string
   readonly random?: () => number
   readonly allowUpcoming?: boolean
+  /** Ask about these lessons only, read or not, and no notes. */
+  readonly only?: readonly LessonRef[]
+  readonly limit?: number
 }
 
 export { dayOf }
@@ -336,7 +339,7 @@ function readLessonSets(progress: ReadingProgressSnapshot): Record<BookId, Set<n
   return sets
 }
 
-function collectEligible(progress: ReadingProgressSnapshot, bank: QuizBank, notes: Notes): {
+function collectEligible(progress: ReadingProgressSnapshot, bank: QuizBank, notes: Notes, only?: readonly LessonRef[]): {
   mcqs: RawMcqCandidate[]
   notes: RawNoteCandidate[]
 } {
@@ -347,7 +350,7 @@ function collectEligible(progress: ReadingProgressSnapshot, bank: QuizBank, note
     for (const item of bank[book]) {
       const slot = slotByLesson.get(item.lesson) ?? 0
       slotByLesson.set(item.lesson, slot + 1)
-      if (!read[book].has(item.lesson)) continue
+      if (only ? !only.some(one => one.book === book && one.lesson === item.lesson) : !read[book].has(item.lesson)) continue
       mcqs.push({
         kind: 'mcq',
         id: lessonQuestionId(book, item.lesson, slot),
@@ -358,7 +361,7 @@ function collectEligible(progress: ReadingProgressSnapshot, bank: QuizBank, note
       })
     }
   }
-  const noteCards = extractNoteCards(notes).map((card): RawNoteCandidate => ({
+  const noteCards = (only ? [] : extractNoteCards(notes)).map((card): RawNoteCandidate => ({
     kind: 'note',
     id: card.id,
     groupKey: `note:${card.day}`,
@@ -421,9 +424,10 @@ function takeFromTier(
   seenIds: Set<string>,
   notesPicked: { count: number },
   random: () => number,
+  limit: number,
   state?: QuizStoreState,
 ): void {
-  const remaining = MAX_SESSION_CARDS - picked.length
+  const remaining = limit - picked.length
   if (remaining <= 0) return
 
   const availMcqs = (state ? orderScheduled(mcqs, state, random) : mixByGroup(mcqs, random))
@@ -451,7 +455,7 @@ function takeFromTier(
     }
   }
   for (const cand of tierCombined) {
-    if (picked.length >= MAX_SESSION_CARDS || seenIds.has(cand.id)) continue
+    if (picked.length >= limit || seenIds.has(cand.id)) continue
     if (cand.kind === 'note' && notesPicked.count >= MAX_NOTE_CARDS) continue
     picked.push(cand)
     seenIds.add(cand.id)
@@ -483,8 +487,10 @@ export function buildQuizSession({
   today,
   random = Math.random,
   allowUpcoming = false,
+  only,
+  limit = MAX_SESSION_CARDS,
 }: BuildQuizSessionInput): QuizSessionPlan {
-  const { mcqs, notes: noteItems } = collectEligible(progress, bank, notes)
+  const { mcqs, notes: noteItems } = collectEligible(progress, bank, notes, only)
   const totalEligible = mcqs.length + noteItems.length
   if (totalEligible === 0) {
     return { status: 'empty', cards: [], dueCount: 0, nextDueDay: null, totalEligible: 0 }
@@ -529,12 +535,12 @@ export function buildQuizSession({
   const notesPicked = { count: 0 }
 
   // 1. Scheduled due cards (missed or returning on schedule) always come first.
-  takeFromTier(dueScheduledMcqs, dueScheduledNotes, picked, seenIds, notesPicked, random, state)
+  takeFromTier(dueScheduledMcqs, dueScheduledNotes, picked, seenIds, notesPicked, random, limit, state)
   // 2. Unseen cards from opened/finished lessons and newly written notes.
-  takeFromTier(unseenMcqs, unseenNotes, picked, seenIds, notesPicked, random)
+  takeFromTier(unseenMcqs, unseenNotes, picked, seenIds, notesPicked, random, limit)
   // 3. Future cards only when the visitor opts to review 5 anyway.
   if (allowUpcoming) {
-    takeFromTier(futureMcqs, futureNotes, picked, seenIds, notesPicked, random, state)
+    takeFromTier(futureMcqs, futureNotes, picked, seenIds, notesPicked, random, limit, state)
   }
 
   return {
@@ -560,4 +566,24 @@ export function nextDueSummary(
     nextDueDay: plan.nextDueDay,
     totalEligible: plan.totalEligible,
   }
+}
+
+/** Cards asked before that have come due, from the schedule alone: the question bank need not be loaded to count them. */
+export const countDue = (state: QuizStoreState, today: string) => Object.values(state.cards).filter(card => card.dueDay <= today).length
+
+/** How the lessons stand: firm when every question of it asked so far was last answered right twice running, shaky when one was last missed. */
+export function lessonStandings(state: QuizStoreState, since: string): { firm: LessonRef[]; shaky: LessonRef[] } {
+  const lessons = new Map<string, { ref: LessonRef; steps: number[]; lastDay: string }>()
+  for (const [id, { step, lastDay }] of Object.entries(state.cards)) {
+    const [book, lesson] = id.split(':')
+    if (!(BOOK_IDS as readonly string[]).includes(book)) continue
+    const key = `${book}:${lesson}`
+    const entry = lessons.get(key) ?? { ref: { book: book as BookId, lesson: Number(lesson) }, steps: [], lastDay }
+    entry.steps.push(step)
+    if (lastDay > entry.lastDay) entry.lastDay = lastDay
+    lessons.set(key, entry)
+  }
+  const lately = [...lessons.values()].filter(entry => entry.lastDay >= since)
+  const shaky = lately.filter(({ steps }) => steps.includes(0)).sort((a, b) => b.steps.filter(s => s === 0).length - a.steps.filter(s => s === 0).length)
+  return { firm: lately.filter(({ steps }) => steps.every(step => step >= 2)).map(entry => entry.ref), shaky: shaky.map(entry => entry.ref) }
 }

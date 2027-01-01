@@ -1,0 +1,1364 @@
+# Sentences that lean on the one before, by what they ask for. nnn stands for any number, bbb for the name of a book.
+# 'own' is what stands by itself although it is said in the middle of something; every sentence of ../everyday/train.txt counts as own too.
+
+[next] bài kế
+đọc thêm một bài
+thêm một bài nữa đi
+học thêm bài nữa
+bài nữa coi
+rồi, bài kia
+xong bài này, tới bài kia
+ready for more
+what's after this
+tiếp
+tiếp theo
+bài tiếp theo
+bài kế tiếp
+bài sau
+bài mới
+sang bài sau
+qua bài kế
+lên bài mới
+chuyển bài tiếp
+học bài tiếp nha
+đọc tiếp
+đọc tiếp bài sau
+đọc bài kế
+tiếp tục
+tiếp tục đi
+học tiếp
+đi tiếp
+bài nữa
+thêm bài nữa
+một bài nữa
+xong rồi tiếp đi
+xong bài này rồi
+đọc xong rồi
+học xong rồi bài kế
+xong, bài tiếp
+rồi kế tiếp là gì
+bài kế nói gì
+bài sau học gì
+bài tiếp theo là gì
+kế nữa
+lật tiếp
+trang kế
+qua trang sau
+qua cái tiếp theo
+tới luôn bài sau
+next
+next lesson
+next chapter
+next one please
+the next one
+go next
+go on
+keep going
+carry on
+continue
+continue reading
+move on
+move to the next one
+let's move on
+one more lesson
+another lesson
+finished, next
+done with this one
+i finished this one
+what's the next lesson
+what comes next
+skip this one
+bỏ qua bài này
+skip ahead
+turn the page
+
+[previous] bài trước
+bài trước
+bài trước đó
+bài liền trước
+quay lại bài trước
+về bài trước
+lùi lại
+lùi một bài
+lui lại một bài
+trở lại bài trước
+trở lại bài vừa rồi
+mở lại bài trước
+bài hồi nãy
+bài vừa nãy
+cái trước
+cái trước đó
+trang trước
+trang trước đó
+trang cũ hơn
+ngày trước đó
+hôm trước viết gì
+hôm trước nữa
+hôm qua thì sao
+ngày hôm trước
+bài trước nói gì
+bài trước học gì
+xem lại bài trước
+đọc lại bài trước
+quay về bài kia
+previous
+previous one
+previous lesson
+the previous chapter
+the one before
+the lesson before this
+go back
+go back one
+back one lesson
+back to the last one
+last lesson again
+one before that
+the day before
+earlier page
+older one
+step back
+
+[number] bài nnn
+bài nnn
+bài số nnn
+mở bài nnn
+đọc bài nnn
+qua bài nnn
+sang bài nnn
+tới bài nnn
+nhảy tới bài nnn
+chuyển qua bài nnn
+cho t bài nnn
+cho xem bài nnn
+t muốn học bài nnn
+học bài nnn
+bài nnn thì sao
+bài nnn nói gì
+bắt đầu từ bài nnn
+t học tới bài nnn rồi
+đang đọc dở bài nnn
+lên bài nnn
+lật tới bài nnn
+ngày nnn
+chương nnn
+cái số nnn
+số nnn
+nnn
+nnn đi
+không, bài nnn
+à nhầm bài nnn
+ý t là bài nnn
+lesson nnn
+open lesson nnn
+number nnn
+go to nnn
+go to lesson nnn
+jump to nnn
+skip to nnn
+take me to lesson nnn
+chapter nnn
+day nnn
+i want lesson nnn
+start from lesson nnn
+start at nnn
+what about lesson nnn
+i meant nnn
+nnn phút
+nnn phút đi
+nnn phút thôi
+đổi thành nnn phút
+đổi qua nnn
+tăng lên nnn phút
+giảm còn nnn phút
+xuống nnn phút thôi
+lên nnn phút
+học nnn phút
+cho nnn phút
+chỉnh lại nnn phút
+dài quá nnn thôi
+ngắn quá nnn đi
+nnn tiếng
+nnn tiếng đi
+nnn minutes
+make it nnn
+make that nnn minutes
+change it to nnn
+nnn instead
+set it to nnn
+just nnn
+just nnn minutes
+only nnn minutes
+try nnn
+
+[book] cuốn bbb
+bbb
+bbb đi
+cuốn bbb
+cuốn bbb đi
+sách bbb
+mở bbb
+mở cuốn bbb
+đọc bbb
+còn cuốn bbb
+còn cuốn bbb thì sao
+còn bbb thì sao
+đổi qua bbb
+đổi sang cuốn bbb
+chuyển qua bbb
+qua bbb
+sang bbb học
+học bbb
+học bbb đi
+thôi đọc bbb
+thôi qua bbb đi
+chán rồi qua bbb
+chán quá bbb đi
+t thích bbb hơn
+hay là bbb
+không phải, cuốn bbb
+ý t là bbb
+quay lại bbb
+lấy cuốn bbb
+the bbb one
+bbb instead
+bbb please
+what about bbb
+how about bbb
+open bbb
+switch to bbb
+change to the bbb book
+go to bbb
+let's do bbb
+try bbb
+i prefer bbb
+i meant the bbb book
+can we do bbb
+back to bbb
+
+[open] mở ra
+mở trang sách đó lên
+mở bài đó giùm t đọc chút
+cho t đọc thử bài đó
+cho t coi sách
+cho coi trang đó
+cho xem trong sách coi
+đưa t coi bài đó
+đem sách ra đây
+lật tới bài đó cho t
+lật đúng bài đó giùm
+muốn coi tận mắt
+vô bài đó đi
+vào bài đó luôn
+dẫn vô bài đó
+pull it up
+pull up that lesson
+bring up the lesson
+go to that lesson
+let me see it
+let me see the lesson
+i'll read it myself
+mở ra
+mở ra đi
+mở luôn
+mở bài đó
+mở bài đó ra
+mở cái đó
+mở sách ra
+mở sách coi
+mở cho t coi
+mở cho tui đọc
+mở lại
+mở lại đi
+mở lên
+mở trang đó
+đọc bài đó
+đọc cái đó
+cho t đọc
+cho t xem bài đó
+cho coi bài đó
+cho xem trong sách
+muốn đọc bài đó
+t muốn đọc nguyên bài
+coi trong sách
+lật sách ra
+bài đó ở đâu mở coi
+bài nào mở coi
+dẫn t tới bài đó
+open it
+open that
+open it up
+open the book
+open that lesson
+open it again
+show me
+show me that one
+show me the lesson
+show me the page
+let me read it
+let me read that
+i want to read that
+i want to read the whole thing
+read it
+read that one
+read more in the book
+where do i read that
+take me there
+reopen it
+
+[quiz] đố t bài đó
+coi t nhớ được bao nhiêu
+coi t nhớ tới đâu
+thử coi t còn nhớ không
+thử trí nhớ t đi
+thử t vài câu
+hỏi lại bài này coi
+hỏi bài t đi pip
+trả bài
+cho t trả bài
+check t coi hiểu chưa
+xem t nắm bài chưa
+make me answer something
+see what i remember
+let me answer some questions
+đố t bài đó
+đố t bài này
+đố t đi
+đố thử
+đố t về cái đó
+đố t mấy câu về bài này
+đố bài này
+hỏi t bài này
+hỏi thử mấy câu
+hỏi t vài câu
+hỏi vài câu về bài đó
+hỏi t về cái đó
+cho vài câu hỏi
+cho t làm vài câu
+cho câu hỏi đi
+ra câu hỏi đi
+ra đề đi
+kiểm tra t
+kiểm tra t bài này
+kiểm tra bài đó coi
+kiểm tra coi t hiểu chưa
+coi t nhớ không
+coi t thuộc chưa
+dò bài này
+dò bài t
+ôn bài này
+ôn bài đó
+ôn lại bài vừa đọc
+test t đi
+quiz bài này
+làm quiz bài đó
+quiz me on that
+quiz me on this lesson
+quiz me about it
+quiz that one
+quiz on this
+test me
+test me on it
+test me on this one
+ask me questions about it
+ask me about that
+ask me a few questions
+give me some questions
+give me a question on this
+check if i got it
+check what i remember
+see if i remember it
+review this one
+can you quiz me
+
+[again] chơi lại
+chạy lại đi
+làm thêm phát nữa
+phát nữa
+cú nữa
+trận nữa
+quất ván nữa
+vô ván nữa
+chơi tới khi nào thắng
+go again
+one more go
+let's go again
+let's run it again
+hit me again
+best of five
+làm trận nữa
+thêm trận
+kèo nữa
+làm kèo khác
+trốn cho kỹ vô
+trốn chỗ khó hơn
+lại từ đầu
+chơi lại
+chơi lại nào
+chơi nữa
+chơi tiếp
+chơi thêm
+chơi thêm ván nữa
+ván nữa
+một ván nữa
+thêm ván
+thêm một ván
+ván khác
+ván mới
+ván cuối
+làm ván nữa
+làm lại
+làm lại coi
+làm lại đi
+làm lần nữa
+làm nữa
+lại đi
+lại nữa
+lại lần nữa
+lần nữa
+thêm lần nữa
+nữa
+nữa đi
+thử lại
+thử lại lần nữa
+phục thù
+gỡ lại
+gỡ ván này
+t muốn gỡ
+chưa chịu đâu chơi lại
+không phục
+thua rồi chơi lại
+đấu lại
+trốn lại
+trốn nữa
+trốn chỗ khác
+trốn lần nữa
+tìm lại
+nhảy lại
+nhảy nữa
+nhảy tiếp
+nhảy thêm
+diễn lại
+diễn lại coi
+coi lại
+cho coi lại lần nữa
+làm lại cái đó
+đẹp quá làm lại
+câu nữa
+câu khác
+hỏi tiếp
+hỏi nữa
+hỏi thêm
+đố nữa
+đố tiếp
+thêm câu nữa
+thêm mấy câu
+vài câu nữa
+again
+again please
+once more
+one more
+one more time
+one more round
+one more game
+another one
+another round
+another game
+another go
+play again
+play once more
+let's play again
+new round
+new game
+rematch
+round two
+revenge
+i want a rematch
+let me try again
+try again
+do it again
+do that again
+do it once more
+same again
+encore
+repeat that move
+hide again
+find another spot
+dance again
+more questions
+another question
+keep them coming
+five more
+
+[longer] lâu hơn
+t cần thêm giờ
+t muốn học lâu hơn
+cần thêm thời gian
+nhiêu đó chưa đủ
+cho t thêm giờ
+i need more time
+i want more time
+more minutes
+lâu hơn
+lâu hơn chút
+lâu hơn nữa
+dài hơn
+dài hơn đi
+thêm giờ
+thêm thời gian
+thêm chút nữa
+thêm phút
+thêm mấy phút
+học lâu hơn
+cho lâu hơn
+tăng lên
+tăng thêm
+tăng giờ lên
+ngắn quá
+ít quá
+ít vậy
+chưa đủ
+không đủ giờ
+kéo dài ra
+longer
+a bit longer
+make it longer
+more time
+add time
+add some time
+add more minutes
+give me more time
+too short
+not long enough
+extend it
+increase it
+
+[shorter] ngắn hơn
+lâu quá đi
+dài quá đi
+t không ngồi lâu vậy được
+học ít hơn chút
+cắt bớt đi
+nnn phút dài quá
+nnn phút nhiều quá
+nnn is too long
+nnn minutes is too much
+something shorter
+ngắn hơn
+ngắn lại
+ngắn thôi
+ngắn hơn chút
+ít hơn
+ít lại
+ít thôi
+bớt đi
+bớt lại
+bớt giờ
+bớt mấy phút
+giảm xuống
+giảm bớt
+giảm lại
+dài quá
+lâu quá
+nhiều quá
+lâu dữ vậy
+học ít thôi
+shorter
+make it shorter
+a bit shorter
+less time
+less
+too long
+that's too long
+that's too much
+cut it down
+reduce it
+
+[stop] thôi dừng
+t học xong rồi
+học xong rồi đó
+hết pin rồi nghỉ thôi
+cho t dừng
+ok xong
+i'm finished
+i am finished
+i'm finished now
+ok that's all
+all done studying
+wrap it up
+dừng
+dừng lại
+dừng đi
+ngưng
+ngưng lại
+ngừng đi
+nghỉ
+nghỉ đi
+nghỉ thôi
+nghỉ nha
+nghỉ tay
+nghỉ học đi
+cho nghỉ chút
+t nghỉ đây
+mệt rồi nghỉ
+mệt quá
+mệt quá nghỉ
+thôi dừng
+thôi nghỉ
+thôi không học nữa
+không học nữa
+hết muốn học
+chán học rồi
+bữa nay đủ rồi
+hôm nay đủ rồi
+hôm nay tới đây thôi
+tới đây thôi
+bấy nhiêu thôi
+đủ rồi
+tắt đi
+tắt đồng hồ
+huỷ
+huỷ đi
+t xong rồi
+xong rồi nghỉ
+stop
+stop it
+stop now
+stop the clock
+stop the timer
+i want to stop now
+can we stop
+let's stop here
+let's stop
+pause
+cancel
+cancel it
+quit
+end it
+enough
+that's enough
+that's enough for today
+that's it for today
+i'm done
+i'm done studying
+i'm tired
+take a break
+let's take a break
+no more studying
+call it a day
+
+[explain] giải thích lại
+t còn mơ hồ
+t chưa nắm được
+chưa nắm lắm
+chưa rõ lắm
+không rõ lắm
+t còn lơ mơ
+lơ mơ quá
+đầu óc quay cuồng rồi
+xài để làm gì
+xài lúc nào
+khi nào thì dùng
+khi nào cần tới nó
+dùng lúc nào
+thì sao chứ
+ví dụ cụ thể đi
+vd coi
+cho cái vd
+vd như sao
+cho vd dễ hiểu
+bẻ nhỏ ra giải thích đi
+từng bước một đi
+giải thích từng bước
+nói kiểu con nít hiểu
+kiểu như nào
+cắt nghĩa coi
+cắt nghĩa giùm t
+phân tích thêm đi
+break it down
+break it down for me
+step by step please
+walk me through it
+when do i use it
+when would i use that
+why do i need it
+what's the point of it
+dumb it down
+could you clarify
+clarify please
+help me understand
+how come though
+i dont get it
+i dont understand
+what do you mean
+what's that mean
+chưa thông
+nghe khó hiểu
+nghe chưa ra
+nói vậy ai hiểu
+diễn giải lại
+giải thích lại
+giải thích lại coi
+giải thích rõ hơn
+giải thích kỹ hơn
+giải thích thêm
+giải thích dễ hiểu hơn
+giải thích đơn giản thôi
+nói rõ hơn
+nói rõ hơn coi
+nói kỹ hơn
+nói chi tiết hơn
+nói thêm
+nói thêm đi
+nói dễ hiểu hơn
+nói cho dễ hiểu
+nói cách khác đi
+nói đơn giản thôi
+kể thêm
+kể kỹ hơn
+còn gì nữa
+còn gì nữa không
+rồi sao nữa
+sao nữa
+rồi sao
+là sao
+là sao ta
+nghĩa là sao
+tức là sao
+sao lại vậy
+sao lại thế
+tại sao
+tại sao lại vậy
+vì sao
+sao kỳ vậy
+chưa hiểu
+chưa hiểu lắm
+chưa hiểu gì hết
+t chưa hiểu
+không hiểu
+không hiểu gì luôn
+hổng hiểu
+vẫn chưa hiểu
+vẫn không hiểu
+đọc không hiểu
+khó hiểu quá
+khó hiểu ghê
+khó quá
+mơ hồ quá
+rối não
+rối quá
+hơi rối
+lú luôn
+lú quá
+ví dụ đi
+ví dụ coi
+cho ví dụ
+cho ví dụ đi
+ví dụ như
+ví dụ thực tế coi
+có ví dụ không
+cụ thể hơn
+cụ thể là sao
+chi tiết hơn
+sâu hơn chút
+dùng để làm gì
+nó dùng để làm gì
+để làm gì
+nó hoạt động sao
+explain
+explain again
+explain that again
+explain it better
+explain more
+explain it simply
+explain like i'm five
+can you explain
+can you say more
+say more
+tell me more about it
+more details
+more detail please
+more about that
+go deeper
+elaborate
+in simple words
+simpler please
+make it simpler
+in other words
+meaning
+meaning what
+what does that mean
+what do you mean by that
+i don't understand
+i don't get it
+i didn't get that
+still don't get it
+not clear
+that's confusing
+i'm lost
+i'm confused
+too hard
+why
+why is that
+why though
+how so
+how does it work
+how does that work
+what is it for
+what is it used for
+what else
+and then
+for example
+example
+example please
+give me an example
+any examples
+such as
+
+[repeat] nhắc lại
+gì cơ nói lại coi
+hả nói lại nghe
+t quên rồi nói lại đi
+đọc lại nghe coi
+nói lại từ đầu
+lặp lại đi
+lặp lại câu vừa rồi
+what was it again
+what was that again
+once more please, i missed it
+can you repeat that
+could you say that again
+nhắc lại
+nhắc lại đi
+nhắc lại coi
+nói lại
+nói lại đi
+nói lại coi
+nói lại lần nữa
+nói lại nghe coi
+nói gì vậy
+nói gì cơ
+cái gì
+cái gì cơ
+cái gì vậy
+gì cơ
+gì vậy
+gì nữa
+hả
+hở
+hử
+đọc lại câu đó
+đọc lại coi
+chưa nghe kịp
+t chưa đọc kịp
+vừa nói gì
+mới nói gì đó
+repeat
+repeat that
+repeat please
+say it again
+say that again please
+say that one more time
+what did you say
+what was that
+what
+huh
+pardon
+sorry
+come again
+i missed that
+didn't catch that
+
+[yes] ừ
+ừ
+ừ đi
+ừm
+ờ
+ờ được
+ờ đi
+được
+được đó
+được luôn
+được chứ
+ok
+oke
+okie
+ok luôn
+ok đi
+ok nha
+ok chơi
+ok mở
+đồng ý
+nhất trí
+chịu
+có
+có chứ
+có đi
+muốn
+muốn chứ
+chơi
+chơi luôn
+chơi đi
+chơi chứ
+chơi thì chơi
+chơi thôi
+ngán gì
+sợ gì
+sợ gì chơi
+mở
+mở đi
+mở luôn đi
+làm luôn
+làm đi
+làm thôi
+triển
+triển luôn
+chiến
+chiến thôi
+quất
+quất luôn
+bắt đầu đi
+bắt đầu luôn
+nghe được đó
+nghe hay đó
+hay đó chơi đi
+vô luôn
+tới luôn
+yes
+yes please
+yeah
+yep
+yup
+sure
+sure why not
+why not
+okay
+ok let's go
+let's go
+let's do it
+let's play
+let's do that
+do it
+go
+go ahead
+go for it
+sounds good
+sounds fun
+of course
+absolutely
+definitely
+i'm in
+i'd love to
+bring it on
+alright
+fine
+start
+
+[no] thôi
+t bận rồi
+giờ t bận
+đang bận chút
+t đang dở việc
+đang dở tay
+không rảnh
+i'm good
+nah i'm fine
+i'm fine thanks
+not in the mood
+tí nữa
+tí nữa đã
+để tí nữa
+chút nữa
+chút nữa đi
+để chút nữa
+sáng mai đi
+hay thôi
+thôi mệt lắm
+ngại lắm
+thôi
+thôi khỏi
+thôi đi
+thôi để sau
+thôi không chơi đâu
+thôi bỏ đi
+khỏi
+khỏi đi
+khỏi cần
+không
+không đâu
+không cần
+không cần đâu
+không muốn
+không thích
+không chơi
+không phải bây giờ
+hông
+hổng
+hông đâu
+hông thèm
+chưa
+chưa đâu
+chưa phải lúc
+để sau
+để sau đi
+để lát
+để lát nữa
+để mai
+để bữa khác
+lát nữa
+lát nữa đi
+lát đi
+mai đi
+bữa khác đi
+bận rồi
+đang bận
+t đang bận
+lười
+lười quá
+lười lắm
+chán lắm
+bỏ đi
+bỏ qua đi
+kệ đi
+thôi cái đó
+dẹp đi
+no
+nope
+nah
+no thanks
+no thank you
+no not now
+not today
+not really
+not yet
+not right now
+maybe later
+later
+some other time
+another time
+tomorrow maybe
+in a bit
+i'm busy
+i'd rather not
+i don't want to
+never mind
+nevermind
+forget it
+skip it
+leave it
+pass
+i'll pass
+
+[undo] bật lại
+bật lại
+bật lại đi
+bật lên lại
+mở lại tiếng
+tắt lại
+tắt lại đi
+trả lại như cũ
+để như cũ
+như cũ đi
+làm lại như cũ
+thôi trả lại
+thôi bật lại đi
+đổi ý rồi
+t đổi ý
+nhầm rồi
+nhầm
+lộn rồi
+hoàn tác
+nói tiếp đi
+nói chuyện lại đi
+nói đi
+nói được rồi
+hết im
+thôi nói đi
+im lại đi
+thôi im đi
+ồn quá
+ồn ghê
+ra đi
+ra đây
+ra lại đi
+ra đây coi
+ra chơi
+đâu rồi
+hiện lại
+hiện ra đi
+quay lại đây
+trở lại đi
+trốn lại đi
+vô lại đi
+dậy
+dậy đi
+dậy nào
+dậy thôi
+thức dậy
+ngủ đủ rồi
+ngủ lại đi
+ngủ tiếp
+đứng yên lại đi
+đi lại đi
+undo
+undo that
+turn it back on
+turn it back off
+put it back
+change it back
+back to how it was
+i changed my mind
+my mistake
+oops
+talk again
+you can talk
+speak up
+you can speak now
+be quiet again
+too loud
+too noisy
+come back
+come out
+come back please
+show yourself
+where are you
+where did you go
+hide again please
+wake up
+get up
+rise and shine
+go back to sleep
+sleep again
+
+[own] what stands by itself
+bài này khó quá
+bài này hay ghê
+bài này dài ghê
+bài này mấy trang
+bài này ai viết
+bài này học trong bao lâu
+cuốn này hay không
+cuốn này có bao nhiêu bài
+ai viết cuốn này
+sách này mua ở đâu
+t đọc được nửa rồi
+t học được mấy bài rồi
+hiểu rồi
+à hiểu rồi
+t hiểu rồi
+ra là vậy
+ồ ra vậy
+à ra thế
+thì ra là thế
+biết rồi
+hay quá
+hay ghê
+hay đó
+hay thiệt
+hay vậy
+giỏi quá
+giỏi ghê
+đỉnh quá
+đẹp quá
+dễ thương quá
+vui quá
+mắc cười quá
+cảm ơn
+cảm ơn nha
+cám ơn pip
+tuyệt vời
+chúc ngủ ngon
+ngủ ngon nha
+ngoan ghê
+xin lỗi nha
+đừng giận nha
+pip giận hả
+pip buồn hả
+pip mệt không
+pip thông minh ghê
+pip thắng hoài
+pip ăn gian
+gian lận hả
+trò này chơi sao
+trò đó chơi sao
+luật chơi là gì
+không biết chơi
+t thắng mấy ván rồi
+ai thắng nhiều hơn
+thắng rồi
+t thắng rồi
+thua rồi
+thua hoài
+còn bao nhiêu phút
+còn bao lâu nữa
+mấy giờ rồi
+học gì bây giờ
+hôm nay học gì
+trong phòng có gì
+tắt nhạc đi
+tắt đèn đi
+mở nhạc đi
+chỉnh đèn sao
+có trò khác không
+có trò nào vui hơn không
+còn trò nào nữa
+chơi trò khác
+đổi trò khác đi
+trốn ở đâu
+khó không
+có khó không
+lâu không
+mất bao lâu
+bài đó nói về gì
+quiz là gì
+ôn bài là sao
+bao nhiêu câu
+ăn cơm chưa
+đói quá
+trời mưa rồi
+t về nha
+viết về t đi
+ai dạy pip viết
+i see
+oh i see
+i get it
+i get it now
+got it
+got it thanks
+makes sense
+understood
+thanks
+thank you
+nice
+nice one
+cool
+cool story
+wow
+good job
+well done
+great
+amazing
+that was fun
+that was hard
+you're cute
+you're smart
+good night
+sweet dreams
+are you mad
+are you sad
+did you cheat
+you cheated
+i won
+i lost
+who is winning
+what's the score
+how do i play
+what are the rules
+is it hard
+how long does it take
+how many questions
+how many lessons are there
+who wrote this book
+is this book any good
+this is hard
+this lesson is long
+how much time is left
+what time is it
+what is that lesson about
+turn off the music
+turn on the lights
+is there another game
+any other games
+play something else
+what should i learn
+what should i study today
+what can you do
+who are you
+write about me
+pip khoẻ hông
+pip ngủ chưa
+pip đói chưa
+pip nhớ t không
+pip có thích t không
+pip có buồn không
+bạn ăn chưa
+bạn có mệt không
+t có giỏi không
+t đẹp không
+có ai ở đây không
+có cần đăng nhập không
+có tốn tiền không
+có phải gõ số không
+phòng có mấy món
+trời tối chưa
+xong chưa
+tới giờ chưa
+mai có mưa không
+hôm nay thứ mấy
+hôm nay làm gì
+hôm nay ăn gì
+hôm nay pip sao rồi
+trò này ai nghĩ ra
+bbb là gì
+bbb là ai làm ra
+bbb có khó không
+bbb khó hơn hay dễ hơn
+bbb dùng để làm gì
+bbb ra đời khi nào
+bbb khác gì bbb
+học bbb mất bao lâu
+cài bbb sao
+what is bbb
+who made bbb
+is bbb hard
+why should i learn bbb
+how do i install bbb
+nnn cộng nnn bằng mấy
+nnn là số gì
+số nnn có gì hay
+sao lại là nnn
+t nnn tuổi rồi
+what is nnn plus nnn
+why nnn
+nnn what
+phòng nnn có gì
+phòng nnn khoá rồi hả
+pip yêu t không
+pip ghét t hả
+t yêu pip
+t ghét pip
+t đi ngủ đây
+t đi ăn cơm
+bye pip
+hẹn gặp lại
+see you
+talk to you soon
+are you okay
+are you hungry
+do you like me
+do you sleep
+is it free
+is it raining
+did you eat
+is anyone here
+cơm nước chưa
+ngủ chưa
+bbb ra đời năm nào
+bbb có từ bao giờ
+nnn là cái gì
+ờ hiểu
+hiểu rồi cảm ơn
+giờ thì hiểu rồi
+i understand now
+okay i understand
+bài nào dễ nhất
+bài nào hay nhất
+bài nào khó nhất
+nên đọc bài nào trước
+ừ mà chơi sao
+ừ mà cái đó là gì
+ok mà khó không
+yes but how
+ok but what is it
+pip là con gì
+pip là bạn t hả
+xem t gõ nhanh không

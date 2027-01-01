@@ -2723,3 +2723,61 @@ thức dậy chơi nè
 you are too loud
 be quiet please pip
 quiet pip
+
+[natural_language_request] pip week
+tuần này t học được gì
+tuần này học được bao nhiêu phút
+tuần này t học sao rồi
+tuần này t có siêng không
+tổng kết tuần đi
+tổng kết tuần này coi
+báo cáo tuần học
+coi lại tuần này t học gì
+tuần rồi t học được mấy bài
+tuần trước t học bao nhiêu
+t học được bao nhiêu phút rồi
+bài nào t hay sai
+bài nào t còn yếu
+t yếu bài nào nhất
+bài nào t chắc rồi
+t sai nhiều ở đâu
+kết quả học tuần này
+pip tổng kết tuần cho t
+dạo này t học hành thế nào
+thống kê học tập của t
+how was my week
+how did my week go
+weekly summary
+weekly recap please
+sum up my week
+what did i learn this week
+how much did i study this week
+how many minutes did i study
+which lessons do i get wrong
+what am i weak at
+which lessons should i go over again
+my study report
+show my study stats
+
+[natural_language_request] pip focus
+t cần tập trung, pip ngồi cạnh nha
+t phải tập trung làm bài
+pip ngồi chung cho t tập trung học
+giờ t cần tập trung
+bấm giờ cho t tập trung học
+ngồi học chung với t nha
+bật đồng hồ học đi pip
+mở giờ học lên
+
+[natural_language_request] pip mute
+nói nhiều ghê, im chút đi
+pip nói nhiều quá à
+im lặng dùm t chút
+im giùm t cái, nhiều lời quá
+bớt nói lại đi pip
+you talk too much, be quiet
+
+[advanced_usage] pip stats
+t thành thạo tới đâu rồi
+coi độ thành thạo của t
+t rành lệnh cỡ nào rồi

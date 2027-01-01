@@ -1,0 +1,79 @@
+# Graded only, never learned from. What was just done or talked about, what is said next, and what that should come to.
+# after: a command PIP ran; 'about <book> <lesson>': it answered from that lesson; 'offer <command>': it proposed it; '-': nothing.
+# want: a command; 'explain' (the same thing, more of it); 'repeat'; 'drop' (never mind); 'ask <x>'; '-': a sentence of its own.
+pip read cv	học bài 4 đi	pip read cv 4
+pip read cv	bai 22	pip read cv 22
+pip read cv 5	rồi xong, kế	pip read cv 6
+pip read cv 5	cho bài tiếp theo giùm	pip read cv 6
+pip read cv 5	bài sau nữa thì sao	pip read cv 6
+pip read cv 5	trở về bài hồi nãy đi	pip read cv 4
+pip read cv 5	ý lộn, bài 15 mới đúng	pip read cv 15
+pip read cv 5	okay what's next	pip read cv 6
+pip read cv 5	previous please	pip read cv 4
+pip read cv 5	can we jump to lesson 30	pip read cv 30
+pip read cv 5	thử cuốn ai20k coi sao	pip read ai20k
+pip read cv 5	python thì sao	pip read python
+pip read cv 5	rồi hỏi t đi	pip quiz cv 5
+pip read cv 5	coi thử t có hiểu bài không	pip quiz cv 5
+pip read cv 5	quiz time	pip quiz cv 5
+about ai20k 12	chả hiểu mô tê gì	explain
+about ai20k 12	nói tiếng người đi	explain
+about ai20k 12	kỹ hơn xíu đi	explain
+about ai20k 12	rồi cái đó để làm chi	explain
+about ai20k 12	thí dụ coi	explain
+about ai20k 12	giai thich lai dum	explain
+about ai20k 12	could you explain it differently	explain
+about ai20k 12	why does that matter	explain
+about ai20k 12	i still don't follow	explain
+about ai20k 12	gì vậy nói lại coi	repeat
+about ai20k 12	nói lại câu hồi nãy đi	repeat
+about ai20k 12	can you say it once more	repeat
+about ai20k 12	ok mở bài đó luôn	pip read ai20k 12
+about ai20k 12	cho t vô đọc bài đó	pip read ai20k 12
+about ai20k 12	let me read the lesson	pip read ai20k 12
+about ai20k 12	thế còn camera thì sao	ask camera
+about ai20k 12	what about radar	ask radar
+pip game	chơi nữa không	pip game
+pip game	nua di pip	pip game
+pip game	thua cay quá, làm lại	pip game
+pip game	double or nothing, again	pip game
+pip says	lượt nữa nha	pip says
+pip seek	kiếm chỗ khác trốn đi	pip seek
+pip play backflip	lộn thêm cái nữa	pip play backflip
+pip play backflip	that was cool, do it again	pip play backflip
+pip quiz	còn câu nào nữa không	pip quiz
+pip focus 25	thêm chút giờ đi	pip focus 50
+pip focus 25	sửa lại 15 phút	pip focus 15
+pip focus 25	50 nha	pip focus 50
+pip focus 25	a shorter one please	pip focus 15
+pip focus 25	t đuối rồi, nghỉ	pip focus stop
+pip focus 25	that's all for now	pip focus stop
+pip diary	hôm trước đó viết gì	pip diary 2
+pip mute	thôi nói lại đi buồn quá	pip unmute
+pip hide	ra lại đây pip	pip show
+pip sleep	wake up pip	pip wake
+offer pip game	chơi liền	pip game
+offer pip game	ừa được	pip game
+offer pip quiz	yeah go on	pip quiz
+offer pip quiz	thôi mai đi	drop
+offer pip quiz	khỏi cần đâu	drop
+offer pip read cv 6	mở liền đi	pip read cv 6
+offer pip read cv 6	no i'm okay	drop
+pip read cv 5	bài này khó ghê ta	-
+pip read cv 5	pip đọc sách chưa	-
+pip read cv 5	mở nhạc nghe đi	-
+pip read cv 5	who made this room	-
+about ai20k 12	giỏi dữ vậy	-
+about ai20k 12	hôm nay có gì vui không	-
+about ai20k 12	à ra vậy	-
+pip game	pip gian quá	-
+pip game	tỉ số mấy rồi	-
+pip game	mấy giờ rồi pip	-
+pip focus 25	bài nào dễ hiểu nhất	-
+pip focus 25	pip có chán không	-
+pip focus 25	what should i read	-
+pip diary	đọc mắc cười ghê	-
+pip play backflip	ai dạy pip vậy	-
+pip mute	giận hả	-
+offer pip game	trò gì	-
+offer pip quiz	hỏi khó không	-

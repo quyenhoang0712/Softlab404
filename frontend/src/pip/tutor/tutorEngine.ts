@@ -53,12 +53,15 @@ export interface TutorResponse {
   teachingAction?: TeachingActionId
   /** What the question was taken to be about (meanings.ts); null when PIP had no idea, undefined when there is nothing to put right. */
   meaning?: string | null
+  /** The passage of a book it was read from. */
+  passage?: string
 }
 
 /** A question, and what PIP took it for (meanings.ts); null when it had no idea. */
 export interface Asked {
   question: string
   meaning: string | null
+  passage?: string
 }
 
 export interface SerializedTutorState {
@@ -420,6 +423,7 @@ export class PipTutorEngine {
       const ownNotes = !known.same && parseNoteQuestion(query, now) !== null
       if (!ownNotes && (!howTo || thingMeaning(howTo.object, howTo.step) === known.taught.not)) {
         const answer = this.answerMeaning(known.taught.meaning, query, lang, feelings)
+        if (answer) this.asked.passage = answer.passage
         if (answer) return { ...answer, lines: [{ text: pickReply('taught:recall')![lang], tone: 'muted' }, ...answer.lines] }
       }
     }
@@ -427,7 +431,7 @@ export class PipTutorEngine {
     // Told before that this is not it, and not what it is: PIP does not say the same again.
     const wrongAgain = known?.same && !known.taught.meaning && answer.meaning && answer.meaning === known.taught.not
     const given = wrongAgain ? { ...this.miss('miss:unsure', lang), intentPrediction: answer.intentPrediction } : answer
-    this.asked = given.meaning === undefined ? null : { question: query, meaning: given.meaning }
+    this.asked = given.meaning === undefined ? null : { question: query, meaning: given.meaning, ...(given.passage && { passage: given.passage }) }
     if (given.meaning === null) this.taught.noteMissed(query)
     return given
   }
@@ -450,6 +454,29 @@ export class PipTutorEngine {
     const text = pickReply(about.command)![lang]
     return {
       lines: [{ text, tone: 'sand' }], spoken: text, suggestedCommand: about.command, meaning,
+      tutorState: 'explaining', animation: TUTOR_STATE_TO_ANIMATION.explaining,
+    }
+  }
+
+  /**
+   * More about what was just answered: another part of the lesson, or the rest of the steps. `told` holds the passages already
+   * read out, and takes the one chosen. Null when there is no more.
+   */
+  tellMore(meaning: string, question: string, told: Set<string>, lang: Lang): TutorResponse | null {
+    const about = readMeaning(meaning)
+    if (about?.kind === 'lesson') {
+      const found = findLoadedLesson(about.book, about.day, question, told)
+      const answer = found?.hit && formatBookAnswer(found, lang)
+      if (!answer) return null
+      told.add(found.hit!.passage.id)
+      return { ...answer, meaning, lines: [{ text: pickReply('book:more')![lang], tone: 'sand' }, ...answer.lines.slice(1)] }
+    }
+    if (about?.kind !== 'thing' || about.step !== null || told.has(meaning)) return null
+    const rest = HOW_TO[about.object]?.steps.slice(HOW_TO_STEPS) ?? []
+    if (rest.length === 0) return null
+    told.add(meaning)
+    return {
+      meaning, lines: rest.map(step => ({ text: `• ${step[lang === 'vi' ? 0 : 1]}` })), suggestedCommand: null,
       tutorState: 'explaining', animation: TUTOR_STATE_TO_ANIMATION.explaining,
     }
   }

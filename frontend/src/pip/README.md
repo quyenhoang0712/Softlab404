@@ -9,8 +9,9 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `index.ts`, `PipContext.tsx`, `provider/` | Điểm vào: bọc app trong `<PipProvider>`, lấy PIP bằng `usePip()` |
 | `autonomy/`, `feelings/`, `bond/`, `diary/` | Tính cách: tự quyết định, cảm xúc, tình bạn, nhật ký |
 | `ml/`, `tutor/`, `library/` | Phần học: đoán lệnh, hiểu câu hỏi, trả lời từ sách, nhớ những câu bạn chỉ cho nó |
+| `tutor/followUp.ts` | Hiểu câu nối tiếp (“bài sau đi”, “rõ hơn được không”, “ừ”) theo điều vừa nói. Cuộc trò chuyện được nhớ ở `app/pipChat.ts`, 45 phút, không lưu lại |
 | `notes/` | Trả lời từ sổ học của chính bạn: hôm qua học gì, còn việc gì, đã ghi gì về một chủ đề |
-| `quiz/` | Ôn bài với PIP: bộ câu hỏi nạp theo yêu cầu từ 3 cuốn sách, thẻ lật từ sổ học, lịch ôn giãn cách trong trình duyệt |
+| `quiz/`, `diary/week.ts` | Ôn bài với PIP và tổng kết tuần: bộ câu hỏi nạp theo yêu cầu từ 3 cuốn sách, thẻ lật từ sổ học, lịch ôn giãn cách trong trình duyệt |
 | `commands/` | Các lệnh `pip …` |
 | `body/` | Thân 3D: dáng đi, động tác, đế sạc |
 | `svg/`, `animation/`, `spatial/`, `PipCompanion.tsx` | PIP bản vẽ 2D trên Terminal |
@@ -19,10 +20,13 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `hands/`, `game/` | Luật hai trò oẳn tù tì và “PIP bảo”, đọc bàn tay, popup game |
 | `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
 | `room/seekGame.ts`, `room/seek.ts`, `ui/PipSeekHud.tsx` | Trò trốn tìm trong phòng 3D (luật, cầu nối, giao diện). PIP núp sau đồ vật nhưng luôn ló ra một phần; chỗ núp ở `src/room3d/lab/seekHideouts.ts` |
-| `room/phoneLines.ts`, `ui/PhoneNudge.tsx` | Lời PIP nhắc bỏ điện thoại xuống lúc đang học. Phần nhìn qua camera nằm ở `src/room3d/camera/phone*.ts` |
+| `room/studySession.ts`, `room/studyEnd.ts` | Buổi học chung: bấm giờ, hết giờ thì hỏi 3 câu về đúng bài vừa đọc |
+| `room/invite.ts`, `room/reviewInvite.ts` | PIP rủ mở MacBook, rủ chơi, rủ ôn bài tới hẹn (mỗi ngày một lần) và kể lại tuần học |
+| `room/peek.ts`, `ui/PipPeek.tsx` | PIP ló đầu từ mép trên màn hình, kể cả khi đang mở sách: hỏi bài lúc hết giờ, nhắc điện thoại |
+| `room/phoneLines.ts` | Lời PIP nhắc bỏ điện thoại xuống lúc đang học. Phần nhìn qua camera nằm ở `src/room3d/camera/phone*.ts` |
 | **`host/`** | **Cửa duy nhất nối PIP với softlab** |
 
-Hai file model (`tutor/intentModel.json`, `feelings/model.json`) được huấn luyện ở [`pip-ml/`](../../../pip-ml/README.md).
+Ba file model (`tutor/intentModel.json`, `tutor/followModel.json`, `feelings/model.json`) được huấn luyện ở [`pip-ml/`](../../../pip-ml/README.md).
 
 ## Tách PIP ra dự án riêng
 

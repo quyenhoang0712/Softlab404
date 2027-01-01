@@ -6,7 +6,7 @@ import { calendarDayDiff } from './quizDeck'
 
 type Words = Readonly<Record<Lang, string>>
 
-export type QuizMoment = 'right' | 'wrong' | 'allRight' | 'end' | 'nothingYet' | 'nothingDue'
+export type QuizMoment = 'right' | 'wrong' | 'allRight' | 'end' | 'nothingYet' | 'nothingDue' | 'writeDown'
 
 /** PIP's teasing-but-kind quiz lines: >= 4 per moment, <= 80 chars, no emoji, "tui"/"bạn" in vi. */
 export const QUIZ_LINES: Readonly<Record<QuizMoment, readonly Words[]>> = {
@@ -36,6 +36,12 @@ export const QUIZ_LINES: Readonly<Record<QuizMoment, readonly Words[]>> = {
     { vi: 'Tạm nghỉ nha! Tui đã xếp lịch nhắc bạn đúng lúc.', en: 'Good work! I have scheduled the next round for you.' },
     { vi: 'Xong gọn một vòng! Bữa sau tui hỏi tiếp cho chắc bài.', en: 'Round complete! I will check back in soon to keep it sharp.' },
   ],
+  writeDown: [
+    { vi: 'Ghi một câu vô sổ không? Viết lại bằng lời mình là nhớ dai nhất.', en: 'Jot one line in the notebook? Your own words stick best.' },
+    { vi: 'Còn nóng thì chép một ý vô sổ đi, mai tui lấy ra hỏi lại.', en: 'Write one idea down while it is fresh. I may ask about it later.' },
+    { vi: 'Câu nào thấy hay thì cất vô sổ nha, tui giữ trang cho.', en: 'Keep the best bit in your notebook. I will mind the page.' },
+    { vi: 'Viết thử một câu: hôm nay học được gì? Sổ ngay trên bàn đó.', en: 'Try one sentence: what did you learn? The notebook is on the desk.' },
+  ],
   nothingYet: [
     { vi: 'Bạn chưa mở bài nào hay ghi sổ hết. Đọc thử một bài đi!', en: 'No lessons read or notes yet. Pick a book and dive in!' },
     { vi: 'Tui muốn hỏi lắm mà chưa có bài để ra đề. Mở sách trước nha!', en: 'I want to quiz you, but we need material. Open a book first!' },
@@ -55,6 +61,7 @@ const QUIZ_LOOKS: Readonly<Record<QuizMoment, { face: Pip3DEmotionId; animation:
   wrong: { face: 'shy', animation: 'head_tilt' },
   allRight: { face: 'excited', animation: 'celebration' },
   end: { face: 'happy', animation: 'happy' },
+  writeDown: { face: 'happy', animation: 'happy' },
   nothingYet: { face: 'happy', animation: 'head_tilt' },
   nothingDue: { face: 'happy', animation: 'happy' },
 }

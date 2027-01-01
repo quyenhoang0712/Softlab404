@@ -72,6 +72,7 @@ export function formatBookAnswer(
     lines,
     spoken,
     suggestedCommand: openCmd,
+    passage: hit.passage.id,
     tutorState: 'explaining',
     animation: TUTOR_STATE_TO_ANIMATION.explaining,
   }

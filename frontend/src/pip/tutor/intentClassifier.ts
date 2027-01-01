@@ -65,7 +65,7 @@ interface CompactIntentModel {
 }
 
 /** Unpacked runtime representation: Maps and typed arrays built once on load. */
-interface UnpackedIntentModel {
+interface UnpackedModel {
   modelVersion: string
   selectedModel: string
   confidenceThreshold: number
@@ -102,7 +102,7 @@ export interface IntentPrediction {
 /** What it takes to be understood without a single known word: a misspelled 'sorryyy' gets there, a random word does not. */
 const NO_KNOWN_WORD_CONFIDENCE = 0.5
 
-let MODEL: UnpackedIntentModel | null = null
+let MODEL: UnpackedModel | null = null
 let loading: Promise<void> | null = null
 /** Set when the last load attempt failed; cleared once a later attempt succeeds. */
 let lastLoadFailed = false
@@ -149,7 +149,7 @@ function unpackVectorizer(vec: CompactVectorizer): { vocab: Map<string, number>;
   return { vocab, idf }
 }
 
-function unpackModel(raw: CompactIntentModel): UnpackedIntentModel {
+function unpackModel(raw: CompactIntentModel): UnpackedModel {
   const wv = unpackVectorizer(raw.wordVectorizer)
   const cv = unpackVectorizer(raw.charVectorizer)
   const nFeatures = wv.idf.length + cv.idf.length
@@ -215,6 +215,27 @@ function unpackModel(raw: CompactIntentModel): UnpackedIntentModel {
     },
     metadata: raw.metadata,
   }
+}
+
+let followModel: UnpackedModel | null = null
+let followLoading: Promise<void> | null = null
+
+/** The small model that reads what leans on the sentence before (followUp.ts). */
+export function loadFollowModel(): Promise<void> {
+  followLoading ??= import('./followModel.json')
+    .then(mod => { followModel = unpackModel((mod.default ?? mod) as unknown as CompactIntentModel) })
+    .catch(error => {
+      followLoading = null
+      throw error
+    })
+  return followLoading
+}
+
+/** How likely `text` is each kind of sentence; null while the model is not there. */
+export function scoreFollowUp(text: string): Readonly<Record<string, number>> | null {
+  if (!followModel) return null
+  const scores = probabilities(followModel, featuresOf(followModel, text).combined)
+  return Object.fromEntries((followModel.labels as string[]).map((label, i) => [label, scores[i]]))
 }
 
 /** True once the lazily loaded intent model is available for inference. */
@@ -287,17 +308,8 @@ function softmax(logits: number[]): number[] {
   return exps.map(e => e / (sum || 1))
 }
 
-/**
- * Exact on-device browser inference for PIP's trained TF-IDF (word + char_wb)
- * Logistic Regression intent classifier. Runs 100% locally in < 1ms.
- */
-export function classifyTutorIntent(rawInput: string): IntentPrediction {
-  if (!MODEL) {
-    loadIntentModel().catch(() => {})
-    return notReadyPrediction()
-  }
-  const model = MODEL
-  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+/** Words, pairs of words and scraps of letters, weighed as in training. */
+function featuresOf(model: UnpackedModel, rawInput: string): { combined: Map<number, number>; knownWords: boolean } {
   const s = preprocessTutorText(rawInput)
   const wDim = model.wIdf.length
 
@@ -363,21 +375,39 @@ export function classifyTutorIntent(rawInput: string): IntentPrediction {
       combined.set(wDim + idx, val * invN)
     }
   }
+  return { combined, knownWords: wCounts.size > 0 }
+}
 
-  // 3. Linear dot product per class
+/** How likely each of the model's labels is, in their order. */
+function probabilities(model: UnpackedModel, combined: ReadonlyMap<number, number>): number[] {
   const logits = model.bias.slice()
   const { colOff, colCls, colVal } = model.intentCols
   for (const [f, val] of combined.entries()) {
     for (let k = colOff[f], end = colOff[f + 1]; k < end; k++) logits[colCls[k]] += val * colVal[k]
   }
-  const probs = softmax(logits)
+  return softmax(logits)
+}
+
+/**
+ * Exact on-device browser inference for PIP's trained TF-IDF (word + char_wb)
+ * Logistic Regression intent classifier. Runs 100% locally in < 1ms.
+ */
+export function classifyTutorIntent(rawInput: string): IntentPrediction {
+  if (!MODEL) {
+    loadIntentModel().catch(() => {})
+    return notReadyPrediction()
+  }
+  const model = MODEL
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  const { combined, knownWords } = featuresOf(model, rawInput)
+  const probs = probabilities(model, combined)
   const ranked = probs
     .map((score, idx) => ({ intent: model.labels[idx], score }))
     .sort((a, b) => b.score - a.score)
 
   const top = ranked[0]
   // Without one word it knows, the answer rests on scraps of letters or on nothing: 'asdf' is no insult, 'pwd' no laugh.
-  const threshold = wCounts.size > 0 ? model.confidenceThreshold : Math.max(model.confidenceThreshold, NO_KNOWN_WORD_CONFIDENCE)
+  const threshold = knownWords ? model.confidenceThreshold : Math.max(model.confidenceThreshold, NO_KNOWN_WORD_CONFIDENCE)
   const rejected = top.score < threshold
   const finalIntent: TutorIntentId = rejected ? 'unknown_unsupported' : top.intent
   const allowed = model.commands.byIntent[finalIntent]

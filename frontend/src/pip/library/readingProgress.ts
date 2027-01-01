@@ -1,5 +1,5 @@
-import { BOOK_IDS, isBookId } from './bookCatalog'
-import type { BookId } from './types'
+import { BOOK_IDS, BOOK_LESSON_NUMBERS, isBookId } from './bookCatalog'
+import type { BookId, LessonRef } from './types'
 
 export const READING_PROGRESS_KEY = 'softlab.pip.reading.v1'
 const MAX_STORED_BYTES = 16_384
@@ -179,6 +179,23 @@ export function getLastBookmark(): { bookId: BookId; day: number } | null {
   return null
 }
 
+/** When each lesson was last on the open page, on this visit. */
+const lastSeen = new Map<string, LessonRef & { at: number }>()
+
+/** Lessons read since `since` (ms), the last one first. */
+export function lessonsReadSince(since: number): LessonRef[] {
+  return [...lastSeen.values()].filter(seen => seen.at >= since).sort((a, b) => b.at - a.at).map(({ book, lesson }) => ({ book, lesson }))
+}
+
+/** What to read now: the lesson left unfinished, or else the next one not finished in that book; null before the first. */
+export function lessonToRead(): LessonRef | null {
+  const mark = getLastBookmark()
+  if (!mark) return null
+  const { completed } = getReadingProgress().books[mark.bookId]
+  const lesson = BOOK_LESSON_NUMBERS[mark.bookId].find(n => n >= mark.day && !completed.includes(n))
+  return { book: mark.bookId, lesson: lesson ?? mark.day }
+}
+
 const finishedWatchers = new Set<(bookId: BookId, day: number) => void>()
 
 /** Told of each lesson the first time it is read to its last page. */
@@ -198,6 +215,7 @@ function updateBook(
   const validDay = sanitizeLessonNumber(day)
   const current = getReadingProgress()
   if (validDay === null) return current
+  lastSeen.set(`${bookId}:${validDay}`, { book: bookId, lesson: validDay, at: nowMs })
 
   const prev = current.books[bookId]
   const alreadyOpened = prev.opened.includes(validDay)
@@ -245,6 +263,7 @@ export function markLessonCompleted(bookId: BookId, day: number, nowMs = Date.no
 /** Overrides backing storage and reloads (for isolated tests). Pass `undefined` to restore window.localStorage. */
 export function configureReadingStorage(storage?: StorageLike | null): ReadingProgressSnapshot {
   customStorage = storage
+  lastSeen.clear()
   cached = loadFromStorage()
   notify()
   return cached

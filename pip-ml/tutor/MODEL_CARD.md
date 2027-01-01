@@ -6,8 +6,8 @@
 - **Selected Architecture**: `LogisticRegression(C=4.0, class_weight="balanced", random_state=42)` over TF-IDF word 1–2 grams and char_wb 3–5 grams. Of all n-grams, the 12,000 the classifier leans on most are kept.
 - **Command model**: a second logistic regression over the same features picks which of 45 commands (or small-talk topics, `say:…`, including Mac Studio CV, contact, and room sleep/wake answers) answers the question, among those its intent allows. Questions that name their command (explanation, syntax, typo) are answered from the text instead.
 - **Runtime**: 100% on-device client-side browser inference (`frontend/src/pip/tutor/intentClassifier.ts`), no external LLM APIs.
-- **Exported Bundle Size**: about 364 kB of JSON, 176 kB as sent (brotli). Weights and idf are packed as whole numbers in base64 (`train_and_eval.py` writes them, `intentClassifier.ts` reads them); against the unpacked model no answer changed on the training and test sentences, fetched only when a visitor touches PIP or types a `pip` command.
-- **Selection Criterion**: **Validation Macro-F1** (`0.8378`), answers below the confidence threshold counted as "unknown", as the browser does. The chosen model is then refitted on train + validation.
+- **Exported Bundle Size**: about 367 kB of JSON, 176 kB as sent (brotli). Weights and idf are packed as whole numbers in base64 (`train_and_eval.py` writes them, `intentClassifier.ts` reads them); against the unpacked model no answer changed on the training and test sentences, fetched only when a visitor touches PIP or types a `pip` command.
+- **Selection Criterion**: **Validation Macro-F1** (`0.8377`), answers below the confidence threshold counted as "unknown", as the browser does. The chosen model is then refitted on train + validation.
 - **Dependencies**: `scikit-learn==1.7.2`, `numpy==2.3.5`, `scipy==1.16.3`, `random_seed=42`.
 
 ## 2. Intended Use & Scope
@@ -42,23 +42,40 @@
 
 The second round of training sentences was written after seeing what was missed, so 86% is the figure to trust. 30 more sentences, new to that model: 25 right, 21 done at once and none of those wrongly. The older exams after this training: `test.tsv` 89% understood (141/158) and 88% right command (97/110); `mac_studio_test.tsv` 64/64 and 50/51.
 
+After the sentences about the week and the study session were added (2 Jan 2027): `test.tsv` 91% understood (144/158) and 90% right command (99/110), `pip_test.tsv` 93% (71/76) and 92% (66/72), `mac_studio_test.tsv` unchanged.
+
 Small talk cost a few questions. 40 fresh sentences written after v1.1 was finished: 40% understood by v1.0, 90% by v1.1, 85% by v1.2.
 
 Cross-validated on the everyday *training* sentences the model scores about 77%: those accept one intent each, where the graded ones allow for ambiguous wording. The older sentences were written by Claude, the Mac Studio ones and most of those about PIP by Antigravity, not collected from visitors, so expect real use to score lower. After grading, one rule was changed because of a graded sentence: a single misspelled word (`hlpe`) is corrected again.
 
-### Template split (`train=7939`, `val=1411`, `test=387`, no `template_group` overlap)
+### Template split (`train=8071`, `val=1433`, `test=387`, no `template_group` overlap)
 
 Validation holds everyday sentences too, which is why it reads lower than the template-only test.
 
 | Model / Baseline | Val Accuracy | Val Macro-F1 | Test Accuracy | Test Macro-F1 | Unknown Rejection Recall |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Frequency Baseline | 0.3331 | 0.0384 | 0.1499 | 0.0217 | 0.0000 |
-| Rule-based Baseline | 0.4522 | 0.3817 | 0.5013 | 0.5626 | 0.3158 |
-| Multinomial Naive Bayes | 0.8016 | 0.8117 | 0.9147 | 0.9347 | 0.8947 |
-| **Logistic Regression (Selected)** | 0.8405 | 0.8439 | 0.9922 | 0.9905 | 1.0000 |
-| Linear SVM (`LinearSVC`) | 0.7647 | 0.8074 | 0.9948 | 0.9963 | 1.0000 |
+| Frequency Baseline | 0.3433 | 0.0393 | 0.1499 | 0.0217 | 0.0000 |
+| Rule-based Baseline | 0.4585 | 0.3812 | 0.5013 | 0.5626 | 0.3158 |
+| Multinomial Naive Bayes | 0.8011 | 0.8087 | 0.9121 | 0.9292 | 0.8947 |
+| **Logistic Regression (Selected)** | 0.8346 | 0.8377 | 0.9922 | 0.9905 | 1.0000 |
+| Linear SVM (`LinearSVC`) | 0.7676 | 0.8087 | 0.9948 | 0.9963 | 1.0000 |
 
 The exported browser model scores 0.9922 accuracy and 0.9905 Macro-F1 on the same test split.
+
+## Follow-ups (`followModel.json`)
+
+A second, small logistic regression (about 120 kB of JSON, same features) for sentences that mean nothing by themselves: "bài sau đi", "explain that again", "ừ". It picks one of 16 kinds, among them `own` for a sentence that stands by itself; `frontend/src/pip/tutor/followUp.ts` then turns the kind into a deed, given what was last done, offered, told or answered. Numbers and book names are masked. Whatever the main model is at least 87% sure of is never taken for a follow-up.
+
+Graded as whole replies with `node scripts/eval-follow-ups.mjs` (in `frontend/`). Each set was marked once before anything was learned from it, and then became training guidance (`dev.tsv`); `test.tsv` is the newest and has never been learned from.
+
+| | Understood | Something else done | Sentences that stand by themselves left alone |
+| --- | ---: | ---: | ---: |
+| Without the model, `test.tsv` | 5/58 (9%) | 10 | - |
+| First training, a set new to it | 49/61 (80%) | 2 | 21/21 |
+| After the weak kinds were taught, `test.tsv`, new to it | **54/58 (93%)** | 0 | 17/18 |
+| The same model on all earlier sets, `dev.tsv` | 220/233 (94%) | 2 | 71/73 |
+
+All of these sentences were written by Claude, the training ones too, so real visitors will score lower.
 
 ## 4. Limitations & Risks
 

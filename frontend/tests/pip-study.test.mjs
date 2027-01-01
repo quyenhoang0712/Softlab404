@@ -6,7 +6,8 @@ import {
 
 const makeTimer = () => {
   const calls = []
-  return { calls, start: m => { calls.push(m); setStudying(true) }, stop: () => { calls.push('stop'); setStudying(false) } }
+  let minutes = 25
+  return { calls, minutes: () => minutes, start: m => { calls.push(m); minutes = m; setStudying(true) }, stop: () => { calls.push('stop'); setStudying(false) } }
 }
 
 test('a stretch of work starts once, and stops when asked; with no clock there is none', () => {
@@ -14,13 +15,14 @@ test('a stretch of work starts once, and stops when asked; with no clock there i
   assert.equal(requestStudy(25), 'away')
   const leave = attachStudyTimer(timer)
   assert.equal(requestStudy(15), 'started')
-  assert.equal(requestStudy(50), 'running')
+  assert.equal(requestStudy(15), 'running')
+  assert.equal(requestStudy(50), 'changed')
   assert.equal(stopStudy(), true)
   assert.equal(isStudying(), false)
   assert.equal(stopStudy(), false)
   leave()
   assert.equal(requestStudy(25), 'away')
-  assert.deepEqual(timer.calls, [15, 'stop'])
+  assert.deepEqual(timer.calls, [15, 50, 'stop'])
 })
 
 test('those who watch hear only of changes', () => {

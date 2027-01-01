@@ -97,6 +97,7 @@ export function useRoomPreferences() {
       startTimer()
     },
     stop: resetTimer,
+    minutes: () => getRoomState().timer.minutes,
   }), [])
   // However it falls asleep and wakes, PIP goes along.
   useEffect(() => {

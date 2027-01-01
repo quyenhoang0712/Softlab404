@@ -611,12 +611,12 @@ export class BookLibraryIndex {
     return picked.map(i => sentences[i]).join(' ')
   }
 
-  /** The part of one lesson that says most about `rawQuery` (its beginning when none does); null when there is no such lesson. */
-  lesson(bookId: BookId, day: number, rawQuery: string): LibrarySearchResult | null {
+  /** The part of one lesson that says most about `rawQuery` (its beginning when none does), without those in `told`; null when nothing is left. */
+  lesson(bookId: BookId, day: number, rawQuery: string, told: ReadonlySet<string> = new Set()): LibrarySearchResult | null {
     const queryKind = detectQueryKind(rawQuery)
     const { terms } = this.buildQueryTerms(rawQuery)
     const scored = this.docs
-      .filter(doc => doc.passage.bookId === bookId && doc.passage.day === day)
+      .filter(doc => doc.passage.bookId === bookId && doc.passage.day === day && !told.has(doc.passage.id))
       .map(doc => ({ doc, score: this.scorePassage(doc, terms, queryKind).adjustedScore }))
     if (scored.length === 0) return null
     const { doc, score } = scored.reduce((best, one) => (one.score > best.score ? one : best))

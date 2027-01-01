@@ -1,0 +1,307 @@
+# Worked with while the reader was made, so a high mark here says little: test.tsv is the one that counts. Columns as there.
+pip read python	bài 3 đi	pip read python 3
+pip read python	mở bài 5	pip read python 5
+pip read python 4	bài kế đi	pip read python 5
+pip read python 4	bài tiếp theo nha	pip read python 5
+pip read python 4	tiếp đi	pip read python 5
+pip read python 4	qua bài sau	pip read python 5
+pip read python 4	quay lại bài trước	pip read python 3
+pip read ai20k 14	bài kế	pip read ai20k 16
+pip read cv 10	next one	pip read cv 11
+pip read cv 10	next lesson please	pip read cv 11
+pip read cv 10	go back one	pip read cv 9
+pip read cv	lesson 12	pip read cv 12
+pip read cv 3	còn cuốn python thì sao	pip read python
+pip read cv 3	đổi qua ai20k đi	pip read ai20k
+pip read python 7	đố t bài đó đi	pip quiz python 7
+pip read python 7	quiz me on that	pip quiz python 7
+pip read python 7	hỏi thử mấy câu bài này coi	pip quiz python 7
+pip read python 7	mở lại đi	pip read python 7
+pip read python 7	sang bài 9 luôn	pip read python 9
+pip read python 7	cho xem bài số 10	pip read python 10
+about python 13	giải thích lại coi	explain
+about python 13	nói rõ hơn đi	explain
+about python 13	chưa hiểu lắm	explain
+about python 13	là sao	explain
+about python 13	explain more	explain
+about python 13	i dont get it	explain
+about python 13	cho ví dụ đi	explain
+about python 13	mở bài đó ra	pip read python 13
+about python 13	đọc bài đó đi	pip read python 13
+about python 13	open it	pip read python 13
+about python 13	show me that lesson	pip read python 13
+about cv 17	đố t về cái đó	pip quiz cv 17
+about cv 17	bài kế nói gì	pip read cv 18
+about cv 17	nói lại đi	repeat
+about cv 17	say that again	repeat
+about cv 17	còn pooling thì sao	ask pooling
+about cv 17	what about dropout	ask dropout
+about cv 17	thế còn softmax	ask softmax
+pip game	chơi lại đi	pip game
+pip game	ván nữa	pip game
+pip game	one more	pip game
+pip game	again	pip game
+pip seek	trốn lại đi	pip seek
+pip seek	lần nữa nha	pip seek
+pip says	play again	pip says
+pip says	thêm ván nữa coi	pip says
+pip play backflip	làm lại coi	pip play backflip
+pip play backflip	nữa đi	pip play backflip
+pip play backflip	do it again	pip play backflip
+pip quiz	hỏi tiếp đi	pip quiz
+pip quiz	thêm vài câu nữa	pip quiz
+pip quiz python 4	lại lần nữa	pip quiz python 4
+pip focus 25	đổi thành 50 phút đi	pip focus 50
+pip focus 25	15 phút thôi	pip focus 15
+pip focus 25	lâu hơn chút	pip focus 50
+pip focus 25	make it 50	pip focus 50
+pip focus 25	thôi dừng đi	pip focus stop
+pip focus 25	nghỉ nha	pip focus stop
+pip focus 25	stop it	pip focus stop
+pip diary	trang trước đi	pip diary 2
+pip diary 2	trang trước nữa	pip diary 3
+pip diary	đọc tiếp đi	pip diary 2
+offer pip game	ừ	pip game
+offer pip game	ok chơi luôn	pip game
+offer pip seek	chơi thì chơi	pip seek
+offer pip read python	mở đi	pip read python
+offer pip read python	yes please	pip read python
+offer pip quiz	được đó	pip quiz
+offer pip quiz	sure	pip quiz
+offer pip game	thôi	drop
+offer pip game	hông	drop
+offer pip game	để sau đi	drop
+offer pip quiz	no thanks	drop
+offer pip quiz	khỏi	drop
+pip read python 4	chơi trốn tìm đi	-
+pip read python 4	hôm nay pip sao rồi	-
+pip read python 4	docker là gì	-
+pip game	mở sách python	-
+pip game	casablanca là ai	-
+pip game	pip ơi	-
+pip focus 25	pip buồn không	-
+about cv 17	cảm ơn nha	-
+about cv 17	hay quá	-
+about cv 17	học máy là gì	-
+offer pip game	ok mà trò đó chơi sao	-
+offer pip game	không biết chơi	-
+offer pip read python	ừ mà bài nào dễ nhất	-
+pip play backflip	giỏi quá	-
+pip diary	ai viết cái này	-
+-	ừ	-
+-	lần nữa	-
+-	thôi	-
+-	là sao	-
+pip read python	cho tui bài đầu tiên	pip read python 1
+pip read python	t muốn đọc bài 12	pip read python 12
+pip read python 6	học tiếp bài sau đi pip	pip read python 7
+pip read python 6	xong rồi, bài nữa đi	pip read python 7
+pip read python 6	đọc xong rồi qua bài mới đi	pip read python 7
+pip read python 6	lật lại bài hồi nãy	pip read python 5
+pip read python 6	skip to lesson 20	pip read python 20
+pip read python 6	im done, next	pip read python 7
+pip read python 6	thôi đọc cuốn cv đi	pip read cv
+pip read python 6	can we do the ai20k one instead	pip read ai20k
+pip read python 6	kiểm tra t bài này đi	pip quiz python 6
+pip read python 6	test me	pip quiz python 6
+about ai20k 2	hổng hiểu gì hết	explain
+about ai20k 2	giải thích dễ hơn được không	explain
+about ai20k 2	nói đơn giản thôi	explain
+about ai20k 2	rồi sao nữa	explain
+about ai20k 2	what do you mean	explain
+about ai20k 2	can you explain that again	explain
+about ai20k 2	for example?	explain
+about ai20k 2	hả	repeat
+about ai20k 2	cái gì cơ	repeat
+about ai20k 2	nằm ở bài nào, mở coi	pip read ai20k 2
+about ai20k 2	cho t đọc bài đó	pip read ai20k 2
+about ai20k 2	vậy còn segmentation	ask segmentation
+about ai20k 2	and what about tracking?	ask tracking
+pip game	làm ván khác đi	pip game
+pip game	phục thù	pip game
+pip game	t muốn chơi thêm	pip game
+pip game	rematch!	pip game
+pip seek	trốn chỗ khác đi	pip seek
+pip seek	another round	pip seek
+pip play clap	coi lại cái đó	pip play clap
+pip play clap	one more time	pip play clap
+pip quiz	đố tiếp	pip quiz
+pip focus 50	ít lại đi	pip focus 25
+pip focus 50	dài quá, 25 thôi	pip focus 25
+pip focus 50	mệt quá nghỉ đi	pip focus stop
+pip focus 50	im done	pip focus stop
+pip diary	hôm trước nữa thì sao	pip diary 2
+pip mute	nói lại đi	pip unmute
+pip mute	thôi bật lại	pip unmute
+pip hide	ra đây lại đi	pip show
+pip sleep	dậy đi	pip wake
+offer pip game	chiến luôn	pip game
+offer pip game	let's go	pip game
+offer pip game	lười lắm	drop
+offer pip read cv 3	mở ra coi	pip read cv 3
+offer pip read cv 3	maybe later	drop
+pip read python 6	bài này khó quá	-
+pip read python 6	python ra đời năm nào	-
+pip read python 6	cuốn này ai viết	-
+pip read python 6	nhảy cho t coi	-
+pip game	sao pip thắng hoài vậy	-
+pip game	gian lận hả	-
+pip game	mấy giờ rồi	-
+pip focus 25	tắt nhạc đi	-
+pip focus 25	50 là số gì	-
+about ai20k 2	ai20k là gì	-
+about ai20k 2	hiểu rồi	-
+about ai20k 2	thanks	-
+pip mute	pip giận hả	-
+pip diary	pip viết hay ghê	-
+offer pip game	có trò nào khác không	-
+offer pip read cv 3	bài đó nói về gì	-
+pip read cv	bắt đầu từ bài 1 đi	pip read cv 1
+pip read cv	t học tới bài 8 rồi	pip read cv 8
+pip read cv 20	lên bài tiếp	pip read cv 21
+pip read cv 20	hết bài này rồi, kế tiếp	pip read cv 21
+pip read cv 20	bài trước đó nói gì	pip read cv 19
+pip read cv 20	move on to the next chapter	pip read cv 21
+pip read cv 20	wait, the previous one	pip read cv 19
+pip read cv 20	chán rồi, python đi	pip read python
+pip read cv 20	take me to 25	pip read cv 25
+pip read cv 20	tới bài 30 coi	pip read cv 30
+pip read cv 20	cho t vài câu hỏi bài này	pip quiz cv 20
+pip read cv 20	ask me something about it	pip quiz cv 20
+about cv 24	nghe rối quá	explain
+about cv 24	nói kiểu khác đi	explain
+about cv 24	tại sao vậy	explain
+about cv 24	kể thêm đi	explain
+about cv 24	tell me more	explain
+about cv 24	how come	explain
+about cv 24	im still confused	explain
+about cv 24	nhắc lại coi	repeat
+about cv 24	sorry what	repeat
+about cv 24	mở sách ra đi	pip read cv 24
+about cv 24	where can i read that	pip read cv 24
+about cv 24	hỏi t câu nào về vụ này đi	pip quiz cv 24
+about cv 24	còn yolo	ask yolo
+about cv 24	thế còn cái mAP thì sao	ask mAP
+pip game	lại nào	pip game
+pip game	chưa phục, chơi lại	pip game
+pip game	best of three	pip game
+pip says	thử lần nữa	pip says
+pip seek	trốn kỹ hơn đi, lại nha	pip seek
+pip seek	hide again	pip seek
+pip play robot_dance	nhảy tiếp đi	pip play robot_dance
+pip play robot_dance	encore	pip play robot_dance
+pip quiz	câu khác đi	pip quiz
+pip focus 25	thêm giờ đi	pip focus 50
+pip focus 25	nửa tiếng được không	pip focus 25
+pip focus 25	một tiếng đi	pip focus 50
+pip focus 25	hôm nay vậy thôi	pip focus stop
+pip focus 25	i want to stop	pip focus stop
+pip diary	hôm kia viết gì	pip diary 3
+pip diary	lật trang đi	pip diary 2
+pip unmute	ồn quá im đi	pip mute
+pip wake	ngủ tiếp đi	pip sleep
+pip hide	pip đâu rồi ra đi	pip show
+offer pip seek	chơi chứ sợ gì	pip seek
+offer pip seek	hell yeah	pip seek
+offer pip seek	tí nữa đi	drop
+offer pip quiz	thôi lười quá	drop
+offer pip quiz	not now	drop
+pip read cv 20	bài này dài không	-
+pip read cv 20	đọc nhật ký đi	-
+pip read cv 20	tiếp theo t nên học gì sau khi xong hết sách	-
+pip read cv 20	cơm chưa	-
+pip game	trò này ai nghĩ ra	-
+pip game	t thắng mấy ván rồi	-
+pip game	oẳn tù tì khó ghê	-
+pip focus 25	còn bao nhiêu phút nữa	-
+pip focus 25	hôm nay học gì đây	-
+about cv 24	hay đó	-
+about cv 24	oh i see	-
+about cv 24	pip thông minh ghê	-
+pip sleep	chúc ngủ ngon	-
+pip hide	đừng giận nha	-
+offer pip seek	trốn ở đâu	-
+offer pip quiz	quiz là gì	-
+pip diary	viết về tui đi	-
+pip read ai20k	vô bài 7 luôn đi	pip read ai20k 7
+pip read ai20k	cho bài 11 nha pip	pip read ai20k 11
+pip read ai20k 9	ok bài này xong, tới bài kia đi	pip read ai20k 10
+pip read ai20k 9	đọc thêm bài nữa coi	pip read ai20k 10
+pip read ai20k 9	bai ke di	pip read ai20k 10
+pip read ai20k 9	b sau ik	pip read ai20k 10
+pip read ai20k 9	quay về bài trước chút	pip read ai20k 8
+pip read ai20k 9	nhảy cóc tới bài 21	pip read ai20k 21
+pip read ai20k 9	up next?	pip read ai20k 10
+pip read ai20k 9	ready for the next	pip read ai20k 10
+pip read ai20k 9	can you go back a lesson	pip read ai20k 8
+pip read ai20k 9	lemme see lesson 3	pip read ai20k 3
+pip read ai20k 9	hay đọc python ha	pip read python
+pip read ai20k 9	lấy cuốn cv ra giùm	pip read cv
+pip read ai20k 9	hỏi t coi t có nhớ gì không	pip quiz ai20k 9
+pip read ai20k 9	dò bài t đi	pip quiz ai20k 9
+pip read ai20k 9	give me a quiz on it	pip quiz ai20k 9
+about python 9	ủa là sao, nói lại dễ hơn coi	explain
+about python 9	t vẫn mù mờ	explain
+about python 9	vậy nó xài khi nào	explain
+about python 9	giải thích thêm khúc đó đi	explain
+about python 9	giai thich ki hon	explain
+about python 9	vd đi	explain
+about python 9	can you break that down	explain
+about python 9	show me an example	explain
+about python 9	wait i don't understand that	explain
+about python 9	gì, nói lại đi	repeat
+about python 9	nhắc lại lần nữa giùm	repeat
+about python 9	one more time please, what was it	repeat
+about python 9	mở bài đó lên cho t đọc	pip read python 9
+about python 9	cho t coi trong sách đi	pip read python 9
+about python 9	open up that lesson	pip read python 9
+about python 9	còn decorator thì sao	ask decorator
+about python 9	how about generators	ask generators
+pip game	ván nữa coi, ván này t thắng	pip game
+pip game	lam van nua di	pip game
+pip game	tiếp, ai sợ ai	pip game
+pip game	run it back	pip game
+pip says	chơi thêm hiệp nữa	pip says
+pip seek	đi trốn nữa đi	pip seek
+pip play twirl	quay lại coi lần nữa	pip play twirl
+pip play twirl	again again	pip play twirl
+pip quiz	cho thêm câu hỏi đi	pip quiz
+pip focus 15	tăng lên 25 phút nha	pip focus 25
+pip focus 15	t cần nhiều thời gian hơn	pip focus 25
+pip focus 50	50 phút lâu quá	pip focus 25
+pip focus 15	make it 25 minutes	pip focus 25
+pip focus 15	thôi t không học nữa đâu	pip focus stop
+pip focus 15	dừng ở đây nha	pip focus stop
+pip focus 15	ok i'm finished	pip focus stop
+pip diary	trang trước nữa coi	pip diary 2
+pip diary	show me the one before	pip diary 2
+pip mute	giỡn thôi, nói đi pip	pip unmute
+pip hide	nhớ quá, ra đây đi	pip show
+pip sleep	dậy thôi nào	pip wake
+offer pip game	ờ chơi thử coi	pip game
+offer pip game	why not, let's play	pip game
+offer pip seek	t đang bận rồi	drop
+offer pip seek	để bữa sau ha	drop
+offer pip read python 9	ok mở giùm	pip read python 9
+offer pip quiz	nah im good	drop
+pip read ai20k 9	bài này nói gì mà dài vậy	-
+pip read ai20k 9	nhật ký hôm nay pip ghi gì	-
+pip read ai20k 9	oẳn tù tì không	-
+pip read ai20k 9	con mèo này dễ thương	-
+about python 9	đọc nhật ký pip đi	-
+about python 9	hay á	-
+about python 9	pip học ở đâu mà giỏi vậy	-
+about python 9	what's your name	-
+pip game	pip ra búa hoài	-
+pip game	t về trước nha	-
+pip game	hôm nay trời đẹp	-
+pip focus 15	pip ngồi đâu vậy	-
+pip focus 15	nhạc hay ghê	-
+pip focus 15	how do i mute the music	-
+pip diary	pip viết chữ đẹp ghê	-
+pip play twirl	dễ thương xỉu	-
+pip play twirl	học ở đâu vậy	-
+pip mute	hello pip	-
+offer pip quiz	mấy câu lận	-
+offer pip game	pip chơi giỏi không	-
+offer pip game	what game is it	-

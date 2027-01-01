@@ -5,6 +5,7 @@ import { track } from '../../shared/analyticsEvents'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX, Smartphone } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../shared/config/system'
+import { getRoomState } from './roomState'
 import { SEEK_HIDEOUTS } from './seekHideouts'
 import { getPhoneGuard, switchPhoneGuard, watchPhoneGuard } from './phoneGuard'
 import { LightingSelect } from './LightingSelect'
@@ -26,11 +27,15 @@ import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './studio/WorkspaceModal'
 import { isStudying } from '../../pip/room/studySession'
 import { requestHandsGame, watchHandsMoment } from '../../pip/hands/bridge'
-import { gameInviter, macbookInviter } from '../../pip/room/invite'
+import { gameInviter, type Inviting, macbookInviter } from '../../pip/room/invite'
+import { reviewInviter, shakyLesson, weekInviter } from '../../pip/room/reviewInvite'
+import { askAfterStudy, studiedScope } from '../../pip/room/studyEnd'
+import { endPeek, showPeek } from '../../pip/room/peek'
+import { attachStudyNotebook, LESSON_QUESTIONS, type QuizScope, requestQuiz } from '../../pip/quiz/bridge'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { pipTone } from '../../pip/ui/CornerPip'
-import { PhoneNudge } from '../../pip/ui/PhoneNudge'
+import { PipPeek } from '../../pip/ui/PipPeek'
 import { playPipBeat, playPipEmotionSound, playPipSeekSound } from '../../pip/ui/pipVoice'
 import { PipSeekHud } from '../../pip/ui/PipSeekHud'
 import { attachSeekRoom, reportSeekEvent, requestSeekGame, watchSeekEvent } from '../../pip/room/seek'
@@ -334,6 +339,15 @@ function VisionRoomShell({
     setView(failed ? 'focused' : 'focusing')
   }, [closeWorkspace, failed, setExpanded, setLookAt, setView, viewedObject])
 
+  // From PIP's app, after the questions at the end of a study session.
+  const [writeToday, setWriteToday] = useState(false)
+  useEffect(() => attachStudyNotebook(() => {
+    setWriteToday(true)
+    setExpanded(false)
+    closeWorkspace()
+    showObject('notebook')
+  }), [closeWorkspace, setExpanded, showObject])
+
   // Attach the room end of the 'pip read' book channel while 01 / lab is live.
   useEffect(() => attachBookRoom({ openBook: openBookFromChannel }), [openBookFromChannel])
 
@@ -445,7 +459,7 @@ function VisionRoomShell({
   }, [inRoom, pipTalks])
 
   // What PIP answers to a click on its dock, or says of the clock's timer: said once the room is in view, not behind a popup.
-  const heldLineRef = useRef<(SpokenSequence & { next?: () => NextThing | null }) | null>(null)
+  const heldLineRef = useRef<(SpokenSequence & { next?: () => NextThing | null; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction }) | null>(null)
 
   const clearPipSpeech = useCallback(() => setPipSpeech(null), [])
   // The speech whose last line is up: what it is about is outlined from then on, not while PIP is on about something else.
@@ -486,6 +500,21 @@ function VisionRoomShell({
     if (saidFocusRef.current === focusMoment) return
     saidFocusRef.current = focusMoment
     if (!focusMoment) return
+    const studied = focusMoment === 'done' ? studiedScope(getRoomState().timer.minutes) : null
+    if (studied) {
+      // Time is up on a lesson: PIP asks three questions about it. Over an open book it looks in from the top.
+      const text = askAfterStudy(studied.lessons, lang)
+      const answer = (quiz: boolean) => () => {
+        heldLineRef.current = null
+        setPipSpeech(null)
+        if (quiz) requestQuiz(studied)
+      }
+      const action = { label: lang === 'vi' ? 'Hỏi đi' : 'Ask me', onClick: answer(true) }
+      const secondary = { label: lang === 'vi' ? 'Nghỉ đã' : 'Break first', onClick: answer(false) }
+      heldLineRef.current = { lineId: 'focus_quiz', mood: 'excited', style: 'nosy', lines: [text], action, secondary }
+      if (viewedObject) showPeek({ text, face: 'excited', answers: [action, secondary] })
+      return
+    }
     // With the clock's panel open the line is in the panel, not said again once it closes.
     const inPanel = viewedObject === 'clock' && (focusMoment === 'done' || focusMoment === 'breakOver')
     heldLineRef.current = inPanel ? null : { lineId: `focus_${focusMoment}`, mood: 'happy', style: 'nosy', lines: [FOCUS_LINES[focusMoment][lang]] }
@@ -682,7 +711,8 @@ function VisionRoomShell({
     const line = heldLineRef.current
     if (!inRoom || !ready || failed || tour.active || seekOpen || !line) return
     heldLineRef.current = null
-    emitPipSequence(line, { urgent: true, always: true, next: line.next })
+    endPeek()
+    emitPipSequence(line, { urgent: true, always: true, next: line.next, action: line.action, secondary: line.secondary })
   }, [inRoom, ready, failed, tour.active, seekOpen, focusMoment, asleep, emitPipSequence])
   const showObjectRef = useRef(showObject)
   showObjectRef.current = showObject
@@ -997,16 +1027,32 @@ function VisionRoomShell({
   useEffect(() => {
     if (!ready || !visible || failed) return
     const vi = lang === 'vi'
-    const invitations = [
+    const macbookOpens = () => toolAvailable(controlsRef.current, INTERACTIVE_REGISTRY.macbook.workspace)
+    const review = (scope: QuizScope | null): Pip3DBubbleAction => ({
+      label: vi ? 'Ôn luôn' : 'Review now', onClick: () => { setPipSpeech(null); requestQuiz(scope) },
+    })
+    /** The first that is due and possible is asked; `action` is what a yes does, null when there is nothing to say yes to. */
+    const invitations: { id: string; inviter: Inviting; focus?: InteractiveId; possible: () => boolean; action: () => Pip3DBubbleAction | null }[] = [
       {
-        id: 'macbook_invite', inviter: macbookInviter, focus: 'macbook' as InteractiveId | undefined,
+        id: 'week_recap', inviter: weekInviter, possible: macbookOpens,
+        action: () => {
+          const lesson = shakyLesson()
+          return lesson && review({ lessons: [lesson], count: LESSON_QUESTIONS })
+        },
+      },
+      { id: 'review_invite', inviter: reviewInviter, possible: macbookOpens, action: () => review(null) },
+      {
+        id: 'macbook_invite', inviter: macbookInviter, focus: 'macbook',
         possible: () => isShownRef.current('macbook'),
-        label: vi ? 'Mở MacBook' : 'Open the MacBook', accept: () => openFromPip('macbook'),
+        action: () => ({ label: vi ? 'Mở MacBook' : 'Open the MacBook', onClick: () => openFromPip('macbook') }),
       },
       {
-        id: 'game_invite', inviter: gameInviter, focus: undefined,
+        id: 'game_invite', inviter: gameInviter,
         possible: () => toolAvailable(controlsRef.current, 'vision_workspace'),
-        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); if (gameInviter.game === 'seek') requestSeekGame(); else requestHandsGame(gameInviter.game) },
+        action: () => ({
+          label: vi ? 'Chơi luôn' : 'Let’s play',
+          onClick: () => { setPipSpeech(null); if (gameInviter.game === 'seek') requestSeekGame(); else requestHandsGame(gameInviter.game) },
+        }),
       },
     ]
     for (const { inviter } of invitations) inviter.arrive(Date.now())
@@ -1014,17 +1060,18 @@ function VisionRoomShell({
       const now = Date.now()
       const invitation = invitations.find(({ inviter, possible }) => inviter.due(now) && possible())
       if (!invitation || !canPipSpeakFreely() || pipSpeechActiveRef.current || now - lastPipSpokeAtRef.current < 10_000) return
-      const { id, inviter, focus, label, accept } = invitation
+      const { id, inviter, focus } = invitation
+      const action = invitation.action()
       const feelings = getPipMood().feelings
       const face = feelings ? faceForTone(toneFor(feelings).tone, feelings) : 'excited'
       const said = emitPipSequence(
-        { lineId: id, mood: face, style: 'tease', lines: [inviter.line(lang, feelings)] },
+        { lineId: id, mood: face, style: 'tease', lines: [...inviter.lines(lang, feelings)] },
         {
           urgent: true,
           focus,
-          action: { label, onClick: accept },
+          action: action ?? undefined,
           secondary: {
-            label: vi ? 'Để sau' : 'Later',
+            label: action ? (vi ? 'Để sau' : 'Later') : (vi ? 'Ok nè' : 'Okay'),
             onClick: () => {
               setPipSpeech(null)
               inviter.later(Date.now())
@@ -1034,6 +1081,8 @@ function VisionRoomShell({
       )
       if (!said) return
       inviter.asked(now)
+      // One thing at a time: the others wait their turn.
+      for (const other of invitations) if (other.inviter !== inviter && other.inviter.due(now)) other.inviter.later(now)
       playPipEmotionSound(face)
       requestMove('wiggle')
     }, 3000)
@@ -1564,7 +1613,7 @@ function VisionRoomShell({
           {fullError} ×
         </button>
       )}
-      <PhoneNudge lang={lang} />
+      <PipPeek lang={lang} />
       {roomToast && (
         <div className="room-action-toast" role="status" aria-live="polite">
           <span>{roomToast}</span>
@@ -1719,7 +1768,7 @@ function VisionRoomShell({
         ) : viewedObject === 'keyboard' ? (
           <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
         ) : viewedObject && isNotebook(viewedObject) ? (
-          <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} onClose={unfocusMonitor} />
+          <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} atToday={writeToday} onClose={() => { setWriteToday(false); unfocusMonitor() }} />
         ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}

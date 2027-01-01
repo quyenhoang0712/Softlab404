@@ -107,18 +107,21 @@ function writeTask(ctx: Ctx, line: string, x: number, top: number, done: boolean
 }
 
 /** The notebook on the desk: the list of things to do on its first pages, then a page for what each day taught. */
-export function StudyBook({ in3d, onClose }: { in3d: boolean; onClose: () => void }) {
+/** `atToday`: taken out to write down what was just learned, it opens there rather than at the tasks. */
+export function StudyBook({ in3d, atToday, onClose }: { in3d: boolean; atToday: boolean; onClose: () => void }) {
   const { lang } = useVision()
   const [tasks, setTasks] = useState<readonly Task[]>(loadTasks)
   const [draft, setDraft] = useState('')
   const [notes, setNotes] = useState<Notes>(loadNotes)
   const [kept, setKept] = useState(true)
   const [today] = useState(() => dayOf(new Date()))
-  const [spread, setSpread] = useState(0)
+  const [spread, setSpread] = useState(() => atToday
+    ? spreadOf(studyPages({ tasks, draft, notes, today }, linesOf).findIndex(page => page.kind === 'day' && page.day === today))
+    : 0)
   /** The page of a day the caret is on, by day: its field lies there. */
   const [parts, setParts] = useState<Readonly<Record<string, number>>>({})
   /** What takes the keyboard on a page that has both: the empty line of the list, or today. */
-  const [writing, setWriting] = useState<'draft' | 'day'>('draft')
+  const [writing, setWriting] = useState<'draft' | 'day'>(atToday ? 'day' : 'draft')
   const praisedRef = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
 

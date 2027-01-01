@@ -1,7 +1,10 @@
 import type { Lang } from '../../host'
 import { isPipAnimationId } from '../../animation/animations'
 import { requestHandsGame } from '../../hands/bridge'
-import { requestQuiz } from '../../quiz/bridge'
+import { getBookMeta, hasLesson, isBookId } from '../../library/bookCatalog'
+import { getLastBookmark, lessonToRead } from '../../library/readingProgress'
+import type { LessonRef } from '../../library/types'
+import { LESSON_QUESTIONS, type QuizScope, requestQuiz } from '../../quiz/bridge'
 import { requestSeekGame } from '../../room/seek'
 import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove } from '../../room/labMischief'
 import { isStudyMinutes, requestStudy, stopStudy, STUDY_MINUTES } from '../../room/studySession'
@@ -118,7 +121,10 @@ const play: PipCommandHandler = ({ args, lang, pip }) => {
   return [say(lang, `[ OK ] đang phát động tác PIP: ${target}`, `[ OK ] playing PIP movement: ${target}`, 'sage')]
 }
 
-const focus: PipCommandHandler = ({ arg1, lang }) => {
+/** For whoever has not opened a book yet. */
+const FIRST_LESSON: LessonRef = { book: 'python', lesson: 1 }
+
+const focus: PipCommandHandler = ({ arg1, lang, pip }) => {
   if (arg1 === 'stop') {
     return [stopStudy()
       ? say(lang, '[ OK ] nghỉ học nha. bữa khác mình học tiếp.', "[ OK ] that's it for now. we'll pick it up another time.", 'sage')
@@ -129,8 +135,19 @@ const focus: PipCommandHandler = ({ arg1, lang }) => {
     return [say(lang, `chọn ${STUDY_MINUTES.join(', ')} phút nha, ví dụ 'pip focus 25'.`, `pick ${STUDY_MINUTES.join(', ')} minutes, e.g. 'pip focus 25'.`, 'error')]
   }
   const answer = requestStudy(minutes)
+  if (answer === 'changed') return [say(lang, `[ OK ] đổi thành ${minutes} phút, tính lại từ đầu nha.`, `[ OK ] ${minutes} minutes it is, counting from now.`, 'sage')]
   if (answer === 'running') return [say(lang, "đang học dở mà! 'pip focus stop' nếu muốn nghỉ.", "we're already at it! 'pip focus stop' if you want out.", 'amber')]
-  if (answer === 'started') return [say(lang, `[ OK ] ${minutes} phút bắt đầu. tui ngồi yên học chung, hứa không quậy.`, `[ OK ] ${minutes} minutes, starting now. I'll sit still and study too, promise.`, 'sage')]
+  if (answer === 'started') {
+    const { book, lesson } = lessonToRead() ?? FIRST_LESSON
+    const { name, unit } = getBookMeta(book)
+    pip.proposeSuggestion(`pip read ${book} ${lesson}`, 0.9, 'prior')
+    return [
+      say(lang, `[ OK ] ${minutes} phút bắt đầu. Tui ngồi yên học chung, hứa không quậy.`, `[ OK ] ${minutes} minutes, starting now. I'll sit still and study too, promise.`, 'sage'),
+      getLastBookmark()
+        ? say(lang, `Mình học tiếp ${name} ${unit.vi.toLowerCase()} ${lesson} ha? Hết giờ tui hỏi lại 3 câu.`, `Shall we go on with ${name}, ${unit.en.toLowerCase()} ${lesson}? I'll ask you 3 questions at the end.`)
+        : say(lang, `Chưa biết học gì thì thử ${name} ${unit.vi.toLowerCase()} ${lesson} nha? Hết giờ tui hỏi lại 3 câu.`, `Not sure what to study? Try ${name}, ${unit.en.toLowerCase()} ${lesson}. I'll ask you 3 questions at the end.`),
+    ]
+  }
   return [say(lang, 'cái đồng hồ chưa sẵn sàng, chờ phòng hiện ra xong nha.', "the clock isn't ready yet, wait for the room to finish loading.", 'muted')]
 }
 
@@ -156,8 +173,15 @@ const seek: PipCommandHandler = ({ lang }) => {
   return [say(lang, 'Phòng 3D chưa sẵn sàng hoặc đang ngủ nên chưa chơi trốn tìm được.', 'The 3D room is unavailable or asleep, so hide and seek cannot start.', 'muted')]
 }
 
-const quiz: PipCommandHandler = ({ lang }) => {
-  if (requestQuiz()) {
+/** 'pip quiz' asks what is due, 'pip quiz python 5' about that lesson. */
+export function quizScope(book: string | undefined, lesson: string | undefined): QuizScope | null {
+  const day = Number(lesson)
+  return book && isBookId(book) && hasLesson(book, day) ? { lessons: [{ book, lesson: day }], count: LESSON_QUESTIONS } : null
+}
+
+const quiz: PipCommandHandler = ({ args, lang }) => {
+  if (args[1] && !quizScope(args[1].toLowerCase(), args[2])) return [say(lang, "Gõ 'pip quiz' để ôn bài tới hẹn, hay 'pip quiz python 5' để ôn một bài.", "Type 'pip quiz' for what is due, or 'pip quiz python 5' for one lesson.", 'error')]
+  if (requestQuiz(quizScope(args[1]?.toLowerCase(), args[2]))) {
     rousePip()
     return [say(lang, '[ OK ] Bắt đầu ôn bài cùng PIP nè!', '[ OK ] Starting review with PIP!', 'sage')]
   }

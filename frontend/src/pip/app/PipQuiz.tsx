@@ -6,6 +6,7 @@ import { BOOK_IDS, getBookMeta } from '../library/bookCatalog'
 import { getReadingProgress } from '../library/readingProgress'
 import type { BookId } from '../library/types'
 import { loadQuizBank } from '../quiz/bankLoader'
+import { canOpenNotebook, type QuizScope, requestNotebook } from '../quiz/bridge'
 import {
   buildQuizSession,
   loadQuizState,
@@ -27,6 +28,8 @@ interface PipQuizProps {
   onReact: (face: Pip3DEmotionId, animation: PipAnimationId) => void
   onOpenLesson: (book: BookId, lesson: number) => void
   onLeave: () => void
+  /** Some lessons only, or what is due (null). */
+  scope: QuizScope | null
 }
 
 type CardStep = 'ask' | 'reveal' | 'answered'
@@ -60,7 +63,7 @@ type QuizView =
  * "Ôn bài với PIP" / "Review with PIP" panel rendered in place of PIP's speech bubble
  * so PIP stays visible below and reacts to each answer.
  */
-export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave }: PipQuizProps) {
+export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave, scope }: PipQuizProps) {
   const vi = lang === 'vi'
   const talkRef = useRef(createQuizTalk())
   const bankRef = useRef<QuizBank | null>(null)
@@ -74,13 +77,18 @@ export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave }: PipQu
 
   const [view, setView] = useState<QuizView>({ kind: 'loading' })
   const [face, setFace] = useState<Pip3DEmotionId>('happy')
+  const [writeDownLine] = useState(() => talkRef.current('writeDown', lang))
 
   const triggerReaction = useCallback((nextFace: Pip3DEmotionId, animation: PipAnimationId) => {
     setFace(nextFace)
     onReactRef.current(nextFace, animation)
   }, [])
 
+  // About the lessons asked for at first; more of it after that is the usual review.
+  const scopeRef = useRef(scope)
+
   const startWithBank = useCallback((bank: QuizBank, allowUpcoming: boolean) => {
+    const about = scopeRef.current
     const today = dayOf(new Date())
     const notes = loadNotes()
     const progress = getReadingProgress()
@@ -94,7 +102,9 @@ export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave }: PipQu
       notes,
       state: cleaned,
       today,
-      allowUpcoming,
+      allowUpcoming: allowUpcoming || about !== null,
+      only: about?.lessons,
+      limit: about?.count,
     })
 
     if (plan.status === 'empty') {
@@ -241,7 +251,6 @@ export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave }: PipQu
   }
 
   const today = dayOf(new Date())
-
   const shell = (meta: string, body: ReactNode) => (
     <div className={`pip-3d-bubble is-standing is-${face} pip-quiz`} role="region" aria-label={vi ? 'Ôn bài với PIP' : 'Review with PIP'}>
       <div className="pip-quiz-head">
@@ -328,21 +337,33 @@ export function PipQuiz({ lang, battery, onReact, onOpenLesson, onLeave }: PipQu
   }
 
   if (view.kind === 'done') {
+    const more = (allowUpcoming: boolean) => {
+      scopeRef.current = null
+      startWithBank(bankRef.current!, allowUpcoming)
+    }
+    const writeDown = scopeRef.current?.studied && canOpenNotebook()
     return shell(vi ? 'Hoàn thành' : 'Done', (
       <>
         <h2 ref={headingRef} tabIndex={-1} className="pip-quiz-question">
           {vi ? `Đúng ${view.correct}/${view.total} câu` : `${view.correct}/${view.total} right`}
         </h2>
         <p className="pip-quiz-line">{view.line.text}</p>
-        <p className="popup-muted pip-quiz-due">{formatNextDue(today, view.nextDueDay, view.remainingDue, lang)}</p>
+        {writeDown
+          ? <p className="pip-quiz-line">{writeDownLine.text}</p>
+          : <p className="popup-muted pip-quiz-due">{formatNextDue(today, view.nextDueDay, view.remainingDue, lang)}</p>}
         <div className="popup-row pip-quiz-actions">
-          {view.remainingDue > 0 && bankRef.current && (
-            <button type="button" className="popup-btn is-primary" onClick={() => startWithBank(bankRef.current!, false)}>
+          {writeDown && (
+            <button type="button" className="popup-btn is-primary" onClick={requestNotebook}>
+              {vi ? 'Mở sổ học tập' : 'Open the notebook'}
+            </button>
+          )}
+          {!writeDown && view.remainingDue > 0 && bankRef.current && (
+            <button type="button" className="popup-btn is-primary" onClick={() => more(false)}>
               {vi ? 'Ôn tiếp' : 'Review more'}
             </button>
           )}
-          {view.remainingDue === 0 && view.totalEligible > 0 && bankRef.current && (
-            <button type="button" className="popup-btn" onClick={() => startWithBank(bankRef.current!, true)}>
+          {!writeDown && view.remainingDue === 0 && view.totalEligible > 0 && bankRef.current && (
+            <button type="button" className="popup-btn" onClick={() => more(true)}>
               {vi ? 'Ôn thêm 5 câu' : 'Review 5 anyway'}
             </button>
           )}

@@ -123,8 +123,17 @@ const MACBOOK_AGAIN: readonly Words[] = [
   { vi: 'Nói nhỏ nghe nè: MacBook có 18 động tác của tui, bấm cái nào tui diễn cái đó!', en: 'Between us: the MacBook has 18 moves of mine. Press one and I do it!' },
 ]
 
+/** Something PIP brings up by itself: when, in which words, and what it came to. */
+export interface Inviting {
+  arrive(now: number): void
+  due(now: number): boolean
+  lines(lang: Lang, feelings?: Feelings): readonly string[]
+  asked(now: number): void
+  later(now: number): void
+}
+
 /** When PIP may ask for one thing, and what it says. */
-class Inviter {
+class Inviter implements Inviting {
   private nextAt = Infinity
   private asks = 0
   protected said: Words | null = null
@@ -152,6 +161,10 @@ class Inviter {
     const fresh = this.pool(this.asks, feelings).filter(words => words !== this.said)
     this.said = fresh[Math.floor(this.random() * fresh.length)]
     return this.said[lang]
+  }
+
+  lines(lang: Lang, feelings?: Feelings): readonly string[] {
+    return [this.line(lang, feelings)]
   }
 
   asked(now: number): void {

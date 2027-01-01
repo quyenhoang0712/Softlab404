@@ -349,6 +349,43 @@ test('pip read opens the book at the lesson asked for, and a window of another s
   await expect(title.filter({ hasText: 'Cứu ảnh' }).first()).toBeInViewport()
 })
 
+test('a study session with PIP: the clock and a book on a yes, three questions over the open book once time is up, then today’s page', async ({ page }) => {
+  const problems = await watch(page)
+  // The visit can be moved on to the end of the session.
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date)
+    const shifted = window as unknown as { later: number }
+    shifted.later = 0
+    Date.now = () => now() + shifted.later
+  })
+  await openTerminal(page)
+  await run(page, 'join lab')
+  await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: /^MacBook & PIP —/ }).first().dispatchEvent('click')
+  const message = page.locator('.pip-composer textarea')
+  await message.fill('study with me for 25 minutes')
+  await message.press('Enter')
+  await expect(page.locator('.pip-chat-says')).toContainText('25 minutes')
+  // A bare yes takes up what PIP has just offered.
+  await message.fill('sure')
+  await message.press('Enter')
+  await expect(page.locator('.book3d').first()).toBeVisible({ timeout: 15_000 })
+
+  await page.evaluate(() => { (window as unknown as { later: number }).later = 25 * 60_000 + 1000 })
+  // The book is a modal window: PIP asks from inside it, or its buttons could not be pressed.
+  await page.locator('.pip-peek').getByRole('button', { name: 'Ask me' }).click()
+  const quiz = page.getByRole('region', { name: 'Review with PIP' })
+  for (let n = 1; n <= 3; n++) {
+    await expect(quiz.locator('.pip-quiz-meta')).toContainText(`Python · Lesson 1 · ${n}/3`)
+    await page.keyboard.press('1')
+    await expect(quiz.locator('.pip-quiz-why')).toBeVisible()
+    await quiz.getByRole('button', { name: /^(Next|Finish)$/ }).click()
+  }
+  await quiz.getByRole('button', { name: 'Open the notebook' }).click()
+  await expect(page.locator('.notebook [data-write="day"]')).toBeFocused({ timeout: 15_000 })
+  expect(problems).toEqual({ console: [], failed: [] })
+})
+
 test('PIP stands in the corner of every popup with something in it, once, and goes back to the room as it closes', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)

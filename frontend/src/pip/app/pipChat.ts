@@ -2,12 +2,15 @@ import type { Lang } from '../host'
 import type { PipContextValue } from '../PipContext'
 import { executePipCommand } from '../commands/pipCommands'
 import { resolvePipPath } from '../commands/registry'
+import { isBookId } from '../library/bookCatalog'
 import { loadBookLibrary } from '../library/libraryLoader'
+import { getLastBookmark, getReadingProgress } from '../library/readingProgress'
 import type { PipPresence } from '../presence'
-import { loadIntentModel } from '../tutor/intentClassifier'
+import { followUp, type FollowUp, type Topic } from '../tutor/followUp'
+import { loadFollowModel, loadIntentModel } from '../tutor/intentClassifier'
 import { nameMeaning, readMeaning } from '../tutor/meanings'
 import { pickReply } from '../tutor/replies'
-import type { Asked } from '../tutor/tutorEngine'
+import type { Asked, PipTutorEngine } from '../tutor/tutorEngine'
 import type { PipAnimationId } from '../types'
 
 /** Longest PIP thinks while what it needs to answer downloads; past this it answers with what it has. */
@@ -47,6 +50,11 @@ export const STUDY_COMMANDS: { start: AppCommand; stop: AppCommand } = {
 export const QUIZ_COMMAND: AppCommand = {
   run: 'quiz',
   label: { vi: 'Ôn bài với PIP', en: 'Review with PIP' },
+}
+
+export const WEEK_COMMAND: AppCommand = {
+  run: 'week',
+  label: { vi: 'Tuần này học được gì?', en: 'How did my week go?' },
 }
 
 export const TALK_COMMANDS: readonly AppCommand[] = [
@@ -106,20 +114,88 @@ export function readMessage(message: string): string[] {
   return ['ask', ...words]
 }
 
+/** What was said last, for a sentence that leans on it ('bài kế đi'). Kept with the tutor it was said to, never saved. */
+interface Talk {
+  at: number
+  /** The nearest first. */
+  topics: readonly Topic[]
+  reply: PipReply
+  question: string
+  meaning: string | null
+  /** Passages already read out of the lesson. */
+  told: Set<string>
+}
+
+const talks = new WeakMap<PipTutorEngine, Talk>()
+/** Long enough to read a lesson and come back for the next. */
+const TALK_LASTS_MS = 45 * 60_000
+
+const bookmarkTopic = (): Topic | null => {
+  const mark = getLastBookmark()
+  return mark && { kind: 'done', command: `pip read ${mark.bookId} ${mark.day}` }
+}
+
+/** Since PIP opened the book they may have read on: 'bài kế' is the one after where they are now. */
+function whereTheyAre(topic: Topic, since: number): Topic {
+  const book = topic.kind === 'done' ? /^pip read (\w+)/.exec(topic.command)?.[1] : undefined
+  if (!book || !isBookId(book)) return topic
+  const { lastLesson, updatedAt } = getReadingProgress().books[book]
+  return lastLesson !== null && (updatedAt > since || topic.kind === 'done' && topic.command === `pip read ${book}`)
+    ? { kind: 'done', command: `pip read ${book} ${lastLesson}` } : topic
+}
+
+/** What `question` leans on, if on anything. `offered` is what PIP proposes on the screen, asked by nobody. */
+function readTalk(question: string, talk: Talk | null, offered: string | null): FollowUp | null {
+  const topics = [
+    ...(offered ? [{ kind: 'offer', command: offered } as const] : []),
+    ...(talk?.topics.map(topic => whereTheyAre(topic, talk.at)) ?? []),
+  ]
+  const found = followUp(question, topics, bookmarkTopic())
+  return topics.length > 0 || found?.kind === 'do' ? found : null
+}
+
+/** What the next sentence may lean on, after PIP did `command` or answered. */
+function topicsAfter(command: string | null, reply: PipReply, asked: Asked | null): readonly Topic[] {
+  const offer: readonly Topic[] = reply.command ? [{ kind: 'offer', command: reply.command }] : []
+  if (command) return [...offer, { kind: 'done', command }]
+  const about = asked?.meaning ? readMeaning(asked.meaning) : null
+  return about?.kind === 'lesson' ? [{ kind: 'about', book: about.book, day: about.day }] : [...offer, { kind: 'answer' }]
+}
+
 /** Sends `message` to PIP and gives back its answer, instead of having the Terminal's PIP say it. */
-export async function askPip(message: string, lang: Lang, pip: () => PipContextValue): Promise<PipReply> {
+export async function askPip(message: string, lang: Lang, pip: () => PipContextValue, offered: string | null = null): Promise<PipReply> {
   const parsed = readMessage(message)
-  if (parsed[0].toLowerCase() === 'ask') {
+  const typedCommand = parsed[0].toLowerCase() !== 'ask'
+  if (!typedCommand) {
     await Promise.race([
-      Promise.allSettled([loadIntentModel(), loadBookLibrary()]),
+      Promise.allSettled([loadIntentModel(), loadFollowModel(), loadBookLibrary()]),
       new Promise(resolve => setTimeout(resolve, LOAD_WAIT_MS)),
     ])
   }
   const now = pip()
+  let question = parsed.slice(1).join(' ')
+  const before = talks.get(now.tutor)
+  const talk = before && Date.now() - before.at < TALK_LASTS_MS ? before : null
+  // What the visitor taught PIP about these very words goes first.
+  const leans = typedCommand || now.tutor.taught.recall(question) ? null : readTalk(question, talk, offered)
+  const keep = (reply: PipReply, change: Partial<Talk>): PipReply => {
+    talks.set(now.tutor, { topics: [], question, meaning: null, told: new Set(), ...change, reply, at: Date.now() })
+    return reply
+  }
+  if (leans?.kind === 'repeat' && talk) return keep({ ...talk.reply, asks: null }, talk)
+  if (leans?.kind === 'drop') return keep({ text: say('say:dropped', lang), command: null, animation: 'head_tilt', asks: null }, {})
+  if (leans?.kind === 'explain' && talk?.meaning) {
+    const more = now.tutor.tellMore(talk.meaning, talk.question, talk.told, lang)
+    const command = more?.suggestedCommand ?? talk.reply.command
+    if (more) return keep({ text: withoutCommand(more.lines.map(line => line.text.trim()), command), command, animation: more.animation, asks: null }, talk)
+    if (readMeaning(talk.meaning)?.kind === 'lesson') return keep({ text: say('book:told_all', lang), command, animation: 'head_tilt', asks: null }, { ...talk, topics: command ? [{ kind: 'offer', command }, ...talk.topics] : talk.topics })
+  }
+  if (leans?.kind === 'ask') question = lang === 'vi' ? `${leans.about} là gì` : `what is ${leans.about}`
+
   // Asked in words for something PIP does, it does it.
-  const question = parsed.slice(1).join(' ')
-  const wish = parsed[0].toLowerCase() === 'ask' ? now.tutor.requestIn(question) : null
-  const args = wish ? (wish === 'pip play' ? ['play', SHOWN_OFF[Math.floor(Math.random() * SHOWN_OFF.length)]] : wish.split(' ').slice(1)) : parsed
+  const wish = leans?.kind === 'do' ? leans.command : typedCommand || leans?.kind === 'ask' ? null : now.tutor.requestIn(question)
+  const args = wish ? (wish === 'pip play' ? ['play', SHOWN_OFF[Math.floor(Math.random() * SHOWN_OFF.length)]] : wish.split(' ').slice(1))
+    : typedCommand ? parsed : ['ask', ...question.split(' ')]
   const reply: PipReply = { text: '', command: null, animation: null, asks: null }
   const here: PipContextValue = {
     ...now,
@@ -132,18 +208,25 @@ export async function askPip(message: string, lang: Lang, pip: () => PipContextV
   const lines = executePipCommand(args, lang, here, 'lab')
   now.observeTerminalResult(typed, lines.some(line => line.tone === 'error'), lang)
   const asked = args[0].toLowerCase() === 'ask'
+  const command = asked ? null : commandWords(args)
   // A move speaks for itself: PIP does it right there.
   if (args.length > 1 && resolvePipPath(args)?.command.action === 'play' && reply.animation) {
     reply.text = lang === 'vi' ? 'Coi nè!' : 'Watch this!'
-    return reply
+    return keep(reply, { topics: topicsAfter(command, reply, null) })
   }
   // Tables keep their indent; talk needs none.
   reply.text = withoutCommand(lines.map(line => (asked ? line.text.trim() : line.text.replace(/^\[ OK \] /, ''))), reply.command)
   const done = wish && pickReply(`done:${wish}`)
   if (done) reply.text = done[lang]
-  const about = asked && now.tutor.asked
+  const about = asked ? now.tutor.asked : null
   if (about) reply.asks = about.meaning ? { kind: 'right', asked: about } : whichOne(about, lang, now)
-  return reply
+  return keep(reply, { topics: topicsAfter(command, reply, about), meaning: about?.meaning ?? null, told: new Set(about?.passage ? [about.passage] : []) })
+}
+
+/** 'pip on bai' is 'pip quiz': by its own name, whichever way it was typed. */
+function commandWords(args: readonly string[]): string | null {
+  const route = resolvePipPath(args.map(word => word.toLowerCase()))
+  return route && ['pip', route.command.action, ...args.slice(route.length)].join(' ').toLowerCase()
 }
 
 /** The command is a button under the answer. */

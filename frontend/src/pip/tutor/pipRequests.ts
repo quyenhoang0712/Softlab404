@@ -12,7 +12,7 @@ import type { IntentPrediction } from './intentClassifier'
  */
 
 /** Answered by telling: a question will do as well as a request. */
-const TELLS = new Set(['pip diary', 'pip feel', 'pip us', 'pip memory'])
+const TELLS = new Set(['pip diary', 'pip week', 'pip feel', 'pip us', 'pip memory'])
 const DOES = new Set([
   'pip game', 'pip says', 'pip seek', 'pip quiz', 'pip read', 'pip focus', 'pip focus stop', 'pip play', 'pip mute', 'pip unmute',
   'pip hide', 'pip show', 'pip sleep', 'pip wake', 'pip auto on', 'pip auto off',
@@ -22,11 +22,13 @@ const SURE = { does: 0.5, tells: 0.35 }
 /** 'mở sách ở đâu' wants to be told how. */
 const ASKS_HOW = /\b(?:o dau|cho nao|la gi|lam sao|sao de|the nao|kieu gi|cach|where|how (?:do|does|can|to)|what (?:is|does|are)|can i)\b/
 
-const BOOKS: readonly [BookId, RegExp][] = [
+export const BOOKS: readonly [BookId, RegExp][] = [
   ['ai20k', /\bai ?20 ?k\b|\b20k\b/],
   ['cv', /\bcv\b|computer vision|thi giac may/],
   ['python', /\bpython\b/],
 ]
+
+const lessonIn = (words: string) => Number(/\b(?:bai|ngay|lesson|day)\s*(?:so\s*)?(\d{1,2})\b/.exec(words)?.[1])
 
 /** The command with what the request says of it: which book and lesson, for how long, which move. */
 export function completeCommand(command: string, query: string): string {
@@ -34,8 +36,13 @@ export function completeCommand(command: string, query: string): string {
   if (command === 'pip read') {
     const book = BOOKS.find(([, name]) => name.test(words))?.[0]
     if (!book) return command
-    const lesson = Number(/\b(?:bai|ngay|lesson|day)\s*(?:so\s*)?(\d{1,2})\b/.exec(words)?.[1])
+    const lesson = lessonIn(words)
     return hasLesson(book, lesson) ? `${command} ${book} ${lesson}` : `${command} ${book}`
+  }
+  if (command === 'pip quiz') {
+    const book = BOOKS.find(([, name]) => name.test(words))?.[0]
+    const lesson = lessonIn(words)
+    return book && hasLesson(book, lesson) ? `${command} ${book} ${lesson}` : command
   }
   if (command === 'pip focus') {
     const asked = /\b(?:tieng|hour)\b/.test(words) ? 50 : Number(/\b(\d{1,3})\b/.exec(words)?.[1] ?? 25)

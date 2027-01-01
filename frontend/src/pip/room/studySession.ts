@@ -12,6 +12,8 @@ export const isStudyMinutes = (n: number): n is StudyMinutes => (STUDY_MINUTES a
 export interface StudyTimer {
   start: (minutes: StudyMinutes) => void
   stop: () => void
+  /** What it is set to. */
+  minutes: () => number
 }
 
 let studying = false
@@ -31,12 +33,13 @@ export function watchStudying(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** 'pip focus 25': 'away' while there is no clock to start. */
-export function requestStudy(minutes: StudyMinutes): 'started' | 'running' | 'away' {
-  if (studying) return 'running'
+/** 'pip focus 25': 'away' while there is no clock to start. Asked for another length part way, the clock starts over with it. */
+export function requestStudy(minutes: StudyMinutes): 'started' | 'changed' | 'running' | 'away' {
   if (!timer) return 'away'
+  if (studying && timer.minutes() === minutes) return 'running'
+  const changed = studying
   timer.start(minutes)
-  return 'started'
+  return changed ? 'changed' : 'started'
 }
 
 /** 'pip focus stop': false if there was nothing to stop. */

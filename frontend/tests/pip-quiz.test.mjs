@@ -453,8 +453,8 @@ test('pip quiz command lives in LAB group with aliases, opens MacBook app when c
   const detachLab = quiz.attachQuizLab({ openApp: () => { appOpened += 1; return true } })
   const labLines = quiz.executePipCommand(['ôn', 'bài'], 'vi', fakePip, 'lab')
   assert.equal(appOpened, 1)
-  assert.equal(quiz.takePendingQuizStart(), true)
-  assert.equal(quiz.takePendingQuizStart(), false)
+  assert.deepEqual(quiz.takePendingQuizStart(), { scope: null })
+  assert.equal(quiz.takePendingQuizStart(), null)
   assert.match(labLines[0].text, /\[ OK \]/)
 
   // When MacBook app is already mounted: starts immediately without reopening.

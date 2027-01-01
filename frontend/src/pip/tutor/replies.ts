@@ -156,6 +156,11 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say('Học vậy là giỏi rồi. Vô lab mở MacBook là dừng được đồng hồ.', 'That was good work. The MacBook in the lab stops the clock.'),
     say('Ok nghỉ! Nút dừng buổi học nằm ở MacBook trong lab đó.', 'Ok, rest! The button to stop studying is on the MacBook in the lab.'),
   ],
+  'pip week': [
+    say("Tuần này học sao hả? Tui đếm hết rồi: mở app của tui trên MacBook ở lab nha.", "How did your week go? I kept count: open my app on the MacBook in the lab."),
+    say("Bài nào chắc, bài nào hay sai, tui ghi cả. Coi trong MacBook của lab nha.", "What is firm and what you miss, I have it all, on the MacBook in the lab."),
+    say("Muốn tổng kết tuần hả? Vô 01 / lab, hỏi tui trên MacBook là ra liền.", "Want your week summed up? Ask me on the MacBook in 01 / lab."),
+  ],
   'pip diary': [
     say('Nhật ký của tui hả? Ngại ghê… nó nằm trong MacBook ở lab đó.', 'My diary? How embarrassing… it is on the MacBook, in the lab.'),
     say('Đọc thì được, đừng cười nha. Mở MacBook trong lab là thấy.', 'You may read it, just do not laugh. It is on the MacBook in the lab.'),
@@ -489,6 +494,21 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say('Đợi tui lật đúng trang cho bạn coi nha:', "Found the right page. The books are in Vietnamese, so here's the exact excerpt:"),
     say('Hỏi đúng tủ rồi! Trong sách ghi vầy:', "Right on the shelf! The books are in Vietnamese; here's what the lesson says:"),
     say('Tui nhớ bài này nằm ngay trên kệ, nghe nè:', "Flipped straight to it. Note the books are in Vietnamese; here's the passage:"),
+  ],
+  'book:more': [
+    say('Để tui lật thêm chỗ khác của bài đó:', "Let me turn to another part of that lesson (it's in Vietnamese):"),
+    say('Vậy nghe khúc này coi, cũng trong bài đó nè:', "Try this bit, from the same lesson (in Vietnamese):"),
+    say('Chưa rõ hả? Đoạn này nói kiểu khác:', "Not clear yet? This part puts it another way (in Vietnamese):"),
+  ],
+  'book:told_all': [
+    say('Tui đọc hết ý chính rồi. Mở sách coi kỹ hơn nha?', 'That is all I can quote. Shall we open the book?'),
+    say('Hết chỗ để trích rồi đó. Vô đọc nguyên bài đi, tui lật cho.', 'I have run out of quotes. Read the whole lesson? I will find the page.'),
+    say('Tới đây là tui bí. Nguyên bài có hình với ví dụ, mở hông?', 'I am stuck here. The lesson itself has pictures and examples. Open it?'),
+  ],
+  'say:dropped': [
+    say('Ừ thôi. Cần gì cứ gọi tui nha.', 'Alright, never mind. Just call me.'),
+    say('Ok, bỏ qua! Tui vẫn ngồi đây.', 'Okay, skipped! I am still right here.'),
+    say('Vậy để bữa khác ha.', 'Another time, then.'),
   ],
   'book:found:huffy': [
     say('Vẫn còn hơi dỗi đó, mà thôi tui lật sách giùm bạn nè:', "Still a bit huffy, fine, I'll grab the book. It's in Vietnamese; here's the passage:"),
