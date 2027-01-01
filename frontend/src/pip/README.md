@@ -8,7 +8,8 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | --- | --- |
 | `index.ts`, `PipContext.tsx`, `provider/` | Điểm vào: bọc app trong `<PipProvider>`, lấy PIP bằng `usePip()` |
 | `autonomy/`, `feelings/`, `bond/`, `diary/` | Tính cách: tự quyết định, cảm xúc, tình bạn, nhật ký |
-| `ml/`, `tutor/`, `library/` | Phần học: đoán lệnh, hiểu câu hỏi, trả lời từ sách |
+| `ml/`, `tutor/`, `library/` | Phần học: đoán lệnh, hiểu câu hỏi, trả lời từ sách, nhớ những câu bạn chỉ cho nó |
+| `notes/` | Trả lời từ sổ học của chính bạn: hôm qua học gì, còn việc gì, đã ghi gì về một chủ đề |
 | `commands/` | Các lệnh `pip …` |
 | `body/` | Thân 3D: dáng đi, động tác, đế sạc |
 | `svg/`, `animation/`, `spatial/`, `PipCompanion.tsx` | PIP bản vẽ 2D trên Terminal |
@@ -31,6 +32,7 @@ Code của PIP không gọi thẳng ra ngoài thư mục này, trừ `host/`. V�
    | --- | --- |
    | `host/index.ts` | Ngôn ngữ (`useI18n`), danh sách lệnh, phòng, đồ vật và sách, kênh sự kiện, giờ trong ngày |
    | `host/books.ts` | Cách đọc nội dung sách |
+   | `host/notes.ts` | Cách đọc sổ học của người dùng (chỉ đọc, trong trình duyệt) |
    | `host/scene.ts` | Kích thước phòng và bản đồ chỗ PIP đi được. Chỉ cần nếu dùng thân 3D |
    | `host/room.ts` | Camera, khung popup. Chỉ cần nếu dùng app và game |
 

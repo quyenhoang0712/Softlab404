@@ -107,8 +107,8 @@ export const MILESTONES: readonly Milestone[] = [
   { icon: 'books', when: day('30/12', '30 Dec'), what: { vi: 'Kệ sách', en: 'The bookshelf' } },
   { icon: 'computer', when: day('01/01', '1 Jan'), what: same('Mac Studio') },
   { icon: 'keys', when: day('01/01', '1 Jan'), what: { vi: 'Luyện gõ', en: 'Typing practice' } },
-  { icon: 'question', what: { vi: 'PIP học từ câu hỏi thật', en: 'PIP learns from real questions' } },
-  { icon: 'notes', what: { vi: 'PIP trả lời từ ghi chú lab', en: 'PIP answers from lab notes' } },
+  { icon: 'question', when: day('02/01', '2 Jan'), what: { vi: 'PIP học từ câu hỏi thật', en: 'PIP learns from real questions' } },
+  { icon: 'notes', when: day('02/01', '2 Jan'), what: { vi: 'PIP trả lời từ ghi chú lab', en: 'PIP answers from lab notes' } },
   { icon: 'phone', what: { vi: 'Camera bắt cầm điện thoại khi đang học', en: 'Camera spots a phone in hand while studying' } },
 ]
 
@@ -142,7 +142,7 @@ export const PROJECTS: readonly Project[] = [
       done('trang việc', 'to-do page'),
       done('mỗi ngày một trang', 'a page a day'),
       done('ký lưu bút', 'signing'),
-      done('admin duyệt', 'approval'),
+      done('lọc lời xấu', 'manners'),
       left('mở cho khách ký trên web', 'open to visitors online'),
     ],
   },

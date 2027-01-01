@@ -12,7 +12,7 @@ import {
   normalizeExact,
   shouldKeepDualUseWord,
 } from './synonyms'
-import type { BookPassage, LibraryQueryKind, LibrarySearchHit, LibrarySearchResult } from './types'
+import type { BookId, BookPassage, LibraryQueryKind, LibrarySearchHit, LibrarySearchResult } from './types'
 
 /**
  * Calibrated confidence threshold in [0, 1].
@@ -609,6 +609,21 @@ export class BookLibraryIndex {
     }
 
     return picked.map(i => sentences[i]).join(' ')
+  }
+
+  /** The part of one lesson that says most about `rawQuery` (its beginning when none does); null when there is no such lesson. */
+  lesson(bookId: BookId, day: number, rawQuery: string): LibrarySearchResult | null {
+    const queryKind = detectQueryKind(rawQuery)
+    const { terms } = this.buildQueryTerms(rawQuery)
+    const scored = this.docs
+      .filter(doc => doc.passage.bookId === bookId && doc.passage.day === day)
+      .map(doc => ({ doc, score: this.scorePassage(doc, terms, queryKind).adjustedScore }))
+    if (scored.length === 0) return null
+    const { doc, score } = scored.reduce((best, one) => (one.score > best.score ? one : best))
+    const hit: LibrarySearchHit = {
+      passage: doc.passage, confidence: 1, rawScore: score, lessonScore: score, excerpt: this.pickExcerpt(doc, terms, queryKind), matchedTerms: [],
+    }
+    return { hit, secondary: null, topLessons: [hit], confidence: 1, queryKind }
   }
 
   /**

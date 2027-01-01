@@ -6,9 +6,10 @@ import type { Pip3DEmotionId, PipActivityKind } from '../autonomy/emotionEngine'
 import type { Feelings } from '../feelings/feelingsModel'
 import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/voice'
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
+import { foldVietnamese } from '../library/textFold'
 import { formatBookAnswer } from '../library/bookReplies'
 import { isPythonQuestion, shouldAnswerFromBooks } from '../library/bookRouting'
-import { searchLoadedBooks } from '../library/libraryLoader'
+import { findLoadedLesson, searchLoadedBooks } from '../library/libraryLoader'
 import {
   analyzeAndCorrectCommand,
   extractMentionedCommand,
@@ -23,11 +24,16 @@ import {
   getIntentModelMetadata,
   type IntentPrediction,
 } from './intentClassifier'
+import type { HowToHit } from '../room/howTo'
 import { HOW_TO } from '../room/howToData'
 import { findHowTo } from '../room/howToRouting'
+import { answerFromNotes } from '../notes/noteAnswer'
+import { parseNoteQuestion } from '../notes/noteQuestion'
 import { getCommandKnowledge, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
+import { commandMeaning, guessMeanings, lessonMeaning, readMeaning, thingMeaning } from './meanings'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
+import { TaughtQuestions, type Taught } from './taughtQuestions'
 import { TUTOR_STATE_TO_ANIMATION, type PipTutorAnimationState } from './tutorAnimations'
 import type { PipAnimationId } from '../types'
 
@@ -44,6 +50,14 @@ export interface TutorResponse {
   animation: PipAnimationId
   intentPrediction?: IntentPrediction
   teachingAction?: TeachingActionId
+  /** What the question was taken to be about (meanings.ts); null when PIP had no idea, undefined when there is nothing to put right. */
+  meaning?: string | null
+}
+
+/** A question, and what PIP took it for (meanings.ts); null when it had no idea. */
+export interface Asked {
+  question: string
+  meaning: string | null
 }
 
 export interface SerializedTutorState {
@@ -51,6 +65,8 @@ export interface SerializedTutorState {
   teaching: ReturnType<AdaptiveTeachingEngine['exportState']>
   tutorEnabled: boolean
   recentOutcomes: boolean[]
+  /** Missing in what was saved before PIP could be taught. */
+  taught?: readonly Taught[]
 }
 
 /** How PIP takes small talk. */
@@ -85,6 +101,13 @@ const SMALL_TALK_TO_ACTIVITY: Readonly<Record<string, PipActivityKind>> = {
 export function smallTalkToActivityKind(command: string | null | undefined): PipActivityKind | null {
   return command && Object.hasOwn(SMALL_TALK_TO_ACTIVITY, command) ? SMALL_TALK_TO_ACTIVITY[command] : null
 }
+
+/** Small talk that tells something; the rest is only talk. */
+const TELLING = new Set(['say:cv', 'say:contact', 'say:room_sleep', 'say:room_wake'])
+
+/** Whether what was taken for small talk may have been a real question: 'làm sao cho web hết ồn' is, 'PIP ơi' is not. */
+const mayBeMisheard = (topic: string, query: string) => TELLING.has(topic)
+  || (topic !== 'say:how_are_you' && query.trim().split(/\s+/).length >= 4 && /\b(?:gi|sao|dau|nao|may|how|what|where|which|who|why)\b/.test(foldVietnamese(query)))
 
 const CHEERFUL_ANIMATIONS = new Set<PipAnimationId>(['happy', 'bounce', 'dance', 'celebration', 'jump'])
 
@@ -163,14 +186,14 @@ function smallTalkOccasion(topic: string, feelings: Feelings): VoiceOccasion | n
 /** As much as reads at a glance in a bubble; PIP in the thing's own popup has the rest. */
 const HOW_TO_STEPS = 3
 
-/** How something in 01 / lab is used, when that is the question; null when it is not. */
-function answerHowTo(query: string, lang: Lang): TutorResponse | null {
-  const hit = findHowTo(query)
-  const know = hit && HOW_TO[hit.object]
-  if (!hit || !know) return null
+/** How something in 01 / lab is used: all of it, or one step. */
+function answerHowTo(hit: HowToHit, lang: Lang): TutorResponse | null {
+  const know = HOW_TO[hit.object]
+  if (!know) return null
   const at = lang === 'vi' ? 0 : 1
   const step = hit.step === null ? null : know.steps[hit.step]
   return {
+    meaning: thingMeaning(hit.object, hit.step),
     lines: step
       ? [{ text: step[at], tone: 'sand' }]
       : [{ text: know.what[at], tone: 'sand' }, ...know.steps.slice(0, HOW_TO_STEPS).map(say => ({ text: `• ${say[at]}` }))],
@@ -193,6 +216,9 @@ function answerHowTo(query: string, lang: Lang): TutorResponse | null {
 export class PipTutorEngine {
   readonly bkt = new PipKnowledgeTracer()
   readonly teaching = new AdaptiveTeachingEngine()
+  readonly taught = new TaughtQuestions()
+  /** The last question and what PIP took it for, for whoever asked to say whether that is it; null when there is nothing to say. */
+  asked: Asked | null = null
   private readonly voiceDialogue = new PipDialogue()
   private lastTailAt = -Infinity
   private tutorEnabled = true
@@ -379,13 +405,69 @@ export class PipTutorEngine {
   }
 
   /**
+   * Answers a question: as PIP was taught to, when it was taught this one or one like it, or else as it works it out itself.
+   * Arguments as in `workOut`.
+   */
+  ask(query: string, lang: Lang, interactionRate?: number, idleRatio?: number, feelings?: Feelings, onSmallTalk?: (topic: string) => Feelings | undefined, now = new Date()): TutorResponse {
+    const known = this.taught.recall(query)
+    this.asked = { question: query, meaning: known?.taught.meaning ?? null }
+    if (known?.taught.meaning) {
+      // A question that is only like the one taught, and names something in the room or their notes itself, is about that.
+      const howTo = known.same ? null : findHowTo(query)
+      const ownNotes = !known.same && parseNoteQuestion(query, now) !== null
+      if (!ownNotes && (!howTo || thingMeaning(howTo.object, howTo.step) === known.taught.not)) {
+        const answer = this.answerMeaning(known.taught.meaning, query, lang, feelings)
+        if (answer) return { ...answer, lines: [{ text: pickReply('taught:recall')![lang], tone: 'muted' }, ...answer.lines] }
+      }
+    }
+    const answer = this.workOut(query, lang, now, interactionRate, idleRatio, feelings, onSmallTalk)
+    // Told before that this is not it, and not what it is: PIP does not say the same again.
+    const wrongAgain = known?.same && !known.taught.meaning && answer.meaning && answer.meaning === known.taught.not
+    const given = wrongAgain ? { ...this.miss('miss:unsure', lang), intentPrediction: answer.intentPrediction } : answer
+    this.asked = given.meaning === undefined ? null : { question: query, meaning: given.meaning }
+    if (given.meaning === null) this.taught.noteMissed(query)
+    return given
+  }
+
+  /** The answer about one thing, lesson or command; null when it is not there (the books are still loading, say). */
+  answerMeaning(meaning: string, query: string, lang: Lang, feelings?: Feelings): TutorResponse | null {
+    const about = readMeaning(meaning)
+    if (about?.kind === 'thing') return answerHowTo(about, lang)
+    if (about?.kind === 'lesson') {
+      const found = findLoadedLesson(about.book, about.day, query)
+      const answer = found && formatBookAnswer(found, lang, feelings)
+      return answer && { ...answer, meaning }
+    }
+    if (about?.kind !== 'command') return null
+    const text = pickReply(about.command)![lang]
+    return {
+      lines: [{ text, tone: 'sand' }], spoken: text, suggestedCommand: about.command, meaning,
+      tutorState: 'explaining', animation: TUTOR_STATE_TO_ANIMATION.explaining,
+    }
+  }
+
+  /** What else `question` may be about, for PIP to ask; `not`: what it was wrongly taken for. */
+  guess(question: string, not: string | null): string[] {
+    return guessMeanings(question, not, this.taught.list())
+  }
+
+  private miss(why: 'miss:other_shell' | 'miss:unsure' | 'miss:off_topic', lang: Lang): TutorResponse {
+    const text = pickReply(why)![lang]
+    return {
+      lines: [{ text, tone: 'sand' }], spoken: text, suggestedCommand: null, meaning: null,
+      tutorState: 'correcting', animation: TUTOR_STATE_TO_ANIMATION.correcting,
+    }
+  }
+
+  /**
    * Answers natural-language Vietnamese/English questions via real browser ML inference.
    * When `feelings` is supplied, small talk follows PIP's voice tone and direct answers keep
    * all commands/information intact with at most a short tone tail.
    */
-  ask(
+  private workOut(
     query: string,
     lang: Lang,
+    now: Date,
     interactionRate = 0.2,
     idleRatio = 0.1,
     feelings?: Feelings,
@@ -406,13 +488,17 @@ export class PipTutorEngine {
         intentPrediction: pred,
       }
     }
+    // Their own notebook first: the how-to of the notebook would take these for its own.
+    const fromNotes = answerFromNotes(query, lang, now)
+    if (fromNotes) return { ...fromNotes, intentPrediction: pred }
     // What it knows of the room it knows by heart: no model is asked.
-    const howTo = answerHowTo(query, lang)
+    const about = findHowTo(query)
+    const howTo = about && answerHowTo(about, lang)
     if (howTo) return { ...howTo, intentPrediction: pred }
     if (!pred.modelReady) {
       if (bookResult?.hit && !mentioned && (!isOutsideCommand(query) || isPythonQuestion(query))) {
         const bookAnswer = formatBookAnswer(bookResult, lang, feelings)
-        if (bookAnswer) return { ...bookAnswer, intentPrediction: pred }
+        if (bookAnswer) return { ...bookAnswer, meaning: lessonMeaning(bookResult.hit.passage.bookId, bookResult.hit.passage.day), intentPrediction: pred }
       }
       return this.answerWithoutModel(query, lang, loadState === 'failed', pred, mentioned)
     }
@@ -439,6 +525,7 @@ export class PipTutorEngine {
       if (bookAnswer) {
         return {
           ...bookAnswer,
+          meaning: lessonMeaning(bookResult!.hit!.passage.bookId, bookResult!.hit!.passage.day),
           intentPrediction: pred,
           teachingAction: decision.action,
         }
@@ -446,13 +533,8 @@ export class PipTutorEngine {
     }
 
     if (pred.intent === 'unknown_unsupported' && !misspelled) {
-      const reply = pickReply(isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic')!
       return {
-        lines: [{ text: reply[lang], tone: 'sand' }],
-        spoken: reply[lang],
-        suggestedCommand: null,
-        tutorState: 'correcting',
-        animation: TUTOR_STATE_TO_ANIMATION.correcting,
+        ...this.miss(isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic', lang),
         intentPrediction: pred,
         teachingAction: decision.action,
       }
@@ -470,6 +552,7 @@ export class PipTutorEngine {
         ...(seq ? { spokenFace: seq.mood } : {}),
         suggestedCommand: null,
         smallTalkTopic: topic,
+        meaning: mayBeMisheard(topic, query) ? topic : undefined,
         tutorState: topic === 'say:insult' ? 'correcting' : 'encouraging',
         animation: SMALL_TALK_ANIMATION[topic] ?? TUTOR_STATE_TO_ANIMATION.encouraging,
         intentPrediction: pred,
@@ -479,6 +562,7 @@ export class PipTutorEngine {
 
     return {
       ...this.formatCommandLookupAnswer(pred, lookup, lang, decision.action, feelings),
+      meaning: misspelled || lookup.pipGroup ? undefined : commandMeaning(targetCmd),
       intentPrediction: pred,
       teachingAction: decision.action,
     }
@@ -708,6 +792,7 @@ export class PipTutorEngine {
   reset(): void {
     this.bkt.reset()
     this.teaching.reset()
+    this.taught.reset()
     this.recentOutcomes = []
   }
 
@@ -717,6 +802,7 @@ export class PipTutorEngine {
       teaching: this.teaching.exportState(),
       tutorEnabled: this.tutorEnabled,
       recentOutcomes: [...this.recentOutcomes],
+      taught: this.taught.exportState(),
     }
   }
 
@@ -727,6 +813,7 @@ export class PipTutorEngine {
     if (data.teaching) this.teaching.importState(data.teaching)
     if (typeof data.tutorEnabled === 'boolean') this.tutorEnabled = data.tutorEnabled
     if (Array.isArray(data.recentOutcomes)) this.recentOutcomes = data.recentOutcomes.slice(-20)
+    this.taught.importState(data.taught, meaning => readMeaning(meaning) !== null)
     return true
   }
 }

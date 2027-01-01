@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, Hand, HeartHandshake, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
+import { isBuddyMoveId } from '../body/buddyMoves'
 import { PIP_MOVE_CATALOG } from '../commands/handlers/companion'
 import { loadBookLibrary } from '../library/libraryLoader'
 import { getPipBattery, getPipMood, watchPipBattery, watchPipMood } from '../moodBridge'
@@ -16,6 +17,7 @@ import {
   APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
   type AppCommand, type PipReply,
 } from './pipChat'
+import { PipAsksBack, TaughtList } from './PipLearning'
 
 const MESSAGE_MAX = 300
 
@@ -62,6 +64,14 @@ export function PipApp() {
     loadBookLibrary().catch(() => {})
   }, [])
 
+  const say = useCallback((reply: PipReply) => {
+    const turn = ++turnRef.current
+    const face = feltFace()
+    setAnswer({ ...reply, id: turn, face })
+    if (reply.animation) setAct({ id: reply.animation, seq: turn })
+    if (!isBuddyMoveId(reply.animation ?? undefined)) playPipEmotionSound(face)
+  }, [])
+
   const send = useCallback(async (message: string) => {
     const turn = ++turnRef.current
     // Spoken to, PIP wakes and comes out; a command leaves it as it is.
@@ -72,15 +82,13 @@ export function PipApp() {
       text: lang === 'vi' ? 'Ủa, tui bị vấp chỗ nào rồi. Hỏi lại giúp tui nha.' : 'Oops, I tripped over something. Ask me again?',
       command: null,
       animation: 'confused',
+      asks: null,
     }))
     // Closed, or asked something else meanwhile.
     if (turnRef.current !== turn) return
-    const face = feltFace()
     setThinking(false)
-    setAnswer({ ...reply, id: turn, face })
-    if (reply.animation) setAct({ id: reply.animation, seq: turn })
-    playPipEmotionSound(face)
-  }, [lang])
+    say(reply)
+  }, [lang, say])
 
   const proposed = answer ? answer.command : focusMoment ? null : 'pip game'
   const out = !presence.visible || presence.asleep
@@ -96,6 +104,10 @@ export function PipApp() {
           onRun={run => {
             if (!roomy) setCardAsked(false)
             void send(`pip ${run}`)
+          }}
+          onAsk={question => {
+            if (!roomy) setCardAsked(false)
+            void send(question)
           }}
         />
       )}
@@ -115,10 +127,15 @@ export function PipApp() {
               battery={<PipBattery battery={battery} lang={lang} />}
               onTyping={setTyping}
             >
-              {proposed && (
-                <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
-                  {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed === 'pip game' ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
-                </button>
+              {(proposed || answer?.asks) && (
+                <>
+                  {answer?.asks && <PipAsksBack asks={answer.asks} onReply={say} />}
+                  {proposed && (
+                    <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
+                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed === 'pip game' ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
+                    </button>
+                  )}
+                </>
               )}
             </PipSpeechBox>
           )}
@@ -164,7 +181,7 @@ const TALK_ICONS: Record<string, LucideIcon> = { feel: Smile, us: HeartHandshake
  * What PIP can be told to do, in plain words. The command itself shows on hover, and as the message once it is sent.
  * What few look for is folded away at the end.
  */
-function Commands({ presence, onRun }: { presence: PipPresence; onRun: (run: string) => void }) {
+function Commands({ presence, onRun, onAsk }: { presence: PipPresence; onRun: (run: string) => void; onAsk: (question: string) => void }) {
   const { lang, timer } = useVision()
   const vi = lang === 'vi'
   const study = timer.endsAt === null ? STUDY_COMMANDS.start : STUDY_COMMANDS.stop
@@ -217,6 +234,9 @@ function Commands({ presence, onRun }: { presence: PipPresence; onRun: (run: str
             <button key={move.id} type="button" title={`pip play ${move.id}`} onClick={() => onRun(`play ${move.id}`)}>{move[lang]}</button>
           ))}
         </div>
+      </Fold>
+      <Fold title={vi ? 'PIP học từ bạn' : 'What you taught PIP'}>
+        <TaughtList onAsk={onAsk} />
       </Fold>
       <Fold title={vi ? 'Xem bộ não của PIP' : 'Look into PIP’s brain'}>
         {BRAIN_COMMANDS.map(command => row(command))}

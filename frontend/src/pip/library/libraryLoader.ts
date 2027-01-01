@@ -1,5 +1,5 @@
 import type { BookLibraryRuntime } from './libraryRuntime'
-import type { LibrarySearchResult } from './types'
+import type { BookId, LibrarySearchResult } from './types'
 
 let runtime: BookLibraryRuntime | null = null
 let loading: Promise<void> | null = null
@@ -35,6 +35,15 @@ export function searchLoadedBooks(query: string): LibrarySearchResult | null {
     return null
   }
   return runtime.search(query)
+}
+
+/** What one lesson has to say to `query`, or null while the books are not loaded (this starts it) or when there is no such lesson. */
+export function findLoadedLesson(bookId: BookId, day: number, query: string): LibrarySearchResult | null {
+  if (!runtime) {
+    loadBookLibrary().catch(() => {})
+    return null
+  }
+  return runtime.index.lesson(bookId, day, query)
 }
 
 /** Injects a prebuilt runtime (used by Node tests outside Vite). */

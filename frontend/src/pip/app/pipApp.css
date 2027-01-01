@@ -266,6 +266,7 @@ section + .pip-fold {
 
 .pip-chat-says .pip-3d-bubble-actions {
   grid-column: 1 / -1;
+  flex-wrap: wrap;
 }
 
 .pip-chat-stage {
@@ -378,4 +379,56 @@ section + .pip-fold {
 .pip-composer .pip-composer-send:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* What PIP was taught, in the card. */
+.pip-taught {
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+
+.pip-taught li {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.pip-taught li:hover {
+  background: var(--popup-screen);
+}
+
+.pip-taught button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-primary);
+  font: var(--text-sm) / 1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-taught button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pip-taught small,
+.pip-taught-none {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.pip-taught-none {
+  margin: 0;
+  padding: 2px 8px;
+  font: var(--text-xs) / 1.45 var(--font-sans);
+}
+
+.pip-taught .pip-taught-forget {
+  display: flex;
+  color: var(--text-secondary);
 }

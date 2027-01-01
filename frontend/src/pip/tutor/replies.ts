@@ -243,6 +243,130 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   ],
 
   // Answers pulled straight from the books on the shelf (EN notes plainly that the books are in Vietnamese).
+  // Taught by a visitor's own question (taughtQuestions.ts).
+  'taught:recall': [
+    say('Câu này bạn dạy tui rồi nè:', 'You taught me this one:'),
+    say('Tui nhớ câu này! Bữa trước bạn chỉ tui:', 'I remember this one! You showed me:'),
+    say('Lần này khỏi chỉ nữa nha, tui thuộc rồi:', 'No need to show me again, I know it now:'),
+  ],
+  'taught:right': [
+    say('Hì, biết ngay mà! Hỏi tiếp đi, tui đang có hứng.', 'Heh, knew it! Ask me another, I am on a roll.'),
+    say('Thấy chưa, tui cũng thông minh lắm chớ bộ.', 'See? I am pretty clever after all.'),
+    say('Đúng ý là vui rồi. Câu nữa hông?', 'Glad that was it. One more?'),
+  ],
+  'taught:which': [
+    say('Ủa, trật hả? Vậy ý bạn là cái nào nè?', 'Oh, not that? Which one did you mean, then?'),
+    say('Ơ, tui hiểu lầm rồi. Ý bạn có phải một trong mấy cái này?', 'Oops, I got that wrong. Is it one of these?'),
+    say('Chỉ tui với, lần sau tui nhớ. Ý bạn là:', 'Show me and I will remember. You meant:'),
+  ],
+  'taught:no_guess': [
+    say('Ủa, trật hả? Hỏi lại kiểu khác đi, trúng là tui nhớ luôn.', 'Not that? Put it another way: once I get it, I keep it.'),
+    say('Tui bí rồi. Bạn nói cách khác thử coi, tui học cho.', 'I am stuck. Say it another way and I will learn it.'),
+    say('Trật lất hả trời. Đổi vài chữ rồi hỏi lại tui nha.', 'Way off, huh? Change a few words and ask me again.'),
+  ],
+  'taught:learned': [
+    say('À, ra là vậy! Lần sau hỏi kiểu đó là tui biết liền:', 'Ah, so that is it! Next time I will know:'),
+    say('Nhớ rồi nha! Câu của bạn là hỏi cái này:', 'Got it! Your question means this:'),
+    say('Học thêm được một câu rồi! Của bạn đây:', 'One more question learned! Here you go:'),
+  ],
+  'taught:same': [
+    say('Vậy câu “{question}” hồi nãy cũng là ý này hả?', 'So did “{question}” a moment ago mean this too?'),
+    say('Khoan, “{question}” lúc nãy cũng là hỏi cái này phải hông?', 'Wait, was “{question}” just now about this too?'),
+    say('Ủa, vậy “{question}” cũng là nó luôn hả?', 'Oh, so “{question}” is the very same thing?'),
+  ],
+  'taught:noted': [
+    say('Ghi vô sổ rồi nha! Lần sau hỏi kiểu đó tui trả lời được.', 'Noted! Ask it that way next time and I will know.'),
+    say('Nhớ rồi! Hai câu một ý, tui khôn thêm chút rồi đó.', 'Got it! Two questions, one meaning. I just got smarter.'),
+    say('Rồi, tui nhớ hai câu đó là một nha.', 'Right, those two are the same to me now.'),
+  ],
+
+  // Answers read directly from the visitor's own study notebook in 01 / lab.
+  'notes:day': [
+    say('Tui lật sổ tới đúng ngày đó rồi nè:', 'Flipped straight to that day for you:'),
+    say('Sổ bạn ghi ngày đó vầy nè:', 'Here is what you wrote that day:'),
+    say('Đúng trang luôn, nghe tui đọc lại nha:', 'Found the page, quoting you word for word:'),
+  ],
+  'notes:range': [
+    say('Tui gom mấy trang trong đợt đó cho bạn nè:', 'Pulled your pages from that period:'),
+    say('Khoảng thời gian đó bạn ghi được nhiêu đây nè:', 'Here is what you jotted down then:'),
+    say('Lật một lượt mấy trang đợt đó thì có vầy:', 'Flipped through those pages in your notebook:'),
+  ],
+  'notes:latest': [
+    say('Trang mới nhất trong sổ bạn ghi vầy nè:', 'Your latest page in the notebook says:'),
+    say('Lần gần nhất bạn cầm bút là vầy:', 'Last time you wrote, you put down this:'),
+    say('Tui mở ngay trang cuối bạn mới ghi nè:', 'Opened straight to your most recent note:'),
+  ],
+  'notes:subject': [
+    say('Tui lục sổ thấy mấy dòng khớp nè:', 'Dug through your notes and found this:'),
+    say('Trong sổ bạn có nhắc tới chỗ này nè:', 'You wrote about that right here:'),
+    say('Mắt tui tinh lắm, tìm ra liền nè:', 'Sharp eyes! Here is what matches in your notes:'),
+  ],
+  'notes:when': [
+    say('Tui tra ngày trong sổ ra liền nè:', 'Checked the dates in your notebook:'),
+    say('Bạn có ghi món này vào mấy hôm sau:', 'You noted that on these days:'),
+    say('Sổ nhớ rõ ngày lắm, coi nè:', 'Your notebook kept the date for you:'),
+  ],
+  'notes:tasks:todo': [
+    say('Mấy việc còn treo trong sổ của bạn nè:', 'Here is what is still left on your list:'),
+    say('Tui đếm giùm rồi, bạn còn mấy việc này:', 'Counted them up, these are still to do:'),
+    say('Sổ nhắc nhẹ mấy việc chưa làm nè:', 'Gentle nudge from your notebook, still open:'),
+  ],
+  'notes:tasks:done': [
+    say('Mấy việc bạn gạch xong rồi nè, xịn ghê:', 'Look at all you have ticked off already:'),
+    say('Tui kiểm sổ thấy bạn xong được nhiêu đây:', 'Checked your list, you have finished these:'),
+    say('Thành tích trong sổ của bạn nè:', 'Here is what you already got done:'),
+  ],
+  'notes:tasks:all': [
+    say('Bảng việc trong sổ của bạn đây nè:', 'Here is your task list from the notebook:'),
+    say('Tui mở trang việc cần làm cho bạn coi nè:', 'Opened your task page right up:'),
+    say('Nguyên danh sách việc trong sổ nè:', 'Everything on your notebook task list:'),
+  ],
+  'notes:summary': [
+    say('Tui đếm từng trang trong sổ cho bạn rồi nè:', 'Counted every page in your notebook:'),
+    say('Sổ học của bạn dày cỡ này rồi nè:', 'Here is how full your notebook is so far:'),
+    say('Tui lật kiểm sổ một vòng rồi, kết quả đây:', 'Did a quick headcount of your pages:'),
+  ],
+  'notes:empty': [
+    say('Sổ học của bạn còn trắng tinh chưa ghi dòng nào.', 'Your study notebook is still completely blank.'),
+    say('Tui mở sổ ra mà trống trơn, chưa có chữ nào hết.', 'I checked your notebook, not a single note yet.'),
+    say('Sổ còn mới tinh chưa ai viết gì luôn đó.', 'Fresh pages only, nothing written in it yet.'),
+  ],
+  'notes:day:miss': [
+    say('Tui lật đúng ngày đó mà trang còn trống trơn.', 'Flipped to that page, nothing written there.'),
+    say('Ngày đó bạn chưa ghi dòng nào trong sổ hết.', 'You did not write anything down for that day.'),
+    say('Hôm đó sổ để trống, tui không dám bịa đâu.', 'Blank page on that date, and I will not make it up.'),
+  ],
+  'notes:range:miss': [
+    say('Đợt đó sổ trắng trơn, chưa có dòng nào.', 'Nothing written in your notebook during that time.'),
+    say('Tui lật hết khoảng đó mà không thấy ghi chú nào.', 'Checked that whole stretch, all blank pages.'),
+    say('Khoảng đó bạn cho sổ nghỉ hơi rồi, trống trơn à.', 'Your notebook had that stretch off, nothing there.'),
+  ],
+  'notes:subject:elsewhere': [
+    say('Đợt đó không thấy ghi, nhưng tui lục ra ở hôm khác nè:', 'Nothing about it then, but I found it on another day:'),
+    say('Khoảng đó sổ không nhắc tới, mà bạn có ghi ngày khác:', 'Not in that stretch, though you wrote about it elsewhere:'),
+    say('Hôm đó trống món này, nhưng tui thấy nằm ở trang khác:', 'Missed it in that period, found it on these other pages:'),
+  ],
+  'notes:subject:miss': [
+    say('Tui lục khắp sổ rồi mà chưa thấy chỗ nào ghi món đó.', 'Searched your whole notebook, no mention of that.'),
+    say('Trong sổ bạn chưa có dòng nào nhắc tới cái đó hết.', 'Nothing in your notes matches that yet.'),
+    say('Tui dò kỹ từng trang rồi, không có trong sổ đâu.', 'Checked every page, that is not in your notes.'),
+  ],
+  'notes:tasks:empty': [
+    say('Bảng việc trong sổ đang trống trơn chưa có mục nào.', 'Your task list is completely empty right now.'),
+    say('Tui mở trang việc ra thấy chưa ghi việc nào hết.', 'No tasks written in your notebook yet.'),
+    say('Chưa có việc nào trên bảng hết, rảnh ghê ta!', 'Not a single task on the page yet, looking free!'),
+  ],
+  'notes:tasks:all_done': [
+    say('Xong sạch hết rồi! Không còn việc nào treo nữa.', 'All done! Nothing left hanging on your list.'),
+    say('Tui kiểm rồi, bạn gạch xong hết trơn luôn, giỏi ghê!', 'Checked it twice, every task is ticked off!'),
+    say('Trống lịch luôn rồi, không còn việc nào chưa làm.', 'Clean sweep, zero unfinished tasks left!'),
+  ],
+  'notes:tasks:none_done': [
+    say('Chưa có việc nào được đánh dấu xong hết đó.', 'Nothing ticked off as done just yet.'),
+    say('Tui dòm bảng việc thì chưa thấy dấu tick nào luôn.', 'Peeked at your list, no checkmarks yet.'),
+    say('Còn nguyên dàn việc chưa gạch cái nào hết nha.', 'Not one crossed off yet, still warming up!'),
+  ],
+
   'book:found': [
     say('À, món này trong sách trên kệ có nè:', "Got it! The books on the shelf are in Vietnamese, so here's the passage as written:"),
     say('Đợi tui lật đúng trang cho bạn coi nha:', "Found the right page. The books are in Vietnamese, so here's the exact excerpt:"),

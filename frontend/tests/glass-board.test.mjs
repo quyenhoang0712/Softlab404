@@ -67,7 +67,7 @@ test('the road leads through SoftLab, where it stands now, to the goal; the badg
   assert.deepEqual(data.ROAD.map(stop => Boolean(stop.here)), [false, false, true])
   assert.equal(data.JOURNEY.length, 7)
   assert.equal(data.SOFTLAB.length, 7)
-  assert.deepEqual(data.MILESTONES.map(m => Boolean(m.when)), [...Array(7).fill(true), ...Array(3).fill(false)])
+  assert.deepEqual(data.MILESTONES.map(m => Boolean(m.when)), [...Array(9).fill(true), false])
   assert.equal(new Set(data.MILESTONES.map(m => m.icon)).size, 10)
   for (const lang of ['vi', 'en']) for (const text of texts(lang)) assert.ok(text.trim())
 })

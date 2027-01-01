@@ -94,7 +94,7 @@ test('PIP answers in its box, not through the Terminal’s PIP, and a book it pr
 
 test('a move asked for in the app is one PIP does on its stage', async () => {
   for (const { id } of app.PIP_MOVE_CATALOG) assert.equal(app.stageAct(id), id)
-  assert.deepEqual(await app.askPip('pip play backflip', 'vi', fakePip), { text: 'Coi nè!', command: null, animation: 'backflip' })
+  assert.deepEqual(await app.askPip('pip play backflip', 'vi', fakePip), { text: 'Coi nè!', command: null, animation: 'backflip', asks: null })
   assert.match((await app.askPip('pip play nosuch', 'vi', fakePip)).text, /không tìm thấy/)
   assert.equal(app.stageAct('greeting'), 'wave')
   assert.equal(app.stageAct('bounce'), 'hop')

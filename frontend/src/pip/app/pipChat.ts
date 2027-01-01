@@ -5,6 +5,9 @@ import { resolvePipPath } from '../commands/registry'
 import { loadBookLibrary } from '../library/libraryLoader'
 import type { PipPresence } from '../presence'
 import { loadIntentModel } from '../tutor/intentClassifier'
+import { nameMeaning, readMeaning } from '../tutor/meanings'
+import { pickReply } from '../tutor/replies'
+import type { Asked } from '../tutor/tutorEngine'
 import type { PipAnimationId } from '../types'
 
 /** Longest PIP thinks while what it needs to answer downloads; past this it answers with what it has. */
@@ -73,7 +76,15 @@ export interface PipReply {
   /** A 'pip …' command PIP proposes with it. */
   command: string | null
   animation: PipAnimationId | null
+  /** What PIP wants to hear about its answer, so as to learn from it. */
+  asks: PipAsks | null
 }
+
+/** Whether that was it; what was meant; or whether the question missed just before meant the same. */
+export type PipAsks =
+  | { kind: 'right'; asked: Asked }
+  | { kind: 'which'; asked: Asked; guesses: readonly { meaning: string; name: string }[] }
+  | { kind: 'same'; missed: string; meaning: string }
 
 /** What was typed, as the arguments of 'pip …': 'pip <command>' is one, anything else is a question. */
 export function readMessage(message: string): string[] {
@@ -92,7 +103,7 @@ export async function askPip(message: string, lang: Lang, pip: () => PipContextV
       new Promise(resolve => setTimeout(resolve, LOAD_WAIT_MS)),
     ])
   }
-  const reply: PipReply = { text: '', command: null, animation: null }
+  const reply: PipReply = { text: '', command: null, animation: null, asks: null }
   const now = pip()
   const here: PipContextValue = {
     ...now,
@@ -110,11 +121,59 @@ export async function askPip(message: string, lang: Lang, pip: () => PipContextV
     reply.text = lang === 'vi' ? 'Coi nè!' : 'Watch this!'
     return reply
   }
-  reply.text = lines
-    // Tables keep their indent; talk needs none.
-    .map(line => (asked ? line.text.trim() : line.text.replace(/^\[ OK \] /, '')))
-    // The command is a button under the answer.
-    .filter(text => !(reply.command && text.trimEnd().endsWith(`: ${reply.command}`)))
-    .join('\n')
+  // Tables keep their indent; talk needs none.
+  reply.text = withoutCommand(lines.map(line => (asked ? line.text.trim() : line.text.replace(/^\[ OK \] /, ''))), reply.command)
+  const about = asked && now.tutor.asked
+  if (about) reply.asks = about.meaning ? { kind: 'right', asked: about } : whichOne(about, lang, now)
   return reply
+}
+
+/** The command is a button under the answer. */
+const withoutCommand = (lines: readonly string[], command: string | null) =>
+  lines.filter(text => !(command && text.trimEnd().endsWith(`: ${command}`))).join('\n')
+
+function whichOne(asked: Asked, lang: Lang, pip: PipContextValue): PipAsks | null {
+  const guesses = pip.tutor.guess(asked.question, asked.meaning).map(meaning => ({ meaning, name: nameMeaning(meaning, lang) }))
+  return guesses.length > 0 ? { kind: 'which', asked, guesses } : null
+}
+
+const say = (key: string, lang: Lang) => pickReply(key)![lang]
+const TITLE_MAX = 40
+
+/** The answer was what they wanted to know. If PIP missed the question before, it asks whether that was the same one. */
+export function answerWasRight({ question, meaning }: Asked, lang: Lang, pip: PipContextValue): PipReply {
+  pip.tutor.teaching.recordOutcome(1)
+  const missed = meaning && readMeaning(meaning) && pip.tutor.taught.takeMissed(question)
+  if (!missed) return { text: say('taught:right', lang), command: null, animation: 'happy', asks: null }
+  const title = missed.length > TITLE_MAX ? `${missed.slice(0, TITLE_MAX).trimEnd()}…` : missed
+  return { text: say('taught:same', lang).replace('{question}', () => title), command: null, animation: 'curious', asks: { kind: 'same', missed, meaning } }
+}
+
+/** It was not: PIP asks what they meant. */
+export function answerWasWrong(asked: Asked, lang: Lang, pip: PipContextValue): PipReply {
+  pip.tutor.teaching.recordOutcome(-1)
+  pip.tutor.taught.noteMissed(asked.question)
+  const asks = whichOne(asked, lang, pip)
+  if (!asks) pip.tutor.taught.teach(asked.question, null, asked.meaning)
+  return { text: say(asks ? 'taught:which' : 'taught:no_guess', lang), command: null, animation: 'head_tilt', asks }
+}
+
+/** They meant `meaning`, or none of what PIP offered (null): it keeps that, and answers. */
+export function teachPip({ question, meaning: not }: Asked, meaning: string | null, lang: Lang, pip: PipContextValue): PipReply {
+  pip.tutor.taught.teach(question, meaning, not)
+  const answer = meaning && pip.tutor.answerMeaning(meaning, question, lang, pip.mood?.feelings)
+  if (!answer) return { text: say('taught:no_guess', lang), command: null, animation: 'thinking', asks: null }
+  const command = answer.suggestedCommand?.startsWith('pip ') ? answer.suggestedCommand : null
+  return {
+    text: withoutCommand([say('taught:learned', lang), ...answer.lines.map(line => line.text.trim())], command),
+    command,
+    animation: 'celebration',
+    asks: null,
+  }
+}
+
+/** The question PIP missed was the same one, put another way. */
+export function teachPipSame(missed: string, meaning: string, lang: Lang, pip: PipContextValue): PipReply {
+  pip.tutor.taught.teach(missed, meaning, null)
+  return { text: say('taught:noted', lang), command: null, animation: 'celebration', asks: null }
 }

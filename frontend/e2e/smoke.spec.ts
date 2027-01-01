@@ -269,6 +269,19 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   await expect(says.getByRole('button', { name: 'Open the book' })).toBeVisible()
   await expect(says.getByRole('status')).toContainText('embedding')
   await expect(message).toHaveValue('')
+  // Told it got a question wrong, it asks what was meant, and knows it from then on.
+  await message.fill('where do I leave a message')
+  await message.press('Enter')
+  await says.getByRole('button', { name: 'Not quite' }).click()
+  await says.getByRole('button', { name: 'Guestbook', exact: true }).click()
+  await expect(says.getByRole('status')).toContainText('The guestbook:')
+  await message.fill('where do I leave a message please')
+  await message.press('Enter')
+  await expect(says.getByRole('button', { name: 'That’s it' })).toBeVisible()
+  await expect(says.getByRole('status')).toContainText('The guestbook:')
+  await app.getByText('What you taught PIP').click()
+  await app.getByRole('button', { name: /^Forget/ }).click()
+  await expect(app.getByText('Nothing yet.')).toBeVisible()
   await app.getByText('Have PIP do a move').click()
   await app.getByRole('button', { name: 'full backward flip' }).click()
   await expect(says.getByRole('status')).toHaveText('Watch this!')
@@ -892,30 +905,32 @@ test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmut
   expect(await presence()).toEqual({ muted: false, visible: true, asleep: false, autoMode: true })
 })
 
-test('the guestbook shows what was approved as plain words, and is signed on its page', async ({ page }) => {
-  const sent: unknown[] = []
-  await page.route('**/api/guestbook', route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { entries: [{ id: 'a', name: '<b>Ann</b>', message: '<img src=x onerror=alert(1)> Hello', created_at: '2027-01-01T08:00:00Z' }] } })
-    sent.push(route.request().postDataJSON())
-    return sent.length > 1 ? route.fulfill({ status: 429, json: {} }) : route.fulfill({ status: 201, json: { id: 'b', status: 'pending' } })
-  })
+test('the guestbook is signed on its page for the fun of it, and shuts on a rude visitor', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', request => { if (request.url().includes('/api/guestbook')) asked.push(request.url()) })
   await joinLab(page)
   await press(page, 'Guestbook')
   const book = page.getByRole('group', { name: 'Guestbook', exact: true })
-  await expect(book.getByText('<img src=x onerror=alert(1)> Hello')).toBeAttached({ timeout: 15_000 })
-  await expect(book.locator('img, b')).toHaveCount(0)
+  await expect(book.getByText(/I am signing first/)).toBeAttached({ timeout: 15_000 })
+  const line = book.getByRole('textbox', { name: 'A line for the lab' })
   const sign = async (words: string) => {
     await book.getByRole('textbox', { name: 'Your name' }).fill('Bình')
-    await book.getByRole('textbox', { name: 'A line for the lab' }).fill(words)
+    await line.fill(words)
     await book.getByRole('button', { name: 'Sign', exact: true }).click()
   }
-  await sign('Chào cả phòng')
-  await expect(book.getByText('Chào cả phòng')).toBeAttached()
-  await expect(book.getByRole('textbox', { name: 'A line for the lab' })).toHaveValue('')
-  // Refused, nothing written is lost.
-  await sign('Again')
-  await expect.poll(() => sent).toEqual([{ name: 'Bình', message: 'Chào cả phòng' }, { name: 'Bình', message: 'Again' }])
-  await expect(book.getByRole('textbox', { name: 'A line for the lab' })).toHaveValue('Again')
-  await page.keyboard.press('Escape')
+  await sign('<img src=x onerror=alert(1)> Chào cả phòng')
+  await expect(book.getByRole('listitem').filter({ hasText: 'Chào cả phòng' })).toBeAttached()
+  await expect(book.locator('img')).toHaveCount(0)
+  await expect(line).toHaveValue('')
+  // Rude: PIP says so, and the book shuts by itself.
+  await sign('You still owe me money, pay up')
+  await expect(page.locator('.corner-pip').getByRole('status')).toContainText(/uncivilised/i)
+  await expect(book).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('.lab.view-room')).toBeVisible()
+  // And it does not stay open for them again.
+  await press(page, 'Guestbook')
+  await expect(page.locator('.corner-pip').getByRole('status')).toContainText(/uncivilised/i, { timeout: 15_000 })
+  await expect(book).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  expect(asked).toEqual([])
 })
