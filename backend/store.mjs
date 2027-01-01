@@ -51,7 +51,7 @@ export function database(env) {
       prepare: false,
       // Supabase's transaction pooler (Supavisor) does not reliably handle several
       // pipelined statements on one client connection: send one query at a time.
-      max_pipeline: local ? 100 : 0,
+      max_pipeline: local ? 100 : 1,
       connect_timeout: 5,
       idle_timeout: 20,
       ssl: local
