@@ -27,6 +27,7 @@ import {
 import type { HowToHit } from '../room/howTo'
 import { HOW_TO } from '../room/howToData'
 import { findHowTo } from '../room/howToRouting'
+import { isSeekPlayRequest } from '../room/seekGame'
 import { answerFromNotes } from '../notes/noteAnswer'
 import { parseNoteQuestion } from '../notes/noteQuestion'
 import { getCommandKnowledge, type SkillGroupId } from './knowledgeBase'
@@ -485,6 +486,19 @@ export class PipTutorEngine {
         suggestedCommand: null,
         tutorState: 'explaining',
         animation: TUTOR_STATE_TO_ANIMATION.explaining,
+        intentPrediction: pred,
+      }
+    }
+    if (isSeekPlayRequest(query)) {
+      const text = lang === 'vi'
+        ? 'Trốn tìm hả? Ở trong lab, bấm lệnh này là tui đi trốn liền!'
+        : 'Hide and seek? In the lab, this command sends me off to hide!'
+      return {
+        lines: [{ text, tone: 'sand' }],
+        spoken: text,
+        suggestedCommand: 'pip seek',
+        tutorState: 'encouraging',
+        animation: 'bounce',
         intentPrediction: pred,
       }
     }

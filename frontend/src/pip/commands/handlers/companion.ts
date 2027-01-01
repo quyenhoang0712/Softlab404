@@ -1,6 +1,7 @@
 import type { Lang } from '../../host'
 import { isPipAnimationId } from '../../animation/animations'
 import { requestHandsGame } from '../../hands/bridge'
+import { requestSeekGame } from '../../room/seek'
 import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove, type BuddyMoveId } from '../../room/labMischief'
 import { isStudyMinutes, requestStudy, stopStudy, STUDY_MINUTES } from '../../room/studySession'
 import { rousePip } from '../../presence'
@@ -174,6 +175,14 @@ const says: PipCommandHandler = ({ lang }) => {
   return [say(lang, '[ OK ] Chơi “PIP bảo” nha! Chỉ làm theo khi tui nói “PIP bảo” thôi đó.', '[ OK ] Let’s play “PIP says”! Only do it when I say “PIP says”.', 'sage')]
 }
 
+const seek: PipCommandHandler = ({ lang }) => {
+  if (requestSeekGame()) {
+    rousePip()
+    return [say(lang, '[ OK ] Nhắm mắt lại nha! Tui đi trốn đây!', '[ OK ] Close your eyes! Going to hide now!', 'sage')]
+  }
+  return [say(lang, 'Phòng 3D chưa sẵn sàng hoặc đang ngủ nên chưa chơi trốn tìm được.', 'The 3D room is unavailable or asleep, so hide and seek cannot start.', 'muted')]
+}
+
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
   pip.setMuted(mute)
   return [{ text: (lang === 'vi' ? 'Lời thoại PIP' : 'PIP dialogue') + ' · ' + (mute ? 'off' : 'on'), tone: 'sage' }]
@@ -216,6 +225,7 @@ export const companionHandlers: Record<string, PipCommandHandler> = {
   focus,
   game,
   says,
+  seek,
   mute: dialogue(true),
   unmute: dialogue(false),
   sleep,

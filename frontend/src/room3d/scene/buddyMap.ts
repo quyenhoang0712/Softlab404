@@ -385,6 +385,29 @@ export function buddyStopNear(p: { x: number; y: number; z: number }): string | 
   return name
 }
 
+/** Where PIP would come out of hiding unseen: in its dock, on a back shelf, behind the robot arm, or on the floor behind the bench and the chair. */
+const REVEAL_SKIP = new Set([
+  'home', 'dock-door', 'back-shelf-left', 'back-shelf-right', 'bench-end',
+  'glass-board', 'bench-south', 'plant-west', 'aisle-south', 'aisle-desk', 'aisle-bench', 'aisle-east', 'behind-cart',
+])
+
+/** Nearest visible walkable stop on PIP's map to a 3D world anchor. */
+export function nearestBuddyStop(anchor: readonly [number, number, number]): number {
+  let bestIdx = 1
+  let bestDist = Infinity
+  for (let i = 0; i < stopList.length; i++) {
+    const s = stopList[i]
+    if (REVEAL_SKIP.has(s.name)) continue
+    // Weight vertical gap lightly so tall wall objects (bookshelf, whiteboard, scope) pick the floor or desk stop right in front of them.
+    const d = Math.hypot(anchor[0] - s.at[0], (anchor[1] - s.at[1]) * 0.45, anchor[2] - s.at[2])
+    if (d < bestDist) {
+      bestDist = d
+      bestIdx = i
+    }
+  }
+  return bestIdx
+}
+
 const at = (name: string) => {
   const i = stopList.findIndex(s => s.name === name)
   if (i < 0) throw new Error(`no stop ${name}`)

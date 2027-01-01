@@ -84,6 +84,12 @@ export interface DeskBuddy {
   propActivity(): BuddyPropKind | null
   /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
   unhide(nowSec: number): void
+  /** Hides PIP completely out of sight while a hide-and-seek round is running (no stroll, no sound). */
+  setSeekHidden(hidden: boolean): void
+  /** True while PIP is out of sight for hide-and-seek. */
+  isSeekHidden(): boolean
+  /** Pops PIP back into view at a map stop with a celebratory hop when found or when hide-and-seek ends. */
+  popOutAt(stopIndex: number, nowSec: number): boolean
   /**
    * A nap, from where PIP stands: it walks up beside the chair, jumps onto the seat, yawns, lies
    * down on its back and sleeps (riding the chair if it moves, and waking with a start) until

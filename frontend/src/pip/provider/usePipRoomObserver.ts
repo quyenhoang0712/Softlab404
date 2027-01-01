@@ -4,6 +4,7 @@ import { isRoomAsleep, watchMacStudio } from '../host/macStudio'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
 import { watchHandsMoment } from '../hands/bridge'
 import { watchMischief } from '../room/labMischief'
+import { watchSeekEvent } from '../room/seek'
 import { pipDiary } from '../diary'
 import { watchLessonsFinished } from '../library/readingProgress'
 import { watchStudyDone } from '../room/studySession'
@@ -259,6 +260,27 @@ export function usePipRoomObserver(
       schedulePersist()
       syncSnapshot()
     })
+    const unsubSeek = watchSeekEvent(event => {
+      if (getPipPresence().asleep) return
+      const now = Date.now()
+      refs.lastActivityMs.current = now
+      if (event.kind === 'started') {
+        const next = engines.internal.onInteraction('click')
+        engines.emotion.recordActivity({ kind: 'hide_seek', nowMs: now }, next)
+      } else if (event.kind === 'found') {
+        engines.memory.recordPattern('hideAndSeekFinds', now)
+        engines.bond.recordEvent('found_hiding', now)
+        const next = engines.internal.onInteraction(event.fast ? 'head_pat' : 'click')
+        engines.emotion.recordActivity({ kind: 'found_hiding', detail: event.spot, nowMs: now }, next)
+      } else if (event.kind === 'pip_won') {
+        const next = engines.internal.onInteraction('gesture_ok')
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: `seek_win_${event.reason}`, nowMs: now }, next)
+      } else {
+        return
+      }
+      schedulePersist()
+      syncSnapshot()
+    })
     // What the two of them did for longer: a stretch of work sat through, a lesson read to its last page.
     const unsubStudy = watchStudyDone(minutes => {
       pipDiary.studied(minutes)
@@ -286,6 +308,7 @@ export function usePipRoomObserver(
       unsubStudy()
       unsubBooks()
       unsubHands()
+      unsubSeek()
       if (persistTimer) window.clearTimeout(persistTimer)
     }
   }, [persistModel, syncSnapshot, engines, refs, setLongTermMemory])

@@ -943,3 +943,52 @@ test('the guestbook is signed on its page for the fun of it, and shuts on a rude
   await expect(page.locator('.lab.view-room')).toBeVisible()
   expect(asked).toEqual([])
 })
+
+test('hide and seek with PIP: start from the MacBook app, guess wrong without opening popups, then find PIP', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  const dialogs = page.getByRole('dialog')
+
+  // Start hide and seek from PIP's app on the MacBook.
+  await press(page, 'MacBook & PIP')
+  const app = await expectPopup(page, 'MacBook & PIP')
+  await app.getByRole('button', { name: 'Hide and seek with PIP' }).click()
+  await expect(dialogs).toHaveCount(0)
+  await expect(page.locator('.seek-blindfold')).toBeVisible()
+
+  // After the ~4 s countdown the blindfold lifts and the top-centre bar shows 6 guesses left.
+  const bar = page.getByRole('region', { name: 'Hide and seek with PIP' })
+  await expect(bar).toContainText('6 guesses left')
+  await expect(page.locator('.seek-blindfold')).toHaveCount(0, { timeout: 10_000 })
+
+  // Read the hiding spot from the hidden live region's data attribute, then guess a different object first.
+  const live = page.locator('.seek-live')
+  const spotId = await live.getAttribute('data-seek-spot')
+  expect(spotId).toBeTruthy()
+  const spotMeta = INTERACTIVE_LIST.find(meta => meta.id === spotId)!
+  const wrongMeta = INTERACTIVE_LIST.find(meta => meta.id !== spotId && meta.id !== 'lab-door' && meta.id !== 'hidden_archive' && !NO_POPUP.has(meta.id))!
+
+  await press(page, wrongMeta.name.en)
+  await expect(dialogs).toHaveCount(0)
+  await expect(bar).toContainText('5 guesses left')
+  await expect(live).not.toBeEmpty()
+
+  // Click the hiding spot: PIP pops out and the result panel reports 2 guesses and best score.
+  await press(page, spotMeta.name.en)
+  const result = page.getByRole('region', { name: 'Hide and seek result' })
+  await expect(result).toBeVisible()
+  await expect(result).toContainText('You found PIP!')
+  await expect(result).toContainText('2 guesses')
+  await expect(result).toContainText('Best: 2 guesses')
+  await result.getByRole('button', { name: 'Done' }).click()
+  await expect(result).toHaveCount(0)
+
+  // With the game over, a normal click opens its popup again.
+  await press(page, 'Main Display')
+  await expectPopup(page, 'Main Display')
+  await page.keyboard.press('Escape')
+  await expect(dialogs).toHaveCount(0)
+
+  expect(problems.console).toEqual([])
+  expect(problems.failed).toEqual([])
+})

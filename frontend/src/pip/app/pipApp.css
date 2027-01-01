@@ -118,7 +118,7 @@
   background: var(--popup-screen);
 }
 
-/* The one to start with. */
+/* The games to start with. */
 .pip-play {
   display: grid;
   gap: 6px;

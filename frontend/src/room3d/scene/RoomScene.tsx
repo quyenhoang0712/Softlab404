@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Environment } from '@react-three/drei/core/Environment.js'
@@ -8,14 +8,14 @@ import '@fontsource/itim/400.css'
 import '@fontsource-variable/playpen-sans'
 import * as T from 'three'
 import { lampLightWorldPosition, barWorldPosition } from './room'
-import { buddyStopNear } from './buddyMap'
+import { buddyStopNear, nearestBuddyStop } from './buddyMap'
 import { skipLampsOutOfReach } from './cheaperLights'
 import { useSteadyFrames } from './hooks/useSteadyFrames'
 import { takeRoom } from './roomPrebuild'
 import type { GlbProgress } from './props/hybridProps'
 import { MonitorOS } from '../lab/MonitorOS'
 import type { VisionContextValue } from '../lab/VisionContext'
-import { ZOOM_TO, type InteractiveId } from '../lab/interactions'
+import { INTERACTIVE_REGISTRY, ZOOM_TO, type InteractiveId } from '../lab/interactions'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
 import type { ReconstructionStage } from '../../shared/transition'
@@ -87,6 +87,10 @@ interface SceneProps {
   onModelsProgress?: (progress: GlbProgress) => void
   /** Filled with the room's own reactions to a click (the blind rolls, PIP heads home…). */
   reactRef?: RefObject<SceneReact | null>
+  /** Hide-and-seek state: PIP out of sight while hiding, popped out on reveal, subtle wobble on giveaway. */
+  seekHidden?: boolean
+  seekReveal?: { spot: InteractiveId; seq: number } | null
+  seekWobble?: { spot: InteractiveId; seq: number } | null
 }
 
 /** Whether what the view is about is held out of the room; the camera goes up to the display and the guitar instead. */
@@ -149,6 +153,9 @@ function SceneContent({
   frameInsets = NO_INSETS,
   onModelsProgress,
   reactRef,
+  seekHidden = false,
+  seekReveal = null,
+  seekWobble = null,
 }: SceneProps & {
   screenRef: RefObject<HTMLDivElement | null>
   behindRef: RefObject<HTMLCanvasElement | null>
@@ -273,6 +280,82 @@ function SceneContent({
     if (trackPipBubble) invalidate()
   }, [trackPipBubble, invalidate])
 
+  // Hide-and-seek: keep PIP completely out of sight while hidden, and restore cleanly if cancelled.
+  useEffect(() => {
+    if (seekHidden) {
+      parts.buddy.setSeekHidden(true)
+      invalidate()
+      return
+    }
+    if (parts.buddy.isSeekHidden()) {
+      parts.buddy.setSeekHidden(false)
+      invalidate()
+    }
+  }, [parts.buddy, seekHidden, invalidate])
+
+  // Hide-and-seek reveal: pop PIP out at the nearest map stop beside the hiding spot with a jump.
+  const pipNowRef = useRef(picking.pipNow)
+  pipNowRef.current = picking.pipNow
+  const lastRevealSeqRef = useRef(0)
+  useEffect(() => {
+    if (!seekReveal || seekReveal.seq === lastRevealSeqRef.current) return
+    lastRevealSeqRef.current = seekReveal.seq
+    const stop = nearestBuddyStop(INTERACTIVE_REGISTRY[seekReveal.spot].anchor)
+    parts.buddy.popOutAt(stop, pipNowRef.current())
+    invalidate()
+  }, [parts.buddy, seekReveal, invalidate])
+
+  // Hide-and-seek giveaway: gently wobble the hiding object (skipped under reduced motion).
+  const wobbleRef = useRef<{
+    targets: T.Object3D[]
+    startMs: number
+    durationMs: number
+    ox: number
+    oy: number
+    oz: number
+  } | null>(null)
+  const clearWobble = useCallback(() => {
+    const active = wobbleRef.current
+    if (!active) return
+    for (const target of active.targets) {
+      target.position.x -= active.ox
+      target.position.y -= active.oy
+      target.position.z -= active.oz
+    }
+    wobbleRef.current = null
+  }, [])
+  const lastWobbleSeqRef = useRef(0)
+  useEffect(() => {
+    if (!seekWobble || seekWobble.seq === lastWobbleSeqRef.current) return
+    lastWobbleSeqRef.current = seekWobble.seq
+    clearWobble()
+    if (reducedMotion) return
+    const targets: T.Object3D[] = []
+    const hasSameAncestor = (obj: T.Object3D, id: InteractiveId) => {
+      for (let p = obj.parent; p; p = p.parent) {
+        if (p.userData?.interactiveId === id) return true
+      }
+      return false
+    }
+    const scan = (root: T.Object3D) => {
+      root.traverseVisible(o => {
+        if (o.userData?.hitbox) return
+        if (o.userData?.interactiveId === seekWobble.spot && !hasSameAncestor(o, seekWobble.spot)) {
+          targets.push(o)
+        }
+      })
+    }
+    scan(room)
+    scan(monitor)
+    if (targets.length === 0) return
+    wobbleRef.current = { targets, startMs: performance.now(), durationMs: 650, ox: 0, oy: 0, oz: 0 }
+    invalidate()
+  }, [seekWobble, reducedMotion, room, monitor, clearWobble, invalidate])
+  useEffect(() => {
+    if (!seekHidden || reducedMotion) clearWobble()
+  }, [seekHidden, reducedMotion, clearWobble])
+  useEffect(() => clearWobble, [clearWobble])
+
   // Tells PIP's shared battery what 3D PIP is up to. A workspace open over the room freezes PIP where it is:
   // it goes on charging in the dock or asleep, and is still anywhere else.
   useEffect(() => {
@@ -307,7 +390,7 @@ function SceneContent({
       const { buddy } = parts
       const stop = buddyStopNear(buddy.object.position)
       if (stop !== 'home') pipLeftHomeRef.current = true
-      onPipNear(pipLeftHomeRef.current && buddy.mood() === null ? stop : null)
+      onPipNear(pipLeftHomeRef.current && buddy.mood() === null && !buddy.isSeekHidden() ? stop : null)
     }, 500)
     return () => {
       window.clearInterval(id)
@@ -359,6 +442,29 @@ function SceneContent({
     const pipMode = picking.stepPip(now)
     // Knocked over, or standing back up (on PIP's clock: frozen with PIP).
     const knocking = mischief.step(pipMode)
+    // Subtle giveaway wobble on the hiding object, applied as a reversible position delta.
+    let wobbling = false
+    const wob = wobbleRef.current
+    if (wob) {
+      const p = (now - wob.startMs) / wob.durationMs
+      if (p >= 1 || reducedMotion) {
+        clearWobble()
+      } else {
+        const env = Math.sin(Math.PI * p) * (1 - 0.35 * p)
+        const nx = Math.sin(p * Math.PI * 6) * 0.012 * env
+        const ny = Math.abs(Math.sin(p * Math.PI * 3)) * 0.006 * env
+        const nz = Math.cos(p * Math.PI * 5) * 0.01 * env
+        for (const target of wob.targets) {
+          target.position.x += nx - wob.ox
+          target.position.y += ny - wob.oy
+          target.position.z += nz - wob.oz
+        }
+        wob.ox = nx
+        wob.oy = ny
+        wob.oz = nz
+        wobbling = true
+      }
+    }
 
     // The room's own motion: what a click set off asks for every frame while it runs; the
     // background (the arm's sway, the trace, the record, smoke, LEDs) rides on the ambient tick and
@@ -378,7 +484,7 @@ function SceneContent({
       applyLights(1, true)
       // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time. So do the speakers, to keep the beat.
       if (holding && (lookAt === 'turntable' || lookAt === 'speakers') && musicPlaying && !reducedMotion) invalidate()
-      if (busy || knocking) invalidate()
+      if (busy || knocking || wobbling) invalidate()
       // The sun's shadows are baked, not live: bake them again while the chair, the drawer, the
       // door or a knocked mug moves, and only then: it draws the room a second time.
       // Every third frame or so is enough for a soft shadow to follow, and the last pose is always baked.

@@ -115,8 +115,8 @@ export function useRoomPicking({
       buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
       // The room put to sleep: it yawns, goes to its dock and sleeps too, whatever it was told before.
       buddy.setRoomAsleep(isRoomAsleep(), pipDriver.now(performance.now() / 1000))
-      // In the corner of a popup, it is not here as well.
-      buddy.object.visible = routine !== 'away' && !isPipInCorner()
+      // In the corner of a popup or hiding for hide-and-seek, it is not here as well.
+      buddy.object.visible = routine !== 'away' && !isPipInCorner() && !buddy.isSeekHidden()
       invalidate()
     }
     sync()

@@ -17,6 +17,7 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `ui/pipVoice.ts`, `body/buddySounds.ts` | Tiếng tổng hợp của PIP (nói, bước chân, nhảy, đáp, 18 động tác, cử chỉ, ngã, gạt đồ, chọc, ngáp, thức dậy), đổi giọng theo cảm xúc và tự nhỏ đi khi có nhạc |
 | `hands/`, `game/` | Luật hai trò oẳn tù tì và “PIP bảo”, đọc bàn tay, popup game |
 | `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
+| `room/seekGame.ts`, `room/seek.ts`, `ui/PipSeekHud.tsx` | Trò trốn tìm với PIP trong phòng 3D (luật thuần, cầu nối, giao diện) |
 | **`host/`** | **Cửa duy nhất nối PIP với softlab** |
 
 Hai file model (`tutor/intentModel.json`, `feelings/model.json`) được huấn luyện ở [`pip-ml/`](../../../pip-ml/README.md).

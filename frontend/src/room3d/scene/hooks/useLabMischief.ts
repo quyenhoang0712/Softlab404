@@ -279,6 +279,11 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     for (const stance of outbox.current.greet.splice(0)) {
       buddy.greetReturn(stance, now)
     }
+    if (buddy.isSeekHidden()) {
+      const busy = knocks.update(now)
+      showMending(now)
+      return busy
+    }
     const standing = buddy.standingAt()
     const currentMood = getPipMood().mood
     // Told to stay in, it gets up to nothing on its own.

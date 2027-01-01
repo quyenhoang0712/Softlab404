@@ -113,6 +113,15 @@ export type PipGameSoundKind =
   | 'match_pip_win'
   | 'match_player_win'
 
+export type PipSeekSoundKind =
+  | 'giggle'
+  | 'freezing'
+  | 'cold'
+  | 'warm'
+  | 'hot'
+  | 'found'
+  | 'pip_won'
+
 const SPEAKABLE_CHAR = /[\p{L}\p{N}]/u
 const TALK_CADENCE = 3
 const TALK_NOTES = [480.0, 523.25, 587.33, 659.25, 698.46, 783.99, 880.0] as const
@@ -363,6 +372,17 @@ const GAME_SOUNDS: Record<PipGameSoundKind, BaseSoundSpec> = {
   retry: { wave: 'sine', notes: [350, [370, 440]], stepSec: 0.105, gain: 0.026 },
   match_pip_win: { wave: 'sine', notes: [330, 392, 493.88, 523.25], stepSec: 0.11, gain: 0.036 },
   match_player_win: { wave: 'sine', notes: [440, 392, 330, 392], stepSec: 0.125, gain: 0.034 },
+}
+
+/** Soft synthesized cues for hide-and-seek hints, giggles and reveals. */
+const SEEK_SOUNDS: Record<PipSeekSoundKind, BaseSoundSpec> = {
+  giggle: { wave: 'sine', notes: [620, 740, 660, 820], stepSec: 0.052, gain: 0.03 },
+  freezing: { wave: 'sine', notes: [370, 294], stepSec: 0.09, gain: 0.024 },
+  cold: { wave: 'sine', notes: [415, 360], stepSec: 0.085, gain: 0.026 },
+  warm: { wave: 'sine', notes: [466, 554], stepSec: 0.08, gain: 0.028 },
+  hot: { wave: 'sine', notes: [554, 659.25, 783.99], stepSec: 0.065, gain: 0.034 },
+  found: { wave: 'sine', notes: [523.25, 659.25, 783.99, 1046.5], stepSec: 0.072, gain: 0.042 },
+  pip_won: { wave: 'sine', notes: [587.33, 659.25, 783.99, 659.25, 880], stepSec: 0.08, gain: 0.04 },
 }
 
 /** Scales landing weight and tail length by how far PIP fell, keeping every note audible on laptop speakers. */
@@ -831,6 +851,19 @@ export function playPipGameSound(
     false,
     undefined,
     kind,
+  )
+}
+
+/** Soft cues for hide-and-seek giggles, warm/cold guesses and reveals. Silent when room or PIP is muted. */
+export function playPipSeekSound(
+  kind: PipSeekSoundKind,
+  emotion: Pip3DEmotionId = currentMoodEmotion(),
+): boolean {
+  return scheduleSound(
+    applyTone(SEEK_SOUNDS[kind], emotion, GAIN_CAP.other),
+    PRIORITY.action,
+    GAIN_CAP.other,
+    false,
   )
 }
 

@@ -28,7 +28,10 @@ import { gameInviter, macbookInviter } from '../../pip/room/invite'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { pipTone } from '../../pip/ui/CornerPip'
-import { playPipEmotionSound } from '../../pip/ui/pipVoice'
+import { playPipBeat, playPipEmotionSound, playPipSeekSound } from '../../pip/ui/pipVoice'
+import { PipSeekHud } from '../../pip/ui/PipSeekHud'
+import { attachSeekRoom, reportSeekEvent } from '../../pip/room/seek'
+import { createSeekGame, lineText, SEEK_SPOT_IDS, type SeekSnapshot } from '../../pip/room/seekGame'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { TypingView } from './typing/TypingView'
 import { isNotebook } from './notebook/book'
@@ -194,6 +197,24 @@ function VisionRoomShell({
   const [pipAnchor, setPipAnchor] = useState<{ x: number; y: number } | null>(null)
   const [pipBubblePos, setPipBubblePos] = useState<{ x: number; y: number } | null>(null)
   const [pipSpeech, setPipSpeech] = useState<{ id: number; mood: PipMoodId | Pip3DEmotionId; lines: string[]; action?: Pip3DBubbleAction; secondary?: Pip3DBubbleAction; focus?: InteractiveId } | null>(null)
+  const seekGameRef = useRef<ReturnType<typeof createSeekGame> | null>(null)
+  if (!seekGameRef.current) {
+    seekGameRef.current = createSeekGame({
+      anchorOf: id => INTERACTIVE_REGISTRY[id]?.anchor ?? null,
+    })
+  }
+  const [seekSnap, setSeekSnap] = useState<SeekSnapshot>(() => seekGameRef.current!.getSnapshot())
+  const [seekReveal, setSeekReveal] = useState<{ spot: InteractiveId; seq: number } | null>(null)
+  const [seekWobble, setSeekWobble] = useState<{ spot: InteractiveId; seq: number } | null>(null)
+  const seekSeqRef = useRef(0)
+  const seekSnapRef = useRef(seekSnap)
+  seekSnapRef.current = seekSnap
+  const seekArmedRef = useRef(false)
+  const seekPlaying = seekSnap.phase === 'countdown' || seekSnap.phase === 'seeking'
+  const seekOpen = seekSnap.phase !== 'idle'
+  const seekOpenRef = useRef(seekOpen)
+  seekOpenRef.current = seekOpen
+  const stopSeekRef = useRef<(announceStop?: boolean) => void>(() => {})
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
@@ -352,7 +373,13 @@ function VisionRoomShell({
 
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !vision.expanded && !vision.activeWorkspace && !takenBook && (view === 'focusing' || view === 'focused')) {
+      if (e.key !== 'Escape') return
+      if (seekOpenRef.current && !vision.expanded && !vision.activeWorkspace) {
+        e.preventDefault()
+        stopSeekRef.current(seekSnapRef.current.phase === 'countdown' || seekSnapRef.current.phase === 'seeking')
+        return
+      }
+      if (!vision.expanded && !vision.activeWorkspace && !takenBook && (view === 'focusing' || view === 'focused')) {
         unfocusMonitor()
       }
     }
@@ -366,6 +393,7 @@ function VisionRoomShell({
     vision.setExpanded(true)
   }
   const handleExit = () => {
+    stopSeekRef.current(false)
     vision.webcam.stop()
     musicEngine.stopAndCleanup()
     vision.setExpanded(false)
@@ -396,7 +424,7 @@ function VisionRoomShell({
   /** Whether PIP may do something nobody asked for now: the room is in view, the visitor is not typing, and PIP is free to. */
   const canPipAct = useCallback(() => {
     const now = Date.now()
-    if (!speakGateRef.current || tourActiveRef.current || isStudying() || isRoomAsleep() || !pipActsAlone(getPipPresence())) return false
+    if (!speakGateRef.current || tourActiveRef.current || seekOpenRef.current || isStudying() || isRoomAsleep() || !pipActsAlone(getPipPresence())) return false
     if (now - lastKeyAtRef.current < 4500 || now - lastScrollAtRef.current < 4500) return false
     return true
   }, [])
@@ -498,6 +526,108 @@ function VisionRoomShell({
   // The tour takes over the bubble; whatever was said before or during it is stale afterwards.
   useEffect(() => setPipSpeech(null), [tour.active])
 
+  const stopSeek = useCallback((announceStop = false) => {
+    const game = seekGameRef.current
+    if (!game) return
+    const { snapshot, wasActive, line } = game.stop(announceStop)
+    seekArmedRef.current = false
+    setSeekSnap(snapshot)
+    if (!wasActive) return
+    reportSeekEvent({ kind: 'stopped' })
+    if (announceStop && line) {
+      emitPipSequence(
+        {
+          lineId: `seek_stop_${snapshot.lineSeq}`,
+          mood: 'happy',
+          style: 'tease',
+          lines: [lineText(line, lang)],
+        },
+        { urgent: true, always: true },
+      )
+    }
+  }, [lang, emitPipSequence])
+  stopSeekRef.current = stopSeek
+
+  const startSeek = useCallback(() => {
+    if (failed || !ready || !visible || vision.asleep) return false
+    const available = SEEK_SPOT_IDS.filter(id => isShownRef.current(id))
+    if (available.length === 0) return false
+    rousePip()
+    closeWorkspace()
+    setExpanded(false)
+    endTour()
+    setView('room')
+    command.current?.('reset')
+    setPipSpeech(null)
+    heldLineRef.current = null
+    setHoveredObject(null)
+    setHotspotHoveredId(null)
+    setCursorPos(null)
+    setPipAnchor(null)
+    seekArmedRef.current = false
+    const next = seekGameRef.current!.start(Date.now(), available)
+    setSeekSnap(next)
+    reportSeekEvent({ kind: 'started' })
+    return true
+  }, [failed, ready, visible, vision.asleep, closeWorkspace, setExpanded, endTour, setView])
+
+  useEffect(() => attachSeekRoom({ startSeek }), [startSeek])
+
+  // End hide-and-seek cleanly if the visitor opens a popup, puts the room or PIP to sleep, hides PIP, starts the tour, or leaves.
+  useEffect(() => {
+    if (!seekOpen) {
+      seekArmedRef.current = false
+      return
+    }
+    const interrupted =
+      !visible ||
+      view !== 'room' ||
+      vision.openedObject !== null ||
+      vision.expanded ||
+      vision.asleep ||
+      pipPresence.asleep ||
+      !pipPresence.visible ||
+      tour.active
+    if (!interrupted) {
+      seekArmedRef.current = true
+      return
+    }
+    if (seekArmedRef.current) stopSeek(false)
+  }, [seekOpen, visible, view, vision.openedObject, vision.expanded, vision.asleep, pipPresence.asleep, pipPresence.visible, tour.active, stopSeek])
+
+  // Drive hide-and-seek countdown, 12 s giveaways and 90 s timeout while active.
+  useEffect(() => {
+    if (!seekPlaying) return
+    const id = window.setInterval(() => {
+      const { snapshot, events } = seekGameRef.current!.tick(Date.now())
+      setSeekSnap(snapshot)
+      for (const ev of events) {
+        if (ev.kind === 'countdown') {
+          playPipBeat(ev.step === 3 ? 0 : ev.step === 2 ? 1 : 2)
+        } else if (ev.kind === 'seeking') {
+          playPipEmotionSound('excited')
+        } else if (ev.kind === 'giveaway') {
+          playPipSeekSound('giggle')
+          seekSeqRef.current += 1
+          setSeekWobble({ spot: ev.spot, seq: seekSeqRef.current })
+        } else if (ev.kind === 'lost') {
+          playPipSeekSound('pip_won')
+          seekSeqRef.current += 1
+          setSeekReveal({ spot: ev.spot, seq: seekSeqRef.current })
+          reportSeekEvent({ kind: 'pip_won', spot: ev.spot, reason: ev.reason })
+        }
+      }
+    }, 200)
+    return () => window.clearInterval(id)
+  }, [seekPlaying])
+
+  useEffect(() => () => {
+    if (seekSnapRef.current.phase !== 'idle') {
+      seekGameRef.current?.stop(false)
+      reportSeekEvent({ kind: 'stopped' })
+    }
+  }, [])
+
   // What casablanca. is still making: a word about each once a visit, as PIP walks by it or once its popup has closed.
   const craftingToldRef = useRef(new Set<InteractiveId>())
   const [craftingTalk] = useState(() => createCraftingTalk(CRAFTING_IN_ROOM))
@@ -509,8 +639,8 @@ function VisionRoomShell({
     const back = lastShownRef.current
     lastShownRef.current = shownObject
     if (shownObject) markUsed(shownObject)
-    // What was said in there, or asked of PIP, comes first; asleep or counting down with the visitor, it keeps quiet.
-    if (shownObject || !back || heldLineRef.current || tourActiveRef.current || isRoomAsleep() || isStudying()) return
+    // What was said in there, or asked of PIP, comes first; asleep, playing hide-and-seek or counting down, it keeps quiet.
+    if (shownObject || !back || heldLineRef.current || tourActiveRef.current || seekOpenRef.current || isRoomAsleep() || isStudying()) return
     const tone = pipTone()
     if (!tone || tone === 'huffy' || tone === 'hurt') return
     const first = !putBackRef.current.has(back)
@@ -528,10 +658,10 @@ function VisionRoomShell({
 
   useEffect(() => {
     const line = heldLineRef.current
-    if (!inRoom || !ready || failed || tour.active || !line) return
+    if (!inRoom || !ready || failed || tour.active || seekOpen || !line) return
     heldLineRef.current = null
     emitPipSequence(line, { urgent: true, always: true, next: line.next })
-  }, [inRoom, ready, failed, tour.active, focusMoment, asleep, emitPipSequence])
+  }, [inRoom, ready, failed, tour.active, seekOpen, focusMoment, asleep, emitPipSequence])
   const showObjectRef = useRef(showObject)
   showObjectRef.current = showObject
   const openFromPip = useCallback((id: InteractiveId) => {
@@ -1087,6 +1217,31 @@ function VisionRoomShell({
     setHotspotHoveredId(null)
     setCursorPos(null)
     setPipAnchor(null)
+    // While hide-and-seek is active, clicks are guesses and never open popups or trigger room actions.
+    const currentSeek = seekSnapRef.current.phase
+    if (currentSeek === 'countdown') return
+    if (currentSeek === 'seeking') {
+      lastUserActionAtRef.current = Date.now()
+      const { snapshot, result } = seekGameRef.current!.guess(id, Date.now())
+      setSeekSnap(snapshot)
+      if (result.kind === 'wrong') {
+        playPipSeekSound(result.temp)
+      } else if (result.kind === 'found') {
+        playPipSeekSound('found')
+        seekSeqRef.current += 1
+        setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
+        reportSeekEvent({ kind: 'found', spot: result.spot, guesses: result.guesses, fast: result.fast })
+      } else if (result.kind === 'lost') {
+        playPipSeekSound('pip_won')
+        seekSeqRef.current += 1
+        setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
+        reportSeekEvent({ kind: 'pip_won', spot: result.spot, reason: result.reason })
+      }
+      return
+    }
+    if (currentSeek === 'found' || currentSeek === 'lost') {
+      stopSeekRef.current(false)
+    }
     const vi = lang === 'vi'
     if (id === 'coffee' && isKnocked('mug')) {
       // Knocked over: a click mends it, like its box's button.
@@ -1201,7 +1356,7 @@ function VisionRoomShell({
   const exploring = view === 'room'
   const isFocused = !viewedObject && (view === 'focused' || view === 'focusing')
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
-  const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace
+  const showHotspots = ready && exploring && !failed && revealStage === 'active' && !vision.expanded && !vision.activeWorkspace && seekSnap.phase !== 'countdown'
   const pointedId = hotspotHoveredId ?? hoveredObject
   // What PIP is talking about is outlined, unless the pointer is on something.
   const pipFocus = tour.focus ?? (pipSpeech && lastLineOf === pipSpeech.id ? pipSpeech.focus : null) ?? null
@@ -1287,7 +1442,7 @@ function VisionRoomShell({
       className={`lab view-${view} ${revealClass}${takenBook ? ' is-reading' : ''}`}
       data-daypart={vision.daypart}
       data-asleep={vision.asleep || undefined}
-      style={{ '--hud-top': `${hudInsets.top}px` } as CSSProperties}
+      style={{ '--hud-top': `${hudInsets.top}px`, '--hud-bottom': `${hudInsets.bottom}px` } as CSSProperties}
       aria-hidden={revealStage !== 'active'}
     >
       <div className="space-backdrop" aria-hidden="true" />
@@ -1439,8 +1594,18 @@ function VisionRoomShell({
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
                   onPetPip={handlePetPip}
-                  speakingMood={pipSpeech?.mood ?? null}
+                  seekHidden={seekPlaying}
+                  seekReveal={seekReveal}
+                  seekWobble={seekWobble}
+                  speakingMood={
+                    seekSnap.phase === 'found'
+                      ? (seekSnap.fast ? 'shy' : 'excited')
+                      : seekSnap.phase === 'lost'
+                        ? 'happy'
+                        : pipSpeech?.mood ?? null
+                  }
                   trackPipBubble={
+                    !seekPlaying &&
                     (Boolean(pipSpeech) || tour.active || showPipBattery) &&
                     view === 'room' &&
                     !vision.expanded &&
@@ -1480,12 +1645,12 @@ function VisionRoomShell({
             />
           )}
           {/* On PIP's head; while PIP talks it sits inside the bubble instead, so neither covers the other. */}
-          {showPipBattery && pipBubblePos && inRoom && !tour.bubble && !pipSpeech && (
+          {showPipBattery && pipBubblePos && inRoom && !seekPlaying && !tour.bubble && !pipSpeech && (
             <div className="pip-battery-float" style={{ left: `${pipBubblePos.x}px`, top: `${pipBubblePos.y}px` }}>
               <PipBattery battery={pipBattery} lang={lang} />
             </div>
           )}
-          {(tour.bubble || pipSpeech) && pipBubblePos && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
+          {(tour.bubble || pipSpeech) && pipBubblePos && !seekPlaying && view === 'room' && !vision.expanded && !vision.activeWorkspace && (
             <Pip3DBubble
               {...(tour.bubble
                 ? { ...tour.bubble, sticky: true }
@@ -1510,6 +1675,13 @@ function VisionRoomShell({
             onHoverChange={setHotspotHoveredId}
             onActivate={handleSelectInteractive}
             unavailable={missingObjects}
+          />
+          <PipSeekHud
+            snap={seekSnap}
+            lang={lang}
+            onStop={() => stopSeek(true)}
+            onPlayAgain={() => { startSeek() }}
+            onDone={() => stopSeek(false)}
           />
         </div>
         {viewedObject === 'bookshelf' ? (

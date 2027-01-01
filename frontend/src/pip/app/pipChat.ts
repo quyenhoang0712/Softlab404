@@ -4,6 +4,7 @@ import { executePipCommand } from '../commands/pipCommands'
 import { resolvePipPath } from '../commands/registry'
 import { loadBookLibrary } from '../library/libraryLoader'
 import type { PipPresence } from '../presence'
+import { isSeekPlayRequest } from '../room/seekGame'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import { nameMeaning, readMeaning } from '../tutor/meanings'
 import { pickReply } from '../tutor/replies'
@@ -26,6 +27,7 @@ export interface AppCommand {
 export const PLAY_COMMANDS: readonly AppCommand[] = [
   { run: 'game', label: { vi: 'Oẳn tù tì với PIP', en: 'Rock-paper-scissors with PIP' } },
   { run: 'says', label: { vi: 'Chơi “PIP bảo”', en: 'Play “PIP says”' } },
+  { run: 'seek', label: { vi: 'Trốn tìm với PIP', en: 'Hide and seek with PIP' } },
 ]
 
 export const BOOK_COMMANDS: readonly AppCommand[] = [
@@ -99,7 +101,9 @@ export function readMessage(message: string): string[] {
 
 /** Sends `message` to PIP and gives back its answer, instead of having the Terminal's PIP say it. */
 export async function askPip(message: string, lang: Lang, pip: () => PipContextValue): Promise<PipReply> {
-  const args = readMessage(message)
+  const parsed = readMessage(message)
+  // Natural-language hide-and-seek requests in the MacBook app launch the room game straight away.
+  const args = parsed[0].toLowerCase() === 'ask' && isSeekPlayRequest(parsed.slice(1).join(' ')) ? ['seek'] : parsed
   if (args[0].toLowerCase() === 'ask') {
     await Promise.race([
       Promise.allSettled([loadIntentModel(), loadBookLibrary()]),

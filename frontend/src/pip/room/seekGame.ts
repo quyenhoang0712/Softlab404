@@ -1,0 +1,553 @@
+import type { InteractiveId, Lang } from '../host'
+
+/**
+ * Pure hide-and-seek ("Trốn tìm") rules, bilingual dialogue pools, timers and localStorage score.
+ * Zero React, Three.js or DOM dependencies so every rule is deterministic and testable in Node.
+ */
+
+export const SEEK_STORAGE_KEY = 'softlab.pip.seek.v1'
+export const SEEK_COUNTDOWN_MS = 4_000
+export const SEEK_DURATION_MS = 90_000
+export const SEEK_GIVEAWAY_MS = 12_000
+export const SEEK_MAX_WRONG = 6
+
+/** Distance thresholds (metres between 3D anchors) across the ~4.8 m room. */
+export const SEEK_TEMP_BANDS = {
+  hot: 1.05,
+  warm: 1.95,
+  cold: 2.95,
+} as const
+
+/** Tolerance (metres) below which two consecutive guesses count as the same distance. */
+const TREND_EPS = 0.05
+
+/**
+ * Ten well-spaced clickable hiding places across all walls, desk, aisle and lab bench
+ * (minimum pairwise 3D gap > 0.9 m; at least 9 remain even if the GLB-only plant fails to load).
+ */
+export const SEEK_SPOT_IDS: readonly InteractiveId[] = [
+  'bookshelf',
+  'desk-drawer',
+  'office-chair',
+  'compute_node',
+  'oscilloscope',
+  'whiteboard',
+  'snake-plant',
+  'lab-door',
+  'robot-arm',
+  'soldering-station',
+]
+
+export type V3 = readonly [number, number, number]
+export type SeekLinePair = readonly [vi: string, en: string]
+export type SeekPhase = 'idle' | 'countdown' | 'seeking' | 'found' | 'lost'
+export type SeekCountdownStep = 'intro' | 3 | 2 | 1 | null
+export type SeekTemp = 'freezing' | 'cold' | 'warm' | 'hot'
+export type SeekTrend = 'warmer' | 'colder' | 'same' | null
+export type SeekLossReason = 'guesses' | 'timeout'
+
+export type SeekLineKind =
+  | 'intro'
+  | 'ready'
+  | 'freezing'
+  | 'cold'
+  | 'warm'
+  | 'hot'
+  | 'giggle'
+  | 'found_fast'
+  | 'found'
+  | 'lost_guesses'
+  | 'lost_timeout'
+  | 'stopped'
+
+export interface SeekStats {
+  bestGuesses: number | null
+  wins: number
+  losses: number
+}
+
+export interface SeekStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+export interface SeekSnapshot {
+  phase: SeekPhase
+  spot: InteractiveId | null
+  countdown: SeekCountdownStep
+  wrongGuesses: number
+  guessesLeft: number
+  totalGuesses: number
+  timeLeftMs: number
+  lastTemp: SeekTemp | null
+  lastTrend: SeekTrend
+  lossReason: SeekLossReason | null
+  fast: boolean
+  isNewBest: boolean
+  stats: SeekStats
+  line: SeekLinePair | null
+  lineSeq: number
+  giveawaySeq: number
+}
+
+export type SeekTickEvent =
+  | { kind: 'countdown'; step: 3 | 2 | 1 }
+  | { kind: 'seeking'; line: SeekLinePair }
+  | { kind: 'giveaway'; spot: InteractiveId; line: SeekLinePair }
+  | { kind: 'lost'; reason: 'timeout'; spot: InteractiveId; line: SeekLinePair }
+
+export type SeekGuessResult =
+  | { kind: 'ignored' }
+  | { kind: 'found'; spot: InteractiveId; guesses: number; fast: boolean; isNewBest: boolean; line: SeekLinePair }
+  | { kind: 'wrong'; temp: SeekTemp; trend: SeekTrend; guessesLeft: number; line: SeekLinePair }
+  | { kind: 'lost'; reason: 'guesses'; spot: InteractiveId; line: SeekLinePair }
+
+export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>> = {
+  intro: [
+    ['Nhắm mắt lại nha! Tui đi trốn đây, cấm nhìn trộm đó!', 'Close your eyes! Off to hide, and no peeking!'],
+    ['Nhắm mắt lại đi bạn! Tui trốn kỹ lắm, đếm rồi mở nha.', 'Shut your eyes! I know a sneaky spot, wait for my count.'],
+    ['Nhắm mắt lại nha, để tui lẻn đi trốn một góc kín mít!', 'Eyes shut! Let me slip into a super sneaky hiding spot!'],
+    ['Đừng hé mắt nha bạn! Tui biến hình đi trốn liền đây.', 'No peeking! Give me a second to vanish somewhere good.'],
+  ],
+  ready: [
+    ['Xong rồi! Mở mắt ra tìm tui đi bạn, đố thấy luôn á!', 'Ready! Open your eyes and come find me, bet you miss!'],
+    ['Tui trốn êm ru rồi nè! Mở mắt ra bấm tìm tui thử coi.', 'All tucked away! Open up and click around to find me.'],
+    ['Mở mắt đi bạn! Chỗ này kín lắm, tui chấp bạn tìm luôn!', 'Open your eyes! This spot is too good, come find me!'],
+    ['Trốn xong rồi nha! Bạn đoán xem tui núp chỗ nào trong phòng?', 'Hidden! Go ahead and guess where I tucked myself in here.'],
+  ],
+  freezing: [
+    ['Đóng băng luôn rồi bạn ơi, xa tui tít mù khơi!', 'Freezing cold! You are miles away from me!'],
+    ['Lạnh tê tái luôn! Tui không ở gần góc đó đâu.', 'Ice cold! Nowhere near that side of the room.'],
+    ['Đóng băng rồi! Bạn đi tuốt đầu bên kia mất tiêu.', 'Freezing! You wandered to the far side of the room.'],
+    ['Lạnh cóng luôn á bạn, góc đó trống trơn à!', 'Brr, freezing! Not a single antenna near there!'],
+  ],
+  cold: [
+    ['Hơi lạnh nha bạn, tui ở cách đó còn khá xa.', 'Pretty cold! Still quite a ways from my spot.'],
+    ['Lạnh rồi! Không phải chỗ này đâu, tìm hướng khác đi.', 'Cold! Not over there, try another direction.'],
+    ['Mát lạnh luôn á, bạn chưa tới gần tui đâu nha.', 'Chilly! You have not wandered close to me yet.'],
+    ['Còn lạnh lắm bạn ơi, tui núp chỗ khác cơ!', 'Still cold! I picked a way sneakier corner!'],
+  ],
+  warm: [
+    ['Ấm ấm rồi đó nha! Bạn đang tới gần vùng của tui.', 'Getting warm! You are in my part of the room.'],
+    ['Hơi ấm rồi nè, tui nghe tiếng bước chân bạn á!', 'Warm! I can almost hear you snooping nearby!'],
+    ['Ấm rồi bạn ơi! Quanh khu này thôi, nhìn kỹ chút.', 'Warm! Somewhere around here, keep looking!'],
+    ['Ấm lên rồi đó, tim tui đập lạch cạch luôn nè!', 'Nice and warm! My little circuits are buzzing!'],
+  ],
+  hot: [
+    ['Nóng phỏng tay luôn! Tui ở ngay sát bên đó rồi!', 'Red hot! I am practically right next to that!'],
+    ['Nóng hừng hực rồi bạn ơi, sắp đụng trúng tui luôn!', 'Super hot! One more step and you will bump me!'],
+    ['Sát rạt rồi đó! Nóng quá, tui nín thở luôn nè!', 'Burning hot! Holding my breath right beside it!'],
+    ['Nóng quá trời ơi! Ngay cạnh chỗ bạn mới bấm đó!', 'So hot! You are right next to my hiding spot!'],
+  ],
+  giggle: [
+    ['Hì hì… chỗ này êm quá trời, bạn đi ngang hoài không thấy!', 'Hehe… super cozy in here, you keep walking right past!'],
+    ['Khúc khích… ăng-ten tui suýt chạm vô đồ rồi, suỵt!', 'Teehee… my antenna almost bumped the cover, shh!'],
+    ['Hí hí, bạn đứng nhìn gì lâu vậy? Tui hơi nhúc nhích đó!', 'Hehe, staring so hard! I might have wiggled a tiny bit!'],
+    ['Suỵt… tui cười rung cả chỗ núp rồi, bạn nghe không?', 'Shh… I giggled so hard my hiding spot shook a little!'],
+  ],
+  found_fast: [
+    ['Á, mới đó đã tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê!', 'Whoa, found me so fast! Blushing here, sharp eyes!'],
+    ['Ủa sao bạn đoán nhanh dữ vậy! Tui ngại mà cũng nể bạn á!', 'How did you spot me that quick? Shy now, and impressed!'],
+    ['Bị bắt tại trận lẹ quá trời! Bạn hiểu phòng này ghê ha!', 'Caught right away! Okay, I am blushing, you know this room!'],
+    ['Ơ kìa, tui núp kỹ vậy mà bạn thấy liền! Giỏi quá nha!', 'Hey, I hid so well and you still got me! Respect!'],
+  ],
+  found: [
+    ['Á, bắt được tui rồi! Chơi với bạn vui quá chừng luôn!', 'Aha, you caught me! That round was so much fun!'],
+    ['Ú òa! Tui ra đây nè, công nhận bạn chịu khó tìm ghê!', 'Peekaboo! Out I come, you really stuck with it!'],
+    ['Tìm ra tui rồi ha! Chỗ đó cũng khó đoán chứ bộ!', 'You found me! Admit it, that spot kept you guessing!'],
+    ['Chịu thua bạn luôn! Lần sau tui kiếm chỗ kín hơn nữa nha.', 'Okay, you win! Next time I am finding an even sneakier spot.'],
+  ],
+  lost_guesses: [
+    ['Ú òa! Hết 6 lượt rồi nha, tui thắng! Chỗ này đỉnh quá mà!', 'Ta-da! Six tries up, I win! Admit it, that spot was genius!'],
+    ['Hì hì, hết lượt đoán rồi! Tui vô địch trốn tìm phòng lab!', 'Hehe, out of guesses! Undefeated hide-and-seek champ right here!'],
+    ['Tui tự bước ra nè! Bạn đoán hụt hết trơn, phục tui chưa?', 'Coming out on my own! Six misses, bow to the hiding master!'],
+    ['Tui thắng rồi nha bạn! Núp ngay đây mà bạn không ngờ tới!', 'I win! Hiding right under your nose the whole time!'],
+  ],
+  lost_timeout: [
+    ['Hết 90 giây rồi! Tui thắng nha, núp kỹ tới mức quên tui luôn!', 'Time is up, 90 seconds! I win, hid so well you lost track!'],
+    ['Ú òa, hết giờ rồi bạn ơi! Tui ra nhận cúp vô địch trốn tìm!', 'Peekaboo, time is up! Stepping out to claim my hiding trophy!'],
+    ['Hết giờ rồi nha! Tui ngồi nãy giờ ê chân luôn mà bạn chịu thua!', 'Clock ran out! My feet fell asleep waiting, so I win this one!'],
+    ['Tui thắng rồi nè! 90 giây trôi vèo mà bạn chưa bắt được tui!', 'Victory is mine! Ninety seconds gone and still unfound!'],
+  ],
+  stopped: [
+    ['Nghỉ chơi hả? Rồi, tui chui ra đi dạo tiếp đây nha!', 'Stopping early? Fair enough, back to my stroll!'],
+    ['Thôi tạm nghỉ ha! Lúc nào thích trốn tìm lại gọi tui nha.', 'Taking a break! Call me anytime for another round.'],
+    ['Tui ra ngoài lại rồi nè! Bữa khác mình chơi tiếp nha bạn.', 'Back out in the open! We can play again whenever you like.'],
+    ['Okê bạn! Tui thôi trốn, quay lại canh phòng lab tiếp đây.', 'Alright! Coming out of hiding and back on lab patrol.'],
+  ],
+}
+
+export const SEEK_TREND_LINES: Readonly<Record<'warmer' | 'colder', readonly SeekLinePair[]>> = {
+  warmer: [
+    ['Nóng hơn rồi đó!', 'Warmer than before!'],
+    ['Nóng hơn rồi nha!', 'Getting warmer!'],
+    ['Nóng hơn rồi nè!', 'You got warmer!'],
+    ['Nóng hơn rồi bạn ơi!', 'Warmer now!'],
+  ],
+  colder: [
+    ['Lạnh hơn rồi đó!', 'Colder than before!'],
+    ['Lạnh hơn rồi nha!', 'Getting colder!'],
+    ['Lạnh hơn rồi nè!', 'You got colder!'],
+    ['Lạnh hơn rồi bạn ơi!', 'Colder now!'],
+  ],
+}
+
+export const SEEK_TEMP_LABELS: Readonly<Record<SeekTemp, Record<Lang, string>>> = {
+  freezing: { vi: 'Đóng băng', en: 'Freezing' },
+  cold: { vi: 'Lạnh', en: 'Cold' },
+  warm: { vi: 'Ấm', en: 'Warm' },
+  hot: { vi: 'Nóng', en: 'Hot' },
+}
+
+export function lineText(pair: SeekLinePair, lang: Lang): string {
+  return lang === 'vi' ? pair[0] : pair[1]
+}
+
+export function distance3d(a: V3, b: V3): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+}
+
+export function temperatureFor(distance: number): SeekTemp {
+  if (distance <= SEEK_TEMP_BANDS.hot) return 'hot'
+  if (distance <= SEEK_TEMP_BANDS.warm) return 'warm'
+  if (distance <= SEEK_TEMP_BANDS.cold) return 'cold'
+  return 'freezing'
+}
+
+export function trendFor(distance: number, prevDistance: number | null): SeekTrend {
+  if (prevDistance === null) return null
+  if (distance < prevDistance - TREND_EPS) return 'warmer'
+  if (distance > prevDistance + TREND_EPS) return 'colder'
+  return 'same'
+}
+
+/** Which countdown step is active `elapsedMs` after starting, or null once seeking starts. */
+export function countdownStep(elapsedMs: number): SeekCountdownStep {
+  if (elapsedMs < 1_000) return 'intro'
+  if (elapsedMs < 2_000) return 3
+  if (elapsedMs < 3_000) return 2
+  if (elapsedMs < SEEK_COUNTDOWN_MS) return 1
+  return null
+}
+
+/** Picks a hiding spot from `pool`, never repeating `lastSpot` when another exists. */
+export function pickSeekSpot(
+  pool: readonly InteractiveId[],
+  lastSpot: InteractiveId | null,
+  rand: () => number = Math.random,
+): InteractiveId {
+  const usable = pool.length > 0 ? pool : SEEK_SPOT_IDS
+  const fresh = lastSpot && usable.length > 1 ? usable.filter(id => id !== lastSpot) : usable
+  const index = Math.floor(Math.max(0, Math.min(0.999999, rand())) * fresh.length)
+  return fresh[index] ?? usable[0]
+}
+
+/** Picks from each pool without repeating the same variant twice running. */
+export function createSeekLinePicker(rand: () => number = Math.random) {
+  const lastIndex = new Map<string, number>()
+
+  function pickFrom(key: string, pool: readonly SeekLinePair[]): SeekLinePair {
+    const prev = lastIndex.get(key)
+    const span = prev !== undefined && pool.length > 1 ? pool.length - 1 : pool.length
+    let idx = Math.floor(Math.max(0, Math.min(0.999999, rand())) * span)
+    if (prev !== undefined && pool.length > 1 && idx >= prev) idx += 1
+    lastIndex.set(key, idx)
+    return pool[idx] ?? pool[0]
+  }
+
+  return {
+    pick(kind: SeekLineKind): SeekLinePair {
+      return pickFrom(kind, SEEK_LINES[kind])
+    },
+    pickGuess(temp: SeekTemp, trend: SeekTrend): SeekLinePair {
+      const base = pickFrom(temp, SEEK_LINES[temp])
+      if (trend !== 'warmer' && trend !== 'colder') return base
+      const tail = pickFrom(`trend:${trend}`, SEEK_TREND_LINES[trend])
+      return [`${base[0]} ${tail[0]}`, `${base[1]} ${tail[1]}`]
+    },
+  }
+}
+
+const EMPTY_STATS: SeekStats = { bestGuesses: null, wins: 0, losses: 0 }
+
+function defaultStorage(): SeekStorage | null {
+  try {
+    return typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+      ? (globalThis.localStorage as SeekStorage)
+      : null
+  } catch {
+    return null
+  }
+}
+
+function cleanCount(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1_000_000 ? value : 0
+}
+
+/** Reads saved hide-and-seek best score; falls back cleanly on missing or corrupt storage. */
+export function loadSeekStats(storage: SeekStorage | null = defaultStorage()): SeekStats {
+  if (!storage) return { ...EMPTY_STATS }
+  try {
+    const raw = storage.getItem(SEEK_STORAGE_KEY)
+    if (!raw) return { ...EMPTY_STATS }
+    const parsed = JSON.parse(raw) as Partial<SeekStats> | null
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...EMPTY_STATS }
+    const best =
+      typeof parsed.bestGuesses === 'number' &&
+      Number.isInteger(parsed.bestGuesses) &&
+      parsed.bestGuesses >= 1 &&
+      parsed.bestGuesses <= SEEK_MAX_WRONG + 1
+        ? parsed.bestGuesses
+        : null
+    return {
+      bestGuesses: best,
+      wins: cleanCount(parsed.wins),
+      losses: cleanCount(parsed.losses),
+    }
+  } catch {
+    return { ...EMPTY_STATS }
+  }
+}
+
+/** Writes hide-and-seek best score; returns false without throwing if storage is blocked. */
+export function saveSeekStats(stats: SeekStats, storage: SeekStorage | null = defaultStorage()): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(SEEK_STORAGE_KEY, JSON.stringify(stats))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Strips Vietnamese marks and folds to plain lowercase words for intent matching. */
+function foldWords(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s&-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * True when a visitor asks in plain words to play hide and seek ("chơi trốn tìm đi", "let's play hide and seek").
+ * Never matches bare "trốn đi" / "hide" / "pip hide" so hiding PIP keeps its own meaning.
+ */
+export function isSeekPlayRequest(text: string): boolean {
+  const folded = foldWords(text)
+  if (!folded) return false
+  if (/\b(?:la gi|nghia la|what is|what does)\b/.test(folded)) return false
+  return /\btron tim\b/.test(folded) || /\bhide[\s-]*(?:and|&|n)?[\s-]*seek\b/.test(folded)
+}
+
+export interface CreateSeekGameOptions {
+  anchorOf: (id: InteractiveId) => V3 | null
+  rand?: () => number
+  storage?: SeekStorage | null
+}
+
+/** Stateful pure controller for hide-and-seek rounds; all clocks are plain ms numbers passed in. */
+export function createSeekGame({ anchorOf, rand = Math.random, storage }: CreateSeekGameOptions) {
+  const picker = createSeekLinePicker(rand)
+  let stats: SeekStats = loadSeekStats(storage)
+  let phase: SeekPhase = 'idle'
+  let spot: InteractiveId | null = null
+  let lastSpot: InteractiveId | null = null
+  let startedAt = 0
+  let seekingStartedAt = 0
+  let lastActivityAt = 0
+  let countdown: SeekCountdownStep = null
+  let wrongGuesses = 0
+  let prevDistance: number | null = null
+  let lastTemp: SeekTemp | null = null
+  let lastTrend: SeekTrend = null
+  let lossReason: SeekLossReason | null = null
+  let fast = false
+  let isNewBest = false
+  let line: SeekLinePair | null = null
+  let lineSeq = 0
+  let giveawaySeq = 0
+
+  const setLine = (next: SeekLinePair | null) => {
+    line = next
+    if (next) lineSeq += 1
+  }
+
+  function snapshot(nowMs?: number): SeekSnapshot {
+    const timeLeftMs =
+      phase === 'seeking'
+        ? Math.max(0, SEEK_DURATION_MS - ((nowMs ?? seekingStartedAt) - seekingStartedAt))
+        : phase === 'countdown'
+          ? SEEK_DURATION_MS
+          : 0
+    return {
+      phase,
+      spot,
+      countdown,
+      wrongGuesses,
+      guessesLeft: Math.max(0, SEEK_MAX_WRONG - wrongGuesses),
+      totalGuesses: phase === 'found' ? wrongGuesses + 1 : wrongGuesses,
+      timeLeftMs,
+      lastTemp,
+      lastTrend,
+      lossReason,
+      fast,
+      isNewBest,
+      stats: { ...stats },
+      line,
+      lineSeq,
+      giveawaySeq,
+    }
+  }
+
+  function start(nowMs: number, availableIds?: readonly InteractiveId[]): SeekSnapshot {
+    const pool = (availableIds ?? SEEK_SPOT_IDS).filter(id => anchorOf(id) !== null)
+    spot = pickSeekSpot(pool.length > 0 ? pool : SEEK_SPOT_IDS, lastSpot, rand)
+    lastSpot = spot
+    phase = 'countdown'
+    startedAt = nowMs
+    seekingStartedAt = nowMs + SEEK_COUNTDOWN_MS
+    lastActivityAt = seekingStartedAt
+    countdown = 'intro'
+    wrongGuesses = 0
+    prevDistance = null
+    lastTemp = null
+    lastTrend = null
+    lossReason = null
+    fast = false
+    isNewBest = false
+    giveawaySeq = 0
+    stats = loadSeekStats(storage)
+    setLine(picker.pick('intro'))
+    return snapshot(nowMs)
+  }
+
+  function tick(nowMs: number): { snapshot: SeekSnapshot; events: SeekTickEvent[] } {
+    const events: SeekTickEvent[] = []
+    if (phase === 'countdown') {
+      const elapsed = nowMs - startedAt
+      const step = countdownStep(elapsed)
+      if (step !== null) {
+        if (step !== countdown) {
+          countdown = step
+          if (step !== 'intro') events.push({ kind: 'countdown', step })
+        }
+        return { snapshot: snapshot(nowMs), events }
+      }
+      // Countdown finished: lift the blindfold and start the 90 s clock.
+      phase = 'seeking'
+      countdown = null
+      seekingStartedAt = nowMs
+      lastActivityAt = nowMs
+      const readyLine = picker.pick('ready')
+      setLine(readyLine)
+      events.push({ kind: 'seeking', line: readyLine })
+      return { snapshot: snapshot(nowMs), events }
+    }
+
+    if (phase === 'seeking' && spot) {
+      if (nowMs - seekingStartedAt >= SEEK_DURATION_MS) {
+        phase = 'lost'
+        lossReason = 'timeout'
+        stats = { ...stats, losses: stats.losses + 1 }
+        saveSeekStats(stats, storage)
+        const lostLine = picker.pick('lost_timeout')
+        setLine(lostLine)
+        events.push({ kind: 'lost', reason: 'timeout', spot, line: lostLine })
+        return { snapshot: snapshot(nowMs), events }
+      }
+      if (nowMs - lastActivityAt >= SEEK_GIVEAWAY_MS) {
+        lastActivityAt = nowMs
+        giveawaySeq += 1
+        const giggleLine = picker.pick('giggle')
+        setLine(giggleLine)
+        events.push({ kind: 'giveaway', spot, line: giggleLine })
+      }
+    }
+
+    return { snapshot: snapshot(nowMs), events }
+  }
+
+  function guess(id: InteractiveId, nowMs: number): { snapshot: SeekSnapshot; result: SeekGuessResult } {
+    if (phase !== 'seeking' || !spot) return { snapshot: snapshot(nowMs), result: { kind: 'ignored' } }
+
+    if (id === spot) {
+      const guesses = wrongGuesses + 1
+      phase = 'found'
+      fast = guesses <= 2
+      isNewBest = stats.bestGuesses === null || guesses < stats.bestGuesses
+      stats = {
+        bestGuesses: isNewBest ? guesses : stats.bestGuesses,
+        wins: stats.wins + 1,
+        losses: stats.losses,
+      }
+      saveSeekStats(stats, storage)
+      const foundLine = picker.pick(fast ? 'found_fast' : 'found')
+      setLine(foundLine)
+      return {
+        snapshot: snapshot(nowMs),
+        result: { kind: 'found', spot, guesses, fast, isNewBest, line: foundLine },
+      }
+    }
+
+    wrongGuesses += 1
+    lastActivityAt = nowMs
+
+    if (wrongGuesses >= SEEK_MAX_WRONG) {
+      phase = 'lost'
+      lossReason = 'guesses'
+      stats = { ...stats, losses: stats.losses + 1 }
+      saveSeekStats(stats, storage)
+      const lostLine = picker.pick('lost_guesses')
+      setLine(lostLine)
+      return {
+        snapshot: snapshot(nowMs),
+        result: { kind: 'lost', reason: 'guesses', spot, line: lostLine },
+      }
+    }
+
+    const guessedAnchor = anchorOf(id)
+    const targetAnchor = anchorOf(spot)
+    const dist = guessedAnchor && targetAnchor ? distance3d(guessedAnchor, targetAnchor) : SEEK_TEMP_BANDS.cold + 0.5
+    const temp = temperatureFor(dist)
+    const trend = trendFor(dist, prevDistance)
+    prevDistance = dist
+    lastTemp = temp
+    lastTrend = trend
+    const hintLine = picker.pickGuess(temp, trend)
+    setLine(hintLine)
+    return {
+      snapshot: snapshot(nowMs),
+      result: { kind: 'wrong', temp, trend, guessesLeft: SEEK_MAX_WRONG - wrongGuesses, line: hintLine },
+    }
+  }
+
+  function stop(withLine = false): { snapshot: SeekSnapshot; wasActive: boolean; line: SeekLinePair | null } {
+    const wasActive = phase !== 'idle'
+    phase = 'idle'
+    spot = null
+    countdown = null
+    wrongGuesses = 0
+    prevDistance = null
+    lastTemp = null
+    lastTrend = null
+    lossReason = null
+    fast = false
+    isNewBest = false
+    const stoppedLine = wasActive && withLine ? picker.pick('stopped') : null
+    setLine(stoppedLine)
+    return { snapshot: snapshot(), wasActive, line: stoppedLine }
+  }
+
+  return {
+    start,
+    tick,
+    guess,
+    stop,
+    getSnapshot: snapshot,
+  }
+}

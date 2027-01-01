@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, EyeOff, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
 import { isBuddyMoveId } from '../body/buddyMoves'
 import { PIP_MOVE_CATALOG } from '../commands/handlers/companion'
@@ -132,7 +132,7 @@ export function PipApp() {
                   {answer?.asks && <PipAsksBack asks={answer.asks} onReply={say} />}
                   {proposed && (
                     <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
-                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed === 'pip game' ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
+                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : (proposed === 'pip game' || proposed === 'pip seek') ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
                     </button>
                   )}
                 </>
@@ -175,7 +175,7 @@ export function PipApp() {
   )
 }
 
-const PLAY_ICONS: Record<string, LucideIcon> = { game: Hand, says: Megaphone }
+const PLAY_ICONS: Record<string, LucideIcon> = { game: Hand, says: Megaphone, seek: EyeOff }
 const TALK_ICONS: Record<string, LucideIcon> = { feel: Smile, us: HeartHandshake, diary: NotebookPen }
 
 /**

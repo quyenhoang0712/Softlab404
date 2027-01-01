@@ -531,6 +531,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   } | null = null
   /** Running, not walking. */
   let hurry = false
+  /** Completely out of sight during a hide-and-seek game (distinct from routine === 'away'). */
+  let seekHidden = false
   /** A nap or a shock under way. */
   let antic: Antic | null = null
   type PropPhase =
@@ -1488,6 +1490,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function update(nowSec: number) {
+    if (seekHidden) {
+      last = nowSec
+      root.visible = false
+      return false
+    }
     if (last < 0) {
       last = nowSec
       nextAction = nowSec + (2 + rand() * 3) * activeBondTuning().approachDelayScale
@@ -2454,6 +2461,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       applyEmotion: reducedMotion,
       still: reducedMotion,
     })
+    if (seekHidden) root.visible = false
   }
 
   /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
@@ -2629,6 +2637,85 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     nextAction = nowSec + 1.2
     // Phew: a hop.
     if (hid) hopStart = nowSec
+  }
+
+  function setSeekHidden(hidden: boolean) {
+    if (hidden === seekHidden) return
+    seekHidden = hidden
+    if (hidden) {
+      clearGesture()
+      activeMove = null
+      pendingStopMove = false
+      resetMovePose(movePose)
+      dropMischief(true)
+      if (antic) notifyNapWake(antic, last >= 0 ? last : 0)
+      antic = null
+      propPlay = null
+      play = null
+      trip = []
+      if (leg) {
+        const [a, b] = leg.path
+        const da = Math.hypot(stops[a].at[0] - pos.x, stops[a].at[2] - pos.z)
+        const db = Math.hypot(stops[b].at[0] - pos.x, stops[b].at[2] - pos.z)
+        at = da <= db ? a : b
+        pos.set(...stops[at].at)
+        leg = null
+        stranded = null
+      } else if (at === null) {
+        at = 0
+        pos.set(...home.at)
+        stranded = null
+      }
+      fx.hide()
+      glow.visible = false
+      root.visible = false
+      return
+    }
+    root.visible = routine !== 'away'
+    if (last >= 0) nextAction = last + 1.2
+    if (reducedMotion) applyStillPose()
+  }
+
+  function popOutAt(stopIndex: number, nowSec: number) {
+    if (!Number.isInteger(stopIndex) || stopIndex < 0 || stopIndex >= stops.length) return false
+    seekHidden = false
+    clearGesture()
+    activeMove = null
+    pendingStopMove = false
+    resetMovePose(movePose)
+    dropMischief(true)
+    if (antic) notifyNapWake(antic, nowSec)
+    antic = null
+    propPlay = null
+    play = null
+    trip = []
+    leg = null
+    stranded = null
+    at = stopIndex
+    pos.set(...stops[stopIndex].at)
+    heading = viewYaw
+    headYaw = headTarget = 0
+    lookUntil = 0
+    homeAfterLanding = false
+    attentionUntil = 0
+    attentionYaw = null
+    root.visible = routine !== 'away'
+    root.position.copy(pos)
+    root.rotation.y = heading
+    if (!reducedMotion) {
+      hopScale = 1.45
+      hopStart = nowSec
+      hopLanded = false
+      waveStart = nowSec
+      nextAction = nowSec + 3.5
+      emitBuddySound({ kind: 'jump', light: false, emotion: soundEmotion() })
+    } else {
+      hopStart = -Infinity
+      waveStart = -Infinity
+      nextAction = nowSec + 3.5
+      applyStillPose()
+    }
+    return true
   }
 
   /** True while PIP is off its floor stop on the turntable or Porsche scene and must dismount safely. */
@@ -4376,7 +4463,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (next === routine) return
     const was = routine
     routine = next
-    root.visible = next !== 'away'
+    root.visible = next !== 'away' && !seekHidden
     // Nor drafted by the reconstruction.
     root.userData.recon = next === 'away' ? 'skip' : undefined
     // Out of sight it is home at once; standing still there anyway (reduced motion), it only shuts or opens its eyes.
@@ -4518,7 +4605,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   rest()
   return {
-    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, interactProp, unhide, nap, zap, wake,
+    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, interactProp, unhide, setSeekHidden, isSeekHidden: () => seekHidden, popOutAt, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
     hidingSpot: () => hiding?.spot?.kind ?? null,
     propActivity: () => (propPlay ? propPlay.kind : nowSecStartled() ? 'guitar' : hiding?.spot?.kind === 'plant' ? 'plant' : null),
