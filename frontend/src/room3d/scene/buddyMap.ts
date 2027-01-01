@@ -1,3 +1,4 @@
+import type { BuddyMoveId } from '../../pip/body/buddyMoves'
 import type { V3 } from './geometry'
 import {
   BOOKCASE, FLOOR_Y, WALL_H, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
@@ -233,6 +234,8 @@ export interface BuddyStop {
   yaw?: number
   /** A point of interest: a stroll's destination, with something to do there. */
   poi?: BuddyPoi
+  /** The moves that go with what stands here. PIP's feelings still have the last word. */
+  moves?: readonly BuddyMoveId[]
 }
 
 function stop(name: string, x: number, z: number, level: number, yaw?: number, poi?: BuddyPoi, zoneOverride?: BuddyZone): BuddyStop {
@@ -339,6 +342,30 @@ const stopList: BuddyStop[] = [
   // Nothing to look at here: PIP only comes to show a move (MOVE_STOP).
   desk('desk-stage', buddyDeskStops.stage),
 ]
+export const MOVES_AT: Readonly<Record<string, readonly BuddyMoveId[]>> = {
+  // The speakers and the screen with the camera.
+  'cv-screen': ['robot_dance', 'hum', 'wiggle', 'look_out'],
+  'mac-studio': ['robot_dance', 'scratch_head'],
+  macbook: ['clap', 'scratch_head', 'big_stretch'],
+  // What is done is clapped for, what is left is scratched at.
+  'glass-board': ['clap', 'victory', 'scratch_head', 'slump'],
+  'plant-west': ['sneeze', 'peekaboo'],
+  'plant-east': ['sneeze', 'kick_pebble'],
+  door: ['look_out', 'peekaboo', 'kick_pebble', 'hmph'],
+  'rug-middle': ['backflip', 'jumping_jacks', 'twirl', 'stomp'],
+  'open-floor': ['backflip', 'jumping_jacks', 'twirl', 'kick_pebble'],
+  // The Porsche and the guitar, then the turntable.
+  bookcase: ['victory', 'hum', 'toe_circle'],
+  'north-bookcase': ['twirl', 'wiggle', 'hum', 'robot_dance'],
+  'behind-cart': ['peekaboo', 'hmph'],
+  'robot-arm': ['robot_dance', 'clap', 'hmph'],
+  // The green board, and the lamp PIP dozes under.
+  'bench-middle': ['scratch_head', 'look_out', 'big_stretch', 'slump'],
+  'bench-solder': ['sneeze', 'look_out'],
+  'back-shelf-left': ['peekaboo', 'look_out'],
+  'back-shelf-right': ['look_out', 'big_stretch'],
+}
+for (const s of stopList) s.moves = MOVES_AT[s.name]
 export const buddyStops: readonly BuddyStop[] = stopList
 
 /** How close to a stop PIP counts as being there, passing by included. */

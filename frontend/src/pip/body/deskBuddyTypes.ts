@@ -207,7 +207,5 @@ export interface DeskBuddyOptions {
   dock?: { reach: number }
   /** Home is a bare stage, with room for every move. */
   openHome?: boolean
-  /** Suppresses body sound events (for the decorative stage puppet). */
-  silent?: boolean
   seed?: number
 }

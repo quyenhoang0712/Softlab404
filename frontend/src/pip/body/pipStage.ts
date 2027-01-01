@@ -90,6 +90,20 @@ function free(root: T.Object3D) {
   })
 }
 
+/** Creates the stage's PIP buddy on its open round floor, sounding like the one in the room. */
+export function createStageBuddy() {
+  const buddy = createDeskBuddy({
+    stops: [{ name: 'home', zone: 'desk', at: [0, 0, 0], yaw: 0 }],
+    paths: [],
+    surfaceBelow: () => 0,
+    viewYaw: 0,
+    height: buddyHeight,
+    openHome: true,
+  })
+  buddy.setRoutine('stay')
+  return buddy
+}
+
 /**
  * The 3D PIP by itself on a small round stage, drawn on `canvas`: the very one from the room, with its
  * moods and moves. Throws where there is no WebGL.
@@ -111,16 +125,7 @@ export function createPipStage(canvas: HTMLCanvasElement): PipStage {
   floor.position.y = -0.0085
   scene.add(floor)
 
-  const buddy = createDeskBuddy({
-    stops: [{ name: 'home', zone: 'desk', at: [0, 0, 0], yaw: 0 }],
-    paths: [],
-    surfaceBelow: () => 0,
-    viewYaw: 0,
-    height: buddyHeight,
-    openHome: true,
-    silent: true,
-  })
-  buddy.setRoutine('stay')
+  const buddy = createStageBuddy()
   scene.add(buddy.object, buddy.fx)
 
   const camera = new T.PerspectiveCamera(26, 1, 0.05, 10)

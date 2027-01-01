@@ -93,15 +93,25 @@ const PRIORITY = {
 } as const
 
 const GAIN_CAP = {
-  step: 0.004,
+  step: 0.01,
   talk: 0.03,
   other: 0.085,
 } as const
 
 const MUSIC_DUCK = 0.35
 const FADE_OUT_SEC = 0.015
+const GAME_CHAIN_GAP_SEC = 0.045
 const MIN_GAIN = 0.0001
 const EMOTION_GAP_MS = 500
+
+export type PipGameSoundKind =
+  | 'reveal'
+  | 'pip_win'
+  | 'player_win'
+  | 'draw'
+  | 'retry'
+  | 'match_pip_win'
+  | 'match_player_win'
 
 const SPEAKABLE_CHAR = /[\p{L}\p{N}]/u
 const TALK_CADENCE = 3
@@ -118,13 +128,16 @@ const DANCE_MOVES = new Set<BuddyMoveId>([
   'victory',
 ])
 
-/** Steps never stop coming: a low, soft pat, felt more than heard. */
+/** Speaker dancing stays quiet while room music plays, like spontaneous dances. */
+const SPEAKER_DANCE_GESTURES = new Set<BuddyGestureSoundKind>(['speaker_hum', 'speaker_groove'])
+
+/** Steps never stop coming: a round, soft pat, under everything else but still there on small speakers. */
 const STEP_SOUNDS: Record<'left' | 'right', BaseSoundSpec> = {
-  left: { wave: 'sine', notes: [[235, 160]], stepSec: 0.075, gain: 0.004 },
-  right: { wave: 'sine', notes: [[255, 175]], stepSec: 0.075, gain: 0.004 },
+  left: { wave: 'sine', notes: [[430, 290]], stepSec: 0.07, gain: 0.01 },
+  right: { wave: 'sine', notes: [[470, 320]], stepSec: 0.07, gain: 0.01 },
 }
-/** Not every step is heard: a patter in the ear soon annoys. */
-const STEP_GAP_SEC = 0.42
+/** One step in two is heard: a patter in the ear soon annoys. */
+const STEP_GAP_SEC = 0.3
 
 /** What PIP's body does sounds lower and softer than its voice. */
 const BODY_PITCH = 0.8
@@ -170,135 +183,119 @@ const WAKE_SOUNDS: Record<'ordinary' | 'startled', BaseSoundSpec> = {
   startled: { wave: 'triangle', notes: [[580, 1160], 1320], stepSec: 0.052, gain: 0.078 },
 }
 
+/** Soft, distinct sound pictures for each of PIP's 18 moves (all kept round and warm in 300-1000 Hz after bodyTone). */
 const MOVE_CUE_SOUNDS: Record<BuddyMoveCueKind, BaseSoundSpec> = {
-  whirl: { notes: [[580, 1180], [920, 640]], stepSec: 0.07, gain: 0.052 },
-  settle: {
-    wave: 'triangle',
-    notes: [[680, 490], 980],
-    stepSec: 0.034,
-    gain: 0.04,
-    noise: { freq: 960, q: 2.0, durSec: 0.02, gain: 0.02 },
+  // twirl: rounded rising-and-returning whirl, then a soft cushioned settle.
+  twirl_whirl: { wave: 'sine', notes: [[570, 810], [810, 970], [970, 760], [760, 610]], stepSec: 0.145, gain: 0.068 },
+  twirl_settle: { wave: 'sine', notes: [[680, 580], 740], stepSec: 0.075, gain: 0.06 },
+  // wiggle: two alternating soft boings.
+  wiggle_a: { wave: 'sine', notes: [[580, 770]], stepSec: 0.105, gain: 0.066 },
+  wiggle_b: { wave: 'sine', notes: [[750, 590]], stepSec: 0.105, gain: 0.064 },
+  // clap: soft hollow woody claps, no hiss.
+  clap: { wave: 'triangle', notes: [[840, 590]], stepSec: 0.058, gain: 0.072 },
+  // hum: a lilting 8-note tune in two swaying phrases.
+  hum_a: { wave: 'sine', notes: [587.33, 659.25, 739.99, 880.0], stepSec: 0.165, gain: 0.064 },
+  hum_b: { wave: 'sine', notes: [987.77, 880.0, 739.99, [659.25, 587.33]], stepSec: 0.175, gain: 0.064 },
+  // backflip: crouch wind-up, airborne whoop, soft landing thump, and joyful ta-da.
+  flip_wind: { wave: 'sine', notes: [[690, 560]], stepSec: 0.15, gain: 0.06 },
+  flip_up: { wave: 'sine', notes: [[580, 960], [960, 760]], stepSec: 0.21, gain: 0.078 },
+  flip_land: { wave: 'triangle', notes: [[640, 555]], stepSec: 0.085, gain: 0.074 },
+  flip_tada: { wave: 'sine', notes: [739.99, 987.77], stepSec: 0.135, gain: 0.076 },
+  // jumping_jacks: bouncy up-down spring.
+  jack_up: { wave: 'sine', notes: [[610, 890]], stepSec: 0.11, gain: 0.07 },
+  jack_down: { wave: 'triangle', notes: [[740, 565]], stepSec: 0.095, gain: 0.064 },
+  // robot_dance: flat stepped beeps in rhythm.
+  servo_a: { wave: 'triangle', notes: [660, 880], stepSec: 0.075, gain: 0.068 },
+  servo_b: { wave: 'triangle', notes: [784, 587], stepSec: 0.075, gain: 0.068 },
+  servo_c: { wave: 'triangle', notes: [660, 784, 988], stepSec: 0.068, gain: 0.072 },
+  // victory: small bright celebratory fanfare.
+  fanfare_1: { wave: 'triangle', notes: [587.33, 783.99, 880.0], stepSec: 0.09, gain: 0.076 },
+  fanfare_2: { wave: 'triangle', notes: [783.99, 880.0, 987.77], stepSec: 0.13, gain: 0.082 },
+  // peekaboo: soft hush, tiny peek, then bright boo.
+  peek_hush: {
+    wave: 'sine',
+    notes: [[650, 565]],
+    stepSec: 0.14,
+    gain: 0.056,
+    noise: { freq: 720, q: 1.6, durSec: 0.09, gain: 0.02 },
   },
-  wiggle_a: { notes: [[640, 820]], stepSec: 0.048, gain: 0.046 },
-  wiggle_b: { notes: [[780, 600]], stepSec: 0.048, gain: 0.046 },
-  clap: {
-    wave: 'triangle',
-    notes: [[1080, 680]],
-    stepSec: 0.026,
-    gain: 0.046,
-    noise: { freq: 1450, q: 1.4, durSec: 0.03, gain: 0.052 },
-  },
-  hum_1: { notes: [587.33], stepSec: 0.13, gain: 0.044 },
-  hum_2: { notes: [659.25], stepSec: 0.13, gain: 0.046 },
-  hum_3: { notes: [783.99], stepSec: 0.13, gain: 0.048 },
-  hum_4: { notes: [[739.99, 659.25]], stepSec: 0.16, gain: 0.044 },
-  flip_up: { notes: [[560, 1280], 1380], stepSec: 0.058, gain: 0.064 },
-  heavy_land: {
-    wave: 'triangle',
-    notes: [[600, 460], 890, 1140],
-    stepSec: 0.06,
-    gain: 0.068,
-    noise: { freq: 800, q: 1.6, durSec: 0.045, gain: 0.048 },
-  },
-  jack_up: { wave: 'triangle', notes: [[640, 960]], stepSec: 0.038, gain: 0.046 },
-  jack_down: {
-    wave: 'triangle',
-    notes: [[720, 490]],
-    stepSec: 0.03,
-    gain: 0.042,
-    noise: { freq: 1020, q: 2.0, durSec: 0.02, gain: 0.024 },
-  },
-  servo_a: { wave: 'triangle', notes: [680, 960], stepSec: 0.032, gain: 0.052 },
-  servo_b: { wave: 'triangle', notes: [920, 620], stepSec: 0.032, gain: 0.052 },
-  servo_c: { wave: 'triangle', notes: [780, 1140], stepSec: 0.032, gain: 0.054 },
-  fanfare_1: { wave: 'triangle', notes: [587.33, 739.99, 880.0], stepSec: 0.052, gain: 0.062 },
-  fanfare_2: { wave: 'triangle', notes: [880.0, 1174.66], stepSec: 0.072, gain: 0.066 },
-  hide_pat: {
-    wave: 'triangle',
-    notes: [[680, 520]],
-    stepSec: 0.036,
-    gain: 0.038,
-    noise: { freq: 920, q: 1.8, durSec: 0.024, gain: 0.02 },
-  },
-  peek_chirp: { notes: [[720, 920]], stepSec: 0.055, gain: 0.046 },
-  boo_pop: { notes: [740, 1046.5, 1318.5], stepSec: 0.046, gain: 0.064 },
-  shuffle: {
-    wave: 'triangle',
-    notes: [[640, 540]],
-    stepSec: 0.05,
-    gain: 0.034,
-    noise: { freq: 1050, q: 2.4, durSec: 0.045, gain: 0.022 },
-  },
-  stomp: {
-    wave: 'triangle',
-    notes: [[590, 455], 820],
-    stepSec: 0.046,
-    gain: 0.068,
-    noise: { freq: 760, q: 1.6, durSec: 0.038, gain: 0.048 },
-  },
+  peek_spy: { wave: 'sine', notes: [[640, 740]], stepSec: 0.11, gain: 0.06 },
+  peek_boo: { wave: 'sine', notes: [660, [740, 995]], stepSec: 0.11, gain: 0.082 },
+  // toe_circle: two shy little swirls.
+  toe_swirl_a: { wave: 'sine', notes: [[610, 700], [700, 585]], stepSec: 0.16, gain: 0.058 },
+  toe_swirl_b: { wave: 'sine', notes: [[590, 680], [680, 570]], stepSec: 0.16, gain: 0.056 },
+  // stomp: soft low thumps.
+  stomp: { wave: 'triangle', notes: [[660, 558]], stepSec: 0.09, gain: 0.08 },
+  // hmph: short breathy huff with falling tone, then smaller parting pout.
   hmph: {
     wave: 'triangle',
-    notes: [[620, 470]],
-    stepSec: 0.068,
-    gain: 0.06,
-    noise: { freq: 980, q: 1.3, durSec: 0.05, gain: 0.032 },
+    notes: [[740, 560]],
+    stepSec: 0.115,
+    gain: 0.074,
+    noise: { freq: 760, q: 1.4, durSec: 0.075, gain: 0.024 },
   },
   hmph_small: {
     wave: 'triangle',
-    notes: [[580, 465]],
-    stepSec: 0.05,
-    gain: 0.046,
-    noise: { freq: 940, q: 1.4, durSec: 0.034, gain: 0.022 },
+    notes: [[670, 560]],
+    stepSec: 0.085,
+    gain: 0.062,
+    noise: { freq: 720, q: 1.5, durSec: 0.055, gain: 0.018 },
   },
-  kick: {
-    wave: 'triangle',
-    notes: [[680, 980]],
-    stepSec: 0.036,
-    gain: 0.054,
-    noise: { freq: 1120, q: 1.8, durSec: 0.026, gain: 0.03 },
+  // kick_pebble: soft tap, then pebble bouncing away faster and softer.
+  pebble_kick: { wave: 'triangle', notes: [[640, 790]], stepSec: 0.065, gain: 0.076 },
+  pebble_1: { wave: 'sine', notes: [940], stepSec: 0.062, gain: 0.07 },
+  pebble_2: { wave: 'sine', notes: [870], stepSec: 0.056, gain: 0.063 },
+  pebble_3: { wave: 'sine', notes: [810], stepSec: 0.05, gain: 0.058 },
+  pebble_4: { wave: 'sine', notes: [760], stepSec: 0.045, gain: 0.056 },
+  // slump: slow slide down like a wind-up toy running out, deflated sigh, gentle push up.
+  slump_down: { wave: 'sine', notes: [[870, 740], [740, 635], [635, 560]], stepSec: 0.21, gain: 0.066 },
+  slump_sigh: {
+    wave: 'sine',
+    notes: [[615, 558]],
+    stepSec: 0.2,
+    gain: 0.056,
+    noise: { freq: 660, q: 1.5, durSec: 0.11, gain: 0.018 },
   },
-  pebble: { wave: 'triangle', notes: [1120, 940, 1240], stepSec: 0.03, gain: 0.038 },
-  sigh: { notes: [[620, 460]], stepSec: 0.14, gain: 0.044 },
-  slump_down: { notes: [[680, 520], [540, 455]], stepSec: 0.085, gain: 0.048 },
-  push_up: { notes: [[480, 660]], stepSec: 0.075, gain: 0.044 },
-  stretch_up: { notes: [[520, 760]], stepSec: 0.11, gain: 0.048 },
-  stretch_yawn: { notes: [[660, 740], [720, 470]], stepSec: 0.11, gain: 0.052 },
-  visor_up: { wave: 'triangle', notes: [[680, 960]], stepSec: 0.034, gain: 0.046 },
-  scan_a: { notes: [760, 880], stepSec: 0.048, gain: 0.042 },
-  scan_b: { notes: [880, 740], stepSec: 0.048, gain: 0.042 },
-  scratch: {
-    wave: 'triangle',
-    notes: [[980, 760]],
-    stepSec: 0.028,
-    gain: 0.036,
-    noise: { freq: 1380, q: 2.5, durSec: 0.022, gain: 0.024 },
+  slump_up: { wave: 'sine', notes: [[565, 680]], stepSec: 0.16, gain: 0.058 },
+  // big_stretch: warm upward creak, peak yawn, and relieved sigh.
+  stretch_up: { wave: 'triangle', notes: [[565, 660], [660, 790], [790, 910]], stepSec: 0.17, gain: 0.064 },
+  stretch_yawn: { wave: 'sine', notes: [[820, 880], [880, 620]], stepSec: 0.19, gain: 0.062 },
+  stretch_sigh: {
+    wave: 'sine',
+    notes: [[720, 565]],
+    stepSec: 0.22,
+    gain: 0.058,
+    noise: { freq: 680, q: 1.4, durSec: 0.12, gain: 0.02 },
   },
+  // look_out: two curious rising notes, one each way.
+  look_a: { wave: 'sine', notes: [660, [740, 840]], stepSec: 0.13, gain: 0.064 },
+  look_b: { wave: 'sine', notes: [720, [800, 920]], stepSec: 0.13, gain: 0.064 },
+  // scratch_head: light woody ticks ending in a questioning rise.
+  scratch_tick: { wave: 'triangle', notes: [[860, 740]], stepSec: 0.046, gain: 0.058 },
+  scratch_hmm: { wave: 'sine', notes: [[630, 860]], stepSec: 0.19, gain: 0.064 },
+  // sneeze: ah... ah... choo, followed by a tiny fluttery shake.
   sniff_1: {
-    notes: [[620, 780]],
-    stepSec: 0.068,
-    gain: 0.042,
-    noise: { freq: 1200, q: 1.5, durSec: 0.05, gain: 0.02 },
+    wave: 'sine',
+    notes: [[600, 740]],
+    stepSec: 0.15,
+    gain: 0.058,
+    noise: { freq: 760, q: 1.5, durSec: 0.08, gain: 0.018 },
   },
   sniff_2: {
-    notes: [[740, 960]],
-    stepSec: 0.075,
-    gain: 0.048,
-    noise: { freq: 1320, q: 1.5, durSec: 0.055, gain: 0.024 },
+    wave: 'sine',
+    notes: [[690, 880]],
+    stepSec: 0.16,
+    gain: 0.066,
+    noise: { freq: 840, q: 1.5, durSec: 0.085, gain: 0.022 },
   },
   achoo: {
     wave: 'triangle',
-    notes: [[1240, 640], [760, 490]],
-    stepSec: 0.048,
-    gain: 0.07,
-    noise: { freq: 1400, q: 0.9, durSec: 0.075, gain: 0.062 },
+    notes: [[980, 620], [660, 560]],
+    stepSec: 0.09,
+    gain: 0.084,
+    noise: { freq: 860, q: 1.1, durSec: 0.095, gain: 0.03 },
   },
-  shake: {
-    wave: 'triangle',
-    notes: [780, 1020, 740, 960],
-    stepSec: 0.028,
-    gain: 0.046,
-    noise: { freq: 1260, q: 2.0, durSec: 0.06, gain: 0.026 },
-  },
+  sneeze_shake: { wave: 'sine', notes: [720, 850, 700, 820], stepSec: 0.06, gain: 0.06 },
 }
 
 const GESTURE_SOUNDS: Record<BuddyGestureSoundKind, BaseSoundSpec> = {
@@ -331,7 +328,13 @@ const GESTURE_SOUNDS: Record<BuddyGestureSoundKind, BaseSoundSpec> = {
   heave: { notes: [[520, 720]], stepSec: 0.075, gain: 0.048 },
   vroom: { wave: 'triangle', notes: [[520, 760], [640, 960]], stepSec: 0.07, gain: 0.056 },
   toot: { wave: 'triangle', notes: [880, 1174.66], stepSec: 0.06, gain: 0.058 },
-  shake: MOVE_CUE_SOUNDS.shake,
+  shake: {
+    wave: 'triangle',
+    notes: [780, 1020, 740, 960],
+    stepSec: 0.028,
+    gain: 0.046,
+    noise: { freq: 1260, q: 2.0, durSec: 0.06, gain: 0.026 },
+  },
   zap: {
     wave: 'triangle',
     notes: [1320, 680, 1460, 740, 1180],
@@ -339,8 +342,27 @@ const GESTURE_SOUNDS: Record<BuddyGestureSoundKind, BaseSoundSpec> = {
     gain: 0.072,
     noise: { freq: 1480, q: 1.1, durSec: 0.11, gain: 0.048 },
   },
-  sigh: MOVE_CUE_SOUNDS.sigh,
+  sigh: { notes: [[620, 460]], stepSec: 0.14, gain: 0.044 },
   nod_catch: { notes: [[560, 880]], stepSec: 0.048, gain: 0.048 },
+  whee: { wave: 'sine', notes: [[440, 620], [600, 680]], stepSec: 0.085, gain: 0.06 },
+  dizzy: { wave: 'sine', notes: [[540, 440], [450, 520], [490, 410]], stepSec: 0.062, gain: 0.052 },
+  speaker_hum: { wave: 'sine', notes: [460, 560], stepSec: 0.11, gain: 0.056 },
+  speaker_groove: { wave: 'sine', notes: [520, 620], stepSec: 0.085, gain: 0.048 },
+  lamp_breath: { wave: 'sine', notes: [[450, 410]], stepSec: 0.24, gain: 0.028 },
+  lamp_wake: { wave: 'sine', notes: [[430, 520], 560], stepSec: 0.085, gain: 0.044 },
+  engine_hum: { wave: 'sine', notes: [[420, 490], [490, 440]], stepSec: 0.14, gain: 0.048 },
+  peek: { wave: 'sine', notes: [[440, 560]], stepSec: 0.08, gain: 0.044 },
+  dazed: { wave: 'sine', notes: [[470, 410], [420, 450]], stepSec: 0.11, gain: 0.042 },
+}
+
+const GAME_SOUNDS: Record<PipGameSoundKind, BaseSoundSpec> = {
+  reveal: { wave: 'sine', notes: [[360, 480]], stepSec: 0.085, gain: 0.028 },
+  pip_win: { wave: 'sine', notes: [392, 494], stepSec: 0.095, gain: 0.032 },
+  player_win: { wave: 'sine', notes: [466, 392], stepSec: 0.11, gain: 0.03 },
+  draw: { wave: 'sine', notes: [415, 415], stepSec: 0.095, gain: 0.026 },
+  retry: { wave: 'sine', notes: [350, [370, 440]], stepSec: 0.105, gain: 0.026 },
+  match_pip_win: { wave: 'sine', notes: [330, 392, 493.88, 523.25], stepSec: 0.11, gain: 0.036 },
+  match_player_win: { wave: 'sine', notes: [440, 392, 330, 392], stepSec: 0.125, gain: 0.034 },
 }
 
 /** Scales landing weight and tail length by how far PIP fell, keeping every note audible on laptop speakers. */
@@ -374,6 +396,7 @@ interface ActiveVoice {
   ctx: AudioContext
   priority: number
   moveId?: BuddyMoveId
+  gameKind?: PipGameSoundKind | 'beat'
   master: GainNode
   sources: ScheduledSource[]
   startAt: number
@@ -383,6 +406,7 @@ interface ActiveVoice {
 let lastPlayedAt = -Infinity
 let lastStepAt = -Infinity
 let active: ActiveVoice | null = null
+let trailing: ActiveVoice[] = []
 let quietAt = 0
 let cachedCtx: AudioContext | null = null
 let gestureSeen = false
@@ -504,10 +528,7 @@ function applyTone(spec: BaseSoundSpec, emotion: Pip3DEmotionId, cap: number): S
   }
 }
 
-function cutActive(now: number): void {
-  if (!active) return
-  const prev = active
-  active = null
+function stopVoice(prev: ActiveVoice, now: number): void {
   if (now >= prev.endAt) return
   const fadeEnd = now < prev.startAt ? now : Math.min(prev.endAt, now + FADE_OUT_SEC)
   prev.master.gain.cancelScheduledValues(now)
@@ -530,9 +551,23 @@ function cutActive(now: number): void {
   quietAt = Math.max(quietAt, fadeEnd)
 }
 
+function cutActive(now: number): void {
+  if (active) {
+    const prev = active
+    active = null
+    stopVoice(prev, now)
+  }
+  if (trailing.length > 0) {
+    const rest = trailing
+    trailing = []
+    for (const prev of rest) stopVoice(prev, now)
+  }
+}
+
 function stopActiveSound(): void {
-  if (!active) return
-  cutActive(active.ctx.currentTime)
+  const ctx = active?.ctx ?? trailing[0]?.ctx
+  if (!ctx) return
+  cutActive(ctx.currentTime)
 }
 
 function scheduleSound(
@@ -541,26 +576,41 @@ function scheduleSound(
   cap: number,
   passive: boolean,
   moveId?: BuddyMoveId,
+  gameKind?: PipGameSoundKind | 'beat',
 ): boolean {
   if (!mayMakeSound()) return false
   const ctx = getRunningContext(passive)
   if (!ctx) return false
-  const now = ctx.currentTime
-  if (active && now >= active.endAt) active = null
-  if (active) {
-    const sameMove = moveId !== undefined && active.moveId === moveId
-    // Only higher priority, a game beat, or the next cue of the same move cuts an active sound.
-    if (priority !== PRIORITY.beat && !sameMove && priority <= active.priority) return false
-    cutActive(now)
-  }
-  const startAt = Math.max(now, quietAt)
   const duck = isRoomMusicPlaying() ? MUSIC_DUCK : 1
   const peak = Math.min(cap, spec.gain) * duck
   if (peak <= MIN_GAIN) return false
+  const now = ctx.currentTime
+  if (trailing.length > 0) trailing = trailing.filter(v => now < v.endAt)
+  if (active && now >= active.endAt) active = null
+  let startAt = Math.max(now, quietAt)
+  if (active) {
+    const chainAfter =
+      gameKind !== undefined &&
+      gameKind !== 'beat' &&
+      ((gameKind === 'reveal' && active.gameKind === 'beat') ||
+        (gameKind !== 'reveal' && (active.gameKind === 'reveal' || active.gameKind === 'beat')))
+    if (chainAfter) {
+      // Let a game beat or reveal finish instead of cutting it off.
+      startAt = Math.max(startAt, active.endAt + GAME_CHAIN_GAP_SEC)
+      trailing.push(active)
+      active = null
+    } else {
+      const sameMove = moveId !== undefined && active.moveId === moveId
+      // Only higher priority, a game beat, or the next cue of the same move cuts an active sound.
+      if (priority !== PRIORITY.beat && !sameMove && priority <= active.priority) return false
+      cutActive(now)
+      startAt = Math.max(now, quietAt)
+    }
+  }
   const noise = spec.noise
     ? { ...spec.noise, gain: Math.min(cap, spec.noise.gain) * duck }
     : undefined
-  active = playNotes(ctx, { ...spec, gain: peak, ...(noise ? { noise } : {}) }, priority, startAt, moveId)
+  active = playNotes(ctx, { ...spec, gain: peak, ...(noise ? { noise } : {}) }, priority, startAt, moveId, gameKind)
   return true
 }
 
@@ -570,6 +620,7 @@ function playNotes(
   priority: number,
   start: number,
   moveId?: BuddyMoveId,
+  gameKind?: PipGameSoundKind | 'beat',
 ): ActiveVoice {
   const master = ctx.createGain()
   master.gain.setValueAtTime(1, start)
@@ -636,7 +687,7 @@ function playNotes(
     }
   }
 
-  return { ctx, priority, moveId, master, sources, startAt: start, endAt }
+  return { ctx, priority, moveId, gameKind, master, sources, startAt: start, endAt }
 }
 
 /** Deterministic pitch for one visible letter so the same text keeps the same little voice. */
@@ -714,6 +765,7 @@ function playBuddyEvent(event: BuddySoundEvent): void {
       )
       return
     case 'gesture':
+      if (SPEAKER_DANCE_GESTURES.has(event.gesture) && isRoomMusicPlaying()) return
       scheduleSound(
         bodyTone(GESTURE_SOUNDS[event.gesture], emotion),
         PRIORITY.move,
@@ -762,6 +814,23 @@ export function playPipBeat(beat: 0 | 1 | 2): void {
     PRIORITY.beat,
     GAIN_CAP.other,
     false,
+    undefined,
+    'beat',
+  )
+}
+
+/** Soft sine cues for rock-paper-scissors hands, round results, and match endings. */
+export function playPipGameSound(
+  kind: PipGameSoundKind,
+  emotion: Pip3DEmotionId = currentMoodEmotion(),
+): boolean {
+  return scheduleSound(
+    applyTone(GAME_SOUNDS[kind], emotion, GAIN_CAP.other),
+    PRIORITY.beat,
+    GAIN_CAP.other,
+    false,
+    undefined,
+    kind,
   )
 }
 

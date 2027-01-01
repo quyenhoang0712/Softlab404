@@ -12,6 +12,7 @@ const { outputFiles } = await build({
       export * from './src/pip/moodBridge'
       export { PIP_3D_EMOTION_IDS } from './src/pip/autonomy/emotionEngine'
       export { createDeskBuddy } from './src/pip/body/deskBuddy'
+      export { createStageBuddy } from './src/pip/body/pipStage'
       export { musicEngine } from './src/room3d/lab/music/musicEngine'
       export * as map from './src/room3d/scene/buddyMap'
       export * as layout from './src/room3d/scene/workstationLayout'
@@ -244,12 +245,14 @@ test('no AudioContext on page makes no sound and never throws', async () => {
   const tracker = mod.createPipTalkTracker()
   assert.equal(tracker.advance('Hello!', 0, 1, 'happy'), false)
   assert.equal(mod.playPipEmotionSound('happy', 1000), false)
+  assert.equal(mod.playPipGameSound('reveal'), false)
   mod.playPipBeat(0)
   mod.emitBuddySound({ kind: 'step', foot: 'left', emotion: 'happy' })
   mod.emitBuddySound({ kind: 'jump', light: false, emotion: 'happy' })
   mod.emitBuddySound({ kind: 'land', fall: 0.75, emotion: 'happy' })
   mod.emitBuddySound({ kind: 'move', move: 'clap', cue: 'clap', asked: true, emotion: 'happy' })
   mod.emitBuddySound({ kind: 'gesture', gesture: 'wave', emotion: 'happy' })
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'whee', emotion: 'happy' })
   mod.emitBuddySound({ kind: 'fall', emotion: 'happy' })
   mod.emitBuddySound({ kind: 'knock', emotion: 'happy' })
   mod.emitBuddySound({ kind: 'poke', poke: 'click', emotion: 'happy' })
@@ -389,7 +392,7 @@ test('every sound event produces distinct audio within gain limits, all six emot
     for (const n of tCap.notes) assert.ok(n.peak > 0 && n.peak <= 0.03, `talk gain ${n.peak} exceeded 0.03 for ${em}`)
     for (const cap of [sLeft, sRight]) {
       for (const n of [...cap.notes, ...cap.noises]) {
-        assert.ok(n.peak > 0 && n.peak <= 0.004, `step gain ${n.peak} exceeded 0.004 for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.01, `step gain ${n.peak} exceeded 0.01 for ${em}`)
         assert.ok(Math.max(...n.freqs) <= 700, `a step is a low pat, not a tick (${n.freqs.join(',')}) for ${em}`)
       }
     }
@@ -807,7 +810,7 @@ test('real createDeskBuddy emits desk-to-floor jump/land, walk steps only on gro
     }
   }
 
-  // 3. Poke reactions: click, tickle, annoyed emit once each; hover emits nothing; silent buddy emits nothing.
+  // 3. Poke reactions: click, tickle, annoyed emit once each; hover emits nothing.
   {
     const buddy = makeBuddy(19)
     buddy.visit(2, 0)
@@ -827,18 +830,6 @@ test('real createDeskBuddy emits desk-to-floor jump/land, walk steps only on gro
       assert.deepEqual(pokes, ['click', 'tickle', 'annoyed'])
     } finally {
       unsub()
-    }
-
-    const silentBuddy = makeBuddy(19, { silent: true })
-    const silentEvents = []
-    const unsubSilent = watchBuddySounds(e => silentEvents.push(e))
-    try {
-      silentBuddy.visit(2, 0)
-      for (let st = 0; st <= 10; st += 1 / 30) silentBuddy.update(st)
-      silentBuddy.react('click', 10.1)
-      assert.equal(silentEvents.length, 0, 'silent buddy (stage puppet) must emit no events')
-    } finally {
-      unsubSilent()
     }
   }
 
@@ -1048,7 +1039,7 @@ test('all 18 moves emit every cue once in order on a real createDeskBuddy and st
         if (!cut && t - startT >= 0.65) cut = true
         if (cut) buddy.attend(t)
       }
-      assert.deepEqual(received, ['flip_up'], 'interrupted backflip must stop cueing after takeoff')
+      assert.deepEqual(received, ['flip_wind', 'flip_up'], 'interrupted backflip must stop cueing after takeoff')
     } finally {
       unsub()
     }
@@ -1068,4 +1059,545 @@ test('all 18 moves emit every cue once in order on a real createDeskBuddy and st
       unsub()
     }
   }
+})
+
+test('new prop, antic, and game sounds stay soft sine (peak <= 0.04, freq <= 900 Hz) across all six emotions, never cut reveal/result, and obey mute and room mute', async () => {
+  const { mod, env } = await loadFresh({ initialState: 'running' })
+  env.fakeWindow.dispatchGesture('pointerdown')
+  mod.playPipBeat(0)
+  const ctx = env.contexts[0]
+  ctx.currentTime = 5
+
+  const capture = fn => {
+    const startOsc = ctx.oscillators.length
+    const startNoise = ctx.noiseSources.length
+    fn()
+    const notes = readNotes(ctx, startOsc)
+    const noises = readNoise(ctx, startNoise)
+    ctx.currentTime += 5
+    return { notes, noises }
+  }
+
+  const newGestures = [
+    'whee',
+    'dizzy',
+    'speaker_hum',
+    'speaker_groove',
+    'lamp_breath',
+    'lamp_wake',
+    'engine_hum',
+    'peek',
+    'dazed',
+  ]
+  const gameKinds = [
+    'reveal',
+    'pip_win',
+    'player_win',
+    'draw',
+    'retry',
+    'match_pip_win',
+    'match_player_win',
+  ]
+
+  // 1. Every new sound is pure sine, no noise, peak <= 0.04, max freq <= 900 Hz across all 6 emotions.
+  const happyGestureSigs = new Set()
+  const happyGameSigs = new Set()
+  for (const em of mod.PIP_3D_EMOTION_IDS) {
+    for (const gesture of newGestures) {
+      const cap = capture(() => mod.emitBuddySound({ kind: 'gesture', gesture, emotion: em }))
+      assert.ok(cap.notes.length > 0, `${gesture} must play for ${em}`)
+      assert.equal(cap.noises.length, 0, `${gesture} must not use noise for ${em}`)
+      for (const n of cap.notes) {
+        assert.equal(n.wave, 'sine', `${gesture} must be sine for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.04, `${gesture} peak ${n.peak} exceeded 0.04 for ${em}`)
+        assert.ok(Math.max(...n.freqs) <= 900, `${gesture} freq ${n.freqs.join(',')} exceeded 900 Hz for ${em}`)
+      }
+      if (em === 'happy') happyGestureSigs.add(soundSignature(cap.notes))
+    }
+    for (const kind of gameKinds) {
+      const cap = capture(() => assert.equal(mod.playPipGameSound(kind, em), true))
+      assert.ok(cap.notes.length > 0, `game ${kind} must play for ${em}`)
+      assert.equal(cap.noises.length, 0, `game ${kind} must not use noise for ${em}`)
+      for (const n of cap.notes) {
+        assert.equal(n.wave, 'sine', `game ${kind} must be sine for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.04, `game ${kind} peak ${n.peak} exceeded 0.04 for ${em}`)
+        assert.ok(Math.max(...n.freqs) <= 900, `game ${kind} freq ${n.freqs.join(',')} exceeded 900 Hz for ${em}`)
+      }
+      if (em === 'happy') happyGameSigs.add(soundSignature(cap.notes))
+    }
+  }
+  assert.equal(happyGestureSigs.size, newGestures.length, 'each new body sound must be distinct')
+  assert.equal(happyGameSigs.size, gameKinds.length, 'each game sound must be distinct')
+
+  // 2. Game reveal and result play back-to-back without cutting each other off or overlapping.
+  const soloReveal = capture(() => assert.equal(mod.playPipGameSound('reveal'), true))
+  const soloRevealDur = Math.max(...soloReveal.notes.map(n => n.stop)) - Math.min(...soloReveal.notes.map(n => n.start))
+
+  const pairStart = ctx.oscillators.length
+  assert.equal(mod.playPipGameSound('reveal'), true)
+  assert.equal(mod.playPipGameSound('match_pip_win'), true)
+  const pairVoices = groupByVoice(readNotes(ctx, pairStart))
+    .map(items => ({ start: Math.min(...items.map(n => n.start)), stop: Math.max(...items.map(n => n.stop)) }))
+    .sort((a, b) => a.start - b.start)
+  assert.equal(pairVoices.length, 2, 'reveal and result must both schedule as separate voices')
+  assert.ok(
+    Math.abs(pairVoices[0].stop - pairVoices[0].start - soloRevealDur) < 1e-6,
+    'result must not cut reveal short',
+  )
+  assert.ok(pairVoices[0].stop < pairVoices[1].start, 'reveal must finish before result starts')
+
+  // Muting mid-reveal cuts both the active reveal and the queued result immediately.
+  ctx.currentTime += 0.02
+  const cutAt = ctx.currentTime
+  mod.musicEngine.setMuted(true)
+  const afterCut = readNotes(ctx, pairStart)
+  assert.ok(Math.max(...afterCut.map(n => n.stop)) <= cutAt + 0.02, 'room mute must cut both reveal and queued result')
+  mod.musicEngine.setMuted(false)
+
+  // 3. Every new body sound and game sound is silent when PIP is muted and when room sound is muted.
+  for (const mode of ['pip-muted', 'room-muted']) {
+    ctx.currentTime += 5
+    if (mode === 'pip-muted') mod.updatePipPresence({ muted: true, visible: true, asleep: false })
+    else {
+      mod.updatePipPresence({ muted: false, visible: true, asleep: false })
+      mod.musicEngine.setMuted(true)
+    }
+    const before = ctx.oscillators.length
+    for (const gesture of newGestures) {
+      mod.emitBuddySound({ kind: 'gesture', gesture, emotion: 'happy' })
+    }
+    for (const kind of gameKinds) {
+      assert.equal(mod.playPipGameSound(kind, 'happy'), false, `${kind} must return false under ${mode}`)
+    }
+    assert.equal(ctx.oscillators.length, before, `all new sounds must stay silent under ${mode}`)
+  }
+  mod.musicEngine.setMuted(false)
+  mod.updatePipPresence({ muted: false, visible: true, asleep: false })
+})
+
+test('speaker dancing stays silent while room music plays and resumes when music stops', async t => {
+  const { mod, env } = await loadFresh({ initialState: 'running' })
+  env.fakeWindow.dispatchGesture('pointerdown')
+
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.volume = 1
+      this.loop = false
+      this.currentTime = 0
+      this.duration = 120
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    play() { return Promise.resolve() }
+    pause() {}
+  }
+
+  const prevAudio = globalThis.Audio
+  const prevCreateUrl = URL.createObjectURL
+  const prevRevokeUrl = URL.revokeObjectURL
+  globalThis.Audio = FakeAudio
+  URL.createObjectURL = () => 'blob:fake-speaker-track'
+  URL.revokeObjectURL = () => {}
+  t.after(() => {
+    mod.musicEngine.stopAndCleanup()
+    if (prevAudio === undefined) delete globalThis.Audio
+    else globalThis.Audio = prevAudio
+    URL.createObjectURL = prevCreateUrl
+    URL.revokeObjectURL = prevRevokeUrl
+  })
+
+  mod.playPipBeat(0)
+  const ctx = env.contexts[0]
+  ctx.currentTime = 2
+
+  // Quiet room: speaker hum and groove both play.
+  const beforeQuiet = ctx.oscillators.length
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'speaker_hum', emotion: 'happy' })
+  assert.ok(ctx.oscillators.length > beforeQuiet, 'speaker_hum must play when music is off')
+  ctx.currentTime = 4
+  const beforeGroove = ctx.oscillators.length
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'speaker_groove', emotion: 'happy' })
+  assert.ok(ctx.oscillators.length > beforeGroove, 'speaker_groove must play when music is off')
+
+  // Music playing: both speaker sounds must stay silent.
+  await mod.musicEngine.addLocalFiles([{ name: 'demo.mp3' }])
+  mod.musicEngine.togglePlay()
+  assert.equal(mod.musicEngine.getSnapshot().playing, true)
+
+  ctx.currentTime = 6
+  const beforeMusic = ctx.oscillators.length
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'speaker_hum', emotion: 'happy' })
+  ctx.currentTime = 8
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'speaker_groove', emotion: 'happy' })
+  assert.equal(ctx.oscillators.length, beforeMusic, 'speaker dancing must stay silent while room music plays')
+
+  // Music stopped: speaker dancing sounds again.
+  mod.musicEngine.togglePlay()
+  ctx.currentTime = 10
+  mod.emitBuddySound({ kind: 'gesture', gesture: 'speaker_hum', emotion: 'happy' })
+  assert.ok(ctx.oscillators.length > beforeMusic, 'speaker_hum must resume once music stops')
+})
+
+test('real createDeskBuddy emits each new prop and antic sound once at its moment and stays silent under reduced motion', async () => {
+  const { mod } = await loadFresh({ withAudio: false })
+  const { createDeskBuddy, watchBuddySounds, map, layout } = mod
+
+  const makeBuddyAt = (stop, seed) => {
+    const buddy = createDeskBuddy({
+      stops: map.buddyStops,
+      paths: map.buddyPaths,
+      surfaceBelow: map.surfaceBelow,
+      isWalkClear: map.isWalkClear,
+      viewYaw: map.buddyViewYaw,
+      height: layout.buddyHeight,
+      dock: { reach: layout.buddyDockReach },
+      seed,
+    })
+    let t = 0
+    buddy.visit(stop, 0)
+    for (; t <= 120 && buddy.standingAt() !== stop; t += 1 / 30) buddy.update(t)
+    assert.equal(buddy.standingAt(), stop, `buddy must reach stop ${map.buddyStops[stop].name}`)
+    return { buddy, t }
+  }
+
+  // 1. Turntable: one whee getting going on the record, one dizzy wobble getting off.
+  {
+    const stop = map.BUDDY_PROPS.turntable.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 51)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.interactProp('turntable', t), true)
+      for (const end = t + 20; t < end; t += 1 / 30) {
+        buddy.update(t)
+        if (buddy.propActivity() === null && buddy.standingAt() === stop) break
+      }
+      assert.equal(buddy.propActivity(), null)
+      const whees = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'whee')
+      const dizzies = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'dizzy')
+      assert.equal(whees.length, 1, 'turntable must emit whee once')
+      assert.equal(dizzies.length, 1, 'turntable must emit dizzy once on dismount')
+      assert.ok(dizzies[0].t > whees[0].t, 'dizzy must follow whee')
+    } finally {
+      unsub()
+    }
+  }
+
+  // 2. Speakers: one start hum, then soft groove pairs never over 1 in 2 seconds.
+  {
+    const stop = map.BUDDY_PROPS.speakers.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 53)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.interactProp('speakers', t), true)
+      for (const end = t + 10; t < end; t += 1 / 30) {
+        buddy.update(t)
+        if (buddy.propActivity() === null) break
+      }
+      assert.equal(buddy.propActivity(), null)
+      const hums = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'speaker_hum')
+      const grooves = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'speaker_groove')
+      assert.equal(hums.length, 1, 'speakers must emit start hum once')
+      assert.ok(grooves.length >= 1 && grooves.length <= 2, `expected 1-2 speaker groove cues, got ${grooves.length}`)
+      const times = [hums[0].t, ...grooves.map(x => x.t)]
+      for (let i = 1; i < times.length; i++) {
+        assert.ok(times[i] - times[i - 1] >= 2 - 1e-6, `speaker cues spaced by ${(times[i] - times[i - 1]).toFixed(2)}s (< 2s)`)
+      }
+    } finally {
+      unsub()
+    }
+  }
+
+  // 3. Lamp: one quiet sleepy breath on the 2nd nod, and one small sound coming to.
+  {
+    const stop = map.BUDDY_PROPS.lamp.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 59)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.interactProp('lamp', t), true)
+      for (const end = t + 10; t < end; t += 1 / 30) {
+        buddy.update(t)
+        if (buddy.propActivity() === null) break
+      }
+      assert.equal(buddy.propActivity(), null)
+      const breaths = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'lamp_breath')
+      const wakes = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'lamp_wake')
+      assert.equal(breaths.length, 1, 'lamp must emit sleepy breath once during the 5.5s doze')
+      assert.equal(wakes.length, 1, 'lamp must emit lamp_wake once as it comes to')
+      assert.ok(wakes[0].t > breaths[0].t, 'lamp_wake must follow lamp_breath')
+    } finally {
+      unsub()
+    }
+  }
+
+  // 4. Porsche: one soft engine hum splits the >3s silent drive stretch between vroom and toot.
+  {
+    const stop = map.BUDDY_PROPS.porsche.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 61)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.interactProp('porsche', t), true)
+      for (const end = t + 25; t < end; t += 1 / 30) {
+        buddy.update(t)
+        if (buddy.propActivity() === null && buddy.standingAt() === stop) break
+      }
+      assert.equal(buddy.propActivity(), null)
+      const vrooms = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'vroom')
+      const hums = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'engine_hum')
+      const toots = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'toot')
+      assert.equal(vrooms.length, 1)
+      assert.equal(hums.length, 1, 'porsche drive must emit engine_hum once')
+      assert.equal(toots.length, 1)
+      assert.ok(hums[0].t > vrooms[0].t && hums[0].t < toots[0].t, 'engine_hum must fall between vroom and toot')
+      assert.ok(hums[0].t - vrooms[0].t <= 3 && toots[0].t - hums[0].t <= 3, 'no drive gap should exceed 3s')
+    } finally {
+      unsub()
+    }
+  }
+
+  // 5. Hide and seek: emits peek once after tucking behind cover.
+  {
+    const spot = map.hideSpotFor('shelf')
+    const { buddy, t: startT } = makeBuddyAt(spot.stop, 67)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.hideBehind(spot, t), true)
+      for (const end = t + 8; t < end; t += 1 / 30) buddy.update(t)
+      const tucks = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'tuck')
+      const peeks = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'peek')
+      assert.equal(tucks.length, 1)
+      assert.equal(peeks.length, 1, 'hide and seek must emit peek once')
+      assert.ok(peeks[0].t > tucks[0].t, 'peek must follow tuck')
+    } finally {
+      unsub()
+    }
+  }
+
+  // 6. Zap: emits dazed once while lying flat on its back before shaking it off.
+  {
+    const stop = map.BUDDY_ZAP.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 71)
+    let t = startT
+    const timed = []
+    const unsub = watchBuddySounds(event => timed.push({ event, t }))
+    try {
+      assert.equal(buddy.zap(map.BUDDY_ZAP, t), true)
+      for (const end = t + 25; t < end; t += 1 / 30) {
+        buddy.update(t)
+        if (buddy.mood() === null && buddy.standingAt() === stop) break
+      }
+      const dazeds = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'dazed')
+      const shakes = timed.filter(x => x.event.kind === 'gesture' && x.event.gesture === 'shake')
+      assert.equal(dazeds.length, 1, 'zap must emit dazed once')
+      assert.equal(shakes.length, 1)
+      assert.ok(dazeds[0].t < shakes[0].t, 'dazed must come before shake')
+    } finally {
+      unsub()
+    }
+  }
+
+  // 7. Reduced motion blocks the new body sounds.
+  {
+    const stop = map.BUDDY_PROPS.speakers.stop
+    const { buddy, t: startT } = makeBuddyAt(stop, 73)
+    let t = startT
+    const events = []
+    const unsub = watchBuddySounds(event => events.push(event))
+    try {
+      buddy.setReducedMotion(true)
+      assert.equal(buddy.interactProp('speakers', t), true)
+      for (const end = t + 6; t < end; t += 1 / 30) buddy.update(t)
+      assert.equal(
+        events.filter(e => e.kind === 'gesture' && (e.gesture === 'speaker_hum' || e.gesture === 'speaker_groove')).length,
+        0,
+        'reduced motion must emit no speaker sounds',
+      )
+    } finally {
+      buddy.setReducedMotion(false)
+      unsub()
+    }
+  }
+})
+
+test('all 18 moves have distinct sound pictures within softness limits across all six emotions and never cut or drop their own cues', async () => {
+  const { mod, env } = await loadFresh({ initialState: 'running' })
+  env.fakeWindow.dispatchGesture('pointerdown')
+  mod.playPipBeat(0)
+  const ctx = env.contexts[0]
+  ctx.currentTime = 10
+
+  const happyMoveSigs = new Set()
+
+  for (const em of mod.PIP_3D_EMOTION_IDS) {
+    for (const id of mod.BUDDY_MOVE_IDS) {
+      const cues = mod.BUDDY_MOVE_CUES[id]
+      assert.ok(cues.length > 0, `${id} must have cues`)
+
+      // Measure each cue solo first so we can prove no cue gets cut short during full playback.
+      const soloDurations = []
+      for (const { cue } of cues) {
+        const osc0 = ctx.oscillators.length
+        const noise0 = ctx.noiseSources.length
+        mod.emitBuddySound({ kind: 'move', move: id, cue, asked: true, emotion: em })
+        const notes = readNotes(ctx, osc0)
+        const noises = readNoise(ctx, noise0)
+        assert.ok(notes.length > 0, `${id}/${cue} must play for ${em}`)
+        for (const n of notes) {
+          assert.ok(n.wave === 'sine' || n.wave === 'triangle', `${id}/${cue} wave ${n.wave} must be sine or triangle`)
+          assert.ok(
+            n.peak >= 0.018 && n.peak <= 0.0425,
+            `${id}/${cue} peak ${n.peak.toFixed(5)} outside [0.018, 0.0425] for ${em}`,
+          )
+          for (const hz of n.freqs) {
+            assert.ok(hz >= 300 && hz <= 1000, `${id}/${cue} freq ${hz.toFixed(1)} Hz outside [300, 1000] for ${em}`)
+          }
+        }
+        for (const b of noises) {
+          assert.ok(b.peak <= 0.016, `${id}/${cue} breath noise ${b.peak.toFixed(5)} too loud for ${em}`)
+          for (const hz of b.freqs) {
+            assert.ok(hz >= 300 && hz <= 1000, `${id}/${cue} breath freq ${hz.toFixed(1)} Hz outside [300, 1000] for ${em}`)
+          }
+        }
+        const items = [...notes, ...noises]
+        soloDurations.push(Math.max(...items.map(i => i.stop)) - Math.min(...items.map(i => i.start)))
+        ctx.currentTime += 5
+      }
+
+      // Now play the full move at its BUDDY_MOVE_CUES timestamps through the scheduler.
+      const moveStart = ctx.currentTime
+      const osc0 = ctx.oscillators.length
+      const noise0 = ctx.noiseSources.length
+      for (const { at, cue } of cues) {
+        ctx.currentTime = moveStart + at
+        mod.emitBuddySound({ kind: 'move', move: id, cue, asked: true, emotion: em })
+      }
+      const notes = readNotes(ctx, osc0)
+      const noises = readNoise(ctx, noise0)
+      const voices = groupByVoice(notes, noises)
+        .map(items => ({
+          start: Math.min(...items.map(i => i.start)),
+          stop: Math.max(...items.map(i => i.stop)),
+        }))
+        .sort((a, b) => a.start - b.start)
+
+      assert.equal(voices.length, cues.length, `${id} must schedule all ${cues.length} cues without drops for ${em}`)
+      for (let i = 0; i < voices.length; i++) {
+        const dur = voices[i].stop - voices[i].start
+        assert.ok(
+          Math.abs(dur - soloDurations[i]) < 1e-6,
+          `${id} cue ${i} (${cues[i].cue}) was cut short for ${em} (${dur.toFixed(3)}s vs ${soloDurations[i].toFixed(3)}s)`,
+        )
+        if (i > 0) {
+          assert.ok(
+            voices[i - 1].stop <= voices[i].start + 1e-9,
+            `${id} cue ${i - 1} overlapped cue ${i} for ${em}`,
+          )
+        }
+      }
+
+      if (em === 'happy') {
+        happyMoveSigs.add(soundSignature(notes))
+        if (id === 'clap') assert.equal(noises.length, 0, 'clap must be woody tones without hiss')
+        if (id === 'hum') assert.ok(notes.length >= 6 && notes.length <= 8, `hum should have 6-8 notes, got ${notes.length}`)
+        if (id === 'kick_pebble') {
+          const peaks = notes.slice(1).map(n => n.peak)
+          for (let i = 1; i < peaks.length; i++) {
+            assert.ok(peaks[i] < peaks[i - 1], `pebble bounce ${i} must be softer than ${i - 1}`)
+          }
+        }
+      }
+      ctx.currentTime = moveStart + mod.BUDDY_MOVES[id].duration + 5
+    }
+  }
+
+  assert.equal(happyMoveSigs.size, mod.BUDDY_MOVE_IDS.length, 'every move must have its own distinct sound picture')
+})
+
+test('the stage PIP is no longer silent and asked moves sound on the stage even under music', async t => {
+  const { mod, env } = await loadFresh({ initialState: 'running' })
+  env.fakeWindow.dispatchGesture('pointerdown')
+
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.volume = 1
+      this.loop = false
+      this.currentTime = 0
+      this.duration = 120
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    play() { return Promise.resolve() }
+    pause() {}
+  }
+
+  const prevAudio = globalThis.Audio
+  const prevCreateUrl = URL.createObjectURL
+  const prevRevokeUrl = URL.revokeObjectURL
+  globalThis.Audio = FakeAudio
+  URL.createObjectURL = () => 'blob:fake-stage-track'
+  URL.revokeObjectURL = () => {}
+  t.after(() => {
+    mod.musicEngine.stopAndCleanup()
+    if (prevAudio === undefined) delete globalThis.Audio
+    else globalThis.Audio = prevAudio
+    URL.createObjectURL = prevCreateUrl
+    URL.revokeObjectURL = prevRevokeUrl
+  })
+
+  mod.playPipBeat(0)
+  const ctx = env.contexts[0]
+  const buddy = mod.createStageBuddy()
+  let simT = 10
+  for (; simT < 10.5; simT += 1 / 60) buddy.update(simT)
+
+  // Stage buddy emits real asked move cues and schedules audio through pipVoice.
+  const quietOsc0 = ctx.oscillators.length
+  assert.equal(buddy.perform('twirl', simT), true)
+  for (const end = simT + mod.BUDDY_MOVES.twirl.duration + 0.2; simT < end; simT += 1 / 30) {
+    ctx.currentTime = simT
+    buddy.update(simT)
+  }
+  const quietNotes = readNotes(ctx, quietOsc0)
+  assert.ok(quietNotes.length > 0, 'stage PIP must make sound when performing a move')
+  const quietPeak = Math.max(...quietNotes.map(n => n.peak))
+
+  // Under room music, an asked dance move on the stage still sounds, ducked to ~35%.
+  await mod.musicEngine.addLocalFiles([{ name: 'stage.mp3' }])
+  mod.musicEngine.togglePlay()
+  assert.equal(mod.musicEngine.getSnapshot().playing, true)
+
+  simT += 1
+  const musicOsc0 = ctx.oscillators.length
+  assert.equal(buddy.perform('twirl', simT), true)
+  for (const end = simT + mod.BUDDY_MOVES.twirl.duration + 0.2; simT < end; simT += 1 / 30) {
+    ctx.currentTime = simT
+    buddy.update(simT)
+  }
+  const musicNotes = readNotes(ctx, musicOsc0)
+  assert.ok(musicNotes.length > 0, 'asked move on the stage must still sound under room music')
+  const ratio = Math.max(...musicNotes.map(n => n.peak)) / quietPeak
+  assert.ok(ratio > 0.3 && ratio < 0.4, `expected ~35% ducked peak under music, got ${(ratio * 100).toFixed(1)}%`)
+
+  // Muting PIP silences the stage PIP too.
+  mod.musicEngine.togglePlay()
+  mod.updatePipPresence({ muted: true, visible: true, asleep: false })
+  simT += 1
+  const mutedOsc0 = ctx.oscillators.length
+  assert.equal(buddy.perform('clap', simT), true)
+  for (const end = simT + mod.BUDDY_MOVES.clap.duration + 0.2; simT < end; simT += 1 / 30) {
+    ctx.currentTime = simT
+    buddy.update(simT)
+  }
+  assert.equal(ctx.oscillators.length, mutedOsc0, 'muted PIP must stay silent on the stage')
 })

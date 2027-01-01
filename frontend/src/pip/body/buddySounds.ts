@@ -19,6 +19,15 @@ export type BuddyGestureSoundKind =
   | 'zap'
   | 'sigh'
   | 'nod_catch'
+  | 'whee'
+  | 'dizzy'
+  | 'speaker_hum'
+  | 'speaker_groove'
+  | 'lamp_breath'
+  | 'lamp_wake'
+  | 'engine_hum'
+  | 'peek'
+  | 'dazed'
 
 export type BuddySoundEvent =
   | { kind: 'step'; foot: 'left' | 'right'; emotion?: Pip3DEmotionId }

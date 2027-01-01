@@ -234,7 +234,7 @@ const stopAt = buddy => {
   return map.buddyStops.findIndex(s => Math.hypot(s.at[0] - p.x, s.at[2] - p.z) < 1e-6)
 }
 
-test('in 180 s PIP strolls all three levels by varied routes, never off the floor or into anything', () => {
+test('in 240 s PIP strolls all three levels by varied routes, never off the floor or into anything', () => {
   const { CV_DESK } = layout
   for (const seed of [1207, 7, 42, 99]) {
     const buddy = make(seed)
@@ -243,7 +243,7 @@ test('in 180 s PIP strolls all three levels by varied routes, never off the floo
     let maxStep = 0, flights = 0, wasStanding = true, minEye = 1, maxHead = 0
     const plays = [], jumps = new Set(), legs = new Set()
     let lastStop = 0, lastPlay = null
-    const activeShare = run(buddy, 180, () => {
+    const activeShare = run(buddy, 240, () => {
       const { x, y, z } = buddy.object.position
       maxStep = Math.max(maxStep, buddy.object.position.distanceTo(prev))
       prev.copy(buddy.object.position)

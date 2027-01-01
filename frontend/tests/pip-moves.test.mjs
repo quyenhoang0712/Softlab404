@@ -28,6 +28,7 @@ const {
   BUDDY_MOVES,
   MOVE_COOLDOWN_SEC,
   RECENT_MOVES_LIMIT,
+  pickFeelingMove,
   BACKFLIP_TAKEOFF_SEC,
   BACKFLIP_LAND_SEC,
   PLAIN_WALK_STYLE,
@@ -742,6 +743,59 @@ test('requestMove respects reduced motion, attaches to room, and waits up to 8 s
   res = stepPendingMove(pending, 18.01, () => false)
   assert.equal(res.ran, false)
   assert.equal(res.pending, null)
+})
+
+test('asked while it strolls, PIP stops and does the move almost every time', () => {
+  let done = 0
+  const waits = []
+  for (let k = 0; k < 54; k++) {
+    const b = makeBuddy(k + 1)
+    b.setFeelings(makeFeelings({ happy: 0.6, excited: 0.25, shy: 0.1 }))
+    b.setRoutine('free')
+    let t = 0
+    while (t < 20 + k * 3.7) b.update(t += 1 / 30)
+    const id = BUDDY_MOVE_IDS[k % BUDDY_MOVE_IDS.length]
+    const from = t
+    let pending = { id, until: t + MOVE_REQUEST_TIMEOUT }
+    while (pending) {
+      const step = stepPendingMove(pending, t, (move, now) => b.perform(move, now))
+      pending = step.pending
+      if (step.ran) {
+        done += 1
+        waits.push(t - from)
+        assert.equal(b.move(), id)
+      } else if (pending && !pending.sent && b.standingAt() === 0 && b.visit(map.MOVE_STOP, t)) {
+        pending = { id, until: t + MOVE_ERRAND_TIMEOUT, sent: true }
+      }
+      b.update(t += 1 / 30)
+    }
+    // It goes on with its stroll afterwards.
+    const at = b.object.position.clone()
+    for (let i = 0; i < 30 * 40 && b.object.position.distanceTo(at) < 0.3; i++) b.update(t += 1 / 30)
+    assert.ok(b.object.position.distanceTo(at) >= 0.3, `${id}: PIP stays where it was stopped`)
+  }
+  assert.ok(done >= 48, `${done} of 54 done`)
+  assert.ok(waits.sort((x, y) => x - y)[waits.length >> 1] < 1)
+})
+
+test('what stands at a stop draws out the moves that go with it, within what PIP feels', () => {
+  const names = new Set(map.buddyStops.map(s => s.name))
+  for (const [name, moves] of Object.entries(map.MOVES_AT)) {
+    assert.ok(names.has(name), `no stop ${name}`)
+    assert.ok(moves.every(id => BUDDY_MOVE_IDS.includes(id)))
+  }
+  let seed = 7
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const share = (feelings, fitting) => {
+    let n = 0
+    for (let i = 0; i < 2000; i++) if (fitting.includes(pickFeelingMove(feelings.p, [], () => true, rand, { fitting }))) n += 1
+    return n / 2000
+  }
+  const happy = makeFeelings({ happy: 0.6, excited: 0.3 })
+  assert.ok(share(happy, map.MOVES_AT['cv-screen']) > 0.6)
+  assert.ok(share(happy, map.MOVES_AT['rug-middle']) > 0.5)
+  // Sad on the rug, it does no backflip.
+  assert.equal(share(makeFeelings({ sad: 1 }), ['backflip']), 0)
 })
 
 test('from the dock PIP gets to a stop with room for every move well within the time it has', () => {

@@ -16,14 +16,13 @@ import {
   HABIT_TEASE_LINES,
   createHandsDialoguePicker,
   type PickedHandsReaction,
-  type RpsDialogueOutcome,
 } from '../hands/rpsDialogue'
 import { getPipMood, watchPipMood } from '../moodBridge'
 import { PipCharacterSvg } from '../svg/PipCharacterSvg'
 import type { PipAnimationId } from '../types'
 import { PipSpeechBox } from '../ui/PipSpeechBox'
 import { PipStage } from '../ui/PipStage'
-import { playPipBeat, playPipEmotionSound } from '../ui/pipVoice'
+import { playPipBeat, playPipGameSound, type PipGameSoundKind } from '../ui/pipVoice'
 import { usePrefersReducedMotion, LiveCamera, useVision, PopupDialog } from '../host/room'
 import { pickPrimaryHand } from './primaryHand'
 import { useTransientPipPose } from '../ui/useTransientPipPose'
@@ -148,6 +147,7 @@ function GamePopup() {
 
   const animSeqRef = useRef(0)
   const handledResultSeqRef = useRef(0)
+  const playedBeatRef = useRef('')
   const langRef = useRef(lang)
   langRef.current = lang
   const startRef = useRef<HTMLButtonElement>(null)
@@ -170,20 +170,20 @@ function GamePopup() {
     const picker = pickerRef.current!
     const currentFeelings = getPipMood().feelings
 
-    let dialogueKey: RpsDialogueOutcome
+    let resultKey: Exclude<PipGameSoundKind, 'reveal'>
     if (snap.phase === 'match_over') {
-      dialogueKey = snap.matchWinner === 'pip' ? 'match_pip_win' : 'match_player_win'
+      resultKey = snap.matchWinner === 'pip' ? 'match_pip_win' : 'match_player_win'
     } else if (snap.outcome === 'retry') {
-      dialogueKey = 'retry'
+      resultKey = 'retry'
     } else if (snap.outcome === 'pip_win') {
-      dialogueKey = 'pip_win'
+      resultKey = 'pip_win'
     } else if (snap.outcome === 'player_win') {
-      dialogueKey = 'player_win'
+      resultKey = 'player_win'
     } else {
-      dialogueKey = 'draw'
+      resultKey = 'draw'
     }
 
-    const picked = picker.pick(dialogueKey, langRef.current, currentFeelings)
+    const picked = picker.pick(resultKey, langRef.current, currentFeelings)
     setReaction(picked)
     triggerAnim(picked.animation)
     setAnnouncement(buildResultAnnouncement(snap, langRef.current))
@@ -192,10 +192,16 @@ function GamePopup() {
       saveRpsLearner(game.learner)
     }
 
+    if (resultKey === 'retry') {
+      playPipGameSound('retry')
+    } else {
+      playPipGameSound('reveal')
+      playPipGameSound(resultKey)
+    }
+
     // Feelings event fires once per completed match, never per individual round.
     if (snap.phase === 'match_over' && snap.matchWinner) {
       reportHandsMoment({ kind: 'match_played', winner: snap.matchWinner })
-      playPipEmotionSound(picked.face)
       setHabitLine(snap.habit ? HABIT_TEASE_LINES[snap.habit.kind][langRef.current] : null)
     } else {
       setHabitLine(null)
@@ -293,7 +299,13 @@ function GamePopup() {
 
   // PIP counts: a hop and a note on each beat.
   useEffect(() => {
-    if (snap.beat === null) return
+    if (snap.beat === null) {
+      playedBeatRef.current = ''
+      return
+    }
+    const key = `${snap.round}:${snap.beat}`
+    if (key === playedBeatRef.current) return
+    playedBeatRef.current = key
     // What it said of the last round makes way for the count, also where the next round began by itself.
     setReaction(null)
     setHabitLine(null)

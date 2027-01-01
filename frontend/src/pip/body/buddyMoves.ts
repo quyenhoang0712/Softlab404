@@ -37,6 +37,8 @@ export function isBuddyMoveId(value: string | undefined): value is BuddyMoveId {
 
 /** Minimum time between spontaneous moves (seconds). */
 export const MOVE_COOLDOWN_SEC = 6
+/** How much likelier a move gets by going with the thing PIP is at; one its feelings rule out stays out. */
+const FITTING_MOVE_WEIGHT = 6
 /** How many recently played moves are excluded from spontaneous selection. */
 export const RECENT_MOVES_LIMIT = 5
 /** Window within backflip (seconds) where PIP is airborne and must land before cancelling. */
@@ -1493,17 +1495,17 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
 }
 
 export type BuddyMoveCueKind =
-  | 'whirl'
-  | 'settle'
+  | 'twirl_whirl'
+  | 'twirl_settle'
   | 'wiggle_a'
   | 'wiggle_b'
   | 'clap'
-  | 'hum_1'
-  | 'hum_2'
-  | 'hum_3'
-  | 'hum_4'
+  | 'hum_a'
+  | 'hum_b'
+  | 'flip_wind'
   | 'flip_up'
-  | 'heavy_land'
+  | 'flip_land'
+  | 'flip_tada'
   | 'jack_up'
   | 'jack_down'
   | 'servo_a'
@@ -1511,28 +1513,33 @@ export type BuddyMoveCueKind =
   | 'servo_c'
   | 'fanfare_1'
   | 'fanfare_2'
-  | 'hide_pat'
-  | 'peek_chirp'
-  | 'boo_pop'
-  | 'shuffle'
+  | 'peek_hush'
+  | 'peek_spy'
+  | 'peek_boo'
+  | 'toe_swirl_a'
+  | 'toe_swirl_b'
   | 'stomp'
   | 'hmph'
   | 'hmph_small'
-  | 'kick'
-  | 'pebble'
-  | 'sigh'
+  | 'pebble_kick'
+  | 'pebble_1'
+  | 'pebble_2'
+  | 'pebble_3'
+  | 'pebble_4'
   | 'slump_down'
-  | 'push_up'
+  | 'slump_sigh'
+  | 'slump_up'
   | 'stretch_up'
   | 'stretch_yawn'
-  | 'visor_up'
-  | 'scan_a'
-  | 'scan_b'
-  | 'scratch'
+  | 'stretch_sigh'
+  | 'look_a'
+  | 'look_b'
+  | 'scratch_tick'
+  | 'scratch_hmm'
   | 'sniff_1'
   | 'sniff_2'
   | 'achoo'
-  | 'shake'
+  | 'sneeze_shake'
 
 export interface BuddyMoveCue {
   /** Seconds from the move's start when this sound cue lands on the animation beat. */
@@ -1546,8 +1553,8 @@ export interface BuddyMoveCue {
  */
 export const BUDDY_MOVE_CUES: Readonly<Record<BuddyMoveId, readonly BuddyMoveCue[]>> = {
   twirl: [
-    { at: 0.34, cue: 'whirl' },
-    { at: 1.54, cue: 'settle' },
+    { at: 0.34, cue: 'twirl_whirl' },
+    { at: 1.54, cue: 'twirl_settle' },
   ],
   wiggle: [
     { at: 0.38, cue: 'wiggle_a' },
@@ -1563,23 +1570,22 @@ export const BUDDY_MOVE_CUES: Readonly<Record<BuddyMoveId, readonly BuddyMoveCue
     { at: 2.61, cue: 'clap' },
   ],
   hum: [
-    { at: 0.35, cue: 'hum_1' },
-    { at: 0.95, cue: 'hum_2' },
-    { at: 1.55, cue: 'hum_3' },
-    { at: 2.15, cue: 'hum_4' },
+    { at: 0.34, cue: 'hum_a' },
+    { at: 1.56, cue: 'hum_b' },
   ],
   backflip: [
-    { at: 0.42, cue: 'flip_up' },
-    { at: 0.96, cue: 'whirl' },
-    { at: 1.58, cue: 'heavy_land' },
+    { at: 0.12, cue: 'flip_wind' },
+    { at: 0.48, cue: 'flip_up' },
+    { at: 1.58, cue: 'flip_land' },
+    { at: 1.88, cue: 'flip_tada' },
   ],
   jumping_jacks: [
-    { at: 0.28, cue: 'jack_up' },
-    { at: 0.94, cue: 'jack_down' },
-    { at: 1.16, cue: 'jack_up' },
-    { at: 1.82, cue: 'jack_down' },
-    { at: 2.04, cue: 'jack_up' },
-    { at: 2.70, cue: 'jack_down' },
+    { at: 0.30, cue: 'jack_up' },
+    { at: 0.84, cue: 'jack_down' },
+    { at: 1.18, cue: 'jack_up' },
+    { at: 1.72, cue: 'jack_down' },
+    { at: 2.06, cue: 'jack_up' },
+    { at: 2.60, cue: 'jack_down' },
   ],
   robot_dance: [
     { at: 0.20, cue: 'servo_a' },
@@ -1592,56 +1598,57 @@ export const BUDDY_MOVE_CUES: Readonly<Record<BuddyMoveId, readonly BuddyMoveCue
   victory: [
     { at: 0.42, cue: 'fanfare_1' },
     { at: 1.24, cue: 'fanfare_2' },
-    { at: 1.88, cue: 'settle' },
   ],
   peekaboo: [
-    { at: 1.18, cue: 'hide_pat' },
-    { at: 2.02, cue: 'peek_chirp' },
-    { at: 3.24, cue: 'boo_pop' },
+    { at: 1.18, cue: 'peek_hush' },
+    { at: 2.02, cue: 'peek_spy' },
+    { at: 3.24, cue: 'peek_boo' },
   ],
   toe_circle: [
-    { at: 0.95, cue: 'shuffle' },
-    { at: 2.05, cue: 'shuffle' },
+    { at: 0.85, cue: 'toe_swirl_a' },
+    { at: 1.97, cue: 'toe_swirl_b' },
   ],
   stomp: [
-    { at: 0.76, cue: 'stomp' },
-    { at: 1.48, cue: 'stomp' },
-    { at: 2.20, cue: 'stomp' },
+    { at: 0.78, cue: 'stomp' },
+    { at: 1.50, cue: 'stomp' },
+    { at: 2.22, cue: 'stomp' },
   ],
   hmph: [
     { at: 1.08, cue: 'hmph' },
-    { at: 2.52, cue: 'hmph_small' },
+    { at: 2.54, cue: 'hmph_small' },
   ],
   kick_pebble: [
-    { at: 1.20, cue: 'kick' },
-    { at: 1.52, cue: 'pebble' },
-    { at: 2.66, cue: 'sigh' },
+    { at: 1.22, cue: 'pebble_kick' },
+    { at: 1.54, cue: 'pebble_1' },
+    { at: 1.92, cue: 'pebble_2' },
+    { at: 2.22, cue: 'pebble_3' },
+    { at: 2.46, cue: 'pebble_4' },
   ],
   slump: [
-    { at: 0.55, cue: 'slump_down' },
-    { at: 1.62, cue: 'sigh' },
-    { at: 2.65, cue: 'push_up' },
+    { at: 0.42, cue: 'slump_down' },
+    { at: 1.68, cue: 'slump_sigh' },
+    { at: 2.65, cue: 'slump_up' },
   ],
   big_stretch: [
-    { at: 0.48, cue: 'stretch_up' },
-    { at: 1.15, cue: 'stretch_yawn' },
-    { at: 2.38, cue: 'sigh' },
+    { at: 0.42, cue: 'stretch_up' },
+    { at: 1.36, cue: 'stretch_yawn' },
+    { at: 2.34, cue: 'stretch_sigh' },
   ],
   look_out: [
-    { at: 0.24, cue: 'visor_up' },
-    { at: 1.00, cue: 'scan_a' },
-    { at: 2.15, cue: 'scan_b' },
+    { at: 0.90, cue: 'look_a' },
+    { at: 2.05, cue: 'look_b' },
   ],
   scratch_head: [
-    { at: 0.72, cue: 'scratch' },
-    { at: 1.12, cue: 'scratch' },
-    { at: 1.52, cue: 'scratch' },
+    { at: 0.66, cue: 'scratch_tick' },
+    { at: 1.02, cue: 'scratch_tick' },
+    { at: 1.38, cue: 'scratch_tick' },
+    { at: 1.82, cue: 'scratch_hmm' },
   ],
   sneeze: [
-    { at: 0.20, cue: 'sniff_1' },
-    { at: 0.68, cue: 'sniff_2' },
-    { at: 1.18, cue: 'achoo' },
-    { at: 2.24, cue: 'shake' },
+    { at: 0.18, cue: 'sniff_1' },
+    { at: 0.66, cue: 'sniff_2' },
+    { at: 1.14, cue: 'achoo' },
+    { at: 2.24, cue: 'sneeze_shake' },
   ],
 }
 
@@ -1649,14 +1656,14 @@ const moveWeightScratch = new Float64Array(BUDDY_MOVE_IDS.length)
 
 /**
  * Picks a move weighted by the current feelings distribution, skipping moves in `recent`
- * and moves that do not fit where PIP stands.
+ * and moves that do not fit where PIP stands. Those `fitting` what it stands at come more often.
  */
 export function pickFeelingMove(
   probs: Readonly<Record<Pip3DEmotionId, number>>,
   recent: readonly BuddyMoveId[],
   canRun: (spec: BuddyMoveSpec) => boolean,
   rand: () => number,
-  options?: { upbeatOnly?: boolean; bondStage?: BondStageIndex },
+  options?: { upbeatOnly?: boolean; bondStage?: BondStageIndex; fitting?: readonly BuddyMoveId[] },
 ): BuddyMoveId | null {
   const upbeatOnly = options?.upbeatOnly ?? false
   const bondStage = options?.bondStage
@@ -1683,6 +1690,7 @@ export function pickFeelingMove(
     if (bondStage !== undefined && score > 0) {
       score *= bondMoveMultiplier(id, bondStage)
     }
+    if (options?.fitting?.includes(id)) score *= FITTING_MOVE_WEIGHT
     moveWeightScratch[i] = score
     sum += score
   }
