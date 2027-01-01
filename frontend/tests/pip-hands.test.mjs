@@ -583,7 +583,7 @@ test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in b
   let openCalls = 0
   const detach = attachHandsLab({ openGame: () => { openCalls++; return true } })
   try {
-    assert.equal(requestHandsGame(), true)
+    assert.equal(requestHandsGame('rps'), true)
     for (const lang of ['vi', 'en']) {
       for (const words of aliases) {
         const out = executePipCommand(words, lang, fakePip, 'lab')
@@ -599,7 +599,7 @@ test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in b
   // Unavailable workspace handled gracefully.
   const detachOff = attachHandsLab({ openGame: () => false })
   try {
-    assert.equal(requestHandsGame(), false)
+    assert.equal(requestHandsGame('rps'), false)
     assert.equal(executePipCommand(['game'], 'en', fakePip, 'lab')[0].tone, 'muted')
     assert.equal(executePipCommand(['rps'], 'vi', fakePip, 'lab')[0].tone, 'muted')
   } finally {
@@ -722,12 +722,13 @@ test('Zero work when idle/no camera and low measured per-frame classifier cost',
   const pipelineSrc = readFileSync(resolve(testDir, '../src/room3d/lab/useVisionPipeline.ts'), 'utf8')
   assert.match(pipelineSrc, /if \(!expanded \|\| !stream \|\| !videoPlaying \|\| !video\)/)
   const read = file => readFileSync(resolve(testDir, '../src/pip/game', file), 'utf8')
-  const gameSrc = read('PipGame.tsx')
-  for (const src of [gameSrc, read('FriendlyHands.tsx')]) assert.match(src, /if \(!live \|\| !settings\.tracking\) return/)
+  const gameSrc = read('RpsGame.tsx'), cameraSrc = read('GameCamera.tsx')
+  for (const src of [cameraSrc, read('FriendlyHands.tsx')]) assert.match(src, /if \(!live \|\| !settings\.tracking\) return/)
   assert.match(gameSrc, /const timedPhase = snap\.phase === 'countdown' \|\| snap\.phase === 'window' \|\| snap\.phase === 'reveal'/)
-  // Camera consent: the game starts the webcam only from its button.
-  assert.equal(gameSrc.match(/startCamera\(/g)?.length, 1)
-  assert.match(gameSrc, /onClick=\{\(\) => void startCamera\(\)\}/)
+  // Camera consent: the games start the webcam only from its button.
+  for (const src of [gameSrc, read('SaysGame.tsx'), read('PipGame.tsx')]) assert.doesNotMatch(src, /webcam/)
+  assert.equal(cameraSrc.match(/webcam\.start\(/g)?.length, 1)
+  assert.match(cameraSrc, /onClick=\{\(\) => void webcam\.start\(\)\}/)
 
   // Measure per-frame cost of HandSignTracker.observe across 5,000 frames.
   const tracker = createHandSignTracker()

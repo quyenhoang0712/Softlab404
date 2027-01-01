@@ -23,7 +23,10 @@ export interface AppCommand {
   label: Words
 }
 
-export const PLAY_COMMAND: AppCommand = { run: 'game', label: { vi: 'Oẳn tù tì với PIP', en: 'Rock-paper-scissors with PIP' } }
+export const PLAY_COMMANDS: readonly AppCommand[] = [
+  { run: 'game', label: { vi: 'Oẳn tù tì với PIP', en: 'Rock-paper-scissors with PIP' } },
+  { run: 'says', label: { vi: 'Chơi “PIP bảo”', en: 'Play “PIP says”' } },
+]
 
 export const BOOK_COMMANDS: readonly AppCommand[] = [
   { run: 'read ai20k', label: { vi: 'AI20K', en: 'AI20K' } },

@@ -303,7 +303,7 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   app = await open()
   await app.getByRole('button', { name: 'Rock-paper-scissors with PIP' }).click()
   // The game is a popup of its own, with nothing of Vision Studio in it.
-  const game = page.getByRole('dialog', { name: 'Rock-paper-scissors with PIP' })
+  const game = page.getByRole('dialog', { name: /^(Rock-paper-scissors with PIP|Play “PIP says”)$/ })
   await expect(game.locator('.pip-stage canvas')).toBeVisible()
   await expect(page.locator('.vision-mode')).toHaveCount(0)
   await expect(game.getByRole('button', { name: /fullscreen|close game/i })).toHaveCount(0)
@@ -312,6 +312,15 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   await game.getByRole('button', { name: 'Start round' }).click()
   await page.keyboard.press('1')
   await expect(game.locator('.rps-sign-chip', { hasText: 'You: Rock' })).toBeVisible()
+  // The other game, in the same popup and on the same camera: the first call is never a trick.
+  await game.getByRole('button', { name: 'PIP says', exact: true }).click()
+  await game.getByRole('button', { name: 'Start', exact: true }).click()
+  const call = game.locator('.rps-call')
+  await expect(call).toContainText('PIP says:')
+  const key = { 'make a fist': '1', 'open your hand': '2', 'two fingers up': '3', 'thumbs up': '4' }[/PIP says: (.+)!/.exec(await call.innerText())![1]]!
+  await page.keyboard.press(key)
+  await expect(call).toContainText('Right! +1')
+  await expect(game.getByRole('button', { name: 'Stop camera' })).toBeVisible()
   await game.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(game).toHaveCount(0)
   await expect(page.locator('.lab.view-room')).toBeVisible()

@@ -1,4 +1,4 @@
-/* The game with PIP: a card over the blurred room, PIP on its left third and the player on the rest. */
+/* The games with PIP: a card over the blurred room, PIP on its left third and the player on the rest. */
 .popup.is-game {
   width: min(1180px, calc(100vw - 48px));
   /* Under the bar and the way out. */
@@ -33,6 +33,34 @@
   padding: 20px 18px;
   background: rgb(58 49 40 / 0.45);
   overflow-y: auto;
+}
+
+.game-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 100%;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.game-switch button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font: 500 var(--text-xs) var(--font-sans);
+  cursor: pointer;
+}
+
+.game-switch button:hover { color: var(--text-primary); }
+
+.game-switch button[aria-pressed='true'] {
+  background: var(--popup-lit);
+  color: var(--popup-tile);
+  font-weight: 600;
 }
 
 .rps-title-wrap {
@@ -229,6 +257,34 @@
   color: var(--success);
 }
 
+.rps-beat.is-order {
+  font-size: 1.9rem;
+  text-align: center;
+}
+
+.says-lives {
+  display: inline-flex;
+  gap: 4px;
+}
+.says-lives svg { opacity: 0.3; }
+.says-lives .is-left {
+  opacity: 1;
+  color: var(--accent);
+  fill: currentColor;
+}
+
+/* The time left for a turn, run down by CSS alone. */
+.says-time {
+  height: 100%;
+  background: var(--success);
+  transform-origin: left;
+  animation: says-time linear forwards;
+}
+
+@keyframes says-time {
+  to { transform: scaleX(0); }
+}
+
 @keyframes rps-call {
   from { opacity: 0; transform: scale(1.35); }
 }
@@ -263,6 +319,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+.rps-choice-row.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .rps-choice-btn {
   display: inline-flex;

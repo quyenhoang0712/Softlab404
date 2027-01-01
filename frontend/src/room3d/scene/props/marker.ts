@@ -120,10 +120,9 @@ export function dot(ctx: Ctx, x: number, y: number, r: number, color: string) {
   ctx.fill()
 }
 
-/** A tick in a box, or the box alone. */
-export function tickBox(ctx: Ctx, rand: Rand, x: number, y: number, size: number, ticked: boolean) {
+/** A box to tick. */
+export function tickBox(ctx: Ctx, rand: Rand, x: number, y: number, size: number) {
   corners(ctx, rand, [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]], ink.soft, 1.5, 0.35)
-  if (ticked) stroke(ctx, rand, [[x + size * 0.15, y + size * 0.45], [x + size * 0.42, y + size * 0.85], [x + size * 1.15, y - size * 0.25]], ink.green, 2.8, 0.3)
 }
 
 export function font(ctx: Ctx, size: number) {

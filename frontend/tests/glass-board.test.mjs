@@ -55,7 +55,7 @@ const texts = lang => [
   ...[...data.ROAD, ...data.JOURNEY, ...data.SOFTLAB].flatMap(s => (s.note ? [s.title, s.note] : [s.title])),
   ...data.FIGURES.map(f => f.what),
   ...data.MILESTONES.flatMap(m => (m.when ? [m.when, m.what] : [m.what])),
-  ...data.PROJECTS.flatMap(p => [p.name, ...p.parts.filter(part => p.list === 'all' || !part.done).map(part => part.what)]),
+  ...data.PROJECTS.flatMap(p => [p.name, ...p.parts.filter(part => !part.done).map(part => part.what)]),
 ].map(words => words[lang])
 const nothingMissing = (said, lang) => {
   // A text may be broken over several lines: each of its words is there.
@@ -66,7 +66,7 @@ test('the road leads through SoftLab, where it stands now, to the goal; the badg
   assert.equal(data.GOAL.vi, 'AI Engineer')
   assert.deepEqual(data.ROAD.map(stop => Boolean(stop.here)), [false, false, true])
   assert.equal(data.JOURNEY.length, 7)
-  assert.equal(data.SOFTLAB.length, 7)
+  assert.equal(data.SOFTLAB.length, 10)
   assert.deepEqual(data.MILESTONES.map(m => Boolean(m.when)), [...Array(9).fill(true), false])
   assert.equal(new Set(data.MILESTONES.map(m => m.icon)).size, 10)
   for (const lang of ['vi', 'en']) for (const text of texts(lang)) assert.ok(text.trim())
@@ -87,7 +87,7 @@ test('every figure is counted, and one that cannot be is left out', () => {
 
 test('the bar for the objects says what the room has: done is what opens on something', () => {
   const objects = room.INTERACTIVE_LIST.filter(({ id }) => !room.NO_POPUP.has(id) && id !== 'lab-door' && id !== 'hidden_archive')
-  const { parts } = data.PROJECTS.find(p => p.list === 'left')
+  const { parts } = data.PROJECTS.find(p => p.name.en === 'Something in every object')
   assert.equal(parts.length, objects.length)
   assert.equal(parts.filter(part => !part.done).length, objects.filter(({ id }) => room.isUnfinished(id)).length)
 })
@@ -100,7 +100,7 @@ test('the board is written whole in the language chosen, and again only when tha
   change('vi')
   const vi = written()
   nothingMissing(vi, 'vi')
-  assert.ok(vi.includes('223') && vi.includes('8/9') && vi.includes('7/8') && vi.includes('15/21'))
+  assert.ok(vi.includes('223') && vi.includes('15/21'))
   assert.ok(!vi.includes(data.TEXT.doing.en))
   change('vi')
   assert.equal(written(), '')

@@ -835,7 +835,7 @@ function VisionRoomShell({
   useEffect(() => watchHandsMoment(moment => {
     if (moment.kind === 'match_played') gameInviter.finished(Date.now(), moment.winner)
   }), [])
-  useEffect(() => { if (vision.rpsOpen) gameInviter.opened(Date.now()) }, [vision.rpsOpen])
+  useEffect(() => { if (vision.handsGame) gameInviter.opened(Date.now()) }, [vision.handsGame])
   useEffect(() => { if (vision.openedObject && OBJECT_PANELS[vision.openedObject] === 'pip') macbookInviter.done() }, [vision.openedObject])
   useEffect(() => {
     if (!ready || !visible || failed) return
@@ -849,7 +849,7 @@ function VisionRoomShell({
       {
         id: 'game_invite', inviter: gameInviter, focus: undefined,
         possible: () => toolAvailable(controlsRef.current, 'vision_workspace'),
-        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); requestHandsGame() },
+        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); requestHandsGame('rps') },
       },
     ]
     for (const { inviter } of invitations) inviter.arrive(Date.now())

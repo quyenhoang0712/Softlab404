@@ -3,7 +3,7 @@ import { softlabCore } from '../../shared/core'
 import { track } from '../../shared/analyticsEvents'
 import { toolAvailable, type usePublicControls } from '../../shared/config/publicControls'
 import type { Webcam } from '../camera/useWebcam'
-import { attachHandsLab } from '../../pip/hands/bridge'
+import { attachHandsLab, type HandsGame } from '../../pip/hands/bridge'
 import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId, type WorkspaceId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
 
@@ -12,7 +12,7 @@ const HELD_TOOLS: Partial<Record<InteractiveId, WorkspaceId>> = { clock: 'clock_
 
 /**
  * What is open over the room: the popup of the object that was clicked, Vision Studio (where there is no 3D: WebGL is
- * off), or the game with PIP. The last two own the camera: closing them releases it, and it resumes on reopen. Opening
+ * off), or a game with PIP. The last two own the camera: closing them releases it, and it resumes on reopen. Opening
  * and closing an object's workspace are reported.
  */
 export function useVisionWorkspace({ controls, studioEnabled, webcam, media, viewedObject }: {
@@ -24,7 +24,7 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
 }) {
   const { gestureRuntimeRef, latestHands, setCameraFps, lastDrawnCanvasRef, rpsActiveRef } = media
   const [studioOpen, setStudioOpen] = useState(false)
-  const [rpsOpen, setRpsOpenState] = useState(false)
+  const [handsGame, setHandsGame] = useState<HandsGame | null>(null)
   const [requestedObject, setRequestedObject] = useState<InteractiveId | null>(null)
   const expanded = studioOpen && studioEnabled
   const openedObject = requestedObject && toolAvailable(controls, INTERACTIVE_REGISTRY[requestedObject].workspace) ? requestedObject : null
@@ -33,29 +33,29 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
   const setExpanded = useCallback((open: boolean) => {
     const next = open && studioEnabled
     setStudioOpen(next)
-    setRpsOpenState(false)
+    setHandsGame(null)
   }, [studioEnabled])
   useEffect(() => {
     if (!studioEnabled) {
       setStudioOpen(false)
-      setRpsOpenState(false)
+      setHandsGame(null)
     }
     if (requestedObject && !openedObject) setRequestedObject(null)
   }, [studioEnabled, requestedObject, openedObject])
   useEffect(() => {
-    const active = expanded && rpsOpen
+    const active = expanded && handsGame !== null
     rpsActiveRef.current = active
     if (active) gestureRuntimeRef.current?.cancel(performance.now(), 'rps_game')
     return () => {
       rpsActiveRef.current = false
     }
-  }, [expanded, rpsOpen, rpsActiveRef, gestureRuntimeRef])
+  }, [expanded, handsGame, rpsActiveRef, gestureRuntimeRef])
   useEffect(() => attachHandsLab({
-    openGame: () => {
+    openGame: game => {
       if (!studioEnabled) return false
       setRequestedObject(null)
       setStudioOpen(true)
-      setRpsOpenState(true)
+      setHandsGame(game)
       return true
     },
   }), [studioEnabled])
@@ -85,7 +85,7 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
     }
   }, [expanded, webcam, gestureRuntimeRef, lastDrawnCanvasRef, latestHands, setCameraFps])
   // What is held out of the room can be a tool too, without a popup.
-  const displayedTool = expanded ? (rpsOpen ? null : 'vision_workspace') : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject && HELD_TOOLS[viewedObject]) ?? null
+  const displayedTool = expanded ? (handsGame ? null : 'vision_workspace') : activeWorkspace === 'room_action' ? null : activeWorkspace ?? (viewedObject && HELD_TOOLS[viewedObject]) ?? null
   useEffect(() => {
     if (!displayedTool) return
     const start=performance.now()
@@ -128,5 +128,5 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
     setRequestedObject(null)
   }, [])
 
-  return { expanded, setExpanded, rpsOpen: expanded && rpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace }
+  return { expanded, setExpanded, handsGame: expanded ? handsGame : null, openedObject, activeWorkspace, openObject, closeWorkspace }
 }

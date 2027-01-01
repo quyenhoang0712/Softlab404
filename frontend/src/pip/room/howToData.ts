@@ -83,8 +83,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Type a message and press Enter, or pick one of the starter prompts.',
       ],
       [
-        'Cột Lệnh bên trái có nút Oẳn tù tì với PIP để đấu tay đôi với tui nè.',
-        'The Commands list on the left has Rock-paper-scissors with PIP to play me.',
+        'Cột Lệnh bên trái có Oẳn tù tì và “PIP bảo” để chơi với tui nè.',
+        'The Commands list on the left has Rock-paper-scissors and “PIP says” to play.',
       ],
       [
         'Mục Học cùng PIP giúp Mở sách nhanh hoặc bật Học chung 25 phút đó.',

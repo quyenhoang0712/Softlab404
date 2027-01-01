@@ -245,6 +245,10 @@ export function usePipRoomObserver(
         pipDiary.count(moment.winner === 'pip' ? 'rpsPip' : 'rpsYou', now)
         const next = engines.internal.onInteraction('gesture_ok')
         engines.emotion.recordActivity({ kind: 'prop_play', detail: `rps_${moment.winner}`, nowMs: now }, next)
+      } else if (moment.kind === 'says_played') {
+        engines.bond.recordEvent('hands_game', now)
+        const next = engines.internal.onInteraction('gesture_ok')
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: moment.record ? 'says_record' : 'says', nowMs: now }, next)
       } else if (moment.kind === 'wave') {
         const next = engines.internal.onInteraction('click')
         engines.emotion.recordActivity({ kind: 'say_greeting', detail: 'hand_wave', nowMs: now }, next)

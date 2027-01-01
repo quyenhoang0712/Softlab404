@@ -29,6 +29,7 @@ import { useRoomPreferences } from './useRoomPreferences'
 import { useVisionMedia } from './useVisionMedia'
 import { useVisionPipeline } from './useVisionPipeline'
 import { useVisionWorkspace } from './useVisionWorkspace'
+import type { HandsGame } from '../../pip/hands/bridge'
 
 export * from './visionModel'
 
@@ -46,7 +47,7 @@ export interface VisionContextValue {
   /** Opens Vision Studio; closes either. */
   setExpanded: (open: boolean) => void
   /** The game with PIP is what is open. */
-  rpsOpen: boolean
+  handsGame: HandsGame | null
   registerHandSampleListener: (listener: ((hands: readonly Hand[], nowMs: number, isDrawing: boolean) => void) | null) => () => void
   focused: boolean
   focusMonitor: () => void
@@ -115,7 +116,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
   const media = useVisionMedia()
   // These run their effects in the order they had inline: the studio and workspace effects, the daypart
   // broadcast, then the camera pipeline.
-  const { expanded, setExpanded, rpsOpen, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
+  const { expanded, setExpanded, handsGame, openedObject, activeWorkspace, openObject, closeWorkspace } = useVisionWorkspace({
     controls, studioEnabled, webcam, media, viewedObject,
   })
   const {
@@ -145,7 +146,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     setActiveTab,
     expanded,
     setExpanded,
-    rpsOpen,
+    handsGame,
     registerHandSampleListener,
     focused,
     focusMonitor,
@@ -185,7 +186,7 @@ export function VisionProvider({ children, focused, viewedObject, focusMonitor, 
     activeTab,
     expanded,
     setExpanded,
-    rpsOpen,
+    handsGame,
     registerHandSampleListener,
     focused,
     focusMonitor,

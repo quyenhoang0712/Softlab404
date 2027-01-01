@@ -3,8 +3,8 @@ import { useVision } from '../VisionContext'
 import { HandCamera } from './CameraTab'
 
 export function WorkspaceModal() {
-  const { expanded: cameraOpen, setExpanded, rpsOpen, lang } = useVision()
-  const expanded = cameraOpen && !rpsOpen
+  const { expanded: cameraOpen, setExpanded, handsGame, lang } = useVision()
+  const expanded = cameraOpen && !handsGame
   const dialog = useRef<HTMLDialogElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const keepStudio = useRef(false)

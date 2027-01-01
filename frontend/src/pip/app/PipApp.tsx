@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, Hand, HeartHandshake, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
 import { isBuddyMoveId } from '../body/buddyMoves'
 import { PIP_MOVE_CATALOG } from '../commands/handlers/companion'
@@ -14,7 +14,7 @@ import { PipSpeechBox } from '../ui/PipSpeechBox'
 import { PipStage } from '../ui/PipStage'
 import { playPipEmotionSound } from '../ui/pipVoice'
 import {
-  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
+  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMANDS, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
   type AppCommand, type PipReply,
 } from './pipChat'
 import { PipAsksBack, TaughtList } from './PipLearning'
@@ -175,6 +175,7 @@ export function PipApp() {
   )
 }
 
+const PLAY_ICONS: Record<string, LucideIcon> = { game: Hand, says: Megaphone }
 const TALK_ICONS: Record<string, LucideIcon> = { feel: Smile, us: HeartHandshake, diary: NotebookPen }
 
 /**
@@ -194,11 +195,18 @@ function Commands({ presence, onRun, onAsk }: { presence: PipPresence; onRun: (r
   )
   return (
     <nav className="pip-commands" aria-label={vi ? 'Lệnh cho PIP' : 'Commands for PIP'}>
-      <button type="button" className="pip-command is-play" title={`pip ${PLAY_COMMAND.run}`} onClick={() => onRun(PLAY_COMMAND.run)}>
-        <Hand size={19} aria-hidden="true" />
-        <span>{PLAY_COMMAND.label[lang]}</span>
-        <ChevronRight className="pip-command-go" size={15} aria-hidden="true" />
-      </button>
+      <div className="pip-play" role="group" aria-label={vi ? 'Chơi với PIP' : 'Play with PIP'}>
+        {PLAY_COMMANDS.map(({ run, label }) => {
+          const Icon = PLAY_ICONS[run]
+          return (
+            <button key={run} type="button" className="pip-command is-play" title={`pip ${run}`} onClick={() => onRun(run)}>
+              <Icon size={19} aria-hidden="true" />
+              <span>{label[lang]}</span>
+              <ChevronRight className="pip-command-go" size={15} aria-hidden="true" />
+            </button>
+          )
+        })}
+      </div>
       <section>
         <h2>{vi ? 'Học cùng PIP' : 'Study with PIP'}</h2>
         <div className="pip-books" role="group" aria-label={vi ? 'Mở sách' : 'Open a book'}>

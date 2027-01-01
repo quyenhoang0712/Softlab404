@@ -53,6 +53,7 @@ export const commands = [
   entry('settings', 'settings reset', 'reset', 'Xoá những gì PIP nhớ về bạn, có hỏi lại', 'Erase what PIP remembers of you, after asking'),
   entry(LAB, 'play', 'play', 'Nhờ PIP diễn một động tác', 'Have PIP do a move', ['list', ...PIP_ANIMATION_IDS]),
   entry(LAB, 'game', 'game', 'Chơi oẳn tù tì với PIP', 'Play rock-paper-scissors with PIP'),
+  entry(LAB, 'says', 'says', 'Chơi “PIP bảo”: chỉ làm theo khi PIP nói “PIP bảo”', 'Play “PIP says”: only do it when PIP says so'),
   entry(LAB, 'focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
   entry(LAB, 'feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
   entry(LAB, 'us', 'us', 'Tình bạn giữa bạn và PIP', 'Your friendship with PIP'),
@@ -70,6 +71,7 @@ for (const cmd of commands) {
 }
 const ALIASES: Readonly<Record<string, readonly string[]>> = {
   game: ['rps', 'oan tu ti', 'oẳn tù tì'],
+  says: ['simon', 'simon says'],
   read: ['doc', 'đọc'],
   us: ['bond', 'ban be', 'bạn bè'],
   diary: ['nhat ky', 'nhật ký'],

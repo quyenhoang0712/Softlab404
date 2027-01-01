@@ -5,11 +5,15 @@
 
 export type HandsMoment =
   | { readonly kind: 'match_played'; readonly winner: 'pip' | 'player' }
+  | { readonly kind: 'says_played'; readonly record: boolean }
   | { readonly kind: 'wave' }
   | { readonly kind: 'thumbs_up' }
 
+/** The games played with the hands: rock-paper-scissors, and "PIP says". */
+export type HandsGame = 'rps' | 'says'
+
 export interface HandsLabEnd {
-  openGame: () => boolean
+  openGame: (game: HandsGame) => boolean
 }
 
 let labEnd: HandsLabEnd | null = null
@@ -23,9 +27,9 @@ export function attachHandsLab(end: HandsLabEnd): () => void {
   }
 }
 
-/** 'pip game': opens the game; false where it cannot open. */
-export function requestHandsGame(): boolean {
-  return labEnd?.openGame() ?? false
+/** 'pip game' and 'pip says': opens the game, or changes to it; false where it cannot open. */
+export function requestHandsGame(game: HandsGame): boolean {
+  return labEnd?.openGame(game) ?? false
 }
 
 /** Reports a meaningful hand-play moment once (match finished, wave, thumbs up) so PIP's feelings react. */

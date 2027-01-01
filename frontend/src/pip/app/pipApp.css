@@ -119,8 +119,13 @@
 }
 
 /* The one to start with. */
+.pip-play {
+  display: grid;
+  gap: 6px;
+}
+
 .pip-command.is-play {
-  min-height: 46px;
+  min-height: 42px;
   padding-inline: 12px 8px;
   background: var(--popup-lit);
   color: var(--popup-tile);

@@ -11,8 +11,8 @@ const COLORS: Record<BadgeIcon, readonly [paper: string, rim: string]> = {
   books: ['#ffb07a', '#c2551a'],
   computer: ['#c3b0f2', '#6a41b0'],
   keys: ['#7edbd3', '#13807a'],
-  question: ['#dfe2e5', ink.pencil],
-  notes: ['#dfe2e5', ink.pencil],
+  question: ['#f3b6e0', '#a8328a'],
+  notes: ['#d3e59a', '#5f8420'],
   phone: ['#dfe2e5', ink.pencil],
 }
 

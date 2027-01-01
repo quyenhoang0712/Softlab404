@@ -55,7 +55,7 @@ function fakePip() {
 }
 
 test('every command in PIP’s app is a real one, worded in both languages', () => {
-  const all = [app.PLAY_COMMAND, ...app.BOOK_COMMANDS, ...Object.values(app.STUDY_COMMANDS), ...app.TALK_COMMANDS, ...app.BRAIN_COMMANDS]
+  const all = [...app.PLAY_COMMANDS, ...app.BOOK_COMMANDS, ...Object.values(app.STUDY_COMMANDS), ...app.TALK_COMMANDS, ...app.BRAIN_COMMANDS]
   for (const { run, label } of all) assert.ok(app.resolvePipPath(run.split(' ')) && label.vi && label.en, run)
 })
 

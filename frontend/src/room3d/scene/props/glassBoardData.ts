@@ -35,10 +35,8 @@ export interface Milestone {
 
 export interface Project {
   name: Words
-  /** What it is made of. The bar counts the ones that are done. */
+  /** What it is made of. The bar counts the ones that are done, and the others are named under it. */
   parts: readonly { what: Words; done: boolean }[]
-  /** Names every part with a box to tick, or only the ones still to do. */
-  list: 'all' | 'left'
 }
 
 const same = (text: string): Words => ({ vi: text, en: text })
@@ -52,7 +50,6 @@ export const TEXT = {
   softlab: { vi: 'Trong SoftLab', en: 'Inside SoftLab' },
   next: { vi: 'mở khoá tiếp theo', en: 'to unlock next' },
   doing: { vi: 'Đang làm', en: 'In progress' },
-  left: { vi: 'còn:', en: 'left:' },
   cheer: { vi: 'Cố lên!', en: 'Keep going!' },
 } satisfies Record<string, Words>
 
@@ -96,6 +93,9 @@ export const SOFTLAB: readonly Sticker[] = [
   { title: { vi: 'Kệ sách AI20K + Python', en: 'AI20K + Python bookshelf' } },
   { title: { vi: 'Luyện gõ 10 ngón', en: 'Ten-finger typing practice' } },
   { title: { vi: 'Back end Vercel + Supabase', en: 'Back end on Vercel + Supabase' } },
+  { title: { vi: 'PIP có tiếng', en: 'PIP has sounds' } },
+  { title: { vi: 'Sổ học + sổ lưu bút', en: 'Study notebook + guestbook' } },
+  { title: { vi: 'Chơi game với PIP', en: 'Games with PIP' } },
 ]
 
 /** The badges: those won, oldest first, then those still locked. */
@@ -115,41 +115,14 @@ export const MILESTONES: readonly Milestone[] = [
 const done = (vi: string, en: string) => ({ what: { vi, en }, done: true })
 const left = (vi: string, en: string) => ({ what: { vi, en }, done: false })
 
-/** Set `left` to `done` as each part is finished: the bar follows. */
+/**
+ * What is being made now. Set `left` to `done` as each part is finished: it goes off the board and the bar follows. A whole
+ * project that is done goes too, and gets a note of its own in SOFTLAB.
+ */
 export const PROJECTS: readonly Project[] = [
-  {
-    name: { vi: 'Tiếng cho PIP', en: 'A voice for PIP' },
-    list: 'all',
-    parts: [
-      done('nói', 'talking'),
-      done('bước chân', 'footsteps'),
-      done('nhảy, đáp đất', 'jumps, landings'),
-      done('18 động tác', '18 moves'),
-      done('ngã, gạt đồ', 'falls and knocks'),
-      done('bị chọc', 'pokes'),
-      done('ngáp, thức dậy', 'yawning, waking'),
-      done('giọng theo cảm xúc', 'tone by feeling'),
-      left('nghe thử rồi chỉnh', 'listen and tune'),
-    ],
-  },
-  {
-    name: { vi: 'Sổ học + sổ lưu bút', en: 'The two notebooks' },
-    list: 'all',
-    parts: [
-      done('bay ra, mở bìa', 'fly out, open'),
-      done('viết lên giấy', 'write on paper'),
-      done('chữ tay có dấu', 'handwriting'),
-      done('trang việc', 'to-do page'),
-      done('mỗi ngày một trang', 'a page a day'),
-      done('ký lưu bút', 'signing'),
-      done('lọc lời xấu', 'manners'),
-      left('mở cho khách ký trên web', 'open to visitors online'),
-    ],
-  },
   {
     // One for each object that opens; a test holds this against the room (isUnfinished).
     name: { vi: 'Nội dung cho từng món đồ', en: 'Something in every object' },
-    list: 'left',
     parts: [
       done('bàn phím', 'keyboard'),
       done('kệ sách', 'bookshelf'),

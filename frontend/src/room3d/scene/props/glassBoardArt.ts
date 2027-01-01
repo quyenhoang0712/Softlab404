@@ -14,19 +14,19 @@ const NOTE = { width: 129, height: 126, pad: 10 }
 
 interface Spot { x: number; y: number; tilt: number; color: string; held: 'magnet' | 'tape' }
 
-/** Where the seven notes of a column hang: two by two, crooked, each a little over its neighbours. */
-function spots(left: number, seed: number): Spot[] {
+/** Where the notes of a column hang: two by two, crooked, each a little over its neighbours; an odd one out in the middle. */
+function spots(left: number, count: number, seed: number): Spot[] {
   const rand = seeded(seed)
-  return Array.from({ length: 7 }, (_, i) => ({
-    x: left + NOTE.width / 2 + (i % 2) * 124 + (rand() - 0.5) * 9 + (i === 6 ? 58 : 0),
+  return Array.from({ length: count }, (_, i) => ({
+    x: left + NOTE.width / 2 + (i % 2) * 124 + (rand() - 0.5) * 9 + (count % 2 && i === count - 1 ? 58 : 0),
     y: 336 + Math.floor(i / 2) * 127 + (i % 2) * 7 + (rand() - 0.5) * 6,
     tilt: (rand() - 0.5) * 0.17,
     color: PAPER[(i * 3 + seed) % PAPER.length],
     held: i % 3 === 1 ? 'tape' : 'magnet',
   }))
 }
-const LEFT = spots(36, 11),
-  RIGHT = spots(1160, 24)
+const LEFT = spots(36, JOURNEY.length, 11),
+  RIGHT = spots(1160, SOFTLAB.length, 24)
 
 /** The magnets, which are real ones on the glass (glassboard.ts): where they sit, and their colours. */
 export const MAGNETS: readonly { x: number; y: number; color: string }[] = [...LEFT, ...RIGHT]
@@ -173,25 +173,26 @@ function badges(ctx: Ctx, rand: Rand, lang: Lang) {
   MILESTONES.forEach((one, i) => {
     badge(ctx, rand, one, lang, 403 + (i % perRow) * cell, 418 + Math.floor(i / perRow) * 200 + (i % 2 ? 5 : -2))
   })
-  // A bracket over the ones to unlock, with what they are.
-  const first = MILESTONES.findIndex(one => !one.when)
-  if (first < 0) return
-  const from = 403 + (first % perRow) * cell - 70
-  write(ctx, TEXT.next[lang], from + 184, 549, 21, ink.purple, { align: 'center' })
-  font(ctx, 21)
+  // A bracket over the ones to unlock, with what they are. They are the last ones, all on one row.
+  const locked = MILESTONES.filter(one => !one.when).length
+  if (!locked) return
+  const right = 403 + ((MILESTONES.length - 1) % perRow) * cell + 70, from = right - 140 - (locked - 1) * cell
+  const middle = (from + right) / 2
+  write(ctx, TEXT.next[lang], middle, 549, fit(ctx, TEXT.next[lang], right - from, 30, 21, 15), ink.purple, { align: 'center' })
   const half = ctx.measureText(TEXT.next[lang]).width / 2 + 12
-  stroke(ctx, rand, [[from, 560], [from + 3, 545], [from + 90, 542], [from + 184 - half, 543]], ink.purple, 2.6)
-  arrow(ctx, rand, [[from + 184 + half, 543], [from + 385, 542], [from + 455, 545], [from + 459, 561]], ink.purple, 2.6, 10)
+  if (middle - half < from + 20) return
+  stroke(ctx, rand, [[from, 560], [from + 3, 545], [middle - half, 543]], ink.purple, 2.6)
+  arrow(ctx, rand, [[middle + half, 543], [right - 4, 545], [right, 561]], ink.purple, 2.6, 10)
 }
 
-/** Where what is being made is written: from beside PIP to the far edge. */
-const DOING = { left: 268, right: W - 46, bar: 560, top: 796, step: 64 }
+/** Where what is being made is written: between PIP and the notes on the right. */
+const DOING = { left: 268, right: 1128, bar: 560, top: 800, perRow: 3, row: 42, size: 24 }
 
-/** A long bar filled in by hand, as far as its parts are done, and the parts under it, all on one line. */
-function project(ctx: Ctx, rand: Rand, { name, parts, list }: Project, lang: Lang, y: number, color: string) {
-  const done = parts.filter(part => part.done).length
-  const x = DOING.bar, width = DOING.right - 92 - x, height = 22, filled = (width * done) / parts.length
-  write(ctx, name[lang], DOING.left, y + 20, fit(ctx, name[lang], x - DOING.left - 16, 30, 25, 17), ink.black)
+/** A long bar filled in by hand, as far as its parts are done, and under it a box to tick for each of the others. */
+function project(ctx: Ctx, rand: Rand, { name, parts }: Project, lang: Lang, y: number, color: string) {
+  const left = parts.filter(part => !part.done), done = parts.length - left.length
+  const x = DOING.bar, width = DOING.right - 96 - x, height = 26, filled = (width * done) / parts.length
+  write(ctx, name[lang], DOING.left, y + 22, fit(ctx, name[lang], x - DOING.left - 16, 30, 25, 17), ink.black)
   ctx.save()
   ctx.beginPath()
   ctx.rect(x, y, filled, height)
@@ -204,32 +205,14 @@ function project(ctx: Ctx, rand: Rand, { name, parts, list }: Project, lang: Lan
   ctx.restore()
   const box: Point[] = [[x, y], [x + width, y - 1], [x + width + 1, y + height], [x - 1, y + height + 1], [x, y - 2]]
   for (let i = 1; i < box.length; i++) line(ctx, rand, box[i - 1], box[i], ink.black, 2.8, 0.7)
-  write(ctx, `${done}/${parts.length}`, DOING.right, y + 22, 30, color, { align: 'right' })
+  write(ctx, `${done}/${parts.length}`, DOING.right, y + 25, 32, color, { align: 'right' })
 
-  const before = list === 'left' ? `${TEXT.left[lang]} ` : ''
-  const shown = list === 'all' ? parts : parts.filter(one => !one.done)
-  const room = DOING.right - DOING.left
-  const long = (size: number) => {
-    font(ctx, size)
-    return ctx.measureText(before).width + shown.reduce((sum, part) => sum + size + 6 + ctx.measureText(part.what[lang]).width, 0)
-  }
-  // As large as leaves it on the board, and spread over the whole line.
-  let size = 18
-  while (size > 11 && long(size) + 10 * (shown.length - 1) > room) size -= 0.5
-  const apart = Math.min(30, (room - long(size)) / Math.max(1, shown.length - 1))
-  const below = y + height + 22
-  let at = DOING.left
-  const word = (text: string) => {
-    write(ctx, text, at, below, size, ink.soft)
-    at += ctx.measureText(text).width
-  }
-  if (before) word(before)
-  for (const part of shown) {
-    tickBox(ctx, rand, at, below - size * 0.68, size * 0.68, part.done)
-    at += size + 6
-    word(part.what[lang])
-    at += apart
-  }
+  const { size, perRow } = DOING, cell = (DOING.right - DOING.left) / perRow
+  left.forEach(({ what }, i) => {
+    const at = DOING.left + (i % perRow) * cell, below = y + height + 48 + Math.floor(i / perRow) * DOING.row
+    tickBox(ctx, rand, at, below - size * 0.68, size * 0.68)
+    write(ctx, what[lang], at + size + 6, below, fit(ctx, what[lang], cell - size - 20, 34, size, 16), ink.soft)
+  })
 }
 
 /** What was rubbed out and never quite went: wide pale sweeps of the cloth, and a ghost of the strokes under them. */
@@ -299,8 +282,11 @@ export function paintGlassBoard(ctx: Ctx, lang: Lang) {
 
   write(ctx, TEXT.doing[lang], 46, 822, 31, ink.red)
   line(ctx, rand, [46, 832], [48 + ctx.measureText(TEXT.doing[lang]).width, 829], ink.red, 3.4)
-  const bars = [ink.green, ink.blue, ink.orange]
-  PROJECTS.forEach((one, i) => project(ctx, rand, one, lang, DOING.top + i * DOING.step, bars[i % bars.length]))
+  let y = DOING.top
+  for (const one of PROJECTS) {
+    project(ctx, rand, one, lang, y, ink.orange)
+    y += 66 + Math.ceil(one.parts.filter(part => !part.done).length / DOING.perRow) * DOING.row
+  }
   cheer(ctx, rand, lang)
   reflections(ctx)
 }

@@ -161,11 +161,17 @@ const focus: PipCommandHandler = ({ arg1, lang }) => {
 }
 
 const game: PipCommandHandler = ({ lang }) => {
-  if (requestHandsGame()) {
+  if (requestHandsGame('rps')) {
     rousePip()
     return [say(lang, '[ OK ] Mở oẳn tù tì cùng PIP rồi nè! Giơ tay lên hoặc bấm 1 2 3 chơi nha.', '[ OK ] Rock-paper-scissors with PIP is open! Show your hand or press 1 2 3.', 'sage')]
   }
   return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
+}
+
+const says: PipCommandHandler = ({ lang }) => {
+  if (!requestHandsGame('says')) return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
+  rousePip()
+  return [say(lang, '[ OK ] Chơi “PIP bảo” nha! Chỉ làm theo khi tui nói “PIP bảo” thôi đó.', '[ OK ] Let’s play “PIP says”! Only do it when I say “PIP says”.', 'sage')]
 }
 
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
@@ -209,6 +215,7 @@ export const companionHandlers: Record<string, PipCommandHandler> = {
   play,
   focus,
   game,
+  says,
   mute: dialogue(true),
   unmute: dialogue(false),
   sleep,

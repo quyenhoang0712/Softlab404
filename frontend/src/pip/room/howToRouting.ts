@@ -231,9 +231,9 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'pip-dock', step: null }
   }
   const mentionsMacbook = /\b(?:macbook|mac book|laptop)\b/.test(q)
-  const mentionsPipAppFeature = /\b(?:oan tu ti|keo bua bao|rock[- ]?paper[- ]?scissors|rps|hoc chung 25|study together|nhat ky cua pip|pip'?s diary|bao pip dien tro|have pip do a move|chat voi pip|nhan tin (?:cho|voi) pip|noi chuyen voi pip)\b/.test(q)
+  const mentionsPipAppFeature = /\b(?:oan tu ti|keo bua bao|rock[- ]?paper[- ]?scissors|rps|choi pip bao|pip bao choi|pip says|simon says|hoc chung 25|study together|nhat ky cua pip|pip'?s diary|bao pip dien tro|have pip do a move|chat voi pip|nhan tin (?:cho|voi) pip|noi chuyen voi pip)\b/.test(q)
   if ((mentionsMacbook || mentionsPipAppFeature) && isActionOrQuestion(q)) {
-    if (/\b(?:oan tu ti|keo bua bao|rock[- ]?paper[- ]?scissors|rps)\b/.test(q)) return { object: 'macbook', step: 1 }
+    if (/\b(?:oan tu ti|keo bua bao|rock[- ]?paper[- ]?scissors|rps|choi pip bao|pip bao choi|pip says|simon says)\b/.test(q)) return { object: 'macbook', step: 1 }
     if (/\b(?:hoc chung|study together|mo sach|open a book)\b/.test(q)) return { object: 'macbook', step: 2 }
     if (/\b(?:nhat ky|diary|cam xuc|mood|feel|dien tro|do a move)\b/.test(q)) return { object: 'macbook', step: 3 }
     if (/\b(?:cai dat|settings|tat tieng pip|mute pip|tu di dao|stroll|di ngu|sleep|tron|hide)\b/.test(q)) return { object: 'macbook', step: 4 }
