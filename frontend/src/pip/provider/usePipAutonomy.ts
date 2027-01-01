@@ -97,7 +97,6 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         isCompactViewport: map?.isCompact ?? false,
         currentAnchor: engines.movement.getCurrentAnchor(),
         bktOverallMastery: bkt.overallMastery,
-        activeLesson: Boolean(engines.tutor.getActiveLesson()),
       },
       internal,
       snap.armScores,
@@ -119,7 +118,6 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       !isTyping &&
       !isReading &&
       !muted &&
-      !engines.tutor.getActiveLesson() &&
       now - refs.lastMoodSpokeAt.current >= SPONTANEOUS_SPEECH_COOLDOWN_MS &&
       idleBudgetRef.current.left(refs.lastActivityMs.current, now) > 0
     const spoke = () => {

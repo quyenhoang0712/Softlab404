@@ -223,7 +223,6 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
               room01: restored.room01,
               internalState: restored.internalState,
               lastInteractionMs: restored.lastInteractionMs,
-              completedLessonsCount: tutor.getCompletedLessonIds().length,
               sampleCount: model.getSnapshot(now, storage.backend).sampleCount,
             }
             const migrated = engines.bond.migrateLegacyIfNew(legacyInput, now)
@@ -236,11 +235,8 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
             dialogue?.hydrateFromMemory(restored)
           } else {
             const sampleCount = model.getSnapshot(now, storage.backend).sampleCount
-            const completedLessonsCount = tutor.getCompletedLessonIds().length
             const migrated =
-              sampleCount > 0 || completedLessonsCount > 0
-                ? engines.bond.migrateLegacyIfNew({ sampleCount, completedLessonsCount }, now)
-                : false
+              sampleCount > 0 ? engines.bond.migrateLegacyIfNew({ sampleCount }, now) : false
             if (!migrated) engines.bond.startOrResumeVisit(now)
             engines.emotion.setFriendshipFamiliarity(engines.bond.getState().friendship)
             if (restoredFeelings || getPipPresence().asleep) {

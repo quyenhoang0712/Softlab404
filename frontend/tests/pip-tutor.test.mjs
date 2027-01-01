@@ -13,7 +13,6 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/errorCorrector';
       export * from './src/pip/tutor/knowledgeTracing';
       export * from './src/pip/tutor/adaptiveTutor';
-      export * from './src/pip/tutor/lessons';
       export * from './src/pip/tutor/tutorEngine';
       export { TOP_LEVEL_COMMANDS } from './src/shared/config/commandNames';
     `,
@@ -37,7 +36,6 @@ const {
   classifySkillFromCommand,
   TOP_LEVEL_COMMANDS,
   AdaptiveTeachingEngine,
-  INTERACTIVE_LESSONS,
   PipTutorEngine,
   loadIntentModel,
   isIntentModelReady,
@@ -142,7 +140,6 @@ test('Bayesian Knowledge Tracing requires repeated independent successes for mas
     recentErrorRate: 0,
     interactionRate: 0.4,
     idleRatio: 0.1,
-    isTutorialActive: 0,
     explicitHelpAsked: 0,
     independentRatio: 1,
   })
@@ -150,8 +147,7 @@ test('Bayesian Knowledge Tracing requires repeated independent successes for mas
   assert.equal(faded.scaffoldingFaded, true)
 })
 
-test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify live Terminal tasks', () => {
-  assert.equal(INTERACTIVE_LESSONS.length, 9)
+test('PIP Tutor Engine guides in both languages, and what it learned of the visitor survives a reload', () => {
   assert.ok(TERMINAL_KNOWLEDGE_BASE.length >= 17)
 
   const tutor = new PipTutorEngine()
@@ -170,18 +166,11 @@ test('9 interactive lessons and bilingual PIP Tutor Engine execute and verify li
   const exp = tutor.explain('joinroom', 'en')
   assert.ok(exp.lines.some(l => l.text.includes('syntax') && l.text.includes('join lab')))
 
-  // Start lesson 1 and verify completion via live command observation
-  const l1 = tutor.openLesson('1', 'en')
-  assert.ok(l1.lines[0].text.includes('Lesson 1/9'))
-  const obs = tutor.observeTerminalExecution('about', false, 'en')
-  assert.equal(obs.lessonCompleted?.id, 'intro')
-  assert.deepEqual(tutor.getCompletedLessonIds(), ['intro'])
-
-  // Persistence round-trip
-  const exported = tutor.exportState()
+  // Persistence round-trip, from a save that still has the lessons PIP once gave
+  tutor.observeTerminalExecution('about', false, 'en')
   const restored = new PipTutorEngine()
-  assert.equal(restored.importState(exported), true)
-  assert.deepEqual(restored.getCompletedLessonIds(), ['intro'])
+  assert.equal(restored.importState({ ...tutor.exportState(), completedLessonIds: ['intro'], activeLessonId: 'rooms' }), true)
+  assert.deepEqual(restored.exportState(), tutor.exportState())
 })
 
 test('knowledge base covers every Terminal command family and takes room availability from the registry', () => {
@@ -209,16 +198,15 @@ test('everyday words that are also command names do not hijack room questions', 
   assert.equal(tutor.ask('how do i enter room 01', 'en').suggestedCommand, 'join lab')
 })
 
-test("every way into the lab passes lesson 4, 'join lab' first", () => {
-  for (const command of ['join lab', 'Join  LAB', 'join', 'join 01', 'joinroom lab', 'enter', 'enterroom', 'cd lab']) {
-    const tutor = new PipTutorEngine()
-    tutor.openLesson('4', 'en')
-    assert.equal(tutor.observeTerminalExecution(command, false, 'en').lessonCompleted?.id, 'rooms', command)
-  }
-  for (const [command, failed] of [['cd', false], ['cd ..', false], ['join 02', false], ['join lab', true]]) {
-    const tutor = new PipTutorEngine()
-    tutor.openLesson('4', 'en')
-    assert.equal(tutor.observeTerminalExecution(command, failed, 'en').lessonCompleted, null, command)
+test('asked for lessons, practice or a place to start, PIP points at commands that exist', () => {
+  for (const [q, lang] of [
+    ['i am new here how do i start', 'en'], ['list all interactive lessons', 'en'], ['give me a beginner practice exercise', 'en'],
+    ['mình là người mới hướng dẫn mình bắt đầu', 'vi'], ['xem danh sách bài học tương tác', 'vi'], ['gợi ý bài thực hành tiếp theo', 'vi'],
+  ]) {
+    const res = new PipTutorEngine().ask(q, lang)
+    const said = [res.suggestedCommand, res.spoken, ...res.lines.map(l => l.text)].join(' ')
+    assert.doesNotMatch(said, /pip (?:tutor|lesson|practice|progress|skills)/, `${q} → ${said}`)
+    assert.ok(res.suggestedCommand, q)
   }
 })
 

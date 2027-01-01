@@ -55,7 +55,6 @@ export type PipActivityKind =
   | 'poke_spam'
   | 'command_ok'
   | 'command_err'
-  | 'lesson_pass'
   | 'feedback_pos'
   | 'feedback_neg'
   | 'suggestion_accept'
@@ -520,7 +519,6 @@ export class PipEmotionEngine {
       case 'camera_stop':
         this.cameraActive = false
         break
-      case 'lesson_pass':
       case 'suggestion_accept':
       case 'command_ok':
         this.sleeping = false
@@ -591,7 +589,7 @@ export class PipEmotionEngine {
     const streakBonus = Math.min(0.18, this.successStreak * 0.05)
     const happyBoost = this.hasRecentKind(
       nowMs,
-      ['head_pat', 'lesson_pass', 'feedback_pos', 'gesture_ok', 'suggestion_accept', 'mischief_righted', 'hide_seek'],
+      ['head_pat', 'feedback_pos', 'gesture_ok', 'suggestion_accept', 'mischief_righted', 'hide_seek'],
       45_000,
     )
       ? 0.24

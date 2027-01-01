@@ -2,7 +2,7 @@ import { alignReplyAnimation, replyExpressionForFeeling } from '../../tutor/tuto
 import { buildPipHelpLines } from '../registry'
 import { say, type PipCommandHandler } from './types'
 
-// 'pip ask …' and 'pip tutor …': questions, lessons and progress. Most hand a command on to the suggestion bubble.
+// 'pip ask …' and 'pip tutor …': questions and error hints. Most hand a command on to the suggestion bubble.
 
 const tutor: PipCommandHandler = ({ arg1, lang, pip }) => {
   if (arg1 === 'off') {
@@ -63,30 +63,4 @@ const suggest: PipCommandHandler = ({ lang, pip, snap }) => {
   return res.lines
 }
 
-const lesson: PipCommandHandler = ({ args, lang, pip }) => {
-  const res = pip.tutor.openLesson(args[1], lang)
-  pip.playAnimation(res.animation)
-  if (res.suggestedCommand && args[1]) pip.proposeSuggestion(res.suggestedCommand, 0.95, 'prior')
-  return res.lines
-}
-
-const practice: PipCommandHandler = ({ lang, pip }) => {
-  const res = pip.tutor.startPractice(lang)
-  pip.playAnimation(res.animation)
-  if (res.suggestedCommand) pip.proposeSuggestion(res.suggestedCommand, 0.95, 'prior')
-  return res.lines
-}
-
-const progress: PipCommandHandler = ({ lang, pip }) => {
-  const res = pip.tutor.formatProgress(lang)
-  pip.playAnimation(res.animation)
-  return res.lines
-}
-
-const skills: PipCommandHandler = ({ lang, pip }) => {
-  const res = pip.tutor.formatSkills(lang)
-  pip.playAnimation(res.animation)
-  return res.lines
-}
-
-export const tutorHandlers: Record<string, PipCommandHandler> = { tutor, ask, explain, suggest, lesson, practice, progress, skills }
+export const tutorHandlers: Record<string, PipCommandHandler> = { tutor, ask, explain, suggest }

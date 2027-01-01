@@ -44,7 +44,6 @@ export const BOND_MOMENT_KINDS = [
   'first_found_hiding',
   'first_forgiven_sulk',
   'long_session',
-  'first_lesson_pass',
   'day_7',
   'day_30',
   'day_100',
@@ -69,7 +68,6 @@ const MOMENT_PRIORITY: Record<BondMomentKind, number> = {
   streak_7: 85,
   long_return: 80,
   first_forgiven_sulk: 75,
-  first_lesson_pass: 72,
   first_found_hiding: 70,
   first_pat: 68,
   long_session: 65,
@@ -104,7 +102,6 @@ export const BOND_EVENT_KINDS = [
   'say_sorry',
   'say_insult',
   'poke_spam',
-  'lesson_pass',
   'feedback_pos',
   'feedback_neg',
   'suggestion_accept',
@@ -129,7 +126,6 @@ const POSITIVE_BASE_GAIN: Partial<Record<BondEventKind, number>> = {
   visit_day: 0.015,
   head_pat: 0.014,
   say_love: 0.014,
-  lesson_pass: 0.014,
   study_done: 0.014,
   book_lesson: 0.012,
   hands_game: 0.012,
@@ -236,7 +232,6 @@ export interface LegacyBondInput {
   }
   internalState?: { familiarity?: number }
   lastInteractionMs?: number
-  completedLessonsCount?: number
   sampleCount?: number
 }
 
@@ -633,9 +628,6 @@ export function applyBondEvent(
     case 'found_hiding':
       addMomentInPlace(next, 'first_found_hiding', dayKey, addedMoments)
       break
-    case 'lesson_pass':
-      addMomentInPlace(next, 'first_lesson_pass', dayKey, addedMoments)
-      break
     case 'music_play':
       addMomentInPlace(next, 'first_music', dayKey, addedMoments)
       break
@@ -725,17 +717,14 @@ export function migrateFromLegacyMemory(
   const teaching = Array.isArray(legacy.teachingHistory) ? legacy.teachingHistory : []
   const feedback = Array.isArray(legacy.voluntaryFeedback) ? legacy.voluntaryFeedback : []
   const helpful = feedback.filter(f => Boolean(f?.helpful)).length
-  const completedLessons = Math.max(
-    nonNeg(legacy.completedLessonsCount),
-    teaching.filter(t => t?.outcome === 'completed').length,
-  )
+  const taught = teaching.filter(t => t?.outcome === 'completed').length
   const sampleCount = nonNeg(legacy.sampleCount)
   const rawFam =
     typeof legacy.internalState?.familiarity === 'number' && Number.isFinite(legacy.internalState.familiarity)
       ? Math.max(0, Math.min(1, legacy.internalState.familiarity))
       : 0
 
-  const totalSignals = pats + clicks + finds + obs + teaching.length + helpful + completedLessons + sampleCount
+  const totalSignals = pats + clicks + finds + obs + teaching.length + helpful + taught + sampleCount
   if (totalSignals <= 0) return null
 
   // Collect valid historical timestamps to estimate distinct days and first/last visit.
@@ -762,14 +751,14 @@ export function migrateFromLegacyMemory(
     Math.min(0.10, Math.log1p(clicks) * 0.032) +
     Math.min(0.10, Math.log1p(finds) * 0.055) +
     Math.min(0.14, Math.log1p(obs) * 0.036) +
-    Math.min(0.12, Math.log1p(completedLessons + teaching.length * 0.5) * 0.055) +
+    Math.min(0.12, Math.log1p(taught + teaching.length * 0.5) * 0.055) +
     Math.min(0.10, Math.log1p(helpful + sampleCount * 0.25) * 0.04)
 
   if (rawFam > 0.3 && totalSignals >= 3) {
     friendship += Math.min(0.08, (rawFam - 0.3) * 0.12)
   }
   // Anyone with real prior history starts at least as a Familiar Face, never as a Stranger.
-  if (pats >= 2 || clicks >= 4 || obs >= 5 || completedLessons >= 1 || sampleCount >= 3) {
+  if (pats >= 2 || clicks >= 4 || obs >= 5 || taught >= 1 || sampleCount >= 3) {
     friendship = Math.max(friendship, BOND_STAGES[1].min + 0.02)
   }
   friendship = clamp01(Math.min(0.72, friendship))
@@ -800,7 +789,6 @@ export function migrateFromLegacyMemory(
   const seedDate = localDayKey(earliestMs, tzOffsetMin)
   if (pats > 0) addMomentInPlace(state, 'first_pat', seedDate, added)
   if (finds > 0) addMomentInPlace(state, 'first_found_hiding', seedDate, added)
-  if (completedLessons > 0) addMomentInPlace(state, 'first_lesson_pass', seedDate, added)
   const hasCompletedGesture = Object.values(legacy.room01?.gestureOutcomes ?? {}).some(g => (g?.completed ?? 0) > 0)
   if (hasCompletedGesture) addMomentInPlace(state, 'first_camera', seedDate, added)
   if (estDays >= 7) addMomentInPlace(state, 'day_7', lastDay, added)

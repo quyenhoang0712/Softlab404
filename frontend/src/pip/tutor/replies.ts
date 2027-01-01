@@ -89,28 +89,16 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("Chuyện dài lắm! Gõ 'about' đọc bản ngắn, rồi vô lab coi bản thật.", "Long story! 'about' has the short version, the lab has the real one."),
   ],
 
-  // Learning
-  'pip tutor': [
-    say("Mới tới hả? Khỏi lo, có tui. Gõ 'pip tutor' rồi mình đi từng bước.", "New here? No worries, you've got me. 'pip tutor' and we'll go step by step."),
-    say("Ai cũng từng không biết gì hết á. Bắt đầu bằng 'pip tutor' nha.", "Everybody starts at zero. Begin with 'pip tutor'."),
-    say("Lạc đường hả? Nắm tay tui nè: 'pip tutor'.", "Lost? Take my hand: 'pip tutor'."),
-  ],
-  'pip lesson': [
-    say("Có 9 bài ngắn xíu. Gõ 'pip lesson 1' là vô học liền.", "There are 9 tiny lessons. 'pip lesson 1' starts the first."),
-    say("Học trò mới, thích ghê! 'pip lesson' có sẵn danh sách bài đó.", "A new student, yay! 'pip lesson' lists them all."),
-  ],
-  'pip practice': [
-    say("Muốn luyện tay hả? 'pip practice', tui ra đề cho.", "Want to practise? 'pip practice', I'll set the task."),
-    say("Gõ 'pip practice' đi, làm được là tui nhảy ăn mừng.", "Type 'pip practice'. Get it right and I'll do a victory dance."),
+  // New here, or stuck
+  'beginner_tutorial:help': [
+    say("Mới tới hả? Khỏi lo, có tui. Gõ 'help' coi có lệnh gì, rồi 'join lab' vô chơi.", "New here? No worries, you've got me. 'help' lists the commands, then 'join lab' to come in."),
+    say("Ai cũng từng không biết gì hết á. Gõ 'help' trước nha, có mấy lệnh à.", "Everybody starts at zero. Begin with 'help', it's a short list."),
+    say("Lạc đường hả? Gõ 'help', bí chỗ nào thì hỏi tui.", "Lost? Type 'help', and ask me wherever you get stuck."),
   ],
   'pip suggest': [
     say("Bí rồi hả? Gõ 'pip suggest' đi, để tui chọn cho một lệnh.", "Stuck? Type 'pip suggest' and I'll pick one for you."),
     say("Chán thì để tui lo. 'pip suggest' coi hôm nay có gì hay.", "Bored? Leave it to me. 'pip suggest' and see what comes up."),
     say("Tui có ý này: 'pip suggest'. Còn không thì vô lab quậy với tui!", "Here's an idea: 'pip suggest'. Or come mess around in the lab with me!"),
-  ],
-  'pip progress': [
-    say("Để coi học trò tui tới đâu rồi: 'pip progress'.", "Let's see how my student is doing: 'pip progress'."),
-    say("Gõ 'pip progress' coi điểm nha. Tui chấm công bằng lắm.", "'pip progress' has your scores. I grade fair, I swear."),
   ],
 
   // PIP itself

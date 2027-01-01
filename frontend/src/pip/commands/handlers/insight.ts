@@ -183,7 +183,7 @@ const stats: PipCommandHandler = ({ lang, pip, snap }) => {
     say(lang, 'thống kê học thực tế của PIP:', 'PIP empirical learning stats:', 'sand'),
     { text: `  rewards      ${snap.sampleCount} actual samples (maturity: ${snap.maturityProgress}%) · mean=${snap.meanReward.toFixed(3)} · cum=${snap.cumulativeReward.toFixed(2)}` },
     { text: `  room01 obs   ${r01.totalObservations} passive observations · workspaces=${Object.keys(r01.workspaceVisits).length} · gestures=${Object.keys(r01.gestureOutcomes).length}` },
-    { text: `  tutor BKT    level=${bkt.estimatedLevel} · mean P(L)=${Math.round(bkt.overallMastery * 100)}% · lessons=${pip.tutor.getCompletedLessonIds().length}/9 · teach_updates=${teach.sampleCount}` },
+    { text: `  tutor BKT    level=${bkt.estimatedLevel} · mean P(L)=${Math.round(bkt.overallMastery * 100)}% · teach_updates=${teach.sampleCount}` },
     { text: `  suggestions  accepted=${snap.suggestionsAccepted} · dismissed=${snap.suggestionsDismissed} · shown=${snap.suggestionsShown}` },
     ...snap.armScores.map(a => ({
       text: `  arm ${a.arm.padEnd(15, ' ')} pulls=${String(a.pulls).padEnd(3, ' ')} mean_r=${a.meanReward.toFixed(3)} ucb=${a.ucbScore.toFixed(3)}`,
@@ -193,7 +193,7 @@ const stats: PipCommandHandler = ({ lang, pip, snap }) => {
 }
 
 const reset: PipCommandHandler = ({ lang, pip }) => {
-  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML, tiến độ bài học, ký ức tình bạn và nhật ký của PIP trên trình duyệt này?' : 'Erase PIP’s learned data, lesson progress, friendship memory and diary in this browser?')) {
+  if (!window.confirm(lang === 'vi' ? 'Xóa dữ liệu học ML, ký ức tình bạn và nhật ký của PIP trên trình duyệt này?' : 'Erase PIP’s learned data, friendship memory and diary in this browser?')) {
     return [say(lang, 'Đã hủy.', 'Reset cancelled.')]
   }
   void pip.resetModel()

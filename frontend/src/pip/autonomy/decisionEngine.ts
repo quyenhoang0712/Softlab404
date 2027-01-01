@@ -110,7 +110,6 @@ export interface PerceptionState {
   isCompactViewport: boolean
   currentAnchor: SpatialAnchorId
   bktOverallMastery: number
-  activeLesson: boolean
 }
 
 export interface GoalCandidateEvaluation {
@@ -427,8 +426,8 @@ export class PipAutonomousDecisionEngine {
       return { eligible: false, blockedReason: p.isUserTyping ? 'waiting until user finishes typing' : 'no recent command error' }
     }
     const effectiveMastery = this.config.useBKT ? p.bktOverallMastery : 0.25
-    if (goal === 'teach_commands' && (effectiveMastery >= 0.78 || p.activeLesson)) {
-      return { eligible: false, blockedReason: p.activeLesson ? 'lesson already active' : 'user already proficient' }
+    if (goal === 'teach_commands' && effectiveMastery >= 0.78) {
+      return { eligible: false, blockedReason: 'user already proficient' }
     }
     if (goal === 'sleep' && s.energy > 0.42 && p.idleSec < 45) {
       return { eligible: false, blockedReason: 'energy sufficient & not long idle' }

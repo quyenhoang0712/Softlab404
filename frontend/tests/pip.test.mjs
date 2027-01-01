@@ -295,7 +295,8 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     assert.equal(rows('dev sttaus').length, 1)
     assert.equal(autocompletePipCommand('pip interact play cel'), 'pip interact play celebration')
     assert.equal(autocompletePipCommand('pip ml fe'), 'pip ml feedback')
-    assert.equal(autocompletePipCommand('pip le'), 'pip lesson', "'pip learn' is gone")
+    assert.equal(autocompletePipCommand('pip le'), null, 'PIP in the Terminal guides, it gives no lessons')
+    assert.ok(!/lesson|practice|progress|skills/.test(rows('help all').join(' ')))
     assert.ok(!rows('ml').join(' ').includes('pip ml learn'))
     assert.ok(mockPip.tutor.ask('pip settings?', lang).lines.some(l => l.text.includes('settings auto')))
   }
@@ -709,7 +710,6 @@ test('2D autonomous decision engine picks feeling-suited movements calmly withou
           isCompactViewport: false,
           currentAnchor: 'top_right',
           bktOverallMastery: 0.9,
-          activeLesson: false,
         },
         internal.getState(),
         snap.armScores,

@@ -198,18 +198,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       if (wasError && !talkedToPip) refs.errorHintAt.current = now + 12000
       // Skip the bubble, face and motion while hidden, asleep, paused or mid-tour (muting is what silences Terminal lines).
       if (!visible || asleep || visitorAsleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
-      if (obs.lessonCompleted) {
-        setExpression('smug')
-        engines.bond.recordEvent('lesson_pass', now)
-        const afterLesson = engines.internal.onInteraction('lesson_pass')
-        engines.emotion.recordActivity({ kind: 'lesson_pass', nowMs: now }, afterLesson)
-        moveToAndSpeak(
-          'top_center',
-          dialogue.next('lesson', lang) + ' ' + obs.lessonCompleted.feedbackOnPass[lang],
-          { urgent: true, autoDismissMs: 7000 },
-        )
-        playAnimation('celebration')
-      } else if (wasError && smallTalkTopic && obs.correction) {
+      if (wasError && smallTalkTopic && obs.correction) {
         const voiced = currentMood.feelings
           ? tutor.voiceSmallTalk(smallTalkTopic, currentMood.feelings, lang, dialogue)
           : null
@@ -272,7 +261,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           },
         )
         playAnimation('head_tilt')
-      } else if (/^(help|pip (help|explain|practice|lesson))\b/i.test(rawCmd)) {
+      } else if (/^(help|pip (help|explain))\b/i.test(rawCmd)) {
         setExpression('focused')
         quip('help')
       } else if (!wasError && !toPip) {

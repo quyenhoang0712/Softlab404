@@ -13,7 +13,7 @@ const LOAD_WAIT_MS = 2500
 type Words = Record<Lang, string>
 
 /*
- * PIP's commands that do something here in the room. Those for the Terminal (its lessons, PIP's walks round it) stay
+ * PIP's commands that do something here in the room. Those for the Terminal (PIP's walks round it) stay
  * there.
  */
 

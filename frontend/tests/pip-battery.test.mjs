@@ -64,7 +64,7 @@ test('one clock: the personality tick leaves the battery alone, and nothing that
   ctrl.tick(60, { isSleeping: false, isMoving: true, idleSec: 0 })
   assert.equal(ctrl.getState().energy, 0.5)
   const kinds = [
-    'click', 'head_pat', 'hover', 'poke_spam', 'hide', 'return_wake', 'command_ok', 'command_err', 'lesson_pass', 'feedback_pos',
+    'click', 'head_pat', 'hover', 'poke_spam', 'hide', 'return_wake', 'command_ok', 'command_err', 'feedback_pos',
     'feedback_neg', 'room_enter', 'workspace_new', 'workspace_repeat', 'workspace_long', 'camera_start', 'camera_stop', 'gesture_ok',
     'lighting_night', 'lighting_day', 'suggestion_dismiss', 'mischief_effort', 'mischief_knock', 'mischief_zap', 'mischief_righted',
     'nap_rest', 'pip_command',

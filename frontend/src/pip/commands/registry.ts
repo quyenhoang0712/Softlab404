@@ -1,7 +1,6 @@
 import type { Lang } from '../host'
 import { BOOK_IDS, BOOK_LESSON_NUMBERS } from '../library/bookCatalog'
 import { PIP_ANIMATION_IDS } from '../types'
-import { INTERACTIVE_LESSONS } from '../tutor/lessons'
 import { STUDY_MINUTES } from '../room/studySession'
 
 export interface HelpGroup {
@@ -17,7 +16,7 @@ function group(name: string, vi: string, en: string, example: string, exampleEn 
 
 export const groups = [
   group('ask', 'Hỏi về Terminal hoặc sách trên kệ', 'Ask about the Terminal or the books', 'ask làm sao vào phòng 01?', 'ask how do I enter room 01?'),
-  group('tutor', 'Học lệnh và theo dõi tiến độ', 'Practice commands and track progress', 'tutor lesson 1'),
+  group('tutor', 'Bật/tắt gợi ý khi gõ sai lệnh', 'Hints when a command goes wrong', 'tutor on'),
   group('interact', 'Chơi và di chuyển cùng PIP', 'Play and move with PIP', 'interact play dance'),
   group('settings', 'Chỉnh cách PIP hoạt động', 'Adjust companion preferences', 'settings auto off'),
   group('ml', 'Tìm hiểu mô hình học máy', 'Explore learning and predictions', 'ml model'),
@@ -42,10 +41,6 @@ export const commands = [
   entry('ask', 'suggest', 'suggest', 'Gợi ý lệnh tiếp theo', 'Suggest the next command'),
   entry('tutor', 'tutor on', 'tutor on', 'Bật gợi ý sửa lỗi', 'Enable error hints'),
   entry('tutor', 'tutor off', 'tutor off', 'Tắt gợi ý sửa lỗi', 'Disable error hints'),
-  entry('tutor', 'tutor lesson', 'lesson', 'Chọn bài học', 'Choose a lesson', INTERACTIVE_LESSONS.map(l => String(l.number))),
-  entry('tutor', 'tutor practice', 'practice', 'Luyện tập', 'Practice'),
-  entry('tutor', 'tutor progress', 'progress', 'Xem tiến độ', 'View progress'),
-  entry('tutor', 'tutor skills', 'skills', 'Xem kỹ năng', 'View skills'),
   entry('interact', 'interact feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
   entry('interact', 'interact us', 'us', 'Tình bạn giữa bạn và PIP', 'Your friendship with PIP'),
   entry('interact', 'interact diary', 'diary', 'Đọc nhật ký của PIP', 'Read PIP’s diary', ['list']),

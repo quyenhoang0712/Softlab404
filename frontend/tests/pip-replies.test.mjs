@@ -10,6 +10,7 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/replies';
       export * from './src/pip/tutor/intentClassifier';
       export * from './src/pip/tutor/tutorEngine';
+      export { currentCommand } from './src/pip/tutor/errorCorrector';
       export { resolvePipPath, groups } from './src/pip/commands/registry';
       export { resolveCommand } from './src/web/terminal/resolver';
     `,
@@ -24,7 +25,7 @@ const model = JSON.parse(fs.readFileSync('src/pip/tutor/intentModel.json', 'utf8
 
 test('PIP has words for every command and small-talk topic the model can answer with', () => {
   assert.ok(model.commands.labels.length > 30)
-  for (const label of model.commands.labels) assert.ok(REPLIES[label], `no reply for ${label}`)
+  for (const label of model.commands.labels) assert.ok(REPLIES[pip.currentCommand(label)], `no reply for ${label}`)
 })
 
 test('replies are bilingual, fit the speech bubble, and only name commands that run', () => {

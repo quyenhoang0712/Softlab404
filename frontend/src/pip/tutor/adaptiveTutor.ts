@@ -25,7 +25,6 @@ export interface TeachingContextInput {
   recentErrorRate: number     // recent command error ratio [0, 1]
   interactionRate: number     // normalized interaction rate [0, 1]
   idleRatio: number           // normalized idle ratio [0, 1]
-  isTutorialActive: number    // 1 if active lesson else 0
   explicitHelpAsked: number   // 1 if user ran pip ask/explain/tutor else 0
   independentRatio: number    // ratio of independent successes [0, 1]
 }
@@ -83,7 +82,7 @@ export class AdaptiveTeachingEngine {
       clamp(ctx.recentErrorRate),
       clamp(ctx.interactionRate),
       clamp(ctx.idleRatio),
-      clamp(ctx.isTutorialActive),
+      0, // Was 'in a lesson', which PIP no longer has: what visitors' browsers saved counts on eight places.
       clamp(ctx.explicitHelpAsked),
       clamp(ctx.independentRatio),
     ]

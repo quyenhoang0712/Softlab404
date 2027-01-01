@@ -47,7 +47,6 @@ export type PipInteractionKind =
   | 'return_wake'
   | 'command_ok'
   | 'command_err'
-  | 'lesson_pass'
   | 'feedback_pos'
   | 'feedback_neg'
   | 'room_enter'
@@ -201,12 +200,6 @@ export class PipInternalStateController {
         s.attention = clamp01(s.attention + 0.10)
         s.curiosity = clamp01(s.curiosity + 0.06)
         s.boredom = clamp01(s.boredom - 0.12)
-        break
-      case 'lesson_pass':
-        s.confidence = clamp01(s.confidence + 0.10)
-        s.familiarity = clamp01(s.familiarity + 0.05)
-        s.playfulness = clamp01(s.playfulness + 0.08)
-        s.boredom = clamp01(s.boredom - 0.24)
         break
       case 'feedback_pos':
         s.confidence = clamp01(s.confidence + 0.08)

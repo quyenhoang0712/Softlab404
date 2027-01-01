@@ -532,7 +532,7 @@ test('looking at data and changing settings leave PIP cold; asking and playing d
   for (const cold of ['pip dev status', 'pip status', 'pip ml stats', 'pip settings mute', 'pip mute', 'PIP  dev', 'pip auto off']) {
     assert.equal(isUnfeltPipCommand(cold), true, cold)
   }
-  for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip interact play dance', 'pip tutor lesson 2', 'ls', 'dev status']) {
+  for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip interact play dance', 'pip tutor on', 'ls', 'dev status']) {
     assert.equal(isUnfeltPipCommand(warm), false, warm)
   }
 })

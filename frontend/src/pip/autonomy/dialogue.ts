@@ -121,7 +121,6 @@ const lines = {
   clear: [['Ơ kìa! Dọn sạch nhà của tui luôn hả!', 'Hey! You just swept my whole house!'], ['Tui vừa sắp gọn xong mà bạn xóa cái rụp!', 'I literally just tidied up in here!']],
   poke: [['Này! Tui đâu phải nút bấm stress đâu nha!', 'Hey! I’m not a stress button!'], ['Bắt được tui rồi đó, cho tui thở xíu coi!', 'You got me—give my pixels a breather!']],
   proud: [['Chuẩn không cần chỉnh! Khá lắm bạn ơi.', 'Spot on! Look at you go.'], ['Mượt ghê, tui chấm điểm cộng cho cú này!', 'Super clean—extra credit from me!']],
-  lesson: [['Hừm… học trò của tui có khác, nét căng!', 'Hmph… that’s my student, crisp work!'], ['Bài này bạn xử đẹp quá trời luôn!', 'You totally nailed that lesson!']],
   help: [['Được rồi, tập trung với tui một xíu nha.', 'All right, lock in with me for a sec.'], ['Tui ở đây rồi, mình gỡ từng bước nhẹ nhàng thôi.', 'I’m right here—one easy step at a time.']],
   rest: [['Tui chợp mắt nạp pin chút nha.', 'Gonna recharge my pixels for a bit.'], ['Khẽ thôi nha… tui nghỉ xíu rồi ra liền.', 'Keep it down… quick power nap.']],
 } as const

@@ -365,7 +365,6 @@ test('Finding 2 (bridge): forgiven apology in observeTerminalResult follows spok
   })
   // Pretend the error corrector recognized small talk 'say:sorry'
   engines.tutor.observeTerminalExecution = () => ({
-    lessonCompleted: null,
     correction: {
       kind: 'unsupported',
       suggestedCommand: null,
@@ -2062,7 +2061,6 @@ test("a sentence to PIP that is no pip command ('pip, how are you') is felt, eve
 
   // 'pip,' is no command: the prompt says so, and the corrector hears small talk.
   engines.tutor.observeTerminalExecution = () => ({
-    lessonCompleted: null,
     correction: { kind: 'unsupported', suggestedCommand: null, smallTalkTopic: 'say:how_are_you', reason: { vi: '', en: '' } },
     feedbackLines: [],
     animation: 'head_tilt',

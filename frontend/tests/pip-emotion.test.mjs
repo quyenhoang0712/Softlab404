@@ -82,11 +82,11 @@ test('PipEmotionEngine reaches all 4 moods (happy, bored, tired, curious) from u
   assert.equal(mCurious.mood, 'curious')
   assert.ok(mCurious.reason.vi.length > 0 && mCurious.reason.en.length > 0)
 
-  // 2. Happy: head pat + lesson pass + positive feedback
+  // 2. Happy: head pat + positive feedback
   const internalHappy = new PipInternalStateController({ curiosity: 0.35, boredom: 0.05 })
   const emotionHappy = new PipEmotionEngine(10_000)
   internalHappy.onInteraction('head_pat')
-  internalHappy.onInteraction('lesson_pass')
+  internalHappy.onInteraction('feedback_pos')
   const mHappy = emotionHappy.recordActivity({ kind: 'head_pat', nowMs: 20_000 }, internalHappy.getState())
   assert.equal(mHappy.mood, 'happy')
   assert.ok(['happy', 'excited'].includes(moodToDefaultExpression(mHappy.mood, mHappy.intensity)))
@@ -222,7 +222,6 @@ test('Autonomous Decision Engine never interrupts user while typing or reading r
           isCompactViewport: false,
           currentAnchor: 'top_right',
           bktOverallMastery: 0.2,
-          activeLesson: false,
         },
         internal.getState(),
         snap.armScores,
@@ -355,7 +354,6 @@ test('Every legacy PIP interaction maps logically to the 4-mood emotion system a
     assert.ok(PIP_3D_EMOTION_IDS.includes(zapMood.emotion3d.emotion))
   }
   check('pip_command', 'pip_command', 'curious')
-  check('lesson_pass', 'lesson_pass', 'happy')
   check('feedback_pos', 'feedback_pos', 'happy')
   check('feedback_neg', 'feedback_neg', 'bored')
 

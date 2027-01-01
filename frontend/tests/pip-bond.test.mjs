@@ -236,7 +236,6 @@ test('moments stay bounded to 12, store only kind and YYYY-MM-DD date, and captu
   const eventMoments = [
     'head_pat',
     'found_hiding',
-    'lesson_pass',
     'music_play',
     'mischief_righted',
     'say_love',
@@ -440,7 +439,6 @@ test('untrusted storage validation, full/missing localStorage survival, legacy m
       interactionPatterns: { clicks: 18, headPats: 9, hideAndSeekFinds: 2 },
       room01: { totalObservations: 35, gestureOutcomes: { pinch: { completed: 4 } } },
       voluntaryFeedback: [{ timestamp: BASE_MS - 3 * DAY_MS, helpful: true }],
-      completedLessonsCount: 2,
       internalState: { familiarity: 0.65 },
       lastInteractionMs: BASE_MS - DAY_MS,
     },
@@ -452,7 +450,6 @@ test('untrusted storage validation, full/missing localStorage survival, legacy m
   assert.equal(migrated.celebratedStage, migrated.highestStage, 'migrated visitor should not get retroactive celebration spam')
   assert.ok(migrated.moments.some(m => m.kind === 'first_pat'))
   assert.ok(migrated.moments.some(m => m.kind === 'first_found_hiding'))
-  assert.ok(migrated.moments.some(m => m.kind === 'first_lesson_pass'))
 
   // Brand-new empty legacy payload stays null (truly new visitor starts as Stranger)
   assert.equal(migrateFromLegacyMemory({ interactionPatterns: { clicks: 0, headPats: 0 } }, BASE_MS, 0), null)
@@ -513,7 +510,7 @@ test('pip us formatting stays within 10 lines at 80 cols in EN and VI across all
   for (let d = 0; d < 120; d++) {
     const now = BASE_MS + d * DAY_MS
     full = beginOrResumeVisit(full, now, 0).state
-    for (const kind of ['head_pat', 'found_hiding', 'lesson_pass', 'music_play', 'say_love', 'room_enter']) {
+    for (const kind of ['head_pat', 'found_hiding', 'music_play', 'say_love', 'room_enter']) {
       full = applyBondEvent(full, kind, now + 5000, 0).state
     }
   }
