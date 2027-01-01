@@ -118,6 +118,7 @@ export function createPipStage(canvas: HTMLCanvasElement): PipStage {
     viewYaw: 0,
     height: buddyHeight,
     openHome: true,
+    silent: true,
   })
   buddy.setRoutine('stay')
   scene.add(buddy.object, buddy.fx)

@@ -44,6 +44,7 @@ import {
   type BuddyMoveSpec,
 } from './buddyMoves'
 import { createBuddyFx, type SparkBurst } from './buddyFx'
+import { emitBuddySound, type BuddySoundEvent } from './buddySounds'
 import {
   BLUSH_HIGH,
   BLUSH_LOW,
@@ -213,6 +214,7 @@ interface Antic {
   sleepUntil: number
   slept: boolean
   woken: boolean
+  yawned: boolean
   hopped: boolean
   /** The jolt and the landing, when (for sparks and smoke). */
   zappedAt: number | null
@@ -306,7 +308,7 @@ interface Leg {
   pausedOnce: boolean
 }
 
-export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewYaw, height, dock, openHome = false, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
+export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewYaw, height, dock, openHome = false, silent = false, seed = 1207 }: DeskBuddyOptions): DeskBuddy {
   const { body, trim, screen } = PIP_COLORS
   const home = stops[0]
   const homeYaw = home.yaw ?? viewYaw
@@ -488,6 +490,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let lookUntil = 0
   let walkAmount = 0
   let stepPhase = 0
+  let lastStepIndex = 0
   let last = -1
   let nextAction = 0
   let blinkAt = 0
@@ -955,6 +958,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       : storedFeelings !== null
         ? storedFeelings.top
         : TO_3D_EMOTION[defaultEmotion]
+
+  // Only pass the buddy's emotion when explicitly set, so unset buddies fall back to moodBridge.
+  const soundEmotion = (): Pip3DEmotionId | undefined =>
+    labelOverride !== null || storedFeelings !== null ? emotion3dNow() : undefined
+
+  const emitSound = (event: BuddySoundEvent) => {
+    if (!silent) emitBuddySound(event)
+  }
 
   /** Effective bond tuning: stage 3 matches neutral defaults, and negative/sleepy feelings always win. */
   const activeBondTuning = (): BondBehaviorTuning => {
@@ -2097,6 +2108,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       walkAmount = 0
       stepPhase = 0
     }
+    const stepIndex = Math.floor(stepPhase / Math.PI)
+    if (stepping && air === 0 && !reducedMotion && stepIndex > lastStepIndex) {
+      emitSound({ kind: 'step', foot: stepIndex % 2 === 1 ? 'left' : 'right', emotion: soundEmotion() })
+    }
+    lastStepIndex = stepIndex
 
     const targetYaw = leg?.reverse ? 0 : headTarget
     headYaw += (targetYaw - headYaw) * (1 - Math.exp(-dt * (leg?.reverse ? 20 : 5)))
@@ -2263,6 +2279,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       trip = []
     }
     if (kind === 'click') {
+      emitSound({ kind: 'poke', poke: 'click', emotion: soundEmotion() })
       const tuning = activeBondTuning()
       attentionUntil = Math.max(attentionUntil, nowSec + tuning.patAttentionSec)
       nextAction = Math.max(nextAction, attentionUntil)
@@ -2283,12 +2300,14 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         }
       }
     } else if (kind === 'tickle') {
+      emitSound({ kind: 'poke', poke: 'tickle', emotion: soundEmotion() })
       tickleUntil = nowSec + 1.25
       if (!jumping && !airMove) {
         hopScale = 1
         hopStart = nowSec
       }
     } else if (kind === 'annoyed') {
+      emitSound({ kind: 'poke', poke: 'annoyed', emotion: soundEmotion() })
       annoyedUntil = nowSec + 1.65
       attentionUntil = Math.max(attentionUntil, nowSec + 2.5)
     } else if (kind === 'pout') {
@@ -2330,6 +2349,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     headYaw = headTarget = 0
     lookUntil = 0
     walkAmount = stepPhase = 0
+    lastStepIndex = 0
     waveStart = hopStart = -Infinity
     hopScale = 1
     attentionUntil = 0
@@ -2395,6 +2415,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         p.arms = 0.25 * Math.sin(Math.PI * k)
         if (!o.bumped && k >= SWIPE_TOUCH) {
           o.bumped = true
+          emitSound({ kind: 'knock', emotion: soundEmotion() })
           o.plan.onBump(nowSec)
         }
         if (k >= 1) {
@@ -2611,6 +2632,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       pp.pPeak = arcScratch.pPeak
       pp.phase = 'po-drop'
       pp.t0 = nowSec
+      emitSound({ kind: 'fall', emotion: soundEmotion() })
     } else if (ph === 'po-heave1' || ph === 'po-heave2') {
       pp.from.copy(pos)
       pp.phaseDur = Math.max(0.14, (0.45 * Math.abs(pos.y - PO_HANG[1])) / Math.max(0.05, PO_TOP_Y - PO_HANG[1]))
@@ -3373,6 +3395,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             pp.rise = arcScratch.rise
             pp.pPeak = arcScratch.pPeak
             setPhase('po-drop')
+            emitSound({ kind: 'fall', emotion: soundEmotion() })
           }
           return out
         }
@@ -3541,7 +3564,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return {
       nap: plan.nap ?? null, zap: plan.zap ?? null, phase: 'out', t0: nowSec, stop: at, spot: pos.clone(),
       jumpFrom: new T.Vector3(), jumpTo: new T.Vector3(), flight: 1, rise: 0, pPeak: 0.5,
-      seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, slept: false, woken: false, hopped: false,
+      seat: null, seatYaw: 0, seatMoved: -Infinity, face: heading, side: 0, startled: false, sleepUntil: Infinity, slept: false, woken: false, yawned: false, hopped: false,
       zappedAt: null, landedAt: null, queued: null,
     }
   }
@@ -3584,6 +3607,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     a.phase = 'wake'
     a.t0 = nowSec
     if (startled) hopStart = nowSec
+    emitSound({ kind: 'wake', startled, emotion: soundEmotion() })
   }
 
   /** Walks toward `target` on the surface it is on; `there` once it has arrived. */
@@ -3768,6 +3792,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       case 'settle': {
         // Round to face out, down onto its seat, and a big yawn, arms up.
         ride(a, nowSec)
+        if (!a.yawned && s > 0.45) {
+          a.yawned = true
+          emitSound({ kind: 'yawn', emotion: soundEmotion() })
+        }
         const yawn = s > 0.45 ? Math.sin((Math.PI * Math.min(1, (s - 0.45) / (NAP_SETTLE - 0.45)))) : 0
         p.reach = 2.7 * yawn
         p.pitch = -0.18 * yawn
@@ -3886,6 +3914,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (s >= ZAP_JOLT) {
           const land = seatNow.set(...z.land)
           jump(a, land, 0.05, 'fall', nowSec)
+          emitSound({ kind: 'fall', emotion: soundEmotion() })
         }
         return { facing: wallward(z), stepping: false, pose: p, air: 0.5 + 0.3 * Math.sin(s * 60), ground: z.grab[1] - 0.6 }
       }
@@ -4052,6 +4081,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     roomSleepPhase = 'yawn'
     roomSleepT0 = nowSec
     nextAction = Infinity
+    emitSound({ kind: 'yawn', emotion: soundEmotion() })
   }
 
   function setRoomAsleep(asleep: boolean, nowSec: number) {
@@ -4146,6 +4176,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       roomSleepT0 = nowSec
       play = null
       nextAction = Infinity
+      emitSound({ kind: 'wake', startled: false, emotion: soundEmotion() })
       return
     }
     roomSleepPhase = null
@@ -4187,6 +4218,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     }
     homeward = next !== 'free'
     if (next === 'sleep') breakMove(last)
+    if (was === 'sleep' && (next === 'free' || next === 'stay') && !reducedMotion && dozing !== null) {
+      emitSound({ kind: 'wake', startled: false, emotion: soundEmotion() })
+    }
     if (homeward && propPlay) abortPropPlay(last, { stop: 0 })
     // Woken, or free to go: a moment before it sets off.
     if (was !== 'free') nextAction = last + 1.5

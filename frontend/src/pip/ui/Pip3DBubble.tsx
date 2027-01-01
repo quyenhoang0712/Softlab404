@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Lang } from '../host'
 import { computeBubbleDurationMs, type Pip3DEmotionId, type PipMoodId } from '..'
 import { PIP_MOOD_TAG } from './pipMoodTag'
+import { createPipTalkTracker } from './pipVoice'
 
 export interface Pip3DBubbleAction {
   label: string
@@ -67,6 +68,7 @@ export function Pip3DBubble({
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 240, h: 46 })
 
   const activeText = lines[lineIdx] ?? ''
+  const talkRef = useRef({ seq: sequenceId, line: 0, text: activeText, count: 0, tracker: createPipTalkTracker() })
   // The buttons answer the last line: they are not there before it.
   const last = lineIdx >= lines.length - 1
   const asks = Boolean(action || secondary) && last
@@ -79,6 +81,21 @@ export function Pip3DBubble({
     setLineIdx(0)
     setCharCount(reducedMotion ? (lines[0]?.length ?? 0) : 0)
   }, [sequenceId, lines, reducedMotion])
+
+  // Tiny voice beeps in step with letter-by-letter reveal; silent when text appears all at once.
+  useEffect(() => {
+    const state = talkRef.current
+    if (reducedMotion || state.seq !== sequenceId || state.line !== lineIdx || state.text !== activeText || charCount <= state.count) {
+      state.seq = sequenceId
+      state.line = lineIdx
+      state.text = activeText
+      state.count = charCount
+      state.tracker.reset()
+      return
+    }
+    state.tracker.advance(activeText, state.count, charCount, mood)
+    state.count = charCount
+  }, [activeText, charCount, lineIdx, mood, reducedMotion, sequenceId])
 
   // Typewriter reveal + length-proportional advance to next chained line or dismiss
   useEffect(() => {
