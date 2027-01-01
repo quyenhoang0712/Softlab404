@@ -24,6 +24,7 @@ import type { PipRoutine } from '../presence'
 import {
   BACKFLIP_LAND_SEC,
   BACKFLIP_TAKEOFF_SEC,
+  BUDDY_MOVE_CUES,
   BUDDY_MOVES,
   MOVE_COOLDOWN_SEC,
   PLAIN_WALK_STYLE,
@@ -496,6 +497,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let blinkAt = 0
   let waveStart = -Infinity
   let hopStart = -Infinity
+  let lastHopStart = -Infinity
+  let hopLanded = true
   let hopScale = 1
   let attentionUntil = 0
   /** The heading to the camera while the user's attention lasts, or null. */
@@ -554,6 +557,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     queuedReact: { kind: DeskBuddyReaction; faceYaw?: number } | null
     spinMix: number
     treadmillPhase: number
+    tooted: boolean
     onStart?: (kind: BuddyPropKind, nowSec: number) => void
   } | null = null
   let musicPlaying = true
@@ -783,6 +787,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         hiding.tuckBase = new T.Vector3(...hiding.spot.at)
       } else {
         hiding.arrived = nowSec
+        emitSound({ kind: 'gesture', gesture: 'tuck', emotion: soundEmotion() })
       }
       hurry = false
       play = null
@@ -833,7 +838,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         // Looking up at it, curious, a wave hello and a twitching antenna.
         p.pitch = -0.28 * k
         p.antenna = Math.sin(t * 18) * 0.3 * k
-        once('wave', 0.5, () => { waveStart = nowSec })
+        once('wave', 0.5, () => {
+          waveStart = nowSec
+          emitSound({ kind: 'gesture', gesture: 'wave', emotion: soundEmotion() })
+        })
         break
       case 'pcb-solder': {
         // Bent over the board, antenna wagging as it checks; where there is something else to see
@@ -920,7 +928,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   let blushOn = false
   let upbeatMix = 0
 
-  let gesture: { kind: BuddyGestureKind; t0: number; duration: number; side: 1 | -1; hop2Done: boolean } | null = null
+  let gesture: { kind: BuddyGestureKind; t0: number; duration: number; side: 1 | -1; hop2Done: boolean; caught: boolean } | null = null
   const lastGestureAt: Record<BuddyGestureKind, number> = {
     sulky: -Infinity,
     shy: -Infinity,
@@ -930,7 +938,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
   let nextGestureAt = 0
   const gesturePose = createGesturePose()
-  let activeMove: { id: BuddyMoveId; t0: number; duration: number; side: 1 | -1; finishing: boolean; fromClick: boolean } | null = null
+  let activeMove: { id: BuddyMoveId; t0: number; duration: number; side: 1 | -1; finishing: boolean; fromClick: boolean; asked: boolean; nextCue: number } | null = null
   let lastMoveEndedAt = -Infinity
   let nextIdleMoveAt = 0
   let pendingStopMove = false
@@ -1071,7 +1079,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     return false
   }
 
-  function startMove(id: BuddyMoveId, nowSec: number, fromClick = false): boolean {
+  function startMove(id: BuddyMoveId, nowSec: number, fromClick = false, asked = false): boolean {
     const spec = BUDDY_MOVES[id]
     clearGesture()
     activeMove = {
@@ -1081,6 +1089,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       side: moveRand() < 0.5 ? -1 : 1,
       finishing: false,
       fromClick,
+      asked,
+      nextCue: 0,
     }
     recentMoves.push(id)
     if (recentMoves.length > RECENT_MOVES_LIMIT) recentMoves.shift()
@@ -1099,7 +1109,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     const spec = BUDDY_MOVES[id]
     if (!canFitMove(spec)) return false
     pendingStopMove = false
-    return startMove(id, nowSec, false)
+    return startMove(id, nowSec, false, true)
   }
 
   function applyStillPose() {
@@ -1596,7 +1606,9 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           duration: GESTURE_DURATIONS[picked],
           side: gestureRand() < 0.5 ? -1 : 1,
           hop2Done: false,
+          caught: false,
         }
+        if (picked === 'sad') emitSound({ kind: 'gesture', gesture: 'sigh', emotion: soundEmotion() })
         if (picked === 'excited') {
           hopStart = nowSec
           hopScale = 0.65
@@ -1811,6 +1823,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           leg.flight = arcScratch.flight
           leg.rise = arcScratch.rise
           leg.pPeak = arcScratch.pPeak
+          if (!reducedMotion) emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
         }
       } else if (leg?.phase === 'air') {
         facing = leg.heading
@@ -1831,6 +1844,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           pos.set(...end)
           leg.phase = 'land'
           leg.t0 = nowSec
+          if (!reducedMotion) emitSound({ kind: 'land', fall: Math.max(0, leg.from.y - end[1]), emotion: soundEmotion() })
         }
       } else if (leg?.phase === 'land') {
         facing = leg.heading
@@ -1887,6 +1901,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         hiding.arrived = nowSec
         // However long the way there took, it stays a while.
         hiding.until = Math.max(hiding.until, nowSec + HIDE_LEAST)
+        emitSound({ kind: 'gesture', gesture: 'tuck', emotion: soundEmotion() })
         hiding.onHidden?.()
       }
       active = true
@@ -2022,6 +2037,19 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         else nextAction = Math.max(nextAction, nowSec + 1.5)
       } else {
         active = true
+        if (!reducedMotion) {
+          const cues = BUDDY_MOVE_CUES[activeMove.id]
+          while (activeMove.nextCue < cues.length && elapsed >= cues[activeMove.nextCue].at) {
+            emitSound({
+              kind: 'move',
+              move: activeMove.id,
+              cue: cues[activeMove.nextCue].cue,
+              asked: activeMove.asked,
+              emotion: soundEmotion(),
+            })
+            activeMove.nextCue += 1
+          }
+        }
         spec.pose(elapsed, activeMove.side, movePose)
       }
     }
@@ -2040,6 +2068,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           gesture.hop2Done = true
           hopStart = nowSec
           hopScale = 0.65
+        }
+        if (gesture.kind === 'sleepy' && !gesture.caught && elapsed >= 1.75) {
+          gesture.caught = true
+          if (!reducedMotion) emitSound({ kind: 'gesture', gesture: 'nod_catch', emotion: soundEmotion() })
         }
         evaluateGesturePose(gesture.kind, elapsed, gesture.duration, 1 - tuckAt(), gesture.side, gesturePose)
         if (gesturePose.turnAway !== 0) facing = viewYaw + gesturePose.turnAway
@@ -2139,12 +2171,21 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     let hopArms = 0
     const sinceHop = nowSec - hopStart
     if (sinceHop >= 0 && sinceHop < HOP) {
+      if (!reducedMotion && hopStart !== lastHopStart) {
+        lastHopStart = hopStart
+        hopLanded = false
+        emitSound({ kind: 'jump', light: true, emotion: soundEmotion() })
+      }
       const p = sinceHop / HOP
       hopY = 4 * HOP_HEIGHT * hopScale * p * (1 - p)
       hopArms = Math.sin(Math.PI * p) * hopScale
       active = true
-    } else if (hopScale !== 1 && sinceHop >= HOP) {
-      hopScale = 1
+    } else if (sinceHop >= HOP) {
+      if (!hopLanded && Number.isFinite(hopStart) && !reducedMotion) {
+        hopLanded = true
+        emitSound({ kind: 'land', fall: HOP_HEIGHT * hopScale, light: true, emotion: soundEmotion() })
+      }
+      if (hopScale !== 1) hopScale = 1
     }
 
     if (!reducedMotion) {
@@ -2202,6 +2243,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       if (mustChargeFull && batteryEnergy < FULL_BATTERY) {
         // Still charging from critical battery: grumble and stay plugged in until full.
         grumbleUntil = nowSec + 1.6
+        emitSound({ kind: 'gesture', gesture: 'grumble', emotion: soundEmotion() })
         return 'returning'
       }
       // Out of the dock: a hop to wake up, then straight off to somewhere interesting.
@@ -2244,6 +2286,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (kind === 'startle') {
       startleUntil = nowSec + 1.45
       startleYaw = faceYaw ?? Math.atan2(BUDDY_PROPS.guitar.lookAt[0] - pos.x, BUDDY_PROPS.guitar.lookAt[2] - pos.z)
+      emitSound({ kind: 'gesture', gesture: 'startle', emotion: soundEmotion() })
       if (!airMove && leg?.phase !== 'air' && leg?.phase !== 'land') {
         hopScale = 1
         hopStart = nowSec
@@ -2253,6 +2296,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (kind === 'grumble' || (isChargingDocked() && kind !== 'hover')) {
       grumbleUntil = nowSec + 1.6
       attentionUntil = Math.max(attentionUntil, nowSec + 1.8)
+      emitSound({ kind: 'gesture', gesture: 'grumble', emotion: soundEmotion() })
       return
     }
     // The user comes first: whatever PIP was playing at stops; mischief it had not yet done, too
@@ -2264,6 +2308,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (play) {
       play = null
       hopStart = -Infinity
+      hopLanded = true
     }
     attentionUntil = Math.max(attentionUntil, nowSec + 3)
     nextAction = Math.max(nextAction, attentionUntil)
@@ -2311,6 +2356,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       annoyedUntil = nowSec + 1.65
       attentionUntil = Math.max(attentionUntil, nowSec + 2.5)
     } else if (kind === 'pout') {
+      emitSound({ kind: 'gesture', gesture: 'pout', emotion: soundEmotion() })
       poutUntil = nowSec + 5.2
       attentionUntil = Math.max(attentionUntil, nowSec + 5.2)
       nextAction = Math.max(nextAction, attentionUntil)
@@ -2350,7 +2396,8 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     lookUntil = 0
     walkAmount = stepPhase = 0
     lastStepIndex = 0
-    waveStart = hopStart = -Infinity
+    waveStart = hopStart = lastHopStart = -Infinity
+    hopLanded = true
     hopScale = 1
     attentionUntil = 0
     attentionYaw = null
@@ -2435,7 +2482,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         p.pitch = -0.22 * Math.sin(Math.PI * Math.min(1, k * 1.4))
         p.roll = Math.sin(s * 38) * 0.07
         p.antenna = Math.sin(s * 45) * 0.5 * (1 - 0.5 * k)
-        if (k >= 1) next('cover')
+        if (k >= 1) {
+          next('cover')
+          emitSound({ kind: 'gesture', gesture: 'cower', emotion: soundEmotion() })
+        }
         return { facing: toward, stepping: false, pose: p }
       }
       case 'cover': {
@@ -2572,6 +2622,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     } else {
       pp.phase = 'active'
       pp.started = true
+      if (pp.kind === 'lamp') emitSound({ kind: 'gesture', gesture: 'doze', emotion: soundEmotion() })
       pp.onStart?.(pp.kind, nowSec)
     }
   }
@@ -2789,6 +2840,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             pp.rise = arcScratch.rise
             pp.pPeak = arcScratch.pPeak
             setPhase('tt-leap')
+            emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
           }
           return out
         }
@@ -2805,6 +2857,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           fillJumpAirPose(pr, pp.pPeak, p)
           if (pr >= 1) {
             pos.copy(pp.perch)
+            emitSound({ kind: 'land', fall: Math.max(0, pp.from.y - pp.jumpTo.y), emotion: soundEmotion() })
             if (pp.abort) {
               pp.jumpYaw = Math.atan2(stops[pp.stop].at[0] - pos.x, stops[pp.stop].at[2] - pos.z)
               setPhase('tt-down-aim')
@@ -2999,6 +3052,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             pp.rise = arcScratch.rise
             pp.pPeak = arcScratch.pPeak
             setPhase('tt-down-leap')
+            emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
           }
           return out
         }
@@ -3016,6 +3070,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           if (pr >= 1) {
             pos.copy(pp.jumpTo)
             setPhase('tt-down-land')
+            emitSound({ kind: 'land', fall: Math.max(0, pp.from.y - pp.jumpTo.y), emotion: soundEmotion() })
           }
           return out
         }
@@ -3097,6 +3152,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             pp.rise = arcScratch.rise
             pp.pPeak = arcScratch.pPeak
             setPhase('po-leap')
+            emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
           }
           return out
         }
@@ -3120,6 +3176,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           if (pr >= 1) {
             pos.copy(pp.jumpTo)
             setPhase(pp.abort ? 'po-dismount-hang' : 'po-hang')
+            emitSound({ kind: 'gesture', gesture: 'grab', emotion: soundEmotion() })
           }
           return out
         }
@@ -3143,7 +3200,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           p.footRY = 2.4 + 2.4 * Math.max(0, -kick)
           p.roll = Math.sin(s * 8.5) * 0.06
           p.wide = 1.15
-          if (s >= 0.7) setPhase('po-heave1')
+          if (s >= 0.7) {
+            setPhase('po-heave1')
+            emitSound({ kind: 'gesture', gesture: 'heave', emotion: soundEmotion() })
+          }
           return out
         }
         case 'po-heave1': {
@@ -3165,7 +3225,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           p.footRPitch = -0.3 * kick
           p.footLY = 2 + 2 * Math.max(0, kick)
           p.footRY = 2 + 2 * Math.max(0, -kick)
-          if (u >= 1) setPhase('po-heave2')
+          if (u >= 1) {
+            setPhase('po-heave2')
+            emitSound({ kind: 'gesture', gesture: 'heave', emotion: soundEmotion() })
+          }
           return out
         }
         case 'po-heave2': {
@@ -3227,6 +3290,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
               pp.onStart?.('porsche', nowSec)
             }
             setPhase('po-drive')
+            emitSound({ kind: 'gesture', gesture: 'vroom', emotion: soundEmotion() })
           }
           return out
         }
@@ -3305,6 +3369,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
             p.pitch = 0.14 * env5
           } else if (s >= 5.1) {
             // 6. One hand up in triumph!
+            if (!pp.tooted) {
+              pp.tooted = true
+              emitSound({ kind: 'gesture', gesture: 'toot', emotion: soundEmotion() })
+            }
             const p6 = smoothstep((s - 5.1) / 0.24) * (1 - smoothstep((s - Math.max(5.5, pp.duration - 0.25)) / 0.25))
             p.armRX = -1.35 - 0.85 * p6
             p.armRZ = -0.18 + 1.32 * p6
@@ -3421,6 +3489,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           if (pr >= 1) {
             pos.copy(pp.jumpTo)
             setPhase('po-land')
+            emitSound({ kind: 'land', fall: Math.max(0, pp.from.y - pp.jumpTo.y), emotion: soundEmotion() })
           }
           return out
         }
@@ -3432,7 +3501,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           // Deep landing squash from the upper shelf drop; shellFloorY keeps torso above the floor.
           out.squash = 1.35 * Math.max(0, 1 - k) * Math.min(1, k * 5.5)
           p.pitch = 0.14 * Math.max(0, 1 - k)
-          if (k >= 1) setPhase(pp.abort ? 'po-return' : 'po-shake')
+          if (k >= 1) {
+            setPhase(pp.abort ? 'po-return' : 'po-shake')
+            if (!pp.abort) emitSound({ kind: 'gesture', gesture: 'shake', emotion: soundEmotion() })
+          }
           return out
         }
         case 'po-shake': {
@@ -3514,6 +3586,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       queuedReact: null,
       spinMix: musicPlaying ? 1 : 0,
       treadmillPhase: 0,
+      tooted: false,
       onStart: opts?.onStart,
     }
     if (at === spec.stop) {
@@ -3753,9 +3826,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
               return { facing: heading, stepping: false, pose: p }
             }
             jump(a, seatNow.set(...seat.at), 0.24, 'leap', nowSec)
+            emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
           } else {
             heading = wallward(a.zap!)
             jump(a, seatNow.set(...a.zap!.grab), 0.08, 'leap', nowSec)
+            emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
           }
         }
         return { facing: heading, stepping: false, pose: p, crouch: crouchEnvelope(k), lockHeading: Boolean(a.zap) }
@@ -3776,7 +3851,11 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
           if (a.nap) {
             a.seat = null
             next('land')
-          } else next('hang')
+            emitSound({ kind: 'land', fall: Math.max(0, a.jumpFrom.y - a.jumpTo.y), emotion: soundEmotion() })
+          } else {
+            next('hang')
+            emitSound({ kind: 'gesture', gesture: 'grab', emotion: soundEmotion() })
+          }
         }
         return { facing: heading, stepping: false, pose: p, air: a.zap ? 0 : Math.sin(Math.PI * Math.min(1, k * 1.4)), rise, lockHeading: true }
       }
@@ -3873,6 +3952,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (k >= 1) {
           a.seat = null
           jump(a, a.spot, 0.14, 'off-leap', nowSec)
+          emitSound({ kind: 'jump', light: false, emotion: soundEmotion() })
         }
         return { facing: heading, stepping: false, pose: p, crouch: crouchEnvelope(k), ground: pos.y }
       }
@@ -3880,7 +3960,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         const k = Math.min(1, s / a.flight)
         const rise = arcAt(a, k)
         fillJumpAirPose(k, a.pPeak, p)
-        if (k >= 1) next('off-land')
+        if (k >= 1) {
+          next('off-land')
+          emitSound({ kind: 'land', fall: Math.max(0, a.jumpFrom.y - a.jumpTo.y), emotion: soundEmotion() })
+        }
         return { facing: heading, stepping: false, pose: p, air: Math.sin(Math.PI * Math.min(1, k * 1.4)), rise, lockHeading: true }
       }
       case 'off-land': {
@@ -3898,6 +3981,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (s >= ZAP_HANG) {
           next('jolt')
           a.zappedAt = nowSec
+          emitSound({ kind: 'gesture', gesture: 'zap', emotion: soundEmotion() })
           z.onZap?.(nowSec)
         }
         return { facing: wallward(z), stepping: false, pose: p, air: 0.35, ground: z.grab[1] - 0.6 }
@@ -3928,6 +4012,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
         if (k >= 1) {
           next('dazed')
           a.landedAt = nowSec
+          emitSound({ kind: 'land', fall: Math.max(0, a.jumpFrom.y - a.jumpTo.y), emotion: soundEmotion() })
         }
         return { facing: heading, stepping: false, pose: p, air: 0.8, rise }
       }
@@ -3947,7 +4032,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       case 'up': {
         p.back = 1 - smoothstep(s / ZAP_UP)
         p.eyes = 0.5
-        if (s >= ZAP_UP) next('shake')
+        if (s >= ZAP_UP) {
+          next('shake')
+          emitSound({ kind: 'gesture', gesture: 'shake', emotion: soundEmotion() })
+        }
         return { facing: heading, stepping: false, pose: p }
       }
       case 'shake': {
@@ -4316,6 +4404,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       attentionUntil = Math.max(attentionUntil, nowSec + 3.2)
       nextAction = Math.max(nextAction, attentionUntil)
       if (at !== 0) attentionYaw = viewYaw + 0.9
+      emitSound({ kind: 'gesture', gesture: 'pout', emotion: soundEmotion() })
       return
     }
     if (stance === 'eager') {
@@ -4331,7 +4420,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       return
     }
     // Warm return: gentle wave.
-    if (nowSec - waveStart > WAVE + 1) waveStart = nowSec
+    if (nowSec - waveStart > WAVE + 1) {
+      waveStart = nowSec
+      emitSound({ kind: 'gesture', gesture: 'wave', emotion: soundEmotion() })
+    }
   }
 
   const nowSecStartled = () => last >= 0 && last < startleUntil

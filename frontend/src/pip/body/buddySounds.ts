@@ -1,9 +1,31 @@
 import type { Pip3DEmotionId } from '../autonomy/emotionEngine'
+import type { BuddyMoveCueKind, BuddyMoveId } from './buddyMoves'
 
 export type BuddyPokeKind = 'click' | 'tickle' | 'annoyed'
 
+export type BuddyGestureSoundKind =
+  | 'wave'
+  | 'grumble'
+  | 'pout'
+  | 'startle'
+  | 'cower'
+  | 'tuck'
+  | 'doze'
+  | 'grab'
+  | 'heave'
+  | 'vroom'
+  | 'toot'
+  | 'shake'
+  | 'zap'
+  | 'sigh'
+  | 'nod_catch'
+
 export type BuddySoundEvent =
   | { kind: 'step'; foot: 'left' | 'right'; emotion?: Pip3DEmotionId }
+  | { kind: 'jump'; light: boolean; emotion?: Pip3DEmotionId }
+  | { kind: 'land'; fall: number; light?: boolean; emotion?: Pip3DEmotionId }
+  | { kind: 'move'; move: BuddyMoveId; cue: BuddyMoveCueKind; asked: boolean; emotion?: Pip3DEmotionId }
+  | { kind: 'gesture'; gesture: BuddyGestureSoundKind; emotion?: Pip3DEmotionId }
   | { kind: 'fall'; emotion?: Pip3DEmotionId }
   | { kind: 'knock'; emotion?: Pip3DEmotionId }
   | { kind: 'poke'; poke: BuddyPokeKind; emotion?: Pip3DEmotionId }

@@ -1492,6 +1492,159 @@ export const BUDDY_MOVES: Readonly<Record<BuddyMoveId, BuddyMoveSpec>> = {
   },
 }
 
+export type BuddyMoveCueKind =
+  | 'whirl'
+  | 'settle'
+  | 'wiggle_a'
+  | 'wiggle_b'
+  | 'clap'
+  | 'hum_1'
+  | 'hum_2'
+  | 'hum_3'
+  | 'hum_4'
+  | 'flip_up'
+  | 'heavy_land'
+  | 'jack_up'
+  | 'jack_down'
+  | 'servo_a'
+  | 'servo_b'
+  | 'servo_c'
+  | 'fanfare_1'
+  | 'fanfare_2'
+  | 'hide_pat'
+  | 'peek_chirp'
+  | 'boo_pop'
+  | 'shuffle'
+  | 'stomp'
+  | 'hmph'
+  | 'hmph_small'
+  | 'kick'
+  | 'pebble'
+  | 'sigh'
+  | 'slump_down'
+  | 'push_up'
+  | 'stretch_up'
+  | 'stretch_yawn'
+  | 'visor_up'
+  | 'scan_a'
+  | 'scan_b'
+  | 'scratch'
+  | 'sniff_1'
+  | 'sniff_2'
+  | 'achoo'
+  | 'shake'
+
+export interface BuddyMoveCue {
+  /** Seconds from the move's start when this sound cue lands on the animation beat. */
+  at: number
+  cue: BuddyMoveCueKind
+}
+
+/**
+ * Sound beat timestamps (seconds from move start) aligned with each evaluator above.
+ * Typed over every BuddyMoveId so a newly added move cannot be forgotten.
+ */
+export const BUDDY_MOVE_CUES: Readonly<Record<BuddyMoveId, readonly BuddyMoveCue[]>> = {
+  twirl: [
+    { at: 0.34, cue: 'whirl' },
+    { at: 1.54, cue: 'settle' },
+  ],
+  wiggle: [
+    { at: 0.38, cue: 'wiggle_a' },
+    { at: 0.72, cue: 'wiggle_b' },
+    { at: 1.06, cue: 'wiggle_a' },
+    { at: 1.40, cue: 'wiggle_b' },
+    { at: 1.74, cue: 'wiggle_a' },
+  ],
+  clap: [
+    { at: 1.41, cue: 'clap' },
+    { at: 1.81, cue: 'clap' },
+    { at: 2.21, cue: 'clap' },
+    { at: 2.61, cue: 'clap' },
+  ],
+  hum: [
+    { at: 0.35, cue: 'hum_1' },
+    { at: 0.95, cue: 'hum_2' },
+    { at: 1.55, cue: 'hum_3' },
+    { at: 2.15, cue: 'hum_4' },
+  ],
+  backflip: [
+    { at: 0.42, cue: 'flip_up' },
+    { at: 0.96, cue: 'whirl' },
+    { at: 1.58, cue: 'heavy_land' },
+  ],
+  jumping_jacks: [
+    { at: 0.28, cue: 'jack_up' },
+    { at: 0.94, cue: 'jack_down' },
+    { at: 1.16, cue: 'jack_up' },
+    { at: 1.82, cue: 'jack_down' },
+    { at: 2.04, cue: 'jack_up' },
+    { at: 2.70, cue: 'jack_down' },
+  ],
+  robot_dance: [
+    { at: 0.20, cue: 'servo_a' },
+    { at: 0.70, cue: 'servo_b' },
+    { at: 1.20, cue: 'servo_c' },
+    { at: 1.70, cue: 'servo_b' },
+    { at: 2.20, cue: 'servo_a' },
+    { at: 2.70, cue: 'servo_c' },
+  ],
+  victory: [
+    { at: 0.42, cue: 'fanfare_1' },
+    { at: 1.24, cue: 'fanfare_2' },
+    { at: 1.88, cue: 'settle' },
+  ],
+  peekaboo: [
+    { at: 1.18, cue: 'hide_pat' },
+    { at: 2.02, cue: 'peek_chirp' },
+    { at: 3.24, cue: 'boo_pop' },
+  ],
+  toe_circle: [
+    { at: 0.95, cue: 'shuffle' },
+    { at: 2.05, cue: 'shuffle' },
+  ],
+  stomp: [
+    { at: 0.76, cue: 'stomp' },
+    { at: 1.48, cue: 'stomp' },
+    { at: 2.20, cue: 'stomp' },
+  ],
+  hmph: [
+    { at: 1.08, cue: 'hmph' },
+    { at: 2.52, cue: 'hmph_small' },
+  ],
+  kick_pebble: [
+    { at: 1.20, cue: 'kick' },
+    { at: 1.52, cue: 'pebble' },
+    { at: 2.66, cue: 'sigh' },
+  ],
+  slump: [
+    { at: 0.55, cue: 'slump_down' },
+    { at: 1.62, cue: 'sigh' },
+    { at: 2.65, cue: 'push_up' },
+  ],
+  big_stretch: [
+    { at: 0.48, cue: 'stretch_up' },
+    { at: 1.15, cue: 'stretch_yawn' },
+    { at: 2.38, cue: 'sigh' },
+  ],
+  look_out: [
+    { at: 0.24, cue: 'visor_up' },
+    { at: 1.00, cue: 'scan_a' },
+    { at: 2.15, cue: 'scan_b' },
+  ],
+  scratch_head: [
+    { at: 0.72, cue: 'scratch' },
+    { at: 1.12, cue: 'scratch' },
+    { at: 1.52, cue: 'scratch' },
+  ],
+  sneeze: [
+    { at: 0.20, cue: 'sniff_1' },
+    { at: 0.68, cue: 'sniff_2' },
+    { at: 1.18, cue: 'achoo' },
+    { at: 2.24, cue: 'shake' },
+  ],
+}
+
 const moveWeightScratch = new Float64Array(BUDDY_MOVE_IDS.length)
 
 /**
