@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '../host'
 import type { Pip3DEmotionId } from '..'
 import { PIP_MOOD_TAG } from './pipMoodTag'
+import { createPipTalkTracker } from './pipVoice'
 
 const TICK_MS = 24
 /** However long the text, it is all there by then. */
@@ -29,6 +30,7 @@ export function PipSpeechBox({ face, text, lang, reducedMotion, battery, onTypin
   const typing = !reducedMotion && shown < text.length
   const onTypingRef = useRef(onTyping)
   onTypingRef.current = onTyping
+  const talkRef = useRef({ text, count: 0, tracker: createPipTalkTracker() })
 
   useEffect(() => {
     onTypingRef.current?.(typing)
@@ -37,6 +39,19 @@ export function PipSpeechBox({ face, text, lang, reducedMotion, battery, onTypin
     const id = window.setInterval(() => setShown(n => Math.min(text.length, n + step)), TICK_MS)
     return () => window.clearInterval(id)
   }, [typing, text])
+
+  // Tiny voice beeps in step with letter-by-letter reveal; silent under reduced motion.
+  useEffect(() => {
+    const state = talkRef.current
+    if (reducedMotion || state.text !== text || shown <= state.count) {
+      state.text = text
+      state.count = shown
+      state.tracker.reset()
+      return
+    }
+    state.tracker.advance(text, state.count, shown, face)
+    state.count = shown
+  }, [face, reducedMotion, shown, text])
 
   return (
     <div className={`pip-3d-bubble is-standing is-${face}${children ? ' has-actions' : ''}`}>
