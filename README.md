@@ -16,8 +16,14 @@ Một căn phòng 3D chạy ngay trong trình duyệt. Bạn vào phòng, nghe n
 | --- | --- |
 | `pip game` | Chơi oẳn tù tì với bạn, bằng tay trước camera hoặc bằng nút bấm |
 | `pip read python` | Mở sách trên kệ (`ai20k`, `python`, `cv`) |
+| `pip seek` | Chơi trốn tìm trong phòng |
+| `pip quiz` | Ôn lại những bài bạn đã đọc |
 | `pip focus 25` | Ngồi học cùng bạn 25 phút |
 | `pip help` | Xem các lệnh khác |
+
+Trong phòng cứ nói thẳng với PIP trên MacBook, như “mở sách python” hay “đố tui đi”, là nó làm luôn.
+
+Mở đồng hồ và bật “PIP nhắc bỏ điện thoại xuống” thì lúc bạn học, PIP nhìn qua camera và nhắc khi thấy bạn cầm điện thoại.
 
 Hình từ camera được xử lý ngay trên máy bạn, không gửi đi đâu.
 

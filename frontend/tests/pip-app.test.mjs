@@ -15,7 +15,7 @@ const { outputFiles } = await build({
       export * from './src/pip/app/pipChat';
       export { stageAct } from './src/pip/body/pipStage';
       export { resolvePipPath } from './src/pip/commands/registry';
-      export { PIP_MOVE_CATALOG } from './src/pip/commands/handlers/companion';
+      export { PIP_MOVE_CATALOG } from './src/pip/commands/moveCatalog';
       export { seedLibraryRuntime } from './src/pip/library/libraryRuntime';
       export { setLoadedBookLibrary } from './src/pip/library/libraryLoader';
       export { PipTutorEngine } from './src/pip/tutor/tutorEngine';

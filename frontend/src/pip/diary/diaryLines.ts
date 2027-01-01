@@ -53,6 +53,18 @@ const RPS_LOST: readonly Say[] = [
 const RPS_EVEN: readonly Say[] = [
   ['Oẳn tù tì hoà {p} đều. Hai đứa mình nghĩ giống nhau quá.', 'Rock-paper-scissors ended {p} all. We think too much alike.'],
 ]
+const SEEK_WON: readonly Say[] = [
+  ['Trốn tìm: tui trốn thoát {p} lần, bị bắt {y} lần. Chỗ trốn tui không khai đâu.', 'Hide and seek: {p} to me, {y} to you. My best spot stays secret.'],
+  ['Nay tui trốn kỹ tới mức bạn chịu thua. Ngồi trong đó hơi tối, mà đáng.', 'I hid so well today that you gave up. It was dark in there. Worth it.'],
+]
+const SEEK_LOST: readonly Say[] = [
+  ['Trốn tìm: bạn bắt được tui {y} lần, tui thoát {p}. Chắc ăng-ten tui lòi ra ngoài.', 'Hide and seek: {y} to you, {p} to me. My antenna must have been sticking out.'],
+  ['Trốn đâu bạn cũng kiếm ra. Mai tui thử trốn trong suốt.', 'You found me wherever I hid. Tomorrow I will try being invisible.'],
+]
+const SAYS: readonly Say[] = [
+  ['Chơi “PIP bảo” {n} ván. Ra lệnh cho người khác đã ghê.', 'We played “PIP says”, games: {n}. Giving orders feels wonderful.'],
+  ['“PIP bảo” {n} ván. Tui gài bạn mấy lần, không thấy hối hận gì.', '“PIP says”, games: {n}. I tricked you a few times and regret nothing.'],
+]
 const STUDIED: readonly Say[] = [
   ['Bạn học {m} phút, tui ngồi im suốt. Với tui đó là thành tích đó.', 'You worked for {m} minutes and I sat still the whole time. For me that is an achievement.'],
   ['{m} phút học chung, không quậy lần nào. Có mấy lần định quậy.', '{m} minutes of studying together, no mischief at all. I did consider some.'],
@@ -132,9 +144,13 @@ export function diaryEntry(entry: DiaryDay, lang: Lang): string[] {
   if (entry.lessons.length) told.push(() => tell('lessons', LESSONS, { l: lessonNames(entry.lessons, vi) }))
   const p = n.rpsPip ?? 0, y = n.rpsYou ?? 0
   if (p + y > 0) told.push(() => tell('rps', p > y ? RPS_WON : p < y ? RPS_LOST : RPS_EVEN, { p, y }))
+  const hid = n.seekPip ?? 0, caught = n.seekYou ?? 0
+  if (hid + caught > 0) told.push(() => tell('seek', hid > caught ? SEEK_WON : SEEK_LOST, { p: hid, y: caught }))
+  if (n.says) told.push(() => tell('says', SAYS, { n: n.says! }))
   if (entry.minutes) told.push(() => tell('study', STUDIED, { m: entry.minutes }))
   if (n.love) told.push(() => tell('love', LOVE))
-  if (n.found) told.push(() => tell('found', FOUND))
+  // Found in the game is told above.
+  if ((n.found ?? 0) > caught) told.push(() => tell('found', FOUND))
   if (n.righted) told.push(() => tell('righted', RIGHTED))
   if (n.music) told.push(() => tell('music', MUSIC))
   if (n.pats) told.push(() => tell('pats', n.pats! > 1 ? PATS : PATS.slice(1), { n: n.pats! }))

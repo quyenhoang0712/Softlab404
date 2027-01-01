@@ -869,6 +869,27 @@ test('PIP asks for a game after a look around, not on and on, waits after a "lat
   assert.equal(pip.due(508 * min), true)
   assert.match(pip.line('en'), /last time|trophy/)
 
+  // It asks for its other games too, wants a rematch of the one just played, and dares them with their best.
+  const best = { says: 0, seek: 0 }
+  let roll = 0
+  const any = new GameInviter(() => roll, () => best)
+  const asked = new Set()
+  for (const [at, game] of [[0, 'rps'], [0.4, 'says'], [0.9, 'seek']]) {
+    roll = at
+    asked.add(any.line('vi'))
+    assert.equal(any.game, game)
+  }
+  assert.equal(asked.size, 3)
+  any.finished(0, 'player', 'seek')
+  roll = 0
+  any.line('en')
+  assert.equal(any.game, 'seek', 'a rematch is of the same game')
+  const again = new GameInviter(() => roll, () => ({ says: 17, seek: 2 }))
+  roll = 0.5
+  const said = new Set(Array.from({ length: 200 }, (_, i) => { roll = [0.5, 0.99][i % 2]; return again.line('en') }))
+  assert.ok([...said].some(line => line.includes('found me in 2')))
+  for (const line of said) assert.doesNotMatch(line, /\{n\}/)
+
   // The MacBook comes first, and once it has been opened PIP has nothing more to ask.
   macbookInviter.arrive(0)
   assert.equal(macbookInviter.due(30_000), true)

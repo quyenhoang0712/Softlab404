@@ -27,12 +27,12 @@ import {
 import type { HowToHit } from '../room/howTo'
 import { HOW_TO } from '../room/howToData'
 import { findHowTo } from '../room/howToRouting'
-import { isSeekPlayRequest } from '../room/seekGame'
 import { answerFromNotes } from '../notes/noteAnswer'
 import { parseNoteQuestion } from '../notes/noteQuestion'
 import { getCommandKnowledge, type SkillGroupId } from './knowledgeBase'
 import { ALL_SKILL_GROUPS, classifySkillFromCommand, PipKnowledgeTracer, type BktSnapshot } from './knowledgeTracing'
 import { commandMeaning, guessMeanings, lessonMeaning, readMeaning, thingMeaning } from './meanings'
+import { completeCommand, requestedCommand } from './pipRequests'
 import { pickReply, replyToQuestion, replyToSlip } from './replies'
 import { TaughtQuestions, type Taught } from './taughtQuestions'
 import { TUTOR_STATE_TO_ANIMATION, type PipTutorAnimationState } from './tutorAnimations'
@@ -81,6 +81,7 @@ export const SMALL_TALK_ANIMATION: Readonly<Record<string, PipAnimationId>> = {
   'say:goodbye': 'greeting',
   'say:sorry': 'head_tilt',
   'say:laugh': 'bounce',
+  'say:games': 'bounce',
   'say:cv': 'curious',
   'say:contact': 'happy',
   'say:room_sleep': 'yawn',
@@ -104,7 +105,7 @@ export function smallTalkToActivityKind(command: string | null | undefined): Pip
 }
 
 /** Small talk that tells something; the rest is only talk. */
-const TELLING = new Set(['say:cv', 'say:contact', 'say:room_sleep', 'say:room_wake'])
+const TELLING = new Set(['say:games', 'say:cv', 'say:contact', 'say:room_sleep', 'say:room_wake'])
 
 /** Whether what was taken for small talk may have been a real question: 'làm sao cho web hết ồn' is, 'PIP ơi' is not. */
 const mayBeMisheard = (topic: string, query: string) => TELLING.has(topic)
@@ -346,6 +347,7 @@ export class PipTutorEngine {
   private formatCommandLookupAnswer(
     pred: IntentPrediction,
     lookup: IntentCommandLookup,
+    query: string,
     lang: Lang,
     teachingAction: TeachingActionId,
     feelings?: Feelings,
@@ -399,7 +401,7 @@ export class PipTutorEngine {
     return {
       lines,
       spoken: aboutCommand ? undefined : leadText,
-      suggestedCommand: targetCmd,
+      suggestedCommand: targetCmd && completeCommand(targetCmd, query),
       tutorState,
       animation: TUTOR_STATE_TO_ANIMATION[tutorState],
     }
@@ -428,6 +430,11 @@ export class PipTutorEngine {
     this.asked = given.meaning === undefined ? null : { question: query, meaning: given.meaning }
     if (given.meaning === null) this.taught.noteMissed(query)
     return given
+  }
+
+  /** What PIP is plainly asked to do; null for a question, and for what the visitor taught it to take otherwise. */
+  requestIn(message: string): string | null {
+    return this.taught.recall(message) ? null : requestedCommand(message, classifyTutorIntent(message))
   }
 
   /** The answer about one thing, lesson or command; null when it is not there (the books are still loading, say). */
@@ -489,16 +496,17 @@ export class PipTutorEngine {
         intentPrediction: pred,
       }
     }
-    if (isSeekPlayRequest(query)) {
-      const text = lang === 'vi'
-        ? 'Trốn tìm hả? Ở trong lab, bấm lệnh này là tui đi trốn liền!'
-        : 'Hide and seek? In the lab, this command sends me off to hide!'
+    // Something PIP can do, by what the model learned: 'mở sách python' is not a question for the how-to or the books.
+    const wish = requestedCommand(query, pred)
+    if (wish) {
+      const reply = this.withToneTail(pickReply(pred.command!)![lang], feelings, lang)
       return {
-        lines: [{ text, tone: 'sand' }],
-        spoken: text,
-        suggestedCommand: 'pip seek',
-        tutorState: 'encouraging',
-        animation: 'bounce',
+        lines: [{ text: reply, tone: 'sand' }],
+        spoken: reply,
+        suggestedCommand: wish,
+        meaning: commandMeaning(pred.command),
+        tutorState: 'understanding',
+        animation: TUTOR_STATE_TO_ANIMATION.understanding,
         intentPrediction: pred,
       }
     }
@@ -575,7 +583,7 @@ export class PipTutorEngine {
     }
 
     return {
-      ...this.formatCommandLookupAnswer(pred, lookup, lang, decision.action, feelings),
+      ...this.formatCommandLookupAnswer(pred, lookup, query, lang, decision.action, feelings),
       meaning: misspelled || lookup.pipGroup ? undefined : commandMeaning(targetCmd),
       intentPrediction: pred,
       teachingAction: decision.action,
@@ -766,7 +774,7 @@ export class PipTutorEngine {
             explicitHelpAsked: 1,
             independentRatio: this.independentRatio(),
           })
-          const answer = this.formatCommandLookupAnswer(pred, lookup, lang, decision.action)
+          const answer = this.formatCommandLookupAnswer(pred, lookup, trimmed, lang, decision.action)
           const [first, ...rest] = answer.lines
           const feedbackLines: TutorResponse['lines'] = first
             ? [{ text: `PIP: ${first.text}`, tone: 'amber' }, ...rest]

@@ -1,43 +1,16 @@
 import type { Lang } from '../../host'
 import { isPipAnimationId } from '../../animation/animations'
 import { requestHandsGame } from '../../hands/bridge'
+import { requestQuiz } from '../../quiz/bridge'
 import { requestSeekGame } from '../../room/seek'
-import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove, type BuddyMoveId } from '../../room/labMischief'
+import { BUDDY_MOVE_IDS, isBuddyMoveId, requestMove } from '../../room/labMischief'
 import { isStudyMinutes, requestStudy, stopStudy, STUDY_MINUTES } from '../../room/studySession'
 import { rousePip } from '../../presence'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
+import { PIP_MOVE_CATALOG } from '../moveCatalog'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
 // PIP's moves and games in the lab, and its settings: 'pip play', 'pip game', 'pip mute'…
-
-export interface PipMoveCatalogEntry {
-  readonly id: BuddyMoveId
-  readonly en: string
-  readonly vi: string
-  readonly aliases?: readonly string[]
-}
-
-/** PIP's moves, shown first in 'pip play list'; their Vietnamese names work in its place. */
-export const PIP_MOVE_CATALOG: readonly PipMoveCatalogEntry[] = [
-  { id: 'twirl', en: 'spin in place', vi: 'xoay vòng' },
-  { id: 'wiggle', en: 'wiggle side to side', vi: 'lắc lư' },
-  { id: 'clap', en: 'clap with bounces', vi: 'vỗ tay' },
-  { id: 'hum', en: 'hum a tune', vi: 'ngân nga' },
-  { id: 'backflip', en: 'full backward flip', vi: 'lộn ngược' },
-  { id: 'jumping_jacks', en: 'three jumping jacks', vi: 'nhảy dang tay' },
-  { id: 'robot_dance', en: 'stiff robot dance', vi: 'nhảy robot', aliases: ['nhảy rô-bốt'] },
-  { id: 'victory', en: 'cheer in victory', vi: 'ăn mừng' },
-  { id: 'peekaboo', en: 'hide and peek', vi: 'ú òa' },
-  { id: 'toe_circle', en: 'draw toe circles', vi: 'xoay mũi chân' },
-  { id: 'stomp', en: 'stomp one foot', vi: 'giậm chân', aliases: ['dậm chân'] },
-  { id: 'hmph', en: 'turn away hmph', vi: 'hứ quay đi' },
-  { id: 'kick_pebble', en: 'kick a pebble', vi: 'đá viên sỏi' },
-  { id: 'slump', en: 'slump down low', vi: 'ngồi xụi lơ' },
-  { id: 'big_stretch', en: 'stretch and yawn', vi: 'vươn vai' },
-  { id: 'look_out', en: 'scan the horizon', vi: 'ngó quanh' },
-  { id: 'scratch_head', en: 'scratch its head', vi: 'gãi đầu' },
-  { id: 'sneeze', en: 'sneeze and shake', vi: 'hắt xì' },
-]
 
 const OTHER_ANIMATION_IDS: readonly PipAnimationId[] = PIP_ANIMATION_IDS.filter(id => !isBuddyMoveId(id))
 
@@ -183,6 +156,14 @@ const seek: PipCommandHandler = ({ lang }) => {
   return [say(lang, 'Phòng 3D chưa sẵn sàng hoặc đang ngủ nên chưa chơi trốn tìm được.', 'The 3D room is unavailable or asleep, so hide and seek cannot start.', 'muted')]
 }
 
+const quiz: PipCommandHandler = ({ lang }) => {
+  if (requestQuiz()) {
+    rousePip()
+    return [say(lang, '[ OK ] Bắt đầu ôn bài cùng PIP nè!', '[ OK ] Starting review with PIP!', 'sage')]
+  }
+  return [say(lang, 'Mở app PIP trên MacBook trong 01 / lab để ôn bài nha.', 'Open PIP’s app on the MacBook in 01 / lab to review.', 'muted')]
+}
+
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
   pip.setMuted(mute)
   return [{ text: (lang === 'vi' ? 'Lời thoại PIP' : 'PIP dialogue') + ' · ' + (mute ? 'off' : 'on'), tone: 'sage' }]
@@ -226,6 +207,7 @@ export const companionHandlers: Record<string, PipCommandHandler> = {
   game,
   says,
   seek,
+  quiz,
   mute: dialogue(true),
   unmute: dialogue(false),
   sleep,

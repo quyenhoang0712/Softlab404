@@ -3,8 +3,10 @@ import { toolAvailable, usePublicControls } from '../../shared/config/publicCont
 import type { PublicControls } from '../../shared/config/controlTypes'
 import { track } from '../../shared/analyticsEvents'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX, Smartphone } from 'lucide-react'
 import { SYSTEM_CONFIG } from '../../shared/config/system'
+import { SEEK_HIDEOUTS } from './seekHideouts'
+import { getPhoneGuard, switchPhoneGuard, watchPhoneGuard } from './phoneGuard'
 import { LightingSelect } from './LightingSelect'
 import { useI18n } from '../../shared/i18n'
 import type { FrameInsets, ReconstructionProgressState, RoomCommand, SceneReact, SceneReaction, View } from '../scene/RoomScene'
@@ -28,9 +30,10 @@ import { gameInviter, macbookInviter } from '../../pip/room/invite'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
 import { pipTone } from '../../pip/ui/CornerPip'
+import { PhoneNudge } from '../../pip/ui/PhoneNudge'
 import { playPipBeat, playPipEmotionSound, playPipSeekSound } from '../../pip/ui/pipVoice'
 import { PipSeekHud } from '../../pip/ui/PipSeekHud'
-import { attachSeekRoom, reportSeekEvent } from '../../pip/room/seek'
+import { attachSeekRoom, reportSeekEvent, requestSeekGame, watchSeekEvent } from '../../pip/room/seek'
 import { createSeekGame, lineText, SEEK_SPOT_IDS, type SeekSnapshot } from '../../pip/room/seekGame'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { TypingView } from './typing/TypingView'
@@ -188,6 +191,7 @@ function VisionRoomShell({
   const [full, setFull] = useState(false)
   const [fullError, setFullError] = useState('')
   const [roomToast, setRoomToast] = useState<string | null>(null)
+  const phoneGuard = useSyncExternalStore(watchPhoneGuard, getPhoneGuard)
   const toastTimerRef = useRef<number | null>(null)
   const [copiedFallbackUrl, setCopiedFallbackUrl] = useState<'idle' | 'copied' | 'error'>('idle')
   const [hoveredObject, setHoveredObject] = useState<InteractiveId | null>(null)
@@ -201,11 +205,12 @@ function VisionRoomShell({
   if (!seekGameRef.current) {
     seekGameRef.current = createSeekGame({
       anchorOf: id => INTERACTIVE_REGISTRY[id]?.anchor ?? null,
+      placeOf: id => SEEK_HIDEOUTS[id] ?? null,
+      nameOf: id => [INTERACTIVE_REGISTRY[id].name.vi, INTERACTIVE_REGISTRY[id].name.en],
     })
   }
   const [seekSnap, setSeekSnap] = useState<SeekSnapshot>(() => seekGameRef.current!.getSnapshot())
   const [seekReveal, setSeekReveal] = useState<{ spot: InteractiveId; seq: number } | null>(null)
-  const [seekWobble, setSeekWobble] = useState<{ spot: InteractiveId; seq: number } | null>(null)
   const seekSeqRef = useRef(0)
   const seekSnapRef = useRef(seekSnap)
   seekSnapRef.current = seekSnap
@@ -571,6 +576,25 @@ function VisionRoomShell({
     return true
   }, [failed, ready, visible, vision.asleep, closeWorkspace, setExpanded, endTour, setView])
 
+  /** A guess at hide-and-seek: an object, or PIP itself, which is its own hiding place. */
+  const guessSeek = useCallback((id: InteractiveId) => {
+    const { snapshot, result } = seekGameRef.current!.guess(id, Date.now())
+    setSeekSnap(snapshot)
+    if (result.kind === 'wrong') {
+      playPipSeekSound(result.temp)
+    } else if (result.kind === 'found') {
+      playPipSeekSound('found')
+      seekSeqRef.current += 1
+      setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
+      reportSeekEvent({ kind: 'found', spot: result.spot, guesses: result.guesses, fast: result.fast })
+    } else if (result.kind === 'lost') {
+      playPipSeekSound('pip_won')
+      seekSeqRef.current += 1
+      setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
+      reportSeekEvent({ kind: 'pip_won', spot: result.spot, reason: result.reason })
+    }
+  }, [])
+
   useEffect(() => attachSeekRoom({ startSeek }), [startSeek])
 
   // End hide-and-seek cleanly if the visitor opens a popup, puts the room or PIP to sleep, hides PIP, starts the tour, or leaves.
@@ -595,7 +619,7 @@ function VisionRoomShell({
     if (seekArmedRef.current) stopSeek(false)
   }, [seekOpen, visible, view, vision.openedObject, vision.expanded, vision.asleep, pipPresence.asleep, pipPresence.visible, tour.active, stopSeek])
 
-  // Drive hide-and-seek countdown, 12 s giveaways and 90 s timeout while active.
+  // Drive the countdown, the giveaways and the timeout of hide-and-seek while it is on.
   useEffect(() => {
     if (!seekPlaying) return
     const id = window.setInterval(() => {
@@ -608,8 +632,6 @@ function VisionRoomShell({
           playPipEmotionSound('excited')
         } else if (ev.kind === 'giveaway') {
           playPipSeekSound('giggle')
-          seekSeqRef.current += 1
-          setSeekWobble({ spot: ev.spot, seq: seekSeqRef.current })
         } else if (ev.kind === 'lost') {
           playPipSeekSound('pip_won')
           seekSeqRef.current += 1
@@ -961,9 +983,14 @@ function VisionRoomShell({
     }
   }, [ready, visible, failed, speechClear, lang, canPipSpeakFreely, emitPipSequence])
 
-  // PIP asks the visitor into its MacBook and to a game of rock-paper-scissors, in a quiet moment.
+  // PIP asks the visitor into its MacBook and to one of its games, in a quiet moment.
   useEffect(() => watchHandsMoment(moment => {
     if (moment.kind === 'match_played') gameInviter.finished(Date.now(), moment.winner)
+    if (moment.kind === 'says_played') gameInviter.finished(Date.now(), moment.record ? 'player' : 'pip', 'says')
+  }), [])
+  useEffect(() => watchSeekEvent(event => {
+    if (event.kind === 'started') gameInviter.opened(Date.now())
+    if (event.kind === 'found' || event.kind === 'pip_won') gameInviter.finished(Date.now(), event.kind === 'found' ? 'player' : 'pip', 'seek')
   }), [])
   useEffect(() => { if (vision.handsGame) gameInviter.opened(Date.now()) }, [vision.handsGame])
   useEffect(() => { if (vision.openedObject && OBJECT_PANELS[vision.openedObject] === 'pip') macbookInviter.done() }, [vision.openedObject])
@@ -979,7 +1006,7 @@ function VisionRoomShell({
       {
         id: 'game_invite', inviter: gameInviter, focus: undefined,
         possible: () => toolAvailable(controlsRef.current, 'vision_workspace'),
-        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); requestHandsGame('rps') },
+        label: vi ? 'Chơi luôn' : 'Let’s play', accept: () => { setPipSpeech(null); if (gameInviter.game === 'seek') requestSeekGame(); else requestHandsGame(gameInviter.game) },
       },
     ]
     for (const { inviter } of invitations) inviter.arrive(Date.now())
@@ -1170,6 +1197,11 @@ function VisionRoomShell({
     if (!dlg) return
     const now = Date.now()
     lastUserActionAtRef.current = now
+    const seek = seekSnapRef.current
+    if (seek.phase === 'seeking' && seek.spot) {
+      guessSeek(seek.spot)
+      return
+    }
     // A click shows the battery for a moment
     setPipBatteryPeek(true)
     if (pipBatteryPeekTimerRef.current) window.clearTimeout(pipBatteryPeekTimerRef.current)
@@ -1210,7 +1242,7 @@ function VisionRoomShell({
         : stage <= 2 ? 'happy' : 'sulky'
     // Its chirp comes with what it says: with the tour on, or out of the room, there is neither.
     if (emitPipSequence(seq, { urgent: true })) playPipEmotionSound(soundEmotion)
-  }, [lang, emitPipSequence, handleHeadPat, handlePokeAnnoy])
+  }, [lang, emitPipSequence, handleHeadPat, handlePokeAnnoy, guessSeek])
 
   const handleSelectInteractive = useCallback((id: InteractiveId) => {
     setHoveredObject(null)
@@ -1222,21 +1254,7 @@ function VisionRoomShell({
     if (currentSeek === 'countdown') return
     if (currentSeek === 'seeking') {
       lastUserActionAtRef.current = Date.now()
-      const { snapshot, result } = seekGameRef.current!.guess(id, Date.now())
-      setSeekSnap(snapshot)
-      if (result.kind === 'wrong') {
-        playPipSeekSound(result.temp)
-      } else if (result.kind === 'found') {
-        playPipSeekSound('found')
-        seekSeqRef.current += 1
-        setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
-        reportSeekEvent({ kind: 'found', spot: result.spot, guesses: result.guesses, fast: result.fast })
-      } else if (result.kind === 'lost') {
-        playPipSeekSound('pip_won')
-        seekSeqRef.current += 1
-        setSeekReveal({ spot: result.spot, seq: seekSeqRef.current })
-        reportSeekEvent({ kind: 'pip_won', spot: result.spot, reason: result.reason })
-      }
+      guessSeek(id)
       return
     }
     if (currentSeek === 'found' || currentSeek === 'lost') {
@@ -1331,7 +1349,7 @@ function VisionRoomShell({
       showRoomToast(reactionToast(reaction, vi))
     }
     showObject(id)
-  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject, markUsed, nextThing])
+  }, [lang, reducedMotion, canPipSpeakFreely, emitPipSequence, showRoomToast, showObject, markUsed, nextThing, guessSeek])
   clickFromPipRef.current = handleSelectInteractive
 
   useEffect(() => () => {
@@ -1516,6 +1534,17 @@ function VisionRoomShell({
             <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
             <span>{t.room.terminalBtn}</span>
           </button>
+          {phoneGuard.status === 'watching' && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={() => switchPhoneGuard(false)}
+              title={lang === 'vi' ? 'Camera đang bật để PIP nhắc bỏ điện thoại. Bấm để tắt.' : 'The camera is on so PIP can spot a phone. Click to turn it off.'}
+            >
+              <Smartphone size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>{lang === 'vi' ? 'Tắt camera' : 'Camera off'}</span>
+            </button>
+          )}
           {canFullscreen && (
             <button
               type="button"
@@ -1535,6 +1564,7 @@ function VisionRoomShell({
           {fullError} ×
         </button>
       )}
+      <PhoneNudge lang={lang} />
       {roomToast && (
         <div className="room-action-toast" role="status" aria-live="polite">
           <span>{roomToast}</span>
@@ -1594,9 +1624,9 @@ function VisionRoomShell({
                   onHoverInteractive={setHoveredObject}
                   onSelectInteractive={handleSelectInteractive}
                   onPetPip={handlePetPip}
-                  seekHidden={seekPlaying}
+                  seekHiding={seekPlaying ? seekSnap.spot : null}
                   seekReveal={seekReveal}
-                  seekWobble={seekWobble}
+                  seekPeek={seekSnap.giveawaySeq}
                   speakingMood={
                     seekSnap.phase === 'found'
                       ? (seekSnap.fast ? 'shy' : 'excited')

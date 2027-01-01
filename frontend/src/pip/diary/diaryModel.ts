@@ -13,7 +13,7 @@ const LESSON = /^(ai20k|python|cv):\d{1,3}$/
 const FEELINGS: ReadonlySet<string> = new Set<Pip3DEmotionId>(['happy', 'sad', 'sulky', 'excited', 'shy', 'sleepy'])
 
 /** What a day keeps count of. */
-export const DIARY_COUNTS = ['pats', 'love', 'hurt', 'sorry', 'music', 'found', 'righted', 'props', 'pinches', 'studied', 'rpsPip', 'rpsYou'] as const
+export const DIARY_COUNTS = ['pats', 'love', 'hurt', 'sorry', 'music', 'found', 'righted', 'props', 'pinches', 'studied', 'rpsPip', 'rpsYou', 'says', 'seekPip', 'seekYou'] as const
 export type DiaryCount = (typeof DIARY_COUNTS)[number]
 
 export interface DiaryDay {

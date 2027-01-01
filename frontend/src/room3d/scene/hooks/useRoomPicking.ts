@@ -115,8 +115,8 @@ export function useRoomPicking({
       buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
       // The room put to sleep: it yawns, goes to its dock and sleeps too, whatever it was told before.
       buddy.setRoomAsleep(isRoomAsleep(), pipDriver.now(performance.now() / 1000))
-      // In the corner of a popup or hiding for hide-and-seek, it is not here as well.
-      buddy.object.visible = routine !== 'away' && !isPipInCorner() && !buddy.isSeekHidden()
+      // In the corner of a popup, it is not here as well.
+      buddy.object.visible = routine !== 'away' && !isPipInCorner()
       invalidate()
     }
     sync()
@@ -212,6 +212,11 @@ export function useRoomPicking({
   function selectPip() {
     pipPressRef.current = 0
     updateHoveredObject(NO_TARGET)
+    // Found, in hide-and-seek.
+    if (buddy.isSeekHidden()) {
+      onPetPip?.(1, false)
+      return
+    }
     // Touched, it wakes.
     rousePip()
     const live = buddyLiveRef.current

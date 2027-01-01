@@ -3,7 +3,7 @@
     "input": "help",
     "expected": {
       "intent": "command_explanation",
-      "confidence": 0.54006,
+      "confidence": 0.65264,
       "rawTopIntent": "command_explanation",
       "rejected": false,
       "command": null
@@ -13,7 +13,7 @@
     "input": "làm sao vào phòng 01",
     "expected": {
       "intent": "room_navigation",
-      "confidence": 0.90962,
+      "confidence": 0.94748,
       "rawTopIntent": "room_navigation",
       "rejected": false,
       "command": "join lab"
@@ -23,7 +23,7 @@
     "input": "vao phong 1 nhanh nhat",
     "expected": {
       "intent": "room_navigation",
-      "confidence": 0.93667,
+      "confidence": 0.95921,
       "rawTopIntent": "room_navigation",
       "rejected": false,
       "command": "join lab"
@@ -33,7 +33,7 @@
     "input": "giải thích lệnh neofetch",
     "expected": {
       "intent": "command_explanation",
-      "confidence": 0.98657,
+      "confidence": 0.99172,
       "rawTopIntent": "command_explanation",
       "rejected": false,
       "command": null
@@ -43,7 +43,7 @@
     "input": "what does joinroom do",
     "expected": {
       "intent": "command_explanation",
-      "confidence": 0.93145,
+      "confidence": 0.93982,
       "rawTopIntent": "command_explanation",
       "rejected": false,
       "command": null
@@ -53,17 +53,17 @@
     "input": "cú pháp lệnh lang",
     "expected": {
       "intent": "command_syntax",
-      "confidence": 0.96075,
+      "confidence": 0.97016,
       "rawTopIntent": "command_syntax",
       "rejected": false,
       "command": null
     }
   },
   {
-    "input": "syntax of pip feedback",
+    "input": "syntax of pip focus",
     "expected": {
       "intent": "command_syntax",
-      "confidence": 0.96491,
+      "confidence": 0.97827,
       "rawTopIntent": "command_syntax",
       "rejected": false,
       "command": null
@@ -73,7 +73,7 @@
     "input": "joinrom 01",
     "expected": {
       "intent": "typo_correction",
-      "confidence": 0.9681,
+      "confidence": 0.97902,
       "rawTopIntent": "typo_correction",
       "rejected": false,
       "command": null
@@ -83,7 +83,7 @@
     "input": "hepl",
     "expected": {
       "intent": "typo_correction",
-      "confidence": 0.85553,
+      "confidence": 0.89023,
       "rawTopIntent": "typo_correction",
       "rejected": false,
       "command": null
@@ -93,7 +93,7 @@
     "input": "neofecth",
     "expected": {
       "intent": "typo_correction",
-      "confidence": 0.88417,
+      "confidence": 0.91322,
       "rawTopIntent": "typo_correction",
       "rejected": false,
       "command": null
@@ -103,7 +103,7 @@
     "input": "tại sao joinroom 02 báo offline",
     "expected": {
       "intent": "error_recognition",
-      "confidence": 0.95704,
+      "confidence": 0.97,
       "rawTopIntent": "error_recognition",
       "rejected": false,
       "command": "join lab"
@@ -113,7 +113,7 @@
     "input": "why did cd personal fail",
     "expected": {
       "intent": "error_recognition",
-      "confidence": 0.98562,
+      "confidence": 0.99164,
       "rawTopIntent": "error_recognition",
       "rejected": false,
       "command": "rooms"
@@ -123,47 +123,47 @@
     "input": "mình là người mới hướng dẫn mình bắt đầu",
     "expected": {
       "intent": "beginner_tutorial",
-      "confidence": 0.99278,
+      "confidence": 0.9983,
       "rawTopIntent": "beginner_tutorial",
       "rejected": false,
-      "command": "pip tutor"
+      "command": "help"
     }
   },
   {
     "input": "start interactive beginner tutorial",
     "expected": {
       "intent": "beginner_tutorial",
-      "confidence": 0.96566,
+      "confidence": 0.98869,
       "rawTopIntent": "beginner_tutorial",
       "rejected": false,
-      "command": "pip lesson"
+      "command": "help"
     }
   },
   {
     "input": "mở bảng debug thông minh của pip",
     "expected": {
       "intent": "advanced_usage",
-      "confidence": 0.94661,
+      "confidence": 0.97266,
       "rawTopIntent": "advanced_usage",
       "rejected": false,
-      "command": "pip debug"
+      "command": "pip model"
     }
   },
   {
     "input": "inspect linucb weights and feature vector",
     "expected": {
       "intent": "advanced_usage",
-      "confidence": 0.90471,
+      "confidence": 0.94465,
       "rawTopIntent": "advanced_usage",
       "rejected": false,
-      "command": "pip debug"
+      "command": "pip model"
     }
   },
   {
     "input": "nên chạy lệnh gì tiếp theo",
     "expected": {
       "intent": "contextual_recommendation",
-      "confidence": 0.98152,
+      "confidence": 0.99453,
       "rawTopIntent": "contextual_recommendation",
       "rejected": false,
       "command": "pip suggest"
@@ -173,7 +173,7 @@
     "input": "what should i run next",
     "expected": {
       "intent": "contextual_recommendation",
-      "confidence": 0.99267,
+      "confidence": 0.99428,
       "rawTopIntent": "contextual_recommendation",
       "rejected": false,
       "command": "pip suggest"
@@ -183,7 +183,7 @@
     "input": "softlab có những tính năng gì",
     "expected": {
       "intent": "feature_discovery",
-      "confidence": 0.97389,
+      "confidence": 0.98471,
       "rawTopIntent": "feature_discovery",
       "rejected": false,
       "command": "about"
@@ -193,7 +193,7 @@
     "input": "where is hand tracking and camera vision",
     "expected": {
       "intent": "feature_discovery",
-      "confidence": 0.93904,
+      "confidence": 0.96087,
       "rawTopIntent": "feature_discovery",
       "rejected": false,
       "command": "join lab"
@@ -203,7 +203,7 @@
     "input": "giúp mình đổi giao diện sang tiếng Việt",
     "expected": {
       "intent": "natural_language_request",
-      "confidence": 0.96103,
+      "confidence": 0.90775,
       "rawTopIntent": "natural_language_request",
       "rejected": false,
       "command": "lang vi"
@@ -213,7 +213,7 @@
     "input": "please clear terminal screen",
     "expected": {
       "intent": "natural_language_request",
-      "confidence": 0.91778,
+      "confidence": 0.77229,
       "rawTopIntent": "natural_language_request",
       "rejected": false,
       "command": "clear"
@@ -223,7 +223,7 @@
     "input": "vô phòng 3d kiểu gì vậy",
     "expected": {
       "intent": "room_navigation",
-      "confidence": 0.943,
+      "confidence": 0.96198,
       "rawTopIntent": "room_navigation",
       "rejected": false,
       "command": "join lab"
@@ -233,17 +233,17 @@
     "input": "ko biết xài sao hết",
     "expected": {
       "intent": "beginner_tutorial",
-      "confidence": 0.9455,
+      "confidence": 0.9689,
       "rawTopIntent": "beginner_tutorial",
       "rejected": false,
-      "command": "pip tutor"
+      "command": "help"
     }
   },
   {
     "input": "sudo rm -rf /",
     "expected": {
       "intent": "unknown_unsupported",
-      "confidence": 0.928,
+      "confidence": 0.95031,
       "rawTopIntent": "unknown_unsupported",
       "rejected": false,
       "command": null
@@ -253,7 +253,7 @@
     "input": "thời tiết hôm nay ở hà nội thế nào",
     "expected": {
       "intent": "unknown_unsupported",
-      "confidence": 0.87536,
+      "confidence": 0.92259,
       "rawTopIntent": "unknown_unsupported",
       "rejected": false,
       "command": null
@@ -263,7 +263,7 @@
     "input": "book a flight to tokyo",
     "expected": {
       "intent": "unknown_unsupported",
-      "confidence": 0.97116,
+      "confidence": 0.93244,
       "rawTopIntent": "unknown_unsupported",
       "rejected": false,
       "command": null
@@ -273,7 +273,7 @@
     "input": "cảm ơn pip nhiều nha",
     "expected": {
       "intent": "small_talk",
-      "confidence": 0.96929,
+      "confidence": 0.98177,
       "rawTopIntent": "small_talk",
       "rejected": false,
       "command": "say:thanks"

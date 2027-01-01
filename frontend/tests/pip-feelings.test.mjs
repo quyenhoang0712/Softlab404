@@ -394,6 +394,13 @@ test('reasonFor returns natural bilingual reasons <= 90 chars for every event ki
   }
   assert.ok(named > FEELING_EVENTS.length * 2.5, `only ${named} pairs name their event`)
 
+  // After a game PIP talks of the game, not of toys.
+  const p = { happy: 0.2, sad: 0.02, sulky: 0.02, excited: 0.72, shy: 0.02, sleepy: 0.02 }
+  const played = { p, valence: 0.5, arousal: 0.7, top: 'excited', second: 'happy' }
+  const lines = [null, 'pip_won', 'you_won'].map(end => reasonFor(played, { event: 'prop_play', ageSec: 5, share: 0.4 }, baseCtx, end))
+  assert.equal(new Set(lines.map(line => line.vi)).size, 3)
+  for (const { vi, en } of lines) assert.ok(vi.length <= 90 && en.length <= 90)
+
   // 2. Classic sulky + happy after say_sorry blend
   const sorryBlend = reasonFor(
     {

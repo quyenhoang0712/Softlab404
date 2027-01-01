@@ -51,7 +51,8 @@ function hang(faces = []) {
 
 /** Every text the board writes, in one language. */
 const texts = lang => [
-  ...Object.values(data.TEXT), data.GOAL,
+  // Nothing is pointed at as the next to win once every badge is won.
+  ...Object.values(data.TEXT).filter(words => words !== data.TEXT.next || data.MILESTONES.some(m => !m.when)), data.GOAL,
   ...[...data.ROAD, ...data.JOURNEY, ...data.SOFTLAB].flatMap(s => (s.note ? [s.title, s.note] : [s.title])),
   ...data.FIGURES.map(f => f.what),
   ...data.MILESTONES.flatMap(m => (m.when ? [m.when, m.what] : [m.what])),
@@ -67,7 +68,7 @@ test('the road leads through SoftLab, where it stands now, to the goal; the badg
   assert.deepEqual(data.ROAD.map(stop => Boolean(stop.here)), [false, false, true])
   assert.equal(data.JOURNEY.length, 7)
   assert.equal(data.SOFTLAB.length, 10)
-  assert.deepEqual(data.MILESTONES.map(m => Boolean(m.when)), [...Array(9).fill(true), false])
+  assert.deepEqual(data.MILESTONES.map(m => Boolean(m.when)), Array(10).fill(true))
   assert.equal(new Set(data.MILESTONES.map(m => m.icon)).size, 10)
   for (const lang of ['vi', 'en']) for (const text of texts(lang)) assert.ok(text.trim())
 })

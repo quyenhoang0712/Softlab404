@@ -174,8 +174,6 @@ hide pip please
 make pip go away
 [natural_language_request] pip play
 pip nhảy đi
-chơi với pip
-play with me pip
 pip do a dance
 
 [command_identification] help
@@ -336,16 +334,16 @@ correct way to type cd
 pip ask gõ sao
 pip ask dùng thế nào cho đúng
 how should i write pip ask
-[command_syntax] pip lesson
-pip lesson viết kiểu nào
-pip lesson cần số không
-format of pip lesson
+[command_syntax] pip read
+pip read viết kiểu nào
+pip read cần số không
+format of pip read
 [command_syntax] enterroom
 enterroom viết ra sao
 how do i type enterroom properly
-[command_syntax] pip feedback
-pip feedback ghi như nào mới đúng
-what do i put after pip feedback
+[command_syntax] pip focus
+pip focus ghi như nào mới đúng
+what do i put after pip focus
 
 [typo_correction] help
 gõ nhầm thành hlep
@@ -477,7 +475,7 @@ web này viết bằng gì
 dùng công nghệ nào làm ra
 what is this built with
 
-[beginner_tutorial] pip tutor
+[beginner_tutorial] help
 mình mới vào
 người mới thì làm gì
 t mới biết trang này
@@ -506,7 +504,7 @@ how do i get started
 what do i do first
 give me a quick tour of the basics
 can you teach me
-[beginner_tutorial] pip lesson
+[beginner_tutorial] help
 có bài học không
 cho học thử một bài
 mở bài học đầu tiên
@@ -516,7 +514,7 @@ bài 1 đâu
 start a lesson
 do you have lessons
 i want to learn the commands
-[beginner_tutorial] pip practice
+[beginner_tutorial] pip suggest
 cho bài tập thực hành đi
 muốn luyện tập
 let me practice
@@ -549,7 +547,7 @@ pick a command for me
 i dont know what to type next
 done, whats next
 
-[advanced_usage] pip debug
+[advanced_usage] pip model
 pip nghĩ gì trong đầu
 cho xem bên trong pip
 mở bảng thông số của pip
@@ -573,7 +571,7 @@ pip tự học hả
 how do you learn
 what have you learned so far
 show learning statistics
-[advanced_usage] pip progress
+[advanced_usage] pip suggest
 t học tới đâu rồi
 xem tiến độ của mình
 mình giỏi tới mức nào rồi
@@ -868,12 +866,11 @@ pip làm trò gì đi
 cho pip nhảy cái
 pip múa đi
 make pip dance
-lets play a game pip
 [natural_language_request] pip sleep
 cho pip nghỉ đi
 let pip rest
 
-[beginner_tutorial] pip tutor
+[beginner_tutorial] help
 mới vô chưa biết gì
 chưa từng dùng terminal
 lần đầu dùng terminal luôn
@@ -910,7 +907,7 @@ how am i supposed to use this
 what's the first step
 where to begin
 help me get started
-[beginner_tutorial] pip lesson
+[beginner_tutorial] help
 cho t học đi
 muốn học lệnh
 có khóa học không
@@ -921,7 +918,7 @@ open lesson one
 teach me the commands
 can i learn the terminal here
 show me the lessons
-[beginner_tutorial] pip practice
+[beginner_tutorial] pip suggest
 cho làm bài tập đi
 luyện tập với pip
 give me an exercise
@@ -961,7 +958,7 @@ i ran out of ideas
 choose something for me
 which command should i try
 
-[advanced_usage] pip debug
+[advanced_usage] pip model
 trong đầu pip có gì
 mổ xẻ pip ra xem
 xem pip suy nghĩ
@@ -987,7 +984,7 @@ pip học từ t hả
 pip learning stats
 do you learn from me
 how much have you learned
-[advanced_usage] pip progress
+[advanced_usage] pip suggest
 điểm của t bao nhiêu
 kỹ năng của t tới đâu
 t xong mấy bài rồi
@@ -1177,7 +1174,6 @@ rất vui được gặp bạn
 [small_talk] say:how_are_you
 khỏe không
 bạn khỏe không
-pip khỏe không
 hôm nay thế nào
 dạo này sao rồi
 ổn không đó
@@ -1276,7 +1272,6 @@ worst assistant ever
 yêu pip
 yêu bạn
 t yêu m
-thương pip ghê
 thích pip quá
 nhớ pip ghê
 làm bạn với t nha
@@ -1536,19 +1531,10 @@ nghĩa của từ cv trong ai
 sách computer vision có mấy bài
 mở sách cv trên kệ
 cuốn sách cv có bao nhiêu bài
-đọc sách cv ở đâu
-đọc bài cv số 1
-sách học cv nằm ở đâu
 cuốn cv viết về gì
-mở sách thị giác máy tính
-đọc sách computer vision ở đâu
 học thị giác máy tính sao
 what is computer vision
 what does cv stand for in ai
-open the computer vision book
-read the cv textbook
-read cv book lesson 1
-cv book on the shelf
 tắt đèn bàn giùm
 bật đèn phòng lên
 mở đèn lên cho sáng
@@ -1643,3 +1629,1097 @@ volume down please
 volume up please
 mute the audio
 unmute the sound
+
+# What PIP itself can do
+[natural_language_request] pip game
+chơi oẳn tù tì với tui đi pip
+kéo búa bao không mày
+làm ván kéo búa bao nha cậu
+đấm lá kéo với mình đi
+pip ơi chơi oẳn tù xì với em nha
+t muốn đấu kéo búa bao với bạn
+solo oẳn tù tì ba ván đi pip
+chơi tù tì ăn thua với tao không
+bao búa kéo nào pip
+búa bao kéo thử vận may coi
+ra cái gì ra cái này đi pip
+làm một ván oẳn tù tì nhé bạn
+chơi đấm lá kéo chút xíu hông
+pip đấu kéo búa bao với tui coi ai thắng
+tù xì một trận đi
+oẳn tù tì cho vui đi mày
+em muốn chơi kéo búa bao với pip ạ
+cậu chơi oẳn tù tì với mình được không
+chơi rps đi pip
+làm kèo kéo búa bao lẹ đi
+oẳn tù xì nha
+tao với mày chơi đấm lá kéo đê
+bày ván kéo búa bao đi pip ơi
+rock paper scissors
+play rock paper scissors with me pip
+let's do rock paper scissors
+best of three rock paper scissors pip
+one quick round of rps please
+challenge you to rock paper scissors
+pip let's shoot rock paper scissors
+how about a game of roshambo
+can we play rps right now
+battle me in rock paper scissors pip
+let's settle this with rock paper scissors
+rps time pip
+i bet i can beat you at rps
+throw rock paper scissors with me
+pip are you up for rock paper scissors
+[natural_language_request] pip says
+pip bảo nào
+làm một ván pip bảo nha cậu
+chơi trò pip bảo với tui đi
+mình muốn chơi trò làm theo lời pip
+chơi simon says đi mày
+em muốn chơi pip bảo ạ
+pip ra lệnh cho t làm theo đi
+bắt đầu trò pip bảo nhé bạn
+chơi trò nói gì làm nấy với pip
+làm ván simon says kiểu pip coi
+tao làm theo lệnh mày nha chơi pip bảo đê
+trò pip nói gì làm đó đâu rồi
+chơi pip says đi pip ơi
+cậu làm quản trò pip bảo đi
+chơi trò nghe lời pip chút xíu hông
+mở trò pip bảo cho mình chơi với
+pip bảo làm gì tui làm theo liền
+rủ bạn chơi trò simon says nha
+chơi thử trò làm theo hiệu lệnh của pip
+bày trò pip bảo ra chơi đi
+vào ván pip bảo luôn đi
+pip thử ra lệnh coi t làm kịp không
+chơi simon says với em đi
+pip says
+play pip says
+let's play simon says
+can we play a round of pip says
+start the pip says game please
+wanna do simon says with me
+boss me around in pip says
+let's try your version of simon says
+give me commands in pip says
+i want to play follow the leader with pip
+how about a quick game of simon says
+run a pip says match
+play simon says with me pip
+let's do pip says right now
+test my reflexes with pip says
+simon says time
+[natural_language_request] pip seek
+chơi trốn tìm đi
+pip đi trốn đi để tui tìm
+chơi năm mười với mình nha
+làm ván ú tim không mày
+trốn tìm trong phòng đi pip
+mày đi trốn tao đếm năm mười nha
+em muốn chơi trốn tìm với pip ạ
+cậu trốn đâu đó trong lab đi t kiếm
+pip ơi chơi năm mười với bạn không
+đi trốn lẹ đi tao bắt đầu đếm nè
+chơi ú tim xíu đi pip
+chạy đi núp chỗ nào đi tui tìm cho
+bắt đầu trò trốn tìm nhé
+pip núp trong phòng cho mình kiếm coi
+năm mười mười lăm hai mươi pip trốn đi
+chơi trốn tìm trong phòng 3d nào
+rủ cậu chơi ú tim hông
+pip trốn kỹ vô nha t đi tìm đây
+làm trận năm mười đi mấy đứa
+cho pip đi trốn rồi em đi kiếm
+thử trốn trong căn lab này xem tao tìm ra không
+vào game trốn tìm luôn đi pip
+mày núp đâu cũng bị tui tìm ra thôi chơi đi
+chơi trốn tìm nha bạn
+hide and seek
+play hide and seek with me pip
+go hide so i can find you
+let's play a round of hide and seek
+pip go hide somewhere in the room
+wanna do hide and seek
+i'll count to ten while you hide
+can we play hide and seek in the lab
+hide in the 3d room and let me look for you
+time for hide and seek pip
+go find a hiding spot pip
+let's start a hide and seek game
+bet i can find where you hide
+duck away somewhere so i can hunt for you
+pip hide in the room for me to find
+ready or not let's play hide and seek
+[small_talk] say:games
+chơi với pip
+chơi game đi
+ở đây có những game gì vậy
+pip biết chơi những trò nào
+mình chơi trò gì bây giờ cậu
+có trò chơi nào vui vui không
+chơi gì với tui đi pip ơi
+rủ mày chơi game nè có trò gì
+bày trò gì chơi với em đi ạ
+trong này có mấy game tất cả
+t muốn chơi một trò gì đó với bạn
+kể tên các trò chơi của pip coi
+chán quá chơi trò gì đi tao với mày
+pip có mini game nào hay không
+mở danh sách trò chơi ra xem đi
+hai đứa mình chơi game gì giờ
+chơi chung trò gì xíu hông pip
+chọn trò gì chơi đi bạn
+cậu chơi được những game nào kể nghe chơi
+có trò nào để giải trí với pip không
+làm ván game gì đó cho đỡ chán đê
+tui muốn chơi game mà không biết có trò gì
+pip rảnh không chơi game với t nha
+phòng này có mấy trò để chơi cùng nhau
+chơi trò gì vui nhất ở đây vậy
+play with me pip
+lets play a game pip
+wanna play a game
+what games can we play
+which games do you know pip
+got any fun games for us
+list the games we can play together
+let's play something fun
+what mini games do you have
+can we play a game together please
+tell me what games are available here
+i feel like playing a game
+do you have any games to play pip
+pick a game for us to play
+what kind of games can pip play
+game time what do we have
+play something with me i'm bored
+[natural_language_request] pip read
+cv book on the shelf
+sách học cv nằm ở đâu
+open the computer vision book
+mở sách thị giác máy tính
+đọc sách cv ở đâu
+đọc bài cv số 1
+đọc sách computer vision ở đâu
+read the cv textbook
+read cv book lesson 1
+đọc sách ai20k
+lấy sách ai20k trên kệ xuống cho tui
+mình muốn đọc sách ai20k nha
+pip ơi mở giùm em quyển ai20k ạ
+đọc cuốn ai20k với tao đi mày
+cho t xem sách ai20k trên giá
+mở sách python trên kệ ra đi
+lấy quyển python cho mình đọc với cậu
+pip lấy cuốn python ra đọc chung đi
+tui muốn đọc sách python ngay bây giờ
+bạn mở giùm t cuốn sách python nha
+kéo quyển python trên giá xuống đọc nào
+lấy cuốn computer vision trên giá cho tui đọc
+pip mở giùm mình quyển computer vision nha
+cho em đọc cuốn thị giác máy tính với ạ
+tao muốn đọc quyển computer vision ngay giờ
+lấy sách thị giác máy tính xuống đọc đi cậu
+pip ơi mở quyển sách computer vision ra coi
+lấy một cuốn sách trên kệ đọc đi pip
+mình muốn đọc sách trên giá với bạn
+mở tủ sách ra chọn cuốn đọc nào
+cho tui mượn sách trên kệ đọc xíu
+pip đọc sách cùng em đi
+lấy đại một quyển trên giá sách đọc coi
+open ai20k book
+let's read ai20k together pip
+grab the ai20k book off the shelf
+i want to read ai20k now
+pull down the python book for me
+open the python book on the shelf pip
+can we read the python book
+let me read the python textbook
+grab the computer vision book from the shelf
+pip open up the computer vision textbook
+i wanna read the computer vision book now
+pull the computer vision book for me please
+open a book from the shelf
+let's pick a book and read pip
+can i read something off the bookshelf
+grab any book from the shelf for me
+[natural_language_request] pip focus
+pomodoro 15 phút
+bật đồng hồ tập trung 15 phút giùm tui
+mình cần tập trung 15 phút nha cậu
+đếm giờ làm việc 15 phút với em ạ
+cày nhanh 15 phút pomodoro đi mày
+mở phiên tập trung 15 phút nào
+bật pomodoro 25 phút đi pip
+học bài 25 phút với tao đê
+bấm giờ tập trung 25 phút giúp t
+cho mình phiên học 25 phút nhé bạn
+ngồi làm việc 25 phút theo đồng hồ nha
+mở timer 25 phút học chung đi
+tập trung sâu 50 phút đi pip
+đặt phiên pomodoro 50 phút giùm tui nha
+cùng em học 50 phút không nghỉ nhé
+chạy đồng hồ học 50 phút đi cậu
+làm một ca 50 phút với tao coi
+bắt đầu phiên tập trung 50 phút
+bật pomodoro đi pip
+ngồi học chung với mình đi bạn
+vào chế độ tập trung làm việc nào
+pip bấm giờ cho tui tập trung học bài
+mở đồng hồ tập trung lên nhé
+học bài cùng nhau theo giờ đi mày
+start a 15 minute focus session
+study with me for 15 minutes pip
+set a quick 15 min pomodoro
+let's work together for 15 minutes
+focus 25 mins
+focus timer for 25 minutes pip
+let's study for 25 mins together
+run a 25 minute work block
+deep focus for 50 minutes pip
+set the study clock to 50 minutes
+can we do a 50 minute pomodoro
+time a 50 minute study session for me
+start pomodoro mode
+let's focus and study together pip
+turn on the focus clock please
+work by the clock with me
+[natural_language_request] pip focus stop
+tắt pomodoro đi
+dừng đồng hồ tập trung đi pip
+ngưng đếm giờ học giùm tui nha
+thôi tắt đồng hồ đi mình nghỉ đây
+hủy phiên tập trung giúp em ạ
+dừng timer học lại đi mày
+t không tập trung nữa tắt giờ đi
+kết thúc phiên pomodoro nha cậu
+pip tắt bộ đếm tập trung giúp bạn với
+cho tao dừng ca học này lại
+ngưng bấm giờ học đi pip ơi
+xong bài rồi tắt đồng hồ tập trung đi
+thoát chế độ tập trung nhé
+dừng giờ học chung lại giùm cái
+tắt cái timer pomodoro này đi
+pip hủy đồng hồ đếm ngược học bài đi
+nghỉ giải lao thôi dừng phiên học nào
+đừng đếm giờ tập trung nữa cậu ơi
+cho tui kết thúc ca học sớm nha
+tắt chế độ pomodoro giùm mình
+ngừng đồng hồ học tập đi
+dừng phiên focus lại đi pip
+thôi tao nghỉ học rồi hủy timer đê
+đóng đồng hồ tập trung lại nha
+stop the focus timer
+cancel pomodoro pip
+end the study session please
+turn off the study clock
+quit focus mode now
+abort the pomodoro session pip
+stop timing my study session
+i'm done studying stop the timer
+shut off the focus clock please
+can you cancel my focus timer
+pip stop the pomodoro clock
+finish the focus session early
+kill the study timer
+let's wrap up this focus session
+turn off pomodoro mode pip
+stop the countdown i need a break
+[natural_language_request] pip diary
+đọc nhật ký của pip
+mở nhật ký của cậu cho mình xem với
+pip hôm nay viết gì trong nhật ký vậy
+cho tui coi sổ nhật ký của mày đi
+em muốn đọc nhật ký của pip ạ
+lấy cuốn nhật ký ra cho t đọc coi
+trong nhật ký pip ghi những chuyện gì
+cho bạn xem nhật ký gần đây đi
+mở sổ tay nhật ký của pip lên nha
+tao đọc ké nhật ký của mày xíu đê
+pip có nhật ký không cho tui đọc với
+xem trang nhật ký mới nhất của pip
+cho mình ngó qua nhật ký của cậu nhé
+nhật ký bí mật của pip đâu mở ra coi
+đọc mấy dòng nhật ký pip vừa ghi đi
+sổ nhật ký của pip ở đâu cho xem
+hôm qua pip viết gì vô nhật ký thế
+mở nhật ký của mày ra xem thử
+tui muốn đọc lại mấy trang nhật ký của pip
+pip chia sẻ nhật ký cho em đọc nha
+coi nhật ký của robot pip nào
+cậu ghi chép gì trong nhật ký kể mình nghe
+lật nhật ký của pip ra xem đi
+đọc nhật ký đi pip ơi
+read pip's diary
+open your diary please
+show me your diary entries
+can i read your journal pip
+what did you write in your diary today
+let me peek at pip's diary
+pull up your diary for me
+what's inside your journal pip
+i wanna read your latest diary entry
+share your diary with me
+check pip's journal
+let me see what you wrote in your diary
+open pip's little notebook diary
+show your recent journal entries please
+read me your diary pip
+got anything new in your diary
+[natural_language_request] pip feel
+sao buồn vậy
+tại sao cậu lại dỗi vậy pip
+tâm trạng của pip lúc này sao rồi
+sao nay nhìn mày vui dữ vậy
+mặt pip bí xị vậy bị ai chọc hả
+em thấy mặt pip xịu xuống có chuyện gì thế
+pip đang giận dỗi chuyện gì nói tui nghe coi
+cảm xúc hiện tại của pip là gì vậy
+sao mặt mày hớn hở thế kia
+pip có tâm sự gì mà nhìn ủ rũ quá
+cho mình biết tâm trạng của bạn bây giờ đi
+tại sao pip đang vui thế kể tao nghe
+sao mắt pip cụp xuống buồn hiu vậy
+mặt cậu đang cau có vì chuyện gì đó
+pip đang thấy thế nào và tại sao vậy
+nãy giờ thấy mày cứ lầm lì là sao
+hôm nay pip đang ở tâm trạng gì thế
+sao nhìn mặt pip hờn dỗi dễ thương dữ
+t thấy cậu có vẻ buồn có chuyện gì hông
+kiểm tra tâm trạng hiện tại của pip coi
+sao pip cười tươi thế gặp chuyện vui hả
+cậu đang thấy vui buồn hay chán vậy
+mặt xị ra thế kia là đang dỗi tui phải không
+giải thích coi sao hôm nay pip buồn xo vậy
+why do you look so sad pip
+what's your mood right now
+why the sulky face pip
+tell me how you're feeling and why
+why are you looking so happy today
+are you pouting at me pip
+what put you in this mood
+why do you have a grumpy face
+check pip's current mood
+what's making you feel down right now
+you look super cheerful what happened
+how's your emotional state right now pip
+why the long face little robot
+are you feeling sulky or happy right now
+explain your current mood to me pip
+why are you beaming like that
+[natural_language_request] pip us
+thân chưa pip
+pip có coi tui là bạn không
+hai đứa mình đã là bạn thân chưa
+độ thân thiết của tụi mình bao nhiêu rồi
+mày có xem tao là bạn bè gì không
+quan hệ giữa em với pip hiện giờ sao rồi
+cậu tính tụi mình thân mức nào rồi
+pip coi t là người lạ hay bạn thân
+tụi mình chơi với nhau có hợp không pip
+kiểm tra mức độ thân thiết với pip coi
+bạn có nghĩ hai đứa mình thân nhau không
+trong lòng pip tui đứng vị trí nào
+tình bạn giữa tụi mình được mấy điểm rồi
+pip có quý mình hơn trước chưa
+mày với tao thân thiết tới cỡ nào rồi
+cậu có kể t vô danh sách bạn bè hông
+giữa em và pip gắn kết tới đâu rồi ạ
+pip có xem tui như bạn tri kỷ không
+xem mối quan hệ giữa mình và pip đi
+hai đứa mình quen thân lâu chưa pip
+pip tin tưởng tui tới mức nào rồi
+tụi mình có thân không nói thiệt nghe coi
+bạn có coi t là một người bạn thật sự không
+mức độ gắn bó của hai đứa bây giờ sao
+how close are we pip
+do you consider me a friend
+what's our friendship level right now
+do you count me as your friend pip
+how strong is our bond
+am i a friend or a stranger to you
+how tight are we now pip
+check how close we've gotten
+where do we stand as friends
+are we best friends yet pip
+tell me about our friendship
+how much do you trust me now
+do you think of us as close friends
+what are we to each other pip
+rate our closeness right now
+[natural_language_request] pip mute
+pip im lặng đi
+đừng nói nữa pip ơi
+tắt giọng nói của pip giùm tui
+cậu giữ im lặng một lát nhé
+mày bớt nói lại giùm tao cái
+cho pip ngừng nói chuyện đi
+em nhờ pip im tiếng một xíu ạ
+tắt tiếng nói của con robot đi
+pip đừng lải nhải nữa nha
+khóa miệng pip lại giùm mình đi
+bạn đừng phát ra tiếng nói nữa
+t muốn pip im ru một lúc
+tắt lời thoại của pip đi
+ngừng nói chuyện với tao xíu đi mày
+pip nín đi đừng nói gì hết
+tắt chế độ nói của pip nha
+cậu đừng lên tiếng lúc này nha
+để pip im lặng hoàn toàn giùm tui
+thôi pip đừng trò chuyện nữa
+mình đang cần yên tĩnh pip đừng nói nhé
+ngậm miệng lại chút đi pip
+cấm pip nói chuyện một lát
+đừng phát biểu gì nữa nha mày
+mute con pip lại đi
+mute pip please
+be quiet for a bit pip
+turn off pip's voice
+don't speak right now
+can you stay silent please
+silence pip's voice
+no more talking for a while
+hush now pip
+keep your mouth shut for a minute
+stop chattering pip
+disable pip's speech please
+please stop speaking to me
+zip it for a second pip
+quiet down little robot
+put pip on mute
+[natural_language_request] pip unmute
+bật giọng nói của pip lên
+cho pip nói lại được rồi đó
+cậu cứ nói chuyện bình thường lại nha
+mở tiếng nói của pip giùm tui đi
+mày được nói lại rồi đó pip
+em mở lại tiếng cho pip nói chuyện ạ
+hết cấm nói rồi lên tiếng đi pip
+bật thoại của pip lên nhé bạn
+tao cho mày nói tiếp đó
+mình muốn nghe giọng pip lại
+bỏ im lặng cho pip đi
+t bỏ mute cho cậu rồi nói đi
+pip đừng im nữa nói gì đi coi
+mở miệng nói chuyện lại đi mày
+bật lại chế độ nói của pip
+unmute pip giùm mình nha
+cho con robot nói chuyện trở lại đi
+tui muốn pip nói chuyện lại như cũ
+được phát biểu lại rồi đó cậu ơi
+bật giọng pip lên lại đi nào
+hết giờ im lặng rồi pip nói đi
+mở khóa giọng nói cho pip nha
+trò chuyện tiếp với em đi pip
+unmute pip
+you can talk again pip
+turn pip's voice back on
+let pip speak again please
+stop being silent and talk to me
+you're allowed to speak now
+enable pip's voice again
+ok pip you may talk now
+bring back pip's voice
+unmute your voice please
+speak up again little robot
+take pip off mute
+i wanna hear you talk again
+you don't have to stay quiet anymore
+turn your speech back on pip
+go ahead and talk again
+[natural_language_request] pip show
+hiện pip lên đi
+pip quay lại đi
+cho pip xuất hiện lại giùm tui
+bỏ ẩn pip đi nha
+cậu quay ra đây đi đừng ẩn nữa
+lôi con pip ra lại cho tao coi
+mình muốn nhìn thấy pip trở lại
+gọi pip hiện hình lại đi ạ
+mở lại con robot pip đi bạn
+pip ơi ra mặt đi nào
+t bỏ ẩn rồi mày chui ra đi
+cho em thấy lại pip đi mà
+đưa pip quay về màn hình đi
+pip biến đi đâu rồi hiện ra lẹ
+hiện lại con pip ở đây giúp mình
+quay trở lại phòng đi pip ơi
+đừng tàng hình nữa xuất hiện đi mày
+bật hiển thị pip lên lại nhé
+cho tui thấy mặt cậu lại coi
+kêu pip trở ra lại đi
+pip ra khỏi chỗ ẩn đi nào
+mang pip trở lại giùm em
+làm cho pip hiện lại trên màn hình
+hiện robot ra lại đi
+show pip again
+bring pip back please
+unhide pip
+come back out pip
+make pip visible again
+let me see you again pip
+put the little robot back on screen
+appear again please
+come back into view pip
+stop hiding and show yourself
+where did you vanish come back pip
+reappear in the room please
+show the robot again
+i want pip back on screen
+pop back up pip
+return to the room pip
+[natural_language_request] pip memory
+trí nhớ pip
+cho tui xem trí nhớ của pip
+trong ký ức của cậu có gì về căn lab
+pip còn nhớ mấy chuyện trong phòng không
+kể mình nghe những gì bạn nhớ đi
+mày nhớ được những gì về phòng này rồi
+em muốn coi bộ nhớ của pip ạ
+pip ghi nhớ được chuyện gì trong lab vậy
+mở ký ức phòng lab của pip ra coi
+tao hỏi thiệt mày còn nhớ gì không
+t muốn biết pip đang nhớ những gì
+xem lại ký ức của pip về căn phòng
+cậu lưu giữ kỷ niệm nào trong phòng này
+pip nhớ những lần tui ghé thăm không
+kể lại hết những gì pip nhớ coi
+trong đầu mày còn nhớ chuyện cũ trong phòng hông
+cho mình kiểm tra trí nhớ của pip nhé
+pip có nhớ chuyện gì xảy ra ở đây không
+những điều pip nhớ về không gian này là gì
+đọc lại bộ nhớ phòng của pip giùm em
+bạn nhớ được bao nhiêu chuyện trong lab rồi
+pip lưu lại ký ức gì về tụi mình thế
+xem pip nhớ được cái gì về căn phòng
+ký ức của pip có gì hay không
+what do you remember about the room
+show me pip's memory
+what memories do you have of this lab
+tell me everything you remember pip
+what's stored in your memory
+can i see your room memories please
+do you remember what happened in here
+recall what you know about this room
+check pip's memory log
+what have you remembered about the room
+let me look at your memories pip
+how much of the room do you remember
+what things in this lab do you recall
+list what pip remembers
+do you still remember our time in the lab
+open up your memory bank pip
+[natural_language_request] pip quiz
+ôn bài đi pip
+kiểm tra bài cũ giùm tui đi
+đố bài cho mình đi cậu
+pip hỏi bài em đi ạ
+dò bài cho tao coi thuộc chưa mày
+cho t làm bài quiz ôn lại kiến thức
+pip ra câu hỏi kiểm tra phần nãy đọc đi
+hỏi thử mấy chỗ mình vừa ghi chú nhé
+kiểm tra xem tui nhớ bài tới đâu rồi
+đố vài câu về mấy cuốn sách đã đọc đi
+bạn ôn tập bài vở với mình xíu nha
+pip test kiến thức cho t cái coi
+làm bài kiểm tra ngắn phần vừa học nào
+đố lại mấy ý em đã note đi pip
+dò bài giùm mình đi bạn ơi
+tao muốn ôn bài mày hỏi đi
+ra đề hỏi nhanh mấy phần đã đọc đi pip
+kiểm tra trí nhớ bài học của tui đi
+cậu hỏi bài lại cho mình nhớ lâu nha
+cho làm mấy câu trắc nghiệm ôn bài đi
+pip ơi đố bài cũ cho em nhé
+kiểm tra bài vừa ghi chú giúp t
+hỏi bài đi coi tui thuộc hết chưa
+bắt đầu phiên ôn bài hỏi đáp nào
+quiz me pip
+test me on what i read
+give me a quick quiz please
+can you quiz me on my notes
+ask me questions about what i studied
+pop quiz time pip
+check if i remember my reading
+drill me on the things i noted
+throw some review questions at me
+test my knowledge on the book pip
+let's review what i read with a quiz
+quiz me over my recent notes
+ask me a few study questions please
+see if i remember what i just read
+pip test me on my notes
+run a quick knowledge check on me
+[natural_language_request] pip auto off
+pip đứng im một chỗ đi
+đừng đi lang thang khắp phòng nữa
+ngồi yên đó đi cậu ơi
+mày đứng yên tại chỗ cho tao
+pip thôi đi vòng vòng giùm tui nha
+em nhờ pip đứng cố định một chỗ ạ
+đừng chạy lung tung trong lab nữa pip
+tắt chế độ tự đi lại của pip đi
+bạn ở yên vị trí đó nhé
+t muốn pip đứng im đừng nhúc nhích
+đừng lượn lờ quanh phòng nữa mày
+mình cần pip dừng đi dạo lại
+khóa vị trí của pip tại đây giùm
+ngừng tự di chuyển đi pip ơi
+đứng im ở đó chờ tui xíu
+pip dừng bước lại đi đừng đi nữa
+cậu đứng gọn một góc giùm mình nha
+đừng đi loanh quanh làm rối mắt tao
+cho con robot đứng yên tại chỗ đi
+pip đừng tự ý đi chỗ khác nhé
+ngưng đi tuần quanh phòng đi mày
+ở yên một chỗ thôi pip
+tắt tự di chuyển của pip giúp em
+dừng chạy lòng vòng đi bạn
+stay still pip
+stop wandering around
+stand in one spot please
+don't roam around the room
+stay right there pip
+freeze right where you are
+stop walking around by yourself
+can you hold still for a minute
+disable pip's wandering
+quit pacing around the lab pip
+stay put right here
+don't move from that spot please
+stop moving around on your own
+keep still little robot
+lock pip in place
+no more wandering around pip
+[natural_language_request] pip auto on
+pip cứ đi lang thang lại đi
+cho pip tự do đi lại nha
+bật lại chế độ tự di chuyển cho pip
+cậu không cần đứng yên nữa đi chơi đi
+mày chạy lung tung tiếp đi tao cho phép
+tui thả cho pip đi dạo quanh phòng đó
+em mở lại tự động di chuyển cho pip ạ
+bật auto cho pip chạy vòng vòng đi
+bạn cứ tự nhiên đi loanh quanh lab nhé
+t cho pip đi lại thoải mái rồi đó
+mở khóa vị trí để pip đi tiếp đi
+mình hết cần đứng yên rồi pip đi chơi đi
+cho con robot tự đi dạo lại nào
+pip đi lượn quanh phòng tiếp đi
+cứ tự do chạy nhảy quanh lab nha mày
+bật chế độ tự động cho pip giùm tui
+hết phạt đứng yên rồi đi đi cậu
+cho phép pip tự đi lại trong phòng
+pip cứ đi khám phá phòng tiếp nhé
+đi vòng vòng lại cho vui đi pip ơi
+tự do di chuyển lại đi em
+bật lại auto mode của pip đi
+mày thích đi đâu trong phòng thì đi đê
+cho pip tự chạy tự do lại nha
+you can wander again pip
+turn auto mode back on
+feel free to roam around
+go walk around the room pip
+you may move freely now
+resume wandering please
+let pip roam the lab again
+enable auto wandering
+you don't have to stand still anymore
+start moving around on your own again
+go explore the room pip
+unfreeze and walk around
+pip you can pace around again
+let the little robot wander freely
+switch wandering back on please
+roam wherever you want pip
+[natural_language_request] pip hide
+giấu pip đi nha
+pip né ra chỗ khác giùm tui
+tạm ẩn con pip khỏi màn hình đi
+cậu lánh mặt một xíu nhé
+mày khuất mắt tao đi pip
+cho em ẩn robot đi một lúc ạ
+mình muốn cất pip vô góc cho đỡ vướng
+bạn tạm biến mất giùm t nha
+đừng đứng trước mặt tui nữa pip ơi
+ẩn con robot nhỏ này khỏi tầm mắt đi
+pip đi chỗ khác chơi đi
+cho pip tàng hình tạm thời nhé
+get out of sight pip
+go away for a bit
+hide yourself right now
+tuck pip away please
+disappear from the screen pip
+leave my view for a while
+can you hide the robot
+vanish for a moment pip
+[natural_language_request] pip sleep
+pip khò khò đi nha
+tới giờ ngủ của pip rồi đó
+mày đi ngủ sớm đi pip
+cậu nhắm mắt ngủ một giấc nhé
+cho pip đánh giấc trưa giùm tui
+em cho pip nằm ngủ xíu ạ
+bạn tắt mắt ngủ nghỉ chút đi
+để con robot ngủ tạm một lát
+pip ngả lưng chợp mắt đi nào
+mình ru cậu ngủ nha pip
+tao cho mày nghỉ ngơi đi ngủ đê
+cho t bật chế độ ngủ của pip
+take a nap pip
+time for your nap little robot
+get some sleep pip
+close your eyes and snooze
+have a quick rest please pip
+go catch some zzzs pip
+you can fall asleep now
+let the robot take a nap
+[natural_language_request] pip wake
+trời sáng rồi dậy đi pip
+hết giờ ngủ rồi pip ơi
+lắc con pip dậy giùm tui đi
+mày dậy lẹ lên ngủ nướng hoài
+cậu thức dậy đi mình tới rồi nè
+em gọi pip tỉnh dậy ạ
+pip đừng ngủ nữa bật dậy nào
+bạn dậy làm việc thôi nào
+tao kêu mày dậy đó pip
+tỉnh ngủ đi con robot lười
+hết giấc ngủ trưa rồi dậy nhé pip
+t muốn đánh thức pip lên
+rise and shine pip
+time to wake up little robot
+nap time is over pip
+hey sleepyhead wake up
+snap out of your nap pip
+come on get out of sleep mode
+wakey wakey pip
+stop sleeping and wake up
+[natural_language_request] pip play
+pip lộn nhào coi nào
+nhảy một điệu đẹp đẹp đi pip
+biểu diễn một chiêu cho tui xem đi
+pip xoay vòng tròn đi cậu
+làm cú santo cho tao coi mày
+múa một bài vui vui đi em
+cậu nhảy hiphop thử cho mình xem
+làm trò xiếc đi pip ơi
+pip nhảy tưng tưng lên nào
+quẩy một điệu thật sung đi bạn
+làm động tác ngầu ngầu cho t coi
+pip nhào lộn một vòng nhé
+tung chiêu đặc biệt biểu diễn đi
+nhảy múa vài đường cho vui nhà vui cửa
+làm một cú nhảy đẹp mắt đi pip
+do a backflip pip
+show me a cool trick
+spin around for me pip
+bust a move
+do a little jig please
+show off your dance moves pip
+pull a stunt right now
+do a flip for us
+boogie down little robot
+perform a trick for me pip
+
+# Near misses so the new PIP blocks stay distinct from their neighbours.
+[natural_language_request] sound
+pip tắt nhạc nền trang web đi
+bật lại nhạc nền giùm tui nha
+pip ơi giảm tiếng nhạc trên web xuống xíu
+âm thanh trang này to quá nhỏ lại đi
+mở loa trang web lên lại nhé
+tắt hiệu ứng âm thanh giúp mình với
+pip cho tiếng nhạc bé lại chút đi cậu
+tắt tiếng click bàn phím trên web đi
+bật âm thanh hệ thống lên giùm em ạ
+vặn nhỏ loa web xuống cho tao
+t không muốn nghe tiếng nhạc nền nữa
+tăng âm lượng nhạc nền lên chút bạn
+pip lower the website volume a bit
+turn off the site background music
+pip mute the webpage audio please
+unmute the site sound effects
+turn the background track down
+enable the page audio again
+the site music is too loud lower it
+kill the browser tab audio
+[unknown_unsupported] -
+ra sân đá banh với tao không
+đặt giùm tui một tô bún bò đi
+ngày mai hà nội có lạnh không
+mở youtube lên xem video hài đi
+pip mở truyện harry potter đọc giúp mình
+pip đặt báo thức lúc 6 giờ sáng mai nhé
+pip viết nhật ký hôm nay hộ em với ạ
+ẩn thư mục ảnh này trên máy tính đi
+cho tui đọc tiểu thuyết nhà giả kim
+rủ cậu đi chơi bóng đá chiều nay
+tìm giúp t quán bún chả ngon gần đây
+giấu giùm tao cái file này trong ổ đĩa
+let's play football outside
+order some ramen for me please
+what's the weather like in tokyo tomorrow
+pip open youtube and search for cat videos
+read me the lord of the rings novel
+set an alarm for 6am tomorrow morning
+write my personal diary entry for today
+pip hide this pdf file on my desktop
+[small_talk] say:how_are_you
+hôm nay khỏe không pip
+mọi chuyện ổn cả chứ cậu
+bữa nay sao rồi bạn ơi
+dạo này mày khỏe hông pip
+pip có khỏe không vậy
+ngày hôm nay của pip thế nào
+cậu dạo này vẫn ổn chứ
+pip có chuyện gì mới không
+hôm nay làm việc có mệt lắm không
+sáng giờ mày làm gì rồi pip
+tình hình dạo này thế nào rồi bạn
+em hỏi thăm pip hôm nay khỏe không ạ
+how have you been pip
+how's everything going
+how's your day going so far
+doing alright today pip
+how are things with you
+all good over there
+what's new with you pip
+you doing ok today
+[small_talk] say:goodbye
+tui đi ngủ đây pip ơi
+khuya rồi mình đi ngủ nha
+thôi tao đi nằm đây bye mày
+em đi ngủ trước nhé pip
+mình off đây tạm biệt cậu
+tới giờ đi ngủ rồi chào bạn nha
+tui chuồn trước nha pip
+thôi chào mày tao đi có việc đây
+mình thoát trang đây tạm biệt nhé
+hôm nay tới đây thôi t về nha
+tạm biệt pip mai tui ghé lại
+em phải đi rồi hẹn gặp lại sau ạ
+i'm going to bed now
+time for me to sleep bye pip
+heading to bed goodnight pip
+i'm logging off now
+gonna catch some sleep see ya
+i'm out for tonight
+gonna hit the hay now
+off to bed talk to you later
+[contextual_recommendation] pip suggest
+tiếp theo nên gõ lệnh nào
+mình nên chạy lệnh gì bây giờ
+tui gõ lệnh nào tiếp theo đây cậu
+pip chỉ cho tao một lệnh để thử
+cậu gợi ý câu lệnh kế tiếp đi
+giờ nhập lệnh gì hay hay bạn
+còn lệnh nào nên chạy thử không pip
+em không biết gõ lệnh nào tiếp ạ
+lệnh tiếp theo tui nên dùng là gì
+đề xuất cho mình một câu lệnh đi
+chọn giúp t lệnh tiếp theo nha
+nên thử câu lệnh nào bây giờ mày
+which command should i run next
+what command do i type now
+suggest the next command for me pip
+what's a good command to try next
+recommend a command to run
+tell me what command to type
+any command you'd suggest next
+what should i type in the terminal next
+
+# The older, smaller topics, so what PIP can do does not drown them.
+[small_talk] say:thanks
+cảm ơn pip nhiều lắm luôn
+cảm ơn nghen
+cám ơn bạn hiền
+cảm ơn nha robot nhỏ
+thank kiu pip
+thanks pip
+thank you so much
+thx pip
+thx so much
+cheers mate
+much appreciated
+mang ơn bạn quá
+tốt bụng quá cảm ơn nha
+may mà có pip cảm ơn nhé
+you saved me thanks
+[small_talk] say:sorry
+xin lỗi nha
+cho t xin lỗi
+lỗi của t
+t lỡ tay thôi đừng giận
+xin lỗi vì hồi nãy la pip
+sorry pip
+i am so sorry
+sorry about that
+my mistake
+that was my fault
+oops sorry
+đừng giận t nữa mà
+tha lỗi cho t đi
+[small_talk] say:love
+thương pip quá trời
+thương bạn nhất luôn
+t thương pip lắm đó
+mê pip rồi nha
+pip là số một trong lòng t
+iu pip quá à
+ôm pip một cái
+love you lots
+i adore you
+you are my favourite
+i love this little robot
+hug me pip
+[small_talk] say:praise
+cưng muốn xỉu
+nhìn pip dễ thương ghê
+pip xinh dữ thần
+đáng yêu hết sức
+ngầu quá trời
+giỏi dữ vậy trời
+khéo ghê ta
+xuất sắc luôn
+you look adorable
+aww how cute
+what a clever robot
+impressive work
+that is so cool
+[small_talk] say:how_are_you
+khoẻ re không
+có khoẻ không đó
+bữa nay khoẻ chứ
+pip thấy khoẻ trong người không
+ngủ ngon không pip
+you feeling well
+how's life
+[natural_language_request] lang en
+đổi qua tiếng anh đi
+cho web nói tiếng anh
+t muốn xem bằng tiếng anh
+để tiếng anh giùm t
+bật tiếng anh lên
+switch the site to english
+use english please
+can we do this in english
+show everything in english
+[natural_language_request] lang vi
+chuyển qua tiếng việt nha
+cho web nói tiếng việt
+để tiếng việt giùm t
+t đọc tiếng anh không được đổi lại đi
+switch the site to vietnamese
+show everything in vietnamese
+i want vietnamese text
+[command_identification] lang vi
+lệnh nào đổi tiếng
+muốn đổi tiếng thì gõ gì
+chuyển ngôn ngữ bằng lệnh gì
+which command changes the language
+what do i type to switch language
+[natural_language_request] clear
+dọn màn hình giùm
+xóa hết chữ trên màn hình đi
+terminal rối quá dọn đi
+chữ tùm lum rồi xóa giùm
+lau sạch màn hình nha
+màn hình đầy chữ quá dọn bớt
+clean up the screen
+wipe the terminal
+too much text clear it
+get rid of all this text
+[natural_language_request] history
+cho xem mấy lệnh t vừa gõ
+nãy giờ t gõ gì vậy
+liệt kê lệnh đã nhập
+mở lại lịch sử lệnh
+show my previous commands
+list what i have typed so far
+which commands did i run earlier
+[natural_language_request] help
+liệt kê các lệnh đi
+cho xem hết lệnh coi
+đưa danh sách lệnh đây
+show me all the commands
+give me the command list
+print every command you have
+[natural_language_request] status
+trang web còn sống không
+web có bị sập không
+hệ thống chạy bình thường chứ
+mọi thứ có đang hoạt động không
+is the site up
+is everything running fine
+any outage right now
+[advanced_usage] pip model
+mở bộ não của pip ra xem
+trong đầu pip có gì
+não pip hoạt động ra sao
+cho xem bộ não pip
+pip dùng mô hình gì để nghĩ
+let me look inside your brain
+show me pip's brain
+what is in your head pip
+[room_navigation] rooms
+vào phòng bằng cách nào
+muốn vô phòng thì làm sao
+cách để vào một phòng
+how do i get into a room
+what rooms can i go in
+[beginner_tutorial] help
+t mới vô đây chỉ t với
+người mới nè giúp với
+chưa biết gì hết chỉ đi
+first time here please help
+i just got here and i am lost
+[unknown_unsupported] -
+tối qua đá banh ai thắng
+trận bóng hôm qua tỉ số mấy
+đội tuyển việt nam đá mấy giờ
+ai là tổng thống mỹ
+thủ tướng bây giờ là ai
+who won the match last night
+who is the king of england
+giải bài toán này hộ t
+làm bài văn giùm t
+viết luận văn cho t đi
+write my homework for me
+gửi tin nhắn cho mẹ t
+soạn mail gửi sếp giùm
+text my friend for me
+qwertyuiop
+qwerty uiop
+asdfghjkl
+abcxyz
+lorem ipsum dolor
+[natural_language_request] pip quiz
+ôn bài đi
+ôn bài với pip
+ôn bài chung với t nha
+vào ôn bài thôi
+cho ôn lại bài cũ
+hỏi bài t đi
+đố t bài python coi
+trả bài cho pip nghe
+kiểm tra bài cũ đi
+review time
+let's review my lessons
+quiz me
+give me a quiz
+[natural_language_request] pip read
+mở cuốn thị giác máy tính coi
+lấy quyển computer vision cho t
+t muốn đọc quyển thị giác máy tính
+[natural_language_request] pip diary
+pip có viết nhật ký hôm qua không
+nhật ký hôm nay viết gì vậy
+[natural_language_request] pip wake
+dậy đi pip ơi
+thức dậy chơi nè
+[natural_language_request] pip mute
+you are too loud
+be quiet please pip
+quiet pip

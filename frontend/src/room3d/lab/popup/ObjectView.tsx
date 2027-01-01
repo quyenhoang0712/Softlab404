@@ -3,6 +3,7 @@ import { Blocks, ChevronDown, ChevronUp, Headphones, Ungroup } from 'lucide-reac
 import { BREAK_MINUTES, FOCUS_LINES, formatRemaining, isCounting, timeLeft, WORK_MINUTES } from '../focusSession'
 import { COMES_APART, INTERACTIVE_REGISTRY, STAYS_PUT, type InteractiveId } from '../interactions'
 import type { PartName } from '../../scene/props/explode'
+import { getPhoneGuard, PHONE_GUARD_WORDS, switchPhoneGuard, watchPhoneGuard } from '../phoneGuard'
 import { pauseTimer, resetTimer, setWorkMinutes, startTimer } from '../roomState'
 import { useVision } from '../VisionContext'
 import { musicEngine } from '../music/musicEngine'
@@ -158,6 +159,21 @@ export function ObjectView({ object, top, bottom, pipTalks, apart, part, onApart
   )
 }
 
+/** PIP may watch for a phone during the work, through the camera: off until switched on. */
+function PhoneGuardSwitch() {
+  const { lang } = useVision()
+  const guard = useSyncExternalStore(watchPhoneGuard, getPhoneGuard)
+  return (
+    <div className="phone-guard">
+      <label className="popup-switch">
+        <span>{lang === 'vi' ? 'PIP nhắc bỏ điện thoại xuống' : 'PIP tells you to put the phone down'}</span>
+        <input type="checkbox" role="switch" checked={guard.on} onChange={event => switchPhoneGuard(event.target.checked)} />
+      </label>
+      <p className="popup-muted" role="status">{PHONE_GUARD_WORDS[guard.status][lang]}</p>
+    </div>
+  )
+}
+
 function Timer({ pipTalks, extra }: { pipTalks: boolean; extra: ReactNode }) {
   const { lang, timer, focusMoment } = useVision()
   const vi = lang === 'vi'
@@ -211,6 +227,7 @@ function Timer({ pipTalks, extra }: { pipTalks: boolean; extra: ReactNode }) {
         <button type="button" className="popup-btn" disabled={!counting} onClick={() => { resetTimer(); reportPopup({ kind: 'timerReset' }) }}>{vi ? 'Đặt lại' : 'Reset'}</button>
         {extra}
       </div>
+      <PhoneGuardSwitch />
     </div>
   )
 }

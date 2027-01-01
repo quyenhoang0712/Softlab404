@@ -296,11 +296,24 @@ test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is 
   await app.getByRole('group', { name: 'Open a book' }).getByRole('button', { name: 'Python' }).click()
   await expect(page.locator('.pip-app')).toHaveCount(0)
   await expect(page.locator('.book3d').first()).toBeVisible()
+  // Open one lesson so it counts as read, then review it with PIP.
+  await page.locator('.book-page:not(.is-copy) .book-contents').first().getByRole('list').getByRole('button').first().click()
+  await expect(page.locator(':focus')).toHaveAttribute('data-flow-title', '2')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
   app = await open()
+  await app.getByRole('button', { name: 'Review with PIP' }).click()
+  const quiz = app.getByRole('region', { name: 'Review with PIP' })
+  await expect(quiz).toBeVisible()
+  await expect(quiz.locator('.pip-quiz-question')).toBeFocused()
+  await page.keyboard.press('1')
+  await expect(quiz.locator('.pip-quiz-why')).toBeVisible()
+  await expect(quiz.getByRole('button', { name: 'Open lesson' })).toBeVisible()
+  await quiz.getByRole('button', { name: 'Leave' }).click()
+  await expect(quiz).toHaveCount(0)
+
   await app.getByRole('button', { name: 'Rock-paper-scissors with PIP' }).click()
   // The game is a popup of its own, with nothing of Vision Studio in it.
   const game = page.getByRole('dialog', { name: /^(Rock-paper-scissors with PIP|Play “PIP says”)$/ })

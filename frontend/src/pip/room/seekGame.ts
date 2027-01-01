@@ -8,7 +8,10 @@ import type { InteractiveId, Lang } from '../host'
 export const SEEK_STORAGE_KEY = 'softlab.pip.seek.v1'
 export const SEEK_COUNTDOWN_MS = 4_000
 export const SEEK_DURATION_MS = 90_000
-export const SEEK_GIVEAWAY_MS = 12_000
+/** Without a guess for this long, PIP pops its head up. */
+export const SEEK_GIVEAWAY_MS = 8_000
+/** From this giveaway on it also says what it hides by. */
+export const SEEK_TELL_AFTER = 3
 export const SEEK_MAX_WRONG = 6
 
 /** Distance thresholds (metres between 3D anchors) across the ~4.8 m room. */
@@ -21,21 +24,17 @@ export const SEEK_TEMP_BANDS = {
 /** Tolerance (metres) below which two consecutive guesses count as the same distance. */
 const TREND_EPS = 0.05
 
-/**
- * Ten well-spaced clickable hiding places across all walls, desk, aisle and lab bench
- * (minimum pairwise 3D gap > 0.9 m; at least 9 remain even if the GLB-only plant fails to load).
- */
+/** The objects PIP hides by, spread over the room; where it stands for each is the room's own business (`placeOf`). */
 export const SEEK_SPOT_IDS: readonly InteractiveId[] = [
-  'bookshelf',
-  'desk-drawer',
-  'office-chair',
-  'compute_node',
-  'oscilloscope',
+  'electric-guitar',
   'whiteboard',
-  'snake-plant',
-  'lab-door',
-  'robot-arm',
+  'bench-lamp',
   'soldering-station',
+  'robot-arm',
+  'snake-plant',
+  'office-chair',
+  'bench-notebook',
+  'lab-door',
 ]
 
 export type V3 = readonly [number, number, number]
@@ -107,13 +106,13 @@ export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>>
     ['Nhắm mắt lại nha! Tui đi trốn đây, cấm nhìn trộm đó!', 'Close your eyes! Off to hide, and no peeking!'],
     ['Nhắm mắt lại đi bạn! Tui trốn kỹ lắm, đếm rồi mở nha.', 'Shut your eyes! I know a sneaky spot, wait for my count.'],
     ['Nhắm mắt lại nha, để tui lẻn đi trốn một góc kín mít!', 'Eyes shut! Let me slip into a super sneaky hiding spot!'],
-    ['Đừng hé mắt nha bạn! Tui biến hình đi trốn liền đây.', 'No peeking! Give me a second to vanish somewhere good.'],
+    ['Đừng hé mắt nha bạn! Tui kiếm chỗ núp liền đây.', 'No peeking! Give me a second to duck behind something.'],
   ],
   ready: [
-    ['Xong rồi! Mở mắt ra tìm tui đi bạn, đố thấy luôn á!', 'Ready! Open your eyes and come find me, bet you miss!'],
-    ['Tui trốn êm ru rồi nè! Mở mắt ra bấm tìm tui thử coi.', 'All tucked away! Open up and click around to find me.'],
-    ['Mở mắt đi bạn! Chỗ này kín lắm, tui chấp bạn tìm luôn!', 'Open your eyes! This spot is too good, come find me!'],
-    ['Trốn xong rồi nha! Bạn đoán xem tui núp chỗ nào trong phòng?', 'Hidden! Go ahead and guess where I tucked myself in here.'],
+    ['Xong rồi! Tui ló ra chút xíu đó, thấy thì bấm vô tui nha.', 'Ready! A bit of me is showing. See it? Click me!'],
+    ['Núp xong rồi nè! Nhìn kỹ coi, cái đầu tui hơi to nên lòi ra đó.', 'All tucked in! Look closely, my head is a bit too big to hide.'],
+    ['Mở mắt đi bạn! Xoay phòng mà ngó, thấy tui thì bấm liền!', 'Open your eyes! Turn the room, and click me when you see me!'],
+    ['Trốn xong rồi nha! Tui đứng sau món đồ nào đó, thò ra một góc.', 'Hidden! I am behind something, with one corner sticking out.'],
   ],
   freezing: [
     ['Đóng băng luôn rồi bạn ơi, xa tui tít mù khơi!', 'Freezing cold! You are miles away from me!'],
@@ -141,9 +140,9 @@ export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>>
   ],
   giggle: [
     ['Hì hì… chỗ này êm quá trời, bạn đi ngang hoài không thấy!', 'Hehe… super cozy in here, you keep walking right past!'],
-    ['Khúc khích… ăng-ten tui suýt chạm vô đồ rồi, suỵt!', 'Teehee… my antenna almost bumped the cover, shh!'],
+    ['Khúc khích… tui vừa nhảy lên đó, bạn thấy không?', 'Teehee… I just hopped up, did you see?'],
     ['Hí hí, bạn đứng nhìn gì lâu vậy? Tui hơi nhúc nhích đó!', 'Hehe, staring so hard! I might have wiggled a tiny bit!'],
-    ['Suỵt… tui cười rung cả chỗ núp rồi, bạn nghe không?', 'Shh… I giggled so hard my hiding spot shook a little!'],
+    ['Suỵt… tui ló đầu lên rồi đó, nhìn lẹ đi!', 'Shh… my head just popped up, look quick!'],
   ],
   found_fast: [
     ['Á, mới đó đã tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê!', 'Whoa, found me so fast! Blushing here, sharp eyes!'],
@@ -176,6 +175,14 @@ export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>>
     ['Okê bạn! Tui thôi trốn, quay lại canh phòng lab tiếp đây.', 'Alright! Coming out of hiding and back on lab patrol.'],
   ],
 }
+
+/** Nobody finds it: PIP tells. `{x}` is the object it hides by. */
+export const SEEK_TELL_LINES: readonly SeekLinePair[] = [
+  ['Thôi mách nha: tui ở gần {x} đó!', 'Fine, a hint: I am near this one: {x}!'],
+  ['Tui đợi lâu quá nè! Ngó chỗ {x} thử coi.', 'I have waited ages! Look around here: {x}.'],
+  ['Gợi ý cho bạn luôn: {x}. Hết chỗ trốn rồi!', 'Here is a clue: {x}. So much for hiding!'],
+  ['Suỵt, nói nhỏ nghe: kế bên {x} á!', 'Psst, just between us: beside this, {x}!'],
+]
 
 export const SEEK_TREND_LINES: Readonly<Record<'warmer' | 'colder', readonly SeekLinePair[]>> = {
   warmer: [
@@ -259,6 +266,10 @@ export function createSeekLinePicker(rand: () => number = Math.random) {
     pick(kind: SeekLineKind): SeekLinePair {
       return pickFrom(kind, SEEK_LINES[kind])
     },
+    pickTell([vi, en]: SeekLinePair): SeekLinePair {
+      const line = pickFrom('tell', SEEK_TELL_LINES)
+      return [line[0].replace('{x}', vi), line[1].replace('{x}', en)]
+    },
     pickGuess(temp: SeekTemp, trend: SeekTrend): SeekLinePair {
       const base = pickFrom(temp, SEEK_LINES[temp])
       if (trend !== 'warmer' && trend !== 'colder') return base
@@ -320,38 +331,18 @@ export function saveSeekStats(stats: SeekStats, storage: SeekStorage | null = de
   }
 }
 
-/** Strips Vietnamese marks and folds to plain lowercase words for intent matching. */
-function foldWords(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/đ/g, 'd')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s&-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-/**
- * True when a visitor asks in plain words to play hide and seek ("chơi trốn tìm đi", "let's play hide and seek").
- * Never matches bare "trốn đi" / "hide" / "pip hide" so hiding PIP keeps its own meaning.
- */
-export function isSeekPlayRequest(text: string): boolean {
-  const folded = foldWords(text)
-  if (!folded) return false
-  if (/\b(?:la gi|nghia la|what is|what does)\b/.test(folded)) return false
-  return /\btron tim\b/.test(folded) || /\bhide[\s-]*(?:and|&|n)?[\s-]*seek\b/.test(folded)
-}
-
 export interface CreateSeekGameOptions {
   anchorOf: (id: InteractiveId) => V3 | null
+  /** Where PIP stands when it hides by an object; the object itself when not given. */
+  placeOf?: (id: InteractiveId) => V3 | null
+  /** What an object is called, for PIP to tell where it is. */
+  nameOf?: (id: InteractiveId) => SeekLinePair | null
   rand?: () => number
   storage?: SeekStorage | null
 }
 
 /** Stateful pure controller for hide-and-seek rounds; all clocks are plain ms numbers passed in. */
-export function createSeekGame({ anchorOf, rand = Math.random, storage }: CreateSeekGameOptions) {
+export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Math.random, storage }: CreateSeekGameOptions) {
   const picker = createSeekLinePicker(rand)
   let stats: SeekStats = loadSeekStats(storage)
   let phase: SeekPhase = 'idle'
@@ -463,7 +454,8 @@ export function createSeekGame({ anchorOf, rand = Math.random, storage }: Create
       if (nowMs - lastActivityAt >= SEEK_GIVEAWAY_MS) {
         lastActivityAt = nowMs
         giveawaySeq += 1
-        const giggleLine = picker.pick('giggle')
+        const name = giveawaySeq >= SEEK_TELL_AFTER ? nameOf?.(spot) : null
+        const giggleLine = name ? picker.pickTell(name) : picker.pick('giggle')
         setLine(giggleLine)
         events.push({ kind: 'giveaway', spot, line: giggleLine })
       }
@@ -511,7 +503,7 @@ export function createSeekGame({ anchorOf, rand = Math.random, storage }: Create
     }
 
     const guessedAnchor = anchorOf(id)
-    const targetAnchor = anchorOf(spot)
+    const targetAnchor = placeOf(spot)
     const dist = guessedAnchor && targetAnchor ? distance3d(guessedAnchor, targetAnchor) : SEEK_TEMP_BANDS.cold + 0.5
     const temp = temperatureFor(dist)
     const trend = trendFor(dist, prevDistance)

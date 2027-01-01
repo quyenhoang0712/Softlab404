@@ -55,6 +55,7 @@ def main() -> None:
                     "enterroom 01",
                     "lang vi",
                     "lang en",
+                    "pip focus stop",
                     *[f"pip {sub}" for sub in all_pip_subcommands],
                 ]
             )

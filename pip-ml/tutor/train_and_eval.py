@@ -67,7 +67,6 @@ COMMAND_IS_NAMED = {"command_explanation", "command_syntax", "typo_correction", 
 TAUGHT_COMMAND = {
     "joinroom 01": "join lab", "joinroom workspace": "join lab", "cd workspace": "join lab", "joinroom": "join lab",
     "enter": "join lab", "enterroom": "rooms", "ls": "rooms", "exit": "back",
-    "pip learn": "pip stats", "pip predict": "pip suggest", "pip skills": "pip progress",
 }
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -647,7 +646,7 @@ def main() -> None:
         "giải thích lệnh neofetch",
         "what does joinroom do",
         "cú pháp lệnh lang",
-        "syntax of pip feedback",
+        "syntax of pip focus",
         "joinrom 01",
         "hepl",
         "neofecth",

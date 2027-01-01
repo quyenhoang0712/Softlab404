@@ -12,8 +12,10 @@ const { outputFiles } = await build({
       export { executePipCommand } from './src/pip/commands/pipCommands';
       export { resolvePipPath, atTerminal } from './src/pip/commands/registry';
       export { PipTutorEngine } from './src/pip/tutor/tutorEngine';
+      export { loadIntentModel } from './src/pip/tutor/intentClassifier';
       export { createDeskBuddy } from './src/pip/body/deskBuddy';
       export { INTERACTIVE_LIST, INTERACTIVE_REGISTRY } from './src/room3d/lab/interactions';
+      export { SEEK_HIDEOUTS } from './src/room3d/lab/seekHideouts';
       export * as map from './src/room3d/scene/buddyMap';
       export * as layout from './src/room3d/scene/workstationLayout';
       export { PipEmotionEngine } from './src/pip/autonomy/emotionEngine';
@@ -43,6 +45,7 @@ const {
   SEEK_SPOT_IDS,
   SEEK_LINES,
   SEEK_TREND_LINES,
+  SEEK_TELL_LINES,
   SEEK_TEMP_LABELS,
   lineText,
   distance3d,
@@ -53,7 +56,6 @@ const {
   createSeekLinePicker,
   loadSeekStats,
   saveSeekStats,
-  isSeekPlayRequest,
   createSeekGame,
   attachSeekRoom,
   requestSeekGame,
@@ -65,9 +67,11 @@ const {
   resolvePipPath,
   atTerminal,
   PipTutorEngine,
+  loadIntentModel,
   createDeskBuddy,
   INTERACTIVE_LIST,
   INTERACTIVE_REGISTRY,
+  SEEK_HIDEOUTS,
   map,
   layout,
   PipEmotionEngine,
@@ -94,12 +98,14 @@ function seqRand(values) {
   return () => values[i++ % values.length]
 }
 
-test('hiding spots are at least 9 clickable room items, well spaced apart, with valid map stops', () => {
+test('PIP hides by 9 clickable things, each with a place of its own, spread out, and a stop to come out at', () => {
   assert.ok(SEEK_SPOT_IDS.length >= 9, `expected >= 9 spots, got ${SEEK_SPOT_IDS.length}`)
   const listIds = new Set(INTERACTIVE_LIST.map(m => m.id))
   for (const id of SEEK_SPOT_IDS) {
     assert.ok(listIds.has(id), `${id} is not in INTERACTIVE_LIST`)
     assert.notEqual(id, 'hidden_archive')
+    const [x, y, z] = SEEK_HIDEOUTS[id]
+    assert.ok(x > -3.725 && x < 1.075 && z > -2.82 && z < 1.98 && y >= 0, `${id} is outside the room`)
     const stopIdx = map.nearestBuddyStop(INTERACTIVE_REGISTRY[id].anchor)
     assert.ok(stopIdx > 0 && stopIdx < map.buddyStops.length, `${id} got invalid stop ${stopIdx}`)
     // Never behind the bench or the robot arm, where nobody would see it come out.
@@ -108,10 +114,10 @@ test('hiding spots are at least 9 clickable room items, well spaced apart, with 
   // Spots stay far enough apart across the 3D room.
   for (let i = 0; i < SEEK_SPOT_IDS.length; i++) {
     for (let j = i + 1; j < SEEK_SPOT_IDS.length; j++) {
-      const a = INTERACTIVE_REGISTRY[SEEK_SPOT_IDS[i]].anchor
-      const b = INTERACTIVE_REGISTRY[SEEK_SPOT_IDS[j]].anchor
+      const a = SEEK_HIDEOUTS[SEEK_SPOT_IDS[i]]
+      const b = SEEK_HIDEOUTS[SEEK_SPOT_IDS[j]]
       const d = distance3d(a, b)
-      assert.ok(d >= 0.9, `${SEEK_SPOT_IDS[i]} and ${SEEK_SPOT_IDS[j]} are too close (${d.toFixed(2)} m)`)
+      assert.ok(d >= 0.6, `${SEEK_SPOT_IDS[i]} and ${SEEK_SPOT_IDS[j]} are too close (${d.toFixed(2)} m)`)
     }
   }
   // Never picks the same spot twice running.
@@ -123,10 +129,10 @@ test('hiding spots are at least 9 clickable room items, well spaced apart, with 
   }
 })
 
-test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 wrong guesses and 90 s timeout', () => {
+test('countdown, temperature bands, trend hints, 8 s giveaway, found score, 6 wrong guesses and 90 s timeout', () => {
   assert.equal(SEEK_COUNTDOWN_MS, 4_000)
   assert.equal(SEEK_DURATION_MS, 90_000)
-  assert.equal(SEEK_GIVEAWAY_MS, 12_000)
+  assert.equal(SEEK_GIVEAWAY_MS, 8_000)
   assert.equal(SEEK_MAX_WRONG, 6)
 
   assert.equal(countdownStep(0), 'intro')
@@ -151,11 +157,11 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   const game = createSeekGame({ anchorOf, rand: seqRand([0]), storage: store })
   const snap = game.start(1_000)
   const firstSpot = snap.spot
-  assert.equal(firstSpot, 'bookshelf')
+  assert.equal(firstSpot, 'electric-guitar')
   assert.equal(snap.phase, 'countdown')
   assert.equal(snap.countdown, 'intro')
   // Guesses during countdown are ignored.
-  assert.equal(game.guess('bookshelf', 1_500).result.kind, 'ignored')
+  assert.equal(game.guess('electric-guitar', 1_500).result.kind, 'ignored')
 
   assert.deepEqual(game.tick(2_000).events, [{ kind: 'countdown', step: 3 }])
   assert.deepEqual(game.tick(3_000).events, [{ kind: 'countdown', step: 2 }])
@@ -164,12 +170,12 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.equal(readyTick.snapshot.phase, 'seeking')
   assert.equal(readyTick.events[0].kind, 'seeking')
 
-  // 12 s without a guess triggers a giveaway giggle.
-  assert.equal(game.tick(16_999).events.length, 0)
-  const give = game.tick(17_000)
+  // 8 s without a guess: PIP gives itself away.
+  assert.equal(game.tick(12_999).events.length, 0)
+  const give = game.tick(13_000)
   assert.equal(give.events.length, 1)
   assert.equal(give.events[0].kind, 'giveaway')
-  assert.equal(give.events[0].spot, 'bookshelf')
+  assert.equal(give.events[0].spot, 'electric-guitar')
   assert.equal(give.snapshot.giveawaySeq, 1)
 
   // Far guess: freezing, no trend on first guess.
@@ -178,8 +184,8 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.equal(g1.result.temp, 'freezing')
   assert.equal(g1.result.trend, null)
   assert.equal(g1.result.guessesLeft, 5)
-  // Guess resets the 12 s giveaway timer.
-  assert.equal(game.tick(29_500).events.length, 0)
+  // Guess resets the 8 s giveaway timer.
+  assert.equal(game.tick(25_500).events.length, 0)
 
   // Much closer guess: hot + warmer ("nóng hơn rồi").
   const g2 = game.guess('porsche-911', 20_000)
@@ -190,7 +196,7 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.match(g2.result.line[1].toLowerCase(), /warmer/)
 
   // Further away again: cold + colder ("lạnh hơn rồi").
-  const g3 = game.guess('office-chair', 21_000)
+  const g3 = game.guess('multimeter', 21_000)
   assert.equal(g3.result.kind, 'wrong')
   assert.equal(g3.result.temp, 'cold')
   assert.equal(g3.result.trend, 'colder')
@@ -198,7 +204,7 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.match(g3.result.line[1].toLowerCase(), /colder/)
 
   // Found on the 4th guess -> saved best = 4.
-  const found = game.guess('bookshelf', 22_000)
+  const found = game.guess('electric-guitar', 22_000)
   assert.equal(found.result.kind, 'found')
   assert.equal(found.result.guesses, 4)
   assert.equal(found.result.fast, false)
@@ -206,7 +212,7 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.equal(loadSeekStats(store).bestGuesses, 4)
   assert.equal(loadSeekStats(store).wins, 1)
 
-  // Round 2: never picks bookshelf again; found on 1st guess -> fast = true, new best = 1.
+  // Round 2: never the same place twice running; found on 1st guess -> fast = true, new best = 1.
   const r2 = game.start(30_000)
   assert.notEqual(r2.spot, firstSpot)
   game.tick(34_000)
@@ -247,6 +253,21 @@ test('countdown, temperature bands, trend hints, 12 s giveaway, found score, 6 w
   assert.equal(stopped.wasActive, true)
   assert.equal(stopped.snapshot.phase, 'idle')
   assert.ok(stopped.line)
+})
+
+test('nobody finds it: from the third giveaway on PIP says what it hides by, in a line that fits', () => {
+  const nameOf = id => [INTERACTIVE_REGISTRY[id].name.vi, INTERACTIVE_REGISTRY[id].name.en]
+  const game = createSeekGame({ anchorOf, nameOf, rand: seqRand([0]), storage: memoryStorage() })
+  const { spot } = game.start(0)
+  game.tick(4_000)
+  const said = [1, 2, 3, 4].map(n => game.tick(4_000 + n * SEEK_GIVEAWAY_MS).events[0].line)
+  assert.deepEqual(said.map(line => line[0].includes(nameOf(spot)[0])), [false, false, true, true])
+  assert.deepEqual(said.map(line => line[1].includes(nameOf(spot)[1])), [false, false, true, true])
+  assert.ok(SEEK_TELL_LINES.length >= 4)
+  for (const id of SEEK_SPOT_IDS) for (const line of SEEK_TELL_LINES) for (const i of [0, 1]) {
+    const text = line[i].replace('{x}', nameOf(id)[i])
+    assert.ok(text.length <= 80, `${text.length}: ${text}`)
+  }
 })
 
 test('storage key softlab.pip.seek.v1 tolerates missing, throwing and corrupt storage', () => {
@@ -340,14 +361,7 @@ test('command routing, natural language requests, and pip hide / "trốn đi" pr
   }
   assert.equal(resolvePipPath(['hide'])?.command.action, 'hide')
 
-  // Natural language detection: starts hide-and-seek, never hijacks "trốn đi" or "hide".
-  for (const phrase of ['chơi trốn tìm đi', "let's play hide and seek", 'play hide-and-seek', 'trốn tìm với pip']) {
-    assert.equal(isSeekPlayRequest(phrase), true, phrase)
-  }
-  for (const keep of ['trốn đi', 'pip hide', 'hide', 'ẩn pip đi', 'trốn tìm là gì?']) {
-    assert.equal(isSeekPlayRequest(keep), false, keep)
-  }
-
+  await loadIntentModel()
   let hideCalls = 0
   const fakePip = {
     snapshot: { lastFeatureVector: [], lastPrediction: null },
@@ -407,7 +421,7 @@ test('command routing, natural language requests, and pip hide / "trốn đi" pr
   }
 })
 
-test('3D buddy hides completely while seeking, pops out at nearest stop with a jump, and restores cleanly on stop', () => {
+test('hiding, PIP is never out of sight: it keeps still at its place, pops its head up, and comes out at the end', () => {
   const buddy = createDeskBuddy({
     stops: map.buddyStops,
     paths: map.buddyPaths,
@@ -419,24 +433,41 @@ test('3D buddy hides completely while seeking, pops out at nearest stop with a j
     seed: 19,
   })
   buddy.update(0)
-  buddy.setSeekHidden(true)
+  const place = SEEK_HIDEOUTS['robot-arm']
+  const where = () => buddy.object.position.toArray().map(n => +n.toFixed(3))
+  buddy.setSeekHidden(true, place)
   assert.equal(buddy.isSeekHidden(), true)
-  assert.equal(buddy.object.visible, false)
-  assert.equal(buddy.update(1), false)
+  assert.equal(buddy.object.visible, true)
+  assert.deepEqual(where(), [...place])
+  // The pointer on it, or a while gone by, and it has not moved.
+  buddy.react('hover', 1)
+  buddy.attend(1)
+  for (let t = 1; t < 20; t += 0.25) assert.equal(buddy.update(t), false)
+  assert.deepEqual(where(), [...place])
+
+  // It gives itself away: up, and down to where it was.
+  buddy.peekOut(20)
+  let highest = 0
+  for (let t = 20; t < 22; t += 0.05) {
+    buddy.update(t)
+    highest = Math.max(highest, buddy.object.position.y - place[1])
+  }
+  assert.ok(highest > 0.05 && highest < 0.1, `popped up ${highest.toFixed(3)} m`)
+  assert.deepEqual(where(), [...place])
 
   const stop = map.nearestBuddyStop(INTERACTIVE_REGISTRY.whiteboard.anchor)
-  assert.equal(buddy.popOutAt(stop, 2), true)
+  assert.equal(buddy.popOutAt(stop, 23), true)
   assert.equal(buddy.isSeekHidden(), false)
-  assert.equal(buddy.object.visible, true)
   assert.equal(buddy.standingAt(), stop)
-  assert.equal(buddy.update(2.1), true, 'PIP should be hopping after popping out')
+  assert.equal(buddy.update(23.1), true, 'PIP should be hopping after popping out')
 
-  // Early stop brings PIP back to a walkable stop.
-  buddy.setSeekHidden(true)
-  assert.equal(buddy.object.visible, false)
+  // Called off: back at a stop it can walk from.
+  buddy.setSeekHidden(true, place)
   buddy.setSeekHidden(false)
   assert.equal(buddy.object.visible, true)
-  assert.notEqual(buddy.standingAt(), null)
+  const back = buddy.standingAt()
+  assert.notEqual(back, null)
+  assert.deepEqual(where(), map.buddyStops[back].at.map(n => +n.toFixed(3)))
 })
 
 test('seek events channel, feelings recording, silent-when-muted sound, and normal click preservation when idle', () => {

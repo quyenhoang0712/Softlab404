@@ -4,7 +4,6 @@ import { executePipCommand } from '../commands/pipCommands'
 import { resolvePipPath } from '../commands/registry'
 import { loadBookLibrary } from '../library/libraryLoader'
 import type { PipPresence } from '../presence'
-import { isSeekPlayRequest } from '../room/seekGame'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import { nameMeaning, readMeaning } from '../tutor/meanings'
 import { pickReply } from '../tutor/replies'
@@ -13,6 +12,9 @@ import type { PipAnimationId } from '../types'
 
 /** Longest PIP thinks while what it needs to answer downloads; past this it answers with what it has. */
 const LOAD_WAIT_MS = 2500
+
+/** Asked for a dance or a trick and no more, PIP does one of its best. */
+const SHOWN_OFF = ['robot_dance', 'backflip', 'twirl', 'jumping_jacks', 'victory', 'clap']
 
 type Words = Record<Lang, string>
 
@@ -40,6 +42,11 @@ export const BOOK_COMMANDS: readonly AppCommand[] = [
 export const STUDY_COMMANDS: { start: AppCommand; stop: AppCommand } = {
   start: { run: 'focus 25', label: { vi: 'Học chung 25 phút', en: 'Study together for 25 minutes' } },
   stop: { run: 'focus stop', label: { vi: 'Dừng buổi học', en: 'Stop studying' } },
+}
+
+export const QUIZ_COMMAND: AppCommand = {
+  run: 'quiz',
+  label: { vi: 'Ôn bài với PIP', en: 'Review with PIP' },
 }
 
 export const TALK_COMMANDS: readonly AppCommand[] = [
@@ -102,16 +109,18 @@ export function readMessage(message: string): string[] {
 /** Sends `message` to PIP and gives back its answer, instead of having the Terminal's PIP say it. */
 export async function askPip(message: string, lang: Lang, pip: () => PipContextValue): Promise<PipReply> {
   const parsed = readMessage(message)
-  // Natural-language hide-and-seek requests in the MacBook app launch the room game straight away.
-  const args = parsed[0].toLowerCase() === 'ask' && isSeekPlayRequest(parsed.slice(1).join(' ')) ? ['seek'] : parsed
-  if (args[0].toLowerCase() === 'ask') {
+  if (parsed[0].toLowerCase() === 'ask') {
     await Promise.race([
       Promise.allSettled([loadIntentModel(), loadBookLibrary()]),
       new Promise(resolve => setTimeout(resolve, LOAD_WAIT_MS)),
     ])
   }
-  const reply: PipReply = { text: '', command: null, animation: null, asks: null }
   const now = pip()
+  // Asked in words for something PIP does, it does it.
+  const question = parsed.slice(1).join(' ')
+  const wish = parsed[0].toLowerCase() === 'ask' ? now.tutor.requestIn(question) : null
+  const args = wish ? (wish === 'pip play' ? ['play', SHOWN_OFF[Math.floor(Math.random() * SHOWN_OFF.length)]] : wish.split(' ').slice(1)) : parsed
+  const reply: PipReply = { text: '', command: null, animation: null, asks: null }
   const here: PipContextValue = {
     ...now,
     playAnimation: id => { reply.animation = id },
@@ -130,6 +139,8 @@ export async function askPip(message: string, lang: Lang, pip: () => PipContextV
   }
   // Tables keep their indent; talk needs none.
   reply.text = withoutCommand(lines.map(line => (asked ? line.text.trim() : line.text.replace(/^\[ OK \] /, ''))), reply.command)
+  const done = wish && pickReply(`done:${wish}`)
+  if (done) reply.text = done[lang]
   const about = asked && now.tutor.asked
   if (about) reply.asks = about.meaning ? { kind: 'right', asked: about } : whichOne(about, lang, now)
   return reply

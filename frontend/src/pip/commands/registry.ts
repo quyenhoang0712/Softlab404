@@ -56,6 +56,7 @@ export const commands = [
   entry(LAB, 'says', 'says', 'Chơi “PIP bảo”: chỉ làm theo khi PIP nói “PIP bảo”', 'Play “PIP says”: only do it when PIP says so'),
   entry(LAB, 'seek', 'seek', 'Chơi trốn tìm với PIP trong phòng', 'Play hide and seek with PIP in the room'),
   entry(LAB, 'focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
+  entry(LAB, 'quiz', 'quiz', 'Ôn bài đã đọc và ghi chú cùng PIP', 'Review lessons you read and your notes with PIP'),
   entry(LAB, 'feel', 'feel', 'PIP đang cảm thấy gì, vì sao', 'How PIP feels, and why'),
   entry(LAB, 'us', 'us', 'Tình bạn giữa bạn và PIP', 'Your friendship with PIP'),
   entry(LAB, 'diary', 'diary', 'Đọc nhật ký của PIP', 'Read PIP’s diary', ['list']),
@@ -75,6 +76,7 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   says: ['simon', 'simon says'],
   seek: ['tron tim', 'trốn tìm', 'hide and seek'],
   read: ['doc', 'đọc'],
+  quiz: ['on bai', 'ôn bài', 'quiz me'],
   us: ['bond', 'ban be', 'bạn bè'],
   diary: ['nhat ky', 'nhật ký'],
 }

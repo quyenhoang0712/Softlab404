@@ -150,7 +150,7 @@ test('overlay filters jitter per hand, preserves identity across model reorderin
   assert.equal(updateOverlay(lost, [], 1500).length, 0)
 })
 
-test('hand-vision assets stay lazy (never imported eagerly) and prepare-vision outputs only the 6 runtime files', async t => {
+test('hand-vision assets stay lazy (never imported eagerly) and prepare-vision outputs only the 8 runtime files', async t => {
   const sessionSrc = await readFile(new URL('../src/room3d/camera/session.ts', import.meta.url), 'utf8')
   const pipelineSrc = await readFile(new URL('../src/room3d/lab/useVisionPipeline.ts', import.meta.url), 'utf8')
   // Main-thread MediaPipe SDK is only loaded via dynamic import inside mainFallback.
@@ -177,6 +177,8 @@ test('hand-vision assets stay lazy (never imported eagerly) and prepare-vision o
   await walk(dir.pathname)
   assert.deepEqual(files.sort(), [
     'hand_landmarker.task',
+    'phone.js',
+    'phone_detector.tflite',
     'tracker.js',
     'wasm/vision_wasm_internal.js',
     'wasm/vision_wasm_internal.wasm',

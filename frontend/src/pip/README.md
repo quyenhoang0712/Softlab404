@@ -10,6 +10,7 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `autonomy/`, `feelings/`, `bond/`, `diary/` | Tính cách: tự quyết định, cảm xúc, tình bạn, nhật ký |
 | `ml/`, `tutor/`, `library/` | Phần học: đoán lệnh, hiểu câu hỏi, trả lời từ sách, nhớ những câu bạn chỉ cho nó |
 | `notes/` | Trả lời từ sổ học của chính bạn: hôm qua học gì, còn việc gì, đã ghi gì về một chủ đề |
+| `quiz/` | Ôn bài với PIP: bộ câu hỏi nạp theo yêu cầu từ 3 cuốn sách, thẻ lật từ sổ học, lịch ôn giãn cách trong trình duyệt |
 | `commands/` | Các lệnh `pip …` |
 | `body/` | Thân 3D: dáng đi, động tác, đế sạc |
 | `svg/`, `animation/`, `spatial/`, `PipCompanion.tsx` | PIP bản vẽ 2D trên Terminal |
@@ -17,7 +18,8 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `ui/pipVoice.ts`, `body/buddySounds.ts` | Tiếng tổng hợp của PIP (nói, bước chân, nhảy, đáp, 18 động tác, cử chỉ, ngã, gạt đồ, chọc, ngáp, thức dậy), đổi giọng theo cảm xúc và tự nhỏ đi khi có nhạc |
 | `hands/`, `game/` | Luật hai trò oẳn tù tì và “PIP bảo”, đọc bàn tay, popup game |
 | `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
-| `room/seekGame.ts`, `room/seek.ts`, `ui/PipSeekHud.tsx` | Trò trốn tìm với PIP trong phòng 3D (luật thuần, cầu nối, giao diện) |
+| `room/seekGame.ts`, `room/seek.ts`, `ui/PipSeekHud.tsx` | Trò trốn tìm trong phòng 3D (luật, cầu nối, giao diện). PIP núp sau đồ vật nhưng luôn ló ra một phần; chỗ núp ở `src/room3d/lab/seekHideouts.ts` |
+| `room/phoneLines.ts`, `ui/PhoneNudge.tsx` | Lời PIP nhắc bỏ điện thoại xuống lúc đang học. Phần nhìn qua camera nằm ở `src/room3d/camera/phone*.ts` |
 | **`host/`** | **Cửa duy nhất nối PIP với softlab** |
 
 Hai file model (`tutor/intentModel.json`, `feelings/model.json`) được huấn luyện ở [`pip-ml/`](../../../pip-ml/README.md).

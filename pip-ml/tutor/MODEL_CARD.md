@@ -6,7 +6,7 @@
 - **Selected Architecture**: `LogisticRegression(C=4.0, class_weight="balanced", random_state=42)` over TF-IDF word 1–2 grams and char_wb 3–5 grams. Of all n-grams, the 12,000 the classifier leans on most are kept.
 - **Command model**: a second logistic regression over the same features picks which of 45 commands (or small-talk topics, `say:…`, including Mac Studio CV, contact, and room sleep/wake answers) answers the question, among those its intent allows. Questions that name their command (explanation, syntax, typo) are answered from the text instead.
 - **Runtime**: 100% on-device client-side browser inference (`frontend/src/pip/tutor/intentClassifier.ts`), no external LLM APIs.
-- **Exported Bundle Size**: about 305 kB of JSON, 142 kB as sent (brotli). Weights and idf are packed as whole numbers in base64 (`train_and_eval.py` writes them, `intentClassifier.ts` reads them); against the unpacked model no answer changed on the training and test sentences, fetched only when a visitor touches PIP or types a `pip` command.
+- **Exported Bundle Size**: about 364 kB of JSON, 176 kB as sent (brotli). Weights and idf are packed as whole numbers in base64 (`train_and_eval.py` writes them, `intentClassifier.ts` reads them); against the unpacked model no answer changed on the training and test sentences, fetched only when a visitor touches PIP or types a `pip` command.
 - **Selection Criterion**: **Validation Macro-F1** (`0.8378`), answers below the confidence threshold counted as "unknown", as the browser does. The chosen model is then refitted on train + validation.
 - **Dependencies**: `scikit-learn==1.7.2`, `numpy==2.3.5`, `scipy==1.16.3`, `random_seed=42`.
 
@@ -14,7 +14,7 @@
 
 - Classifies bilingual English and Vietnamese (with and without diacritics, chat spelling, typos) Softlab Terminal questions into 13 intents: `advanced_usage`, `beginner_tutorial`, `command_explanation`, `command_identification`, `command_syntax`, `contextual_recommendation`, `error_recognition`, `feature_discovery`, `natural_language_request`, `room_navigation`, `small_talk`, `typo_correction`, `unknown_unsupported`.
 - Pairs with Softlab's Damerau-Levenshtein Command Error Corrector, Bayesian Knowledge Tracing (BKT), and Disjoint LinUCB Adaptive Teaching Engine.
-- **Safety invariant**: Never auto-executes commands. Suggestions always require explicit user confirmation.
+- **What it may do by itself**: at the Terminal nothing; a suggestion always waits for the visitor. In the lab's MacBook app a clear request to PIP is done at once (`frontend/src/pip/tutor/pipRequests.ts`): only PIP's own `pip …` commands, only when the model is sure enough, never a question about how something is done, and never `pip reset`, which erases what PIP remembers and always asks.
 
 ## 3. Offline Evaluation
 
@@ -31,23 +31,34 @@
 
 `everyday/mac_studio_test.tsv`: 48 held-out sentences for the Mac Studio topics (`say:cv`, `say:contact`, `say:room_sleep`, `say:room_wake`, 12 each) plus 16 near misses (lights, music, computer vision book, `pip read cv`, PIP's own sleep/wake, unrelated `liên quan`/`github`/`email` phrases), never trained on. Before retraining: 0/48 positive topics, 0/16 near misses wrongly taken. After retraining: **48/48 (100%)** positive topics, **0/16 (0%)** near misses wrongly taken.
 
+### What PIP itself can do
+
+`everyday/pip_test.tsv`: 76 sentences asking PIP for its games, books, review, study timer, moods, diary and so on, written by Claude before the training sentences were seen.
+
+| | Before | At first sight | After a second round |
+| --- | ---: | ---: | ---: |
+| Understood | 37% | 91% | 95% (72/76) |
+| Right command | 15% | **86%** | 90% (65/72) |
+
+The second round of training sentences was written after seeing what was missed, so 86% is the figure to trust. 30 more sentences, new to that model: 25 right, 21 done at once and none of those wrongly. The older exams after this training: `test.tsv` 89% understood (141/158) and 88% right command (97/110); `mac_studio_test.tsv` 64/64 and 50/51.
+
 Small talk cost a few questions. 40 fresh sentences written after v1.1 was finished: 40% understood by v1.0, 90% by v1.1, 85% by v1.2.
 
-Cross-validated on the everyday *training* sentences the model scores about 77%: those accept one intent each, where the graded ones allow for ambiguous wording. The older sentences were written by Claude and the Mac Studio ones by Antigravity, not collected from visitors, so expect real use to score lower. After grading, one rule was changed because of a graded sentence: a single misspelled word (`hlpe`) is corrected again.
+Cross-validated on the everyday *training* sentences the model scores about 77%: those accept one intent each, where the graded ones allow for ambiguous wording. The older sentences were written by Claude, the Mac Studio ones and most of those about PIP by Antigravity, not collected from visitors, so expect real use to score lower. After grading, one rule was changed because of a graded sentence: a single misspelled word (`hlpe`) is corrected again.
 
-### Template split (`train=5397`, `val=962`, `test=387`, no `template_group` overlap)
+### Template split (`train=7939`, `val=1411`, `test=387`, no `template_group` overlap)
 
 Validation holds everyday sentences too, which is why it reads lower than the template-only test.
 
 | Model / Baseline | Val Accuracy | Val Macro-F1 | Test Accuracy | Test Macro-F1 | Unknown Rejection Recall |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Frequency Baseline | 0.1372 | 0.0186 | 0.0000 | 0.0000 | 0.0000 |
-| Rule-based Baseline | 0.3077 | 0.3501 | 0.4832 | 0.5509 | 0.3158 |
-| Multinomial Naive Bayes | 0.8139 | 0.7943 | 0.9483 | 0.9499 | 0.8684 |
-| **Logistic Regression (Selected)** | 0.8524 | 0.8378 | 0.9871 | 0.9843 | 1.0000 |
-| Linear SVM (`LinearSVC`) | 0.7630 | 0.7822 | 0.9897 | 0.9927 | 1.0000 |
+| Frequency Baseline | 0.3331 | 0.0384 | 0.1499 | 0.0217 | 0.0000 |
+| Rule-based Baseline | 0.4522 | 0.3817 | 0.5013 | 0.5626 | 0.3158 |
+| Multinomial Naive Bayes | 0.8016 | 0.8117 | 0.9147 | 0.9347 | 0.8947 |
+| **Logistic Regression (Selected)** | 0.8405 | 0.8439 | 0.9922 | 0.9905 | 1.0000 |
+| Linear SVM (`LinearSVC`) | 0.7647 | 0.8074 | 0.9948 | 0.9963 | 1.0000 |
 
-The exported browser model scores 0.9871 accuracy and 0.9843 Macro-F1 on the same test split.
+The exported browser model scores 0.9922 accuracy and 0.9905 Macro-F1 on the same test split.
 
 ## 4. Limitations & Risks
 

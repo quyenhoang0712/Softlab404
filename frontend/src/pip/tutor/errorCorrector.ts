@@ -161,21 +161,6 @@ export interface IntentCommandLookup {
   targetCmd: string | null
 }
 
-/** Commands the model learned that PIP no longer has, and what answers the same question now. */
-const REPLACED: Readonly<Record<string, string>> = {
-  'pip tutor': 'help',
-  'pip lesson': 'help',
-  'pip practice': 'pip suggest',
-  'pip progress': 'pip suggest',
-  'pip debug': 'pip model',
-  'pip feedback': 'pip stats',
-}
-
-/** The model's answer, as a command PIP has today. */
-export function currentCommand(learned: string | null): string | null {
-  return learned && (REPLACED[learned] ?? learned)
-}
-
 /** Shared command lookup for both 'pip ask' and bare-prompt questions once the intent model is ready. */
 export function resolveIntentCommand(
   query: string,
@@ -196,7 +181,7 @@ export function resolveIntentCommand(
   const targetCmd =
     pipGroup || (pred.intent === 'unknown_unsupported' && !misspelled)
       ? null
-      : misspelled ?? currentCommand(pred.command) ?? mentioned ?? defaultCommandForIntent(pred.intent)
+      : misspelled ?? pred.command ?? mentioned ?? defaultCommandForIntent(pred.intent)
   return { mentioned, pipGroup, misspelled, targetCmd }
 }
 
@@ -523,7 +508,7 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
           suggestedCommand: null,
           similarity: intentPred.confidence,
           requiresConfirmation: true,
-          reason: replyToQuestion(intentPred.intent, currentCommand(intentPred.command) ?? 'help') ?? pickReply('miss:unsure')!,
+          reason: replyToQuestion(intentPred.intent, intentPred.command ?? 'help') ?? pickReply('miss:unsure')!,
           smallTalkTopic: intentPred.command ?? 'say:greeting',
         }
       }

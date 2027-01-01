@@ -121,6 +121,76 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say('Chơi hả? Chơi liền! Trong lab, mở app PIP trên MacBook là tui nhảy cho coi.', 'Play? Yes please! In the lab, open my app on the MacBook and watch me go.'),
     say('Tui chờ câu này nãy giờ. Mấy trò của tui nằm hết trong app PIP trên MacBook ở lab đó.', "I've been waiting for this. All my tricks are in my app on the MacBook, in the lab."),
   ],
+  'pip game': [
+    say('Oẳn tù tì hả? Vô lab, mở MacBook là tui ra tay liền. Cá là bạn thua!', 'Rock-paper-scissors? In the lab, open the MacBook and I am in. Bet you lose!'),
+    say('Búa, bao, kéo: món ruột của tui đó. Vô lab mở MacBook đấu nha!', 'Rock, paper, scissors: my best sport. Open the MacBook in the lab!'),
+    say('Dám đấu tay đôi với robot hả? Bàn chơi ở MacBook trong lab nè.', 'A duel with a robot? The table is on the MacBook, in the lab.'),
+  ],
+  'pip says': [
+    say('Chơi “PIP bảo” hả? Tui khoái ra lệnh lắm! Mở MacBook trong lab nha.', '“PIP says”? I love giving orders! Open the MacBook in the lab.'),
+    say('Coi chừng bị tui lừa đó. “PIP bảo” ở trong MacBook của lab nè.', 'Careful, I cheat with words. “PIP says” is on the MacBook in the lab.'),
+    say('Nghe lời tui hông? Vô lab mở MacBook, chơi “PIP bảo” liền!', 'Good at listening? Open the MacBook in the lab and play “PIP says”!'),
+  ],
+  'pip seek': [
+    say('Trốn tìm hả? Vô lab, mở MacBook, bấm một cái là tui đi núp liền!', 'Hide and seek? In the lab, one press on the MacBook and I go and hide!'),
+    say('Tui trốn kỹ lắm nha. Trò trốn tìm ở trong MacBook của lab đó.', 'I hide very well. Hide and seek is on the MacBook, in the lab.'),
+    say('Nhắm mắt đếm đi! Mà khoan, vô lab mở MacBook đã.', 'Close your eyes and count! Wait, open the MacBook in the lab first.'),
+  ],
+  'pip quiz': [
+    say('Ôn bài hả, chịu chơi! Tui ra câu hỏi ở MacBook trong lab nha.', 'A review? Brave! I ask the questions on the MacBook in the lab.'),
+    say('Để tui đố mấy bài bạn đã đọc. Vô lab mở MacBook đi!', 'Let me quiz you on what you have read. Open the MacBook in the lab!'),
+    say('Coi bạn nhớ được nhiêu nè. Bài ôn ở trong MacBook của lab.', 'Let us see how much stuck. The review is on the MacBook in the lab.'),
+  ],
+  'pip read': [
+    say('Đọc sách hả, tui đọc ké với! Trên kệ trong lab có AI20K, Python và Computer Vision.', 'A book? Let me read along! The lab shelf has AI20K, Python and Computer Vision.'),
+    say('Kệ sách trong lab có ba cuốn đó: AI20K, Python, Computer Vision. Lấy cuốn nào nè?', 'Three books on the lab shelf: AI20K, Python, Computer Vision. Which one?'),
+    say('Mở sách là tui im re ngồi cạnh liền. Chọn một cuốn trên kệ nha.', 'Open a book and I sit next to you, quiet. Pick one from the shelf.'),
+  ],
+  'pip focus': [
+    say('Học chung hả? Vô lab, mở MacBook, bấm giờ là tui ngồi yên học với bạn.', 'Study together? In the lab, open the MacBook, set the clock and I sit still with you.'),
+    say('Được đó! Bấm giờ ở MacBook trong lab, tui hứa không quậy. Ráng hứa.', 'Deal! Set the clock on the MacBook in the lab. No mischief, I promise. I will try.'),
+    say('15, 25 hay 50 phút? Đồng hồ học chung ở MacBook trong lab nha.', '15, 25 or 50 minutes? The study clock is on the MacBook in the lab.'),
+  ],
+  'pip focus stop': [
+    say('Nghỉ hả? Dừng giờ học ở MacBook trong lab nha, rồi vươn vai cái đi.', 'Break time? Stop the clock on the MacBook in the lab, then stretch.'),
+    say('Học vậy là giỏi rồi. Vô lab mở MacBook là dừng được đồng hồ.', 'That was good work. The MacBook in the lab stops the clock.'),
+    say('Ok nghỉ! Nút dừng buổi học nằm ở MacBook trong lab đó.', 'Ok, rest! The button to stop studying is on the MacBook in the lab.'),
+  ],
+  'pip diary': [
+    say('Nhật ký của tui hả? Ngại ghê… nó nằm trong MacBook ở lab đó.', 'My diary? How embarrassing… it is on the MacBook, in the lab.'),
+    say('Đọc thì được, đừng cười nha. Mở MacBook trong lab là thấy.', 'You may read it, just do not laugh. It is on the MacBook in the lab.'),
+    say('Ngày nào bạn ghé tui cũng viết á. Coi trong MacBook của lab nha.', 'I write every day you visit. Have a look on the MacBook in the lab.'),
+  ],
+  'pip feel': [
+    say('Hỏi thăm tui hả? Mở MacBook trong lab, tui kể tui đang thấy sao.', 'Asking after me? Open the MacBook in the lab and I tell you how I feel.'),
+    say('Tâm trạng tui thay đổi theo bạn đó. Vô lab mở MacBook coi nha.', 'My mood depends on you, you know. See it on the MacBook in the lab.'),
+    say('Nhìn mặt tui chưa đoán ra hả? MacBook trong lab có ghi rõ á.', 'Can you not tell from my face? The MacBook in the lab spells it out.'),
+  ],
+  'pip us': [
+    say('Hai đứa mình hả? Mở MacBook trong lab coi thân tới đâu rồi.', 'The two of us? The MacBook in the lab shows how close we are.'),
+    say('Tui có đếm từng ngày đó nha. Coi trong MacBook ở lab đi.', 'I have been counting the days. Look on the MacBook in the lab.'),
+    say('Câu này làm tui ngại quá. Câu trả lời ở MacBook trong lab nè.', 'Now I am blushing. The answer is on the MacBook in the lab.'),
+  ],
+  'pip memory': [
+    say('Tui nhớ nhiều lắm nha. Mở MacBook trong lab là thấy hết.', 'I remember a lot. It is all on the MacBook in the lab.'),
+    say('Trí nhớ của tui nằm trong MacBook ở lab, mục bộ não đó.', 'My memory is on the MacBook in the lab, under my brain.'),
+    say('Nhỏ vậy chứ nhớ dai. Coi trong MacBook của lab nha.', 'Small but never forgets. See the MacBook in the lab.'),
+  ],
+  'pip mute': [
+    say("Tui ồn quá hả? 'pip mute' là tui im. Buồn á, mà im.", "Too loud, am I? 'pip mute' and I hush. Sadly, but I do."),
+    say("Gõ 'pip mute' là tui ngậm miệng liền, không hờn đâu.", "Type 'pip mute' and my mouth stays shut. No hard feelings."),
+    say("Rồi, tui nói nhỏ… 'pip mute' cho tui im hẳn luôn nha.", "Fine, whispering… 'pip mute' makes me stop altogether."),
+  ],
+  'pip unmute': [
+    say("Nhớ giọng tui rồi chứ gì! 'pip unmute' nha.", "Missed my voice, did you! It is 'pip unmute'."),
+    say("Gõ 'pip unmute' là tui nói bù luôn. Chuẩn bị tinh thần đi.", "Type 'pip unmute' and I make up for lost time. Brace yourself."),
+    say("Cho tui nói lại hả? 'pip unmute', lẹ lẹ!", "I may talk again? 'pip unmute', quick!"),
+  ],
+  'pip show': [
+    say("Kiếm tui hả? 'pip show' là tui ló ra liền.", "Looking for me? 'pip show' and out I come."),
+    say("Tui trốn đây nè. Gõ 'pip show' đi!", "I am hiding right here. Type 'pip show'!"),
+    say("Nhớ tui rồi hả? 'pip show' một cái là có mặt.", "Missed me? One 'pip show' and I am there."),
+  ],
   'pip sleep': [
     say("Cho tui ngủ thiệt hả? 'pip sleep' nha, đừng quên gọi tui dậy.", "I get a nap? 'pip sleep', just don't forget to wake me."),
     say("Oáp… 'pip sleep' là tui đi ngủ liền.", "Yawn… 'pip sleep' and I'm out."),
@@ -141,6 +211,48 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   ],
   'pip reset': [
     say("Xoá trí nhớ của tui hả? 'pip reset'. Nó hỏi lại một lần, nghĩ kỹ nha!", "Wipe my memory? 'pip reset'. It asks once more, so think it over!"),
+  ],
+
+  // Done at once in the lab, when asked in words: what PIP did, and how to have it back.
+  'done:pip mute': [
+    say('Rồi, tui im. Muốn nghe lại thì nói “nói lại đi” nha.', 'Okay, hushing. Tell me “you can talk again” when you miss it.'),
+    say('Ngậm miệng liền. Gõ “nói lại đi” là tui nói tiếp.', 'Zipped. Say “talk again” and I am back.'),
+    say('Im thì im. Nhớ gọi tui nói lại đó nha.', 'Quiet it is. Just remember to let me talk again.'),
+  ],
+  'done:pip unmute': [
+    say('Nói được rồi! Nãy giờ dồn quá trời chuyện luôn.', 'I can talk! I have saved up so many stories.'),
+    say('A lô, a lô! Tui lên sóng lại rồi nè.', 'Testing, testing! I am back on air.'),
+    say('Cuối cùng! Im lặng không hợp với tui chút nào.', 'Finally! Silence does not suit me at all.'),
+  ],
+  'done:pip hide': [
+    say('Rồi, tui lánh đi. Nhớ thì gọi “ra đây đi” nha.', 'Okay, off I go. Call “come back” when you miss me.'),
+    say('Biến đây! Gọi “ra đây đi” là tui ló mặt.', 'Gone! Say “come back” and I pop up.'),
+    say('Nhường chỗ cho bạn đó. Gọi là tui ra lại.', 'The room is yours. Call me and I am back.'),
+  ],
+  'done:pip show': [
+    say('Tui đây! Có nhớ tui hông?', 'Here I am! Did you miss me?'),
+    say('Ló ra rồi nè. Phòng vắng tui chán lắm đúng hông?', 'Out again. Boring without me, right?'),
+    say('Có mặt! Nãy giờ tui đứng nghe lén hết á.', 'Present! I was eavesdropping the whole time.'),
+  ],
+  'done:pip sleep': [
+    say('Oáp… ngủ nha. Gọi “dậy đi” là tui dậy.', 'Yawn… good night. Say “wake up” and I will.'),
+    say('Cho tui chợp mắt xíu. Nhắn một câu là tui dậy liền.', 'Just a little nap. One message wakes me.'),
+    say('Ngủ đây… đừng vẽ bậy lên mặt tui nha.', 'Off to sleep… no drawing on my face.'),
+  ],
+  'done:pip wake': [
+    say('Dậy rồi dậy rồi! Mấy giờ rồi ta?', 'I am up, I am up! What time is it?'),
+    say('Ủa, sáng rồi hả? Tui mới mơ thấy bạn á.', 'Morning already? I was dreaming about you.'),
+    say('Tỉnh như sáo! Giờ quậy gì đây?', 'Wide awake! What trouble shall we make?'),
+  ],
+  'done:pip auto off': [
+    say('Rồi, tui đứng yên. Muốn tui đi dạo lại thì bảo nha.', 'Okay, standing still. Tell me when I may wander again.'),
+    say('Chân tui đóng đinh tại chỗ luôn. Nói “đi dạo đi” là tui đi.', 'Feet glued down. Say “go for a walk” to free me.'),
+    say('Không đi lung tung nữa. Tui ráng, ráng thiệt đó.', 'No more wandering. I will try. I really will.'),
+  ],
+  'done:pip auto on': [
+    say('Tự do rồi! Để tui đi coi phòng có gì mới.', 'Free! Let me see what is new in the room.'),
+    say('Đi dạo đây! Đồ trên bàn nhớ giữ kỹ nha.', 'Off for a stroll! Hold on to your things.'),
+    say('Được đi chơi lại rồi, hứa quậy vừa vừa.', 'I can roam again. Only a little mischief, promise.'),
   ],
 
   // The question names the command itself: said before its explanation
@@ -199,6 +311,11 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   'say:sorry': [
     say('Không sao đâu! Tui quên rồi… thiệt ra là chưa, nhưng tha.', "It's fine! Already forgotten… well, no, but forgiven."),
     say('Có gì đâu mà xin lỗi. Mình huề nha!', "Nothing to be sorry about. We're even!"),
+  ],
+  'say:games': [
+    say('Tui có ba trò: oẳn tù tì, “PIP bảo” với trốn tìm. Ở trong lab, nói tên là chơi liền!', 'I have three: rock-paper-scissors, “PIP says” and hide and seek. In the lab, name one and we play!'),
+    say('Chơi chứ! Oẳn tù tì, trốn tìm hay “PIP bảo”? Vô lab nói tui nghe một trò đi.', 'Yes please! Rock-paper-scissors, hide and seek or “PIP says”? Come to the lab and pick one.'),
+    say('Ngồi yên chán lắm. Trong lab có oẳn tù tì, “PIP bảo” với trốn tìm nè, chọn đi!', 'Sitting still is boring. In the lab: rock-paper-scissors, “PIP says”, hide and seek. Pick!'),
   ],
   'say:laugh': [
     say('Cười rồi kìa! Tui biết tui có duyên mà.', "Made you laugh! I knew I was funny."),

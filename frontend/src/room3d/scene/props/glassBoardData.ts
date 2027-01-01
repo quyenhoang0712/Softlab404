@@ -109,7 +109,7 @@ export const MILESTONES: readonly Milestone[] = [
   { icon: 'keys', when: day('01/01', '1 Jan'), what: { vi: 'Luyện gõ', en: 'Typing practice' } },
   { icon: 'question', when: day('02/01', '2 Jan'), what: { vi: 'PIP học từ câu hỏi thật', en: 'PIP learns from real questions' } },
   { icon: 'notes', when: day('02/01', '2 Jan'), what: { vi: 'PIP trả lời từ ghi chú lab', en: 'PIP answers from lab notes' } },
-  { icon: 'phone', what: { vi: 'Camera bắt cầm điện thoại khi đang học', en: 'Camera spots a phone in hand while studying' } },
+  { icon: 'phone', when: day('02/01', '2 Jan'), what: { vi: 'Camera bắt cầm điện thoại khi đang học', en: 'Camera spots a phone in hand while studying' } },
 ]
 
 const done = (vi: string, en: string) => ({ what: { vi, en }, done: true })

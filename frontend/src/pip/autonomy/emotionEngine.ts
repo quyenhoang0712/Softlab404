@@ -10,7 +10,7 @@ import {
   type FeelingsSnapshot,
 } from '../feelings/feelingsModel'
 import feelingsModelWeights from '../feelings/model.json' with { type: 'json' }
-import { reasonFor } from '../feelings/reasons'
+import { reasonFor, type GameEnd } from '../feelings/reasons'
 import { DEFAULT_INTERNAL_STATE, type PipInternalState } from './internalState'
 import type { PipLongTermMemoryState } from './memory'
 
@@ -195,6 +195,7 @@ export class PipEmotionEngine {
   private successStreak = 0
   private cameraActive = false
   private sleeping = false
+  private lastGame: GameEnd | null = null
   private sleepTransition = false
   private friendshipFamiliarity: number | null = null
   private historyBias: PositiveHistoryBias = { happy: 0, curious: 0 }
@@ -392,6 +393,7 @@ export class PipEmotionEngine {
     this.pruneWindow(now)
 
     const event = this.toFeelingEvent(signal, now)
+    if (signal.kind === 'prop_play') this.lastGame = signal.detail === 'pip_won' || signal.detail === 'you_won' ? signal.detail : null
 
     if (signal.kind !== 'tick') {
       if (signal.kind !== 'hover' || event !== null) {
@@ -461,7 +463,7 @@ export class PipEmotionEngine {
       nextTop === feelings.top
         ? feelings
         : { ...feelings, top: nextTop, second: secondEmotionFor(feelings.p, nextTop) }
-    const reason = reasonFor(feelingsForReason, attribution, feelingCtx)
+    const reason = reasonFor(feelingsForReason, attribution, feelingCtx, this.lastGame)
 
     const { mood: nextMood, scores, intensity } = this.derive2dMood(
       feelings,

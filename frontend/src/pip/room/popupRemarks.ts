@@ -55,7 +55,7 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
   whiteboard: [
     ['Bên trái là hành trình, bên phải là đồ trong SoftLab.', 'The journey is on the left, SoftLab’s parts on the right.'],
     ['Ở giữa có ngày tui ra đời đó, thấy chưa?', 'My birthday is in the middle. Found it yet?'],
-    ['Ba huy hiệu còn khoá, hết hai cái là phần của tui.', 'Three badges are still locked, and two of them are mine to win.'],
+    ['Mười huy hiệu, mở hết rồi đó. Có phần của tui nha!', 'Ten badges, all of them won. Some of that was me!'],
   ],
   'electric-guitar': [
     ['Gảy đi, tui làm khán giả cho.', 'Go on, strum it. I will be the crowd.'],

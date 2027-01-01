@@ -32,14 +32,19 @@ export function computeInferenceProfile(opts: {
 /** How long the hand model may take to load before tracking reports an error. */
 const MODEL_LOAD_TIMEOUT_MS = 22_000
 
+/** Where the vision runtime and its models are served from. */
+export function visionRoot(): string {
+  const visionHash = typeof __HAND_VISION_HASH__ === 'string' ? __HAND_VISION_HASH__ : ''
+  return new URL(`${import.meta.env.BASE_URL}hand-vision/${visionHash ? `${visionHash}/` : ''}`, document.baseURI).href
+}
+
 export function startTracking(
   video: HTMLVideoElement,
   onHands: (sample: TrackingSample) => void,
   onState: (state: 'ready' | 'error', backend?: string) => void,
   isPaused: () => boolean = () => false,
 ) {
-  const visionHash = typeof __HAND_VISION_HASH__ === 'string' ? __HAND_VISION_HASH__ : ''
-  const root = new URL(`${import.meta.env.BASE_URL}hand-vision/${visionHash ? `${visionHash}/` : ''}`, document.baseURI).href
+  const root = visionRoot()
   const isMobile = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined
   const input = document.createElement('canvas')

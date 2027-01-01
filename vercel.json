@@ -49,7 +49,7 @@
       ]
     },
     {
-      "source": "/hand-vision/([0-9a-f]{8})/hand_landmarker\\.task",
+      "source": "/hand-vision/([0-9a-f]{8})/(hand_landmarker\\.task|phone_detector\\.tflite)",
       "headers": [
         {
           "key": "Content-Type",

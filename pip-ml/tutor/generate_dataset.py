@@ -109,11 +109,11 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("date", "check local date and time", "xem ngày giờ hiện tại", "beginner"),
         ("clear", "clear terminal screen", "xóa sạch màn hình terminal", "beginner"),
         ("pip status", "check PIP companion status", "kiểm tra trạng thái của PIP", "intermediate"),
-        ("pip debug", "open PIP intelligence dashboard", "mở bảng debug PIP dashboard", "advanced"),
-        ("pip predict", "run PIP contextual prediction", "chạy dự đoán ngữ cảnh của PIP", "advanced"),
+        ("pip model", "show PIP model architecture", "xem cấu trúc mô hình của PIP", "advanced"),
+        ("pip suggest", "get a suggestion for the next command", "xin gợi ý lệnh tiếp theo", "beginner"),
         ("pip stats", "consolidate PIP online model", "củng cố tham số học của PIP", "advanced"),
-        ("pip lesson", "start interactive terminal lesson", "bắt đầu bài học terminal tương tác", "beginner"),
-        ("pip progress", "check my terminal skill mastery", "xem tiến độ thành thạo kỹ năng", "intermediate"),
+        ("pip read", "open a book from the shelf", "mở một cuốn sách trên kệ", "beginner"),
+        ("pip focus", "start a study timer with PIP", "bấm giờ học chung với PIP", "intermediate"),
     ]
 
     # ------------------------------------------------------------------
@@ -317,7 +317,7 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
     # ------------------------------------------------------------------
     syntax_cmds = [
         "joinroom", "enterroom", "enter", "cd", "lang", "pip", "pip play",
-        "pip feedback", "pip auto on", "pip lesson", "pip explain", "pip ask",
+        "pip read", "pip auto on", "pip focus", "pip explain", "pip ask",
     ]
     en_syn_templates = [
         "syntax of {cmd}",
@@ -389,8 +389,8 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("abotu", "about"), ("abut", "about"), ("abou", "about"),
         ("whoam", "whoami"), ("whoaim", "whoami"), ("woami", "whoami"),
         ("lag vi", "lang vi"), ("lnag en", "lang en"), ("lang vn", "lang vi"),
-        ("pip statu", "pip status"), ("pip predcit", "pip predict"), ("pip debg", "pip debug"),
-        ("pip leson", "pip lesson"), ("pip explian", "pip explain"), ("pip feedbak", "pip feedback"),
+        ("pip statu", "pip status"), ("pip sugest", "pip suggest"), ("pip modle", "pip model"),
+        ("pip foucs", "pip focus"), ("pip explian", "pip explain"), ("pip diray", "pip diary"),
         ("cd workspce", "cd workspace"), ("cd wrokspace", "cd workspace"),
     ]
     typo_wrappers = [
@@ -444,7 +444,7 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("why does cd personal fail", "en", "rooms"),
         ("node not found error when entering room", "en", "rooms"),
         ("lang vn gave an error", "en", "lang vi"),
-        ("pip feedback gave usage error", "en", "pip feedback"),
+        ("pip focus gave usage error", "en", "pip focus"),
         ("why did pip auto fail", "en", "pip auto on"),
         ("tại sao joinroom 02 báo offline", "vi", "joinroom 01"),
         ("lỗi command not found là sao", "vi", "help"),
@@ -453,7 +453,7 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("gõ lang vn bị báo lỗi cú pháp", "vi", "lang vi"),
         ("lỗi không tìm thấy lệnh trong terminal", "vi", "help"),
         ("tai sao cd personal khong duoc", "vi", "cd workspace"),
-        ("sao gõ pip feedback không chạy", "vi", "pip feedback"),
+        ("sao gõ pip focus không chạy", "vi", "pip focus"),
         ("màn hình báo offline under development nghĩa là gì", "vi", "rooms"),
         ("how to fix node not found error", "en", "rooms"),
         ("cach khac phuc loi command not found", "vi", "help"),
@@ -595,22 +595,22 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
     # 9. beginner_tutorial
     # ------------------------------------------------------------------
     tut_cases = [
-        ("i am new here how do i start", "en", "pip lesson"),
-        ("teach me softlab terminal from scratch", "en", "pip tutor"),
-        ("start interactive beginner tutorial", "en", "pip lesson"),
-        ("give me a beginner practice exercise", "en", "pip practice"),
-        ("walk me through basic terminal commands", "en", "pip lesson"),
-        ("open terminal tutor mode", "en", "pip tutor"),
-        ("first time using softlab guide me", "en", "pip tutor"),
-        ("list all interactive lessons", "en", "pip lesson"),
-        ("mình là người mới hướng dẫn mình bắt đầu", "vi", "pip tutor"),
-        ("dạy mình dùng softlab terminal từ đầu", "vi", "pip tutor"),
-        ("mở bài học terminal tương tác cho người mới", "vi", "pip lesson"),
-        ("cho mình bài thực hành cơ bản", "vi", "pip practice"),
-        ("hướng dẫn từng bước các lệnh cơ bản", "vi", "pip lesson"),
-        ("bật chế độ gia sư pip tutor", "vi", "pip tutor"),
-        ("lần đầu vào softlab nên học gì", "vi", "pip tutor"),
-        ("xem danh sách bài học tương tác", "vi", "pip lesson"),
+        ("i am new here how do i start", "en", "help"),
+        ("teach me softlab terminal from scratch", "en", "help"),
+        ("start interactive beginner tutorial", "en", "help"),
+        ("give me a beginner practice exercise", "en", "pip suggest"),
+        ("walk me through basic terminal commands", "en", "help"),
+        ("open terminal tutor mode", "en", "help"),
+        ("first time using softlab guide me", "en", "help"),
+        ("list all interactive lessons", "en", "help"),
+        ("mình là người mới hướng dẫn mình bắt đầu", "vi", "help"),
+        ("dạy mình dùng softlab terminal từ đầu", "vi", "help"),
+        ("mở bài học terminal tương tác cho người mới", "vi", "help"),
+        ("cho mình bài thực hành cơ bản", "vi", "pip suggest"),
+        ("hướng dẫn từng bước các lệnh cơ bản", "vi", "help"),
+        ("bật chế độ gia sư terminal", "vi", "help"),
+        ("lần đầu vào softlab nên học gì", "vi", "help"),
+        ("xem danh sách bài học tương tác", "vi", "help"),
     ]
     tut_mods_en = ["", " please", " step by step", " now", "!", " for beginners"]
     tut_mods_vi = ["", " với", " từng bước", " ngay", "!", " cho người mới"]
@@ -646,20 +646,20 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
     # 10. advanced_usage
     # ------------------------------------------------------------------
     adv_cases = [
-        ("inspect linucb weights and feature vector", "en", "pip debug"),
-        ("open pip intelligence dashboard", "en", "pip debug"),
-        ("check my bayesian knowledge tracing mastery", "en", "pip skills"),
-        ("view my skill progress across terminal groups", "en", "pip progress"),
+        ("inspect linucb weights and feature vector", "en", "pip model"),
+        ("open pip intelligence dashboard", "en", "pip model"),
+        ("check my bayesian knowledge tracing mastery", "en", "pip suggest"),
+        ("view my skill progress across terminal groups", "en", "pip suggest"),
         ("inspect pip model architecture and version", "en", "pip model"),
         ("view empirical reward statistics and pulls", "en", "pip stats"),
         ("consolidate online learning model parameters", "en", "pip stats"),
         ("turn off autonomous pip actions", "en", "pip auto off"),
         ("reset pip ml model to ridge prior", "en", "pip reset"),
         ("how to use tab autocomplete and command history", "en", "history"),
-        ("xem trọng số linucb và vector đặc trưng", "vi", "pip debug"),
-        ("mở bảng debug thông minh của pip", "vi", "pip debug"),
-        ("xem mức độ thành thạo kỹ năng bkt của mình", "vi", "pip skills"),
-        ("kiểm tra tiến độ học tập terminal", "vi", "pip progress"),
+        ("xem trọng số linucb và vector đặc trưng", "vi", "pip model"),
+        ("mở bảng debug thông minh của pip", "vi", "pip model"),
+        ("xem mức độ thành thạo kỹ năng bkt của mình", "vi", "pip suggest"),
+        ("kiểm tra tiến độ học tập terminal", "vi", "pip suggest"),
         ("xem kiến trúc và phiên bản mô hình ml", "vi", "pip model"),
         ("thống kê reward và số mẫu tương tác", "vi", "pip stats"),
         ("tắt chế độ tự chủ của pip", "vi", "pip auto off"),
@@ -702,16 +702,16 @@ def build_raw_samples(knowledge: dict, rng: random.Random) -> list[dict]:
         ("what should i run next", "en", "pip suggest"),
         ("recommend a command for me", "en", "pip suggest"),
         ("suggest my next terminal step", "en", "pip suggest"),
-        ("predict my next command", "en", "pip predict"),
+        ("predict my next command", "en", "pip suggest"),
         ("what is the best command right now", "en", "pip suggest"),
         ("give me a smart command recommendation", "en", "pip suggest"),
-        ("what lesson should i practice next", "en", "pip practice"),
+        ("what lesson should i practice next", "en", "pip suggest"),
         ("nên chạy lệnh gì tiếp theo", "vi", "pip suggest"),
         ("gợi ý lệnh phù hợp tiếp theo cho mình", "vi", "pip suggest"),
         ("đề xuất bước tiếp theo trên terminal", "vi", "pip suggest"),
-        ("dự đoán lệnh tiếp theo của mình", "vi", "pip predict"),
+        ("dự đoán lệnh tiếp theo của mình", "vi", "pip suggest"),
         ("bây giờ mình nên thử lệnh nào", "vi", "pip suggest"),
-        ("gợi ý bài thực hành tiếp theo", "vi", "pip practice"),
+        ("gợi ý bài thực hành tiếp theo", "vi", "pip suggest"),
         ("goi y lenh tiep theo di pip", "vi", "pip suggest"),
     ]
     rec_mods_en = ["", "?", " please", " based on my history", " pip"]

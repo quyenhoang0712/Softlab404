@@ -423,6 +423,32 @@ function fallbackReason(feelings: Feelings, context: FeelingContext): FeelingRea
   }
 }
 
+/** How a game with the visitor ended. To the network it is all play; PIP knows better what it was. */
+export type GameEnd = 'pip_won' | 'you_won'
+
+const GAME_REASONS: Record<GameEnd, EventLines> = {
+  pip_won: {
+    fresh: r('Mới thắng bạn một trò, tui đang lên mặt nè!', 'Just beat you at a game, and I am gloating!'),
+    aged: r('Lúc nãy thắng bạn nên giờ vẫn còn vênh.', 'Still smug from beating you a while ago.'),
+    byEmotion: {
+      happy: pair(
+        r('Chơi với bạn vui ghê, mà thắng nữa chứ!', 'That game was fun, and I won it too!'),
+        r('Lúc nãy chơi chung vui quá, tui còn cười.', 'Still smiling from our game a while ago.'),
+      ),
+    },
+  },
+  you_won: {
+    fresh: r('Thua bạn rồi, mà vui quá nên muốn gỡ!', 'You beat me, and I want a rematch!'),
+    aged: r('Lúc nãy thua bạn, giờ vẫn ngứa nghề muốn gỡ.', 'Still itching for a rematch from a while ago.'),
+    byEmotion: {
+      happy: pair(
+        r('Thua mà vẫn vui, tại chơi với bạn đó!', 'I lost and still had fun, thanks to you!'),
+        r('Lúc nãy chơi chung vui quá, tui còn cười.', 'Still smiling from our game a while ago.'),
+      ),
+    },
+  },
+}
+
 /**
  * Turns the emotion network's output and leave-one-out attribution (`because()`) into a
  * short, playful bilingual reason (<= 90 chars each) in PIP's voice.
@@ -431,6 +457,7 @@ export function reasonFor(
   feelings: Feelings,
   because: FeelingAttribution | null,
   context: FeelingContext,
+  lastGame: GameEnd | null = null,
 ): FeelingReason {
   const showSecond =
     !context.asleep &&
@@ -451,7 +478,7 @@ export function reasonFor(
       : r('Vẫn còn hơi dỗi, nhưng được xin lỗi nên nguôi rồi.', 'Still a bit sulky, though your sorry warmed me up.')
   }
 
-  const entry = EVENT_REASONS[because.event]
+  const entry = lastGame && because.event === 'prop_play' ? GAME_REASONS[lastGame] : EVENT_REASONS[because.event]
   const variant = entry.byEmotion?.[feelings.top] ?? entry
   const base = aged ? variant.aged : variant.fresh
 

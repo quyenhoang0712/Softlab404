@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, EyeOff, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronUp, EyeOff, GraduationCap, Hand, HeartHandshake, Megaphone, NotebookPen, Smile, Square, Timer, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { usePip, type Pip3DEmotionId } from '..'
 import { isBuddyMoveId } from '../body/buddyMoves'
-import { PIP_MOVE_CATALOG } from '../commands/handlers/companion'
+import { PIP_MOVE_CATALOG } from '../commands/moveCatalog'
+import { resolvePipPath } from '../commands/registry'
 import { loadBookLibrary } from '../library/libraryLoader'
 import { getPipBattery, getPipMood, watchPipBattery, watchPipMood } from '../moodBridge'
 import { getPipPresence, rousePip, updatePipPresence, watchPipPresence, type PipPresence } from '../presence'
+import { attachQuizApp, takePendingQuizStart } from '../quiz/bridge'
 import { loadIntentModel } from '../tutor/intentClassifier'
 import type { PipAnimationId } from '../types'
 import { FOCUS_LINES, usePrefersReducedMotion, useVision, useRoomy } from '../host/room'
@@ -14,10 +16,11 @@ import { PipSpeechBox } from '../ui/PipSpeechBox'
 import { PipStage } from '../ui/PipStage'
 import { playPipEmotionSound } from '../ui/pipVoice'
 import {
-  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMANDS, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
+  APP_SWITCHES, askPip, BOOK_COMMANDS, BRAIN_COMMANDS, PLAY_COMMANDS, QUIZ_COMMAND, readMessage, STARTERS, STUDY_COMMANDS, TALK_COMMANDS,
   type AppCommand, type PipReply,
 } from './pipChat'
 import { PipAsksBack, TaughtList } from './PipLearning'
+import { PipQuiz } from './PipQuiz'
 
 const MESSAGE_MAX = 300
 
@@ -54,15 +57,43 @@ export function PipApp() {
   const [thinking, setThinking] = useState(false)
   const [typing, setTyping] = useState(false)
   const [act, setAct] = useState<{ id: PipAnimationId; seq: number } | null>({ id: 'greeting', seq: 0 })
+  const [quizSession, setQuizSession] = useState(0)
+  const [quizFace, setQuizFace] = useState<Pip3DEmotionId | null>(null)
+  const quizActive = quizSession > 0
   const turnRef = useRef(0)
   useEffect(() => () => { turnRef.current = -1 }, [])
 
-  // What answering takes, before the first question.
+  const startQuiz = useCallback(() => {
+    // An answer still on its way is for before.
+    turnRef.current += 1
+    rousePip()
+    setThinking(false)
+    setAsked(null)
+    setQuizFace('happy')
+    setQuizSession(n => n + 1)
+  }, [])
+
+  const leaveQuiz = useCallback(() => {
+    setQuizSession(0)
+    setQuizFace(null)
+  }, [])
+
+  const reactQuiz = useCallback((face: Pip3DEmotionId, animation: PipAnimationId) => {
+    const turn = ++turnRef.current
+    setQuizFace(face)
+    setAct({ id: animation, seq: turn })
+    playPipEmotionSound(face)
+  }, [])
+
+  useEffect(() => attachQuizApp({ startQuiz }), [startQuiz])
+
+  // What answering takes, before the first question; also honor a queued 'pip quiz' launch.
   useEffect(() => {
     turnRef.current = 0
     loadIntentModel().catch(() => {})
     loadBookLibrary().catch(() => {})
-  }, [])
+    if (takePendingQuizStart()) startQuiz()
+  }, [startQuiz])
 
   const say = useCallback((reply: PipReply) => {
     const turn = ++turnRef.current
@@ -73,9 +104,16 @@ export function PipApp() {
   }, [])
 
   const send = useCallback(async (message: string) => {
+    const parsed = readMessage(message)
+    if (resolvePipPath(parsed)?.command.action === 'quiz') {
+      pipRef.current.recordTerminalCommand('pip quiz', 'ok')
+      startQuiz()
+      return
+    }
+    leaveQuiz()
     const turn = ++turnRef.current
     // Spoken to, PIP wakes and comes out; a command leaves it as it is.
-    if (readMessage(message)[0] === 'ask') rousePip()
+    if (parsed[0] === 'ask') rousePip()
     setAsked(message)
     setThinking(true)
     const reply = await askPip(message, lang, () => pipRef.current).catch((): PipReply => ({
@@ -88,7 +126,7 @@ export function PipApp() {
     if (turnRef.current !== turn) return
     setThinking(false)
     say(reply)
-  }, [lang, say])
+  }, [lang, leaveQuiz, say, startQuiz])
 
   const proposed = answer ? answer.command : focusMoment ? null : 'pip game'
   const out = !presence.visible || presence.asleep
@@ -113,7 +151,16 @@ export function PipApp() {
       )}
       <section className="pip-chat" aria-label={vi ? 'Nói chuyện với PIP' : 'Talk to PIP'}>
         <div className="pip-chat-says">
-          {thinking ? (
+          {quizActive ? (
+            <PipQuiz
+              key={quizSession}
+              lang={lang}
+              battery={<PipBattery battery={battery} lang={lang} />}
+              onReact={reactQuiz}
+              onOpenLesson={(book, lesson) => void send(`pip read ${book} ${lesson}`)}
+              onLeave={leaveQuiz}
+            />
+          ) : thinking ? (
             <div className="pip-3d-bubble is-standing is-thinking" role="status" aria-label={vi ? 'PIP đang nghĩ' : 'PIP is thinking'}>
               <i /><i /><i />
             </div>
@@ -144,7 +191,7 @@ export function PipApp() {
           <PipStage
             routine={!presence.visible ? 'away' : presence.asleep ? 'sleep' : 'stay'}
             feelings={mood.feelings}
-            face={typing ? answer?.face ?? null : null}
+            face={quizActive ? quizFace : typing ? answer?.face ?? null : null}
             reducedMotion={reducedMotion}
             sign={null}
             act={act}
@@ -164,7 +211,7 @@ export function PipApp() {
               ))}
             </div>
           )}
-        <Composer muted={presence.muted} onSend={message => void send(message)}>
+        <Composer muted={presence.muted} onType={quizActive ? leaveQuiz : undefined} onSend={message => void send(message)}>
           <button type="button" className="pip-composer-commands" aria-expanded={card} onClick={() => setCardAsked(!card)}>
             {vi ? 'Lệnh' : 'Commands'}
             {card ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
@@ -209,6 +256,7 @@ function Commands({ presence, onRun, onAsk }: { presence: PipPresence; onRun: (r
       </div>
       <section>
         <h2>{vi ? 'Học cùng PIP' : 'Study with PIP'}</h2>
+        {row(QUIZ_COMMAND, GraduationCap)}
         <div className="pip-books" role="group" aria-label={vi ? 'Mở sách' : 'Open a book'}>
           <span><BookOpen size={17} aria-hidden="true" />{vi ? 'Mở sách' : 'Open a book'}</span>
           <div className="pip-moves">
@@ -268,7 +316,7 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** One line with everything in it, that grows with what is typed. */
-function Composer({ muted, onSend, children }: { muted: boolean; onSend: (message: string) => void; children: ReactNode }) {
+function Composer({ muted, onType, onSend, children }: { muted: boolean; onType?: () => void; onSend: (message: string) => void; children: ReactNode }) {
   const vi = useVision().lang === 'vi'
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -300,7 +348,11 @@ function Composer({ muted, onSend, children }: { muted: boolean; onSend: (messag
         maxLength={MESSAGE_MAX}
         placeholder={vi ? 'Nhắn gì đó cho PIP…' : 'Message PIP…'}
         aria-label={vi ? 'Tin nhắn cho PIP' : 'Message to PIP'}
-        onChange={e => setText(e.target.value)}
+        onChange={e => {
+          const next = e.target.value
+          setText(next)
+          if (next.trim().length > 0) onType?.()
+        }}
         onKeyDown={e => {
           // Enter that only ends a Vietnamese (or Japanese…) letter being composed does not send.
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)

@@ -1,0 +1,35 @@
+/* PIP about the phone: at the top of the screen, above any open popup. */
+.phone-nudge {
+  position: fixed;
+  inset: 68px auto auto 50%; /* under the top bar, whose buttons stay in reach */
+  margin: 0;
+  padding: 8px 18px 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: rgb(23 20 16 / 0.95);
+  color: var(--text-primary);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.phone-nudge:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.phone-nudge p {
+  max-width: 340px;
+  margin: 0;
+  font: 500 14px/1.45 var(--font-sans);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phone-nudge {
+    animation: phone-nudge-in 0.25s ease-out;
+  }
+}
+
+@keyframes phone-nudge-in {
+  from { opacity: 0; transform: translate(-50%, -14px); }
+}

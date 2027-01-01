@@ -4,6 +4,7 @@ import { track } from '../../shared/analyticsEvents'
 import { toolAvailable, type usePublicControls } from '../../shared/config/publicControls'
 import type { Webcam } from '../camera/useWebcam'
 import { attachHandsLab, type HandsGame } from '../../pip/hands/bridge'
+import { attachQuizLab } from '../../pip/quiz/bridge'
 import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId, type WorkspaceId } from './interactions'
 import type { VisionMedia } from './useVisionMedia'
 
@@ -59,6 +60,14 @@ export function useVisionWorkspace({ controls, studioEnabled, webcam, media, vie
       return true
     },
   }), [studioEnabled])
+  useEffect(() => attachQuizLab({
+    openApp: () => {
+      if (!toolAvailable(controls, INTERACTIVE_REGISTRY.macbook.workspace)) return false
+      setExpanded(false)
+      setRequestedObject('macbook')
+      return true
+    },
+  }), [controls, setExpanded])
 
   // Strict Vision Studio camera lifecycle: stop tracks, clear stale frames, and release
   // MediaPipe/gesture resources when exiting Vision Studio; restart if it was live on reopen.

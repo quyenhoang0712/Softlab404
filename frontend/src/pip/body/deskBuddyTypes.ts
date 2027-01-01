@@ -84,9 +84,11 @@ export interface DeskBuddy {
   propActivity(): BuddyPropKind | null
   /** Safe again: PIP comes out of hiding, with a relieved hop, and carries on. */
   unhide(nowSec: number): void
-  /** Hides PIP completely out of sight while a hide-and-seek round is running (no stroll, no sound). */
-  setSeekHidden(hidden: boolean): void
-  /** True while PIP is out of sight for hide-and-seek. */
+  /** Hide-and-seek: PIP keeps still at `place`, partly behind something (no stroll, no sound), until the round is over. */
+  setSeekHidden(hidden: boolean, place?: Readonly<V3>): void
+  /** Pops its head up twice from its hiding place, for whoever cannot find it. */
+  peekOut(nowSec: number): void
+  /** True while PIP is hiding for hide-and-seek. */
   isSeekHidden(): boolean
   /** Pops PIP back into view at a map stop with a celebratory hop when found or when hide-and-seek ends. */
   popOutAt(stopIndex: number, nowSec: number): boolean

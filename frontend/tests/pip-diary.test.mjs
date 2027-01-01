@@ -93,6 +93,10 @@ test('no entry leaves a gap where a number or a name belongs', () => {
     assert.doesNotMatch(text, /[{}]|undefined|NaN| {2}/, text)
   }
   assert.match(mod.diaryEntry(days.find(d => d.lessons.length === 3), 'vi').join(' '), /AI20K ngày 2 và Python bài 4, 11/)
+  // Found in the game is told as the game, not as hiding of its own as well.
+  const told = counts => mod.diaryEntry({ ...base, counts }, 'vi').length
+  assert.equal(told({ seekYou: 2, found: 2 }), told({ seekYou: 2 }))
+  assert.equal(told({ seekYou: 2, found: 3 }), told({ seekYou: 2 }) + 1)
 })
 
 test('PIP has something to say of every lesson, seldom, and never twice in a sitting', () => {

@@ -6,6 +6,7 @@ import { PIP_LIGHTING_EVENT } from '../../pip/PipContext'
 import { reportMacStudio } from '../../pip/host/macStudio'
 import { requestMove } from '../../pip/room/labMischief'
 import { attachStudyTimer, reportStudyDone, setStudying } from '../../pip/room/studySession'
+import { getPhoneGuard, usePhoneGuard, watchPhoneGuard } from './phoneGuard'
 import { changeLighting, getRoomState, resetTimer, setWorkMinutes, settleLamps, startTimer, tickTimer, updateRoomState, watchRoomState } from './roomState'
 import type { LightingState } from './visionModel'
 
@@ -79,6 +80,7 @@ export function useRoomPreferences() {
     setStudying(working)
     return () => setStudying(false)
   }, [working])
+  usePhoneGuard(useSyncExternalStore(watchPhoneGuard, getPhoneGuard).on, working)
   const cheered = useRef(focusMoment)
   useEffect(() => {
     if (cheered.current === focusMoment) return

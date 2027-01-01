@@ -2,38 +2,38 @@
   "dataset_version": "pip-tutor-dataset-v1.2",
   "random_seed": 42,
   "validation": {
-    "raw_count": 6787,
-    "exact_duplicates_removed": 41,
+    "raw_count": 9807,
+    "exact_duplicates_removed": 70,
     "invalid_commands_rejected": 0,
     "cross_intent_near_duplicate_conflicts": 0,
-    "final_count": 6746
+    "final_count": 9737
   },
   "splits": {
-    "train": 5397,
-    "val": 962,
+    "train": 7939,
+    "val": 1411,
     "test": 387
   },
   "sources": {
     "synthetic_template_v1": 2554,
-    "everyday_v1": 4192
+    "everyday_v1": 7183
   },
   "languages": {
-    "en": 2299,
-    "vi": 4447
+    "en": 3038,
+    "vi": 6699
   },
   "intents": {
-    "advanced_usage": 310,
-    "beginner_tutorial": 356,
+    "advanced_usage": 326,
+    "beginner_tutorial": 375,
     "command_explanation": 542,
-    "command_identification": 714,
+    "command_identification": 727,
     "command_syntax": 314,
-    "contextual_recommendation": 265,
+    "contextual_recommendation": 334,
     "error_recognition": 364,
     "feature_discovery": 434,
-    "natural_language_request": 932,
-    "room_navigation": 385,
-    "small_talk": 912,
+    "natural_language_request": 3306,
+    "room_navigation": 405,
+    "small_talk": 1313,
     "typo_correction": 416,
-    "unknown_unsupported": 802
+    "unknown_unsupported": 881
   }
 }

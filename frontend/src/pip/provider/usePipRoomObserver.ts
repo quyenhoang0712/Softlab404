@@ -245,11 +245,13 @@ export function usePipRoomObserver(
         engines.bond.recordEvent('hands_game', now)
         pipDiary.count(moment.winner === 'pip' ? 'rpsPip' : 'rpsYou', now)
         const next = engines.internal.onInteraction('gesture_ok')
-        engines.emotion.recordActivity({ kind: 'prop_play', detail: `rps_${moment.winner}`, nowMs: now }, next)
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: moment.winner === 'pip' ? 'pip_won' : 'you_won', nowMs: now }, next)
       } else if (moment.kind === 'says_played') {
         engines.bond.recordEvent('hands_game', now)
+        pipDiary.count('says', now)
         const next = engines.internal.onInteraction('gesture_ok')
-        engines.emotion.recordActivity({ kind: 'prop_play', detail: moment.record ? 'says_record' : 'says', nowMs: now }, next)
+        // Beating their own best is beating PIP.
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: moment.record ? 'you_won' : 'pip_won', nowMs: now }, next)
       } else if (moment.kind === 'wave') {
         const next = engines.internal.onInteraction('click')
         engines.emotion.recordActivity({ kind: 'say_greeting', detail: 'hand_wave', nowMs: now }, next)
@@ -270,11 +272,13 @@ export function usePipRoomObserver(
       } else if (event.kind === 'found') {
         engines.memory.recordPattern('hideAndSeekFinds', now)
         engines.bond.recordEvent('found_hiding', now)
+        pipDiary.count('seekYou', now)
         const next = engines.internal.onInteraction(event.fast ? 'head_pat' : 'click')
         engines.emotion.recordActivity({ kind: 'found_hiding', detail: event.spot, nowMs: now }, next)
       } else if (event.kind === 'pip_won') {
+        pipDiary.count('seekPip', now)
         const next = engines.internal.onInteraction('gesture_ok')
-        engines.emotion.recordActivity({ kind: 'prop_play', detail: `seek_win_${event.reason}`, nowMs: now }, next)
+        engines.emotion.recordActivity({ kind: 'prop_play', detail: 'pip_won', nowMs: now }, next)
       } else {
         return
       }

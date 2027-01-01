@@ -79,6 +79,16 @@
   transform: translateX(18px);
 }
 
+.phone-guard {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--popup-line);
+}
+
+.phone-guard .popup-muted {
+  margin: 2px 0 0;
+}
+
 .popup-lamp-level {
   min-width: 4ch;
   font-family: var(--font-mono);

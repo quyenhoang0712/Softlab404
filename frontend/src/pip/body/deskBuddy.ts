@@ -158,6 +158,9 @@ const FRONT_GAP = 0.085
 /** Running off to hide: this many times its walking pace. Hiding: out again on its own after this long. */
 const RUN = 2.4
 const HIDE_MAX = 30
+/** In hide-and-seek it gives itself away by popping up twice: seconds, and metres. */
+const SEEK_PEEK_TIME = 1.3
+const SEEK_PEEK_HEIGHT = 0.09
 /** And the least it peeks out from behind something in the room. */
 const HIDE_LEAST = 8
 
@@ -531,8 +534,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   } | null = null
   /** Running, not walking. */
   let hurry = false
-  /** Completely out of sight during a hide-and-seek game (distinct from routine === 'away'). */
+  /** Hiding for hide-and-seek: it keeps still where it was put, half behind something, and is never out of sight altogether. */
   let seekHidden = false
+  /** When it last popped its head up from there. */
+  let peekStart = -Infinity
   /** A nap or a shock under way. */
   let antic: Antic | null = null
   type PropPhase =
@@ -1492,8 +1497,10 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   function update(nowSec: number) {
     if (seekHidden) {
       last = nowSec
-      root.visible = false
-      return false
+      const t = (nowSec - peekStart) / SEEK_PEEK_TIME
+      const up = t >= 0 && t < 1
+      if (up || root.position.y !== pos.y) seekPose(up ? SEEK_PEEK_HEIGHT * Math.abs(Math.sin(t * Math.PI * 2)) : 0)
+      return up
     }
     if (last < 0) {
       last = nowSec
@@ -2242,7 +2249,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   function attend(nowSec: number, faceYaw?: number) {
     // Napping or shocked, PIP is in no state to look round; put to sleep, away, or room sleeping, it does not.
-    if (antic || routine === 'sleep' || routine === 'away' || roomAsleep) return
+    if (antic || seekHidden || routine === 'sleep' || routine === 'away' || roomAsleep) return
     if (activeMove && !activeMove.fromClick) breakMove(nowSec)
     attentionUntil = Math.max(attentionUntil, nowSec + ATTEND)
     nextAction = Math.max(nextAction, attentionUntil)
@@ -2306,6 +2313,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function react(kind: DeskBuddyReaction, nowSec: number, faceYaw?: number) {
+    if (seekHidden) return
     // Asleep, a click wakes it with a start (a hover lets it sleep); shocked, it has its hands full.
     if (antic) {
       if (kind !== 'hover' && antic.nap) wake(nowSec)
@@ -2461,7 +2469,6 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       applyEmotion: reducedMotion,
       still: reducedMotion,
     })
-    if (seekHidden) root.visible = false
   }
 
   /** One frame of mischief: where PIP faces, whether it steps, and its pose. */
@@ -2639,7 +2646,19 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (hid) hopStart = nowSec
   }
 
-  function setSeekHidden(hidden: boolean) {
+  /** Standing still in its hiding place, `up` metres above it. */
+  function seekPose(up: number) {
+    pose({
+      nowSec: Math.max(0, last), eyeOpen: 1, hopY: up, hopArms: 0, wave: 0, crouch: 0, air: 0, squash: 0, rise: 0,
+      tuck: 0, play: STILL, applyEmotion: true, still: true,
+    })
+  }
+
+  function peekOut(nowSec: number) {
+    if (seekHidden && !reducedMotion) peekStart = nowSec
+  }
+
+  function setSeekHidden(hidden: boolean, place?: Readonly<V3>) {
     if (hidden === seekHidden) return
     seekHidden = hidden
     if (hidden) {
@@ -2668,9 +2687,17 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
       }
       fx.hide()
       glow.visible = false
-      root.visible = false
+      peekStart = -Infinity
+      if (place) pos.set(...place)
+      heading = viewYaw
+      headYaw = headTarget = 0
+      root.visible = routine !== 'away'
+      seekPose(0)
       return
     }
+    // Back to where it was before the game.
+    pos.set(...stops[at ?? 0].at)
+    root.position.copy(pos)
     root.visible = routine !== 'away'
     if (last >= 0) nextAction = last + 1.2
     if (reducedMotion) applyStillPose()
@@ -4463,7 +4490,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
     if (next === routine) return
     const was = routine
     routine = next
-    root.visible = next !== 'away' && !seekHidden
+    root.visible = next !== 'away'
     // Nor drafted by the reconstruction.
     root.userData.recon = next === 'away' ? 'skip' : undefined
     // Out of sight it is home at once; standing still there anyway (reduced motion), it only shuts or opens its eyes.
@@ -4605,7 +4632,7 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
 
   rest()
   return {
-    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, interactProp, unhide, setSeekHidden, isSeekHidden: () => seekHidden, popOutAt, nap, zap, wake,
+    object: root, fx: fx.object, update, react, attend, toggleDock, status, rest, visit, mischief, hideBehind, interactProp, unhide, setSeekHidden, peekOut, isSeekHidden: () => seekHidden, popOutAt, nap, zap, wake,
     mood: () => (antic ? (antic.nap ? 'napping' : 'zapped') : oops ? 'oops' : hiding ? (hiding.arrived === null ? 'fleeing' : 'hiding') : null),
     hidingSpot: () => hiding?.spot?.kind ?? null,
     propActivity: () => (propPlay ? propPlay.kind : nowSecStartled() ? 'guitar' : hiding?.spot?.kind === 'plant' ? 'plant' : null),

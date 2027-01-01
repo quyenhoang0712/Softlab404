@@ -1,11 +1,14 @@
 /**
- * What PIP asks the visitor to by itself: a look into its MacBook, and a game of rock-paper-scissors. When it may,
+ * What PIP asks the visitor to by itself: a look into its MacBook, and a game. When it may,
  * and in which words. It asks a few times at most, and waits longer after a 'later'.
  */
 
 import type { Lang } from '../host'
 import type { Feelings } from '../feelings/feelingsModel'
 import { moodBucketFor, type MoodBucket } from '../hands/rpsDialogue'
+import type { HandsGame } from '../hands/bridge'
+import { loadSaysBest } from '../hands/saysGame'
+import { loadSeekStats } from './seekGame'
 
 /** From coming into the room to the first time PIP asks (ms): time to look around first, and one thing at a time. */
 const MACBOOK_AFTER = 30_000
@@ -18,6 +21,10 @@ const DONE_AFTER = 8 * 60_000
 const ASKS_MAX = 3
 
 type Words = Record<Lang, string>
+
+/** What PIP can ask for a game of. */
+export type Game = HandsGame | 'seek'
+type Winner = 'pip' | 'player'
 
 const FIRST: Record<MoodBucket, readonly Words[]> = {
   upbeat: [
@@ -41,6 +48,49 @@ const AGAIN: readonly Words[] = [
   { vi: 'Oẳn tù tì đi mà! Tui chấp bạn biết trước là tui chọn trước luôn đó.', en: 'Come on, rock-paper-scissors! I even lock my sign in before you throw.' },
   { vi: 'Một trận thôi, có mấy phút hà! Tui đếm, bạn chỉ cần giơ tay.', en: 'Just one match, it only takes minutes! I count, you just throw.' },
 ]
+
+/** The other two games, in any mood. */
+const ASK: Record<Exclude<Game, 'rps'>, readonly Words[]> = {
+  says: [
+    { vi: 'Chơi “PIP bảo” hông? Tui ra lệnh, bạn làm theo. Nghe là thấy thích rồi!', en: 'Play “PIP says”? I give the orders, you follow. I like it already!' },
+    { vi: 'Đố bạn làm theo tui mà không bị lừa! Vô “PIP bảo” một ván đi.', en: 'Bet I can trick you within ten turns! One game of “PIP says”?' },
+    { vi: 'Tui đang thèm ra lệnh cho ai đó quá. “PIP bảo” một ván nha?', en: 'I feel like bossing someone around. A game of “PIP says”?' },
+  ],
+  seek: [
+    { vi: 'Trốn tìm hông? Tui mới kiếm được chỗ này kín lắm!', en: 'Hide and seek? I just found a really good spot!' },
+    { vi: 'Bạn nhắm mắt, tui đi trốn. Sáu lần đoán là đủ chưa?', en: 'You close your eyes, I go hide. Are six guesses enough for you?' },
+    { vi: 'Phòng này tui rành hơn bạn. Không tin thì chơi trốn tìm đi!', en: 'I know this room better than you. Prove me wrong at hide and seek!' },
+  ],
+}
+
+const REMATCH: Record<Exclude<Game, 'rps'>, Record<Winner, readonly Words[]>> = {
+  says: {
+    pip: [
+      { vi: 'Hồi nãy bạn bị tui lừa đó nha. Vô “PIP bảo” gỡ lại đi!', en: 'I fooled you last time. Come and make up for it at “PIP says”!' },
+      { vi: '“PIP bảo” nữa hông? Hứa lần này gài nhẹ tay hơn. Chắc vậy.', en: 'More “PIP says”? I promise to go easier on you. Probably.' },
+    ],
+    player: [
+      { vi: 'Bạn mới phá kỷ lục “PIP bảo” đó. Dám phá tiếp hông?', en: 'You just set a new best at “PIP says”. Dare to beat it again?' },
+      { vi: 'Ván “PIP bảo” hồi nãy bạn tỉnh quá! Cho tui gài lại lần nữa đi.', en: 'You were too sharp at “PIP says”! Let me try to trick you again.' },
+    ],
+  },
+  seek: {
+    pip: [
+      { vi: 'Hồi nãy kiếm hoài không ra tui ha! Muốn gỡ hông, trốn tìm tiếp nè.', en: 'You never found me last time! Want another go at hide and seek?' },
+      { vi: 'Vua trốn tìm đang đứng đây nè. Ai dám kiếm tui nữa hông?', en: 'The hide and seek champion is right here. Who dares look for me again?' },
+    ],
+    player: [
+      { vi: 'Lần trước tui trốn dở thôi. Cho tui trốn lại đi!', en: 'Last time I just hid badly. Let me hide again!' },
+      { vi: 'Tui kiếm được chỗ mới rồi, lần này đừng hòng thấy. Trốn tìm nha?', en: 'I have a new spot, you will never find it. Hide and seek?' },
+    ],
+  },
+}
+
+/** Their best so far, for PIP to dare them with. */
+const BEST: Record<Exclude<Game, 'rps'>, readonly Words[]> = {
+  says: [{ vi: 'Kỷ lục “PIP bảo” của bạn là {n} điểm. Tui cá là hết cỡ rồi đó!', en: 'Your best at “PIP says” is {n}. I bet that’s all you’ve got!' }],
+  seek: [{ vi: 'Bạn từng tìm ra tui sau {n} lần đoán. Hên thôi, làm lại coi!', en: 'You once found me in {n}. Pure luck. Do it again!' }],
+}
 
 const AFTER_PIP_WON: readonly Words[] = [
   { vi: 'Trận trước tui thắng đó nha. Bạn tính để yên vậy luôn hả? Vô gỡ đi!', en: 'I won last time, you know. Letting that stand? Come even it up!' },
@@ -77,7 +127,7 @@ const MACBOOK_AGAIN: readonly Words[] = [
 class Inviter {
   private nextAt = Infinity
   private asks = 0
-  private said: Words | null = null
+  protected said: Words | null = null
   private readonly firstAfter: number
   private readonly pool: (asks: number, feelings?: Feelings) => readonly Words[]
   private readonly random: () => number
@@ -125,25 +175,36 @@ class Inviter {
   }
 }
 
-/** After a match it asks for the next one, by who won. */
-export class GameInviter extends Inviter {
-  private lastWinner: 'pip' | 'player' | null = null
+const GAMES: readonly Game[] = ['rps', 'says', 'seek']
 
-  constructor(random?: () => number) {
-    super(GAME_AFTER, (asks, feelings) => asks > 0
-      ? AGAIN
-      : this.lastWinner === 'pip'
-        ? AFTER_PIP_WON
-        : this.lastWinner === 'player'
-          ? AFTER_PLAYER_WON
-          : FIRST[moodBucketFor(feelings)], random)
+/** Asks for one of its games: a rematch of the one just played, by who won, or else any of them. */
+export class GameInviter extends Inviter {
+  /** The one PIP asked for last. */
+  game: Game = 'rps'
+  private last: { game: Game; winner: Winner } | null = null
+
+  constructor(random: () => number = Math.random, best: () => Record<Exclude<Game, 'rps'>, number> = bestSoFar) {
+    super(GAME_AFTER, (asks, feelings) => {
+      const rematch = asks === 0 ? this.last : null
+      this.game = rematch?.game ?? GAMES[Math.floor(random() * GAMES.length)]
+      if (this.game === 'rps') {
+        if (asks > 0) return AGAIN
+        return rematch ? (rematch.winner === 'pip' ? AFTER_PIP_WON : AFTER_PLAYER_WON) : FIRST[moodBucketFor(feelings)]
+      }
+      if (rematch) return REMATCH[this.game][rematch.winner]
+      const n = best()[this.game]
+      return n > 0 ? [...ASK[this.game], ...BEST[this.game].map(words => withNumber(words, n))] : ASK[this.game]
+    }, random)
   }
 
-  finished(now: number, winner: 'pip' | 'player'): void {
+  finished(now: number, winner: Winner, game: Game = 'rps'): void {
     this.opened(now)
-    this.lastWinner = winner
+    this.last = { game, winner }
   }
 }
+
+const withNumber = ({ vi, en }: Words, n: number): Words => ({ vi: vi.replace('{n}', String(n)), en: en.replace('{n}', String(n)) })
+const bestSoFar = () => ({ says: loadSaysBest(), seek: loadSeekStats().bestGuesses ?? 0 })
 
 /** One each for the visit: leaving the room and coming back does not start them over. */
 export const gameInviter = new GameInviter()

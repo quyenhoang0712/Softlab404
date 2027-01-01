@@ -19,7 +19,7 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/tutorEngine';
       export * from './src/pip/commands/pipCommands';
       export { atTerminal } from './src/pip/commands/registry';
-      export { PIP_MOVE_CATALOG } from './src/pip/commands/handlers/companion';
+      export { PIP_MOVE_CATALOG } from './src/pip/commands/moveCatalog';
       export * from './src/pip/room/labMischief';
       export { BUDDY_MOVES } from './src/pip/body/buddyMoves';
       export { PipAutonomousDecisionEngine, RECENT_2D_MOVES_LIMIT } from './src/pip/autonomy/decisionEngine';

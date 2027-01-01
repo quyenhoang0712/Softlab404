@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id) {
             if (id.includes('/src/pip/tutor/intentModel.json')) return 'pip-intent-model'
+            if (id.includes('/src/pip/quiz/bank/')) return 'pip-quiz-bank'
             if (
               id.includes('/src/shared/content/') ||
               id.includes('/src/pip/library/booksData') ||

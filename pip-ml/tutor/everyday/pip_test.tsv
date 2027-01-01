@@ -1,0 +1,91 @@
+# Held-out exam for what PIP itself can do: games, books, studying together, its diary, feelings and settings.
+# Written before any training sentence on these existed. NEVER train on these sentences, and never fix one of them by training.
+# accepted intents (a|b) <TAB> accepted commands/topics (a|b, - for none, * for any) <TAB> what the visitor typed
+#
+# --- rock-paper-scissors ---
+natural_language_request	pip game	oẳn tù tì đi
+natural_language_request	pip game	ra kéo búa bao với tui ván coi
+natural_language_request	pip game	oan tu ti khong pip
+natural_language_request	pip game	dám đấu oẳn tù tì hông
+natural_language_request	pip game	rock paper scissors, you and me
+natural_language_request	pip game	wanna play rps
+# --- PIP says ---
+natural_language_request	pip says	chơi pip bảo đi
+natural_language_request	pip says	mở trò pip bảo lên
+natural_language_request	pip says	lets do simon says
+natural_language_request	pip says	start pip says please
+# --- hide and seek ---
+natural_language_request	pip seek	chơi năm mười đi pip
+natural_language_request	pip seek	đi trốn đi để tui kiếm
+natural_language_request	pip seek	pip trốn tui tìm nha
+natural_language_request	pip seek	hide somewhere and ill look for you
+natural_language_request	pip seek	wanna play hide n seek
+# --- any game ---
+small_talk	say:games	chơi gì đi pip
+small_talk	say:games	pip chơi được trò gì
+small_talk	say:games	có game gì không
+small_talk	say:games	let us play something
+small_talk	say:games	what games do you have
+small_talk	say:games	rảnh quá kiếm trò gì chơi coi
+# --- books ---
+natural_language_request	pip read python	mở sách python giùm
+natural_language_request	pip read ai20k	lấy cuốn ai20k ra đọc
+natural_language_request	pip read cv	t muốn đọc sách computer vision
+natural_language_request	pip read python	open the python book
+natural_language_request	pip read cv	grab the computer vision book for me
+natural_language_request	pip read|pip read ai20k|pip read python	kiếm cuốn sách nào đọc đi
+# --- studying together ---
+natural_language_request	pip focus 25	học với tui 25 phút đi
+natural_language_request	pip focus 50	ngồi học chung 50 phút nha
+natural_language_request	pip focus 25	study with me for 25 minutes
+natural_language_request	pip focus 25	bật giờ học lên pip
+natural_language_request	pip focus 25	t cần tập trung học, ngồi chung nha
+natural_language_request	pip focus stop	thôi nghỉ học đi mệt rồi
+natural_language_request	pip focus stop	dừng đồng hồ học lại
+natural_language_request	pip focus stop	stop the study timer
+# --- diary ---
+natural_language_request	pip diary	đọc nhật ký đi
+natural_language_request	pip diary	hôm nay pip viết gì trong nhật ký
+natural_language_request	pip diary	read your diary
+natural_language_request	pip diary	cho coi lén nhật ký cái
+natural_language_request	pip diary	can i see your diary
+# --- how it feels ---
+natural_language_request	pip feel	hôm nay pip thấy sao
+natural_language_request	pip feel	tâm trạng pip sao rồi
+natural_language_request	pip feel	sao mặt buồn vậy pip
+natural_language_request	pip feel	what mood are you in
+natural_language_request	pip feel	why are you sulking
+# --- the friendship ---
+natural_language_request	pip us	hai đứa mình thân chưa
+natural_language_request	pip us	pip coi t là bạn chưa
+natural_language_request	pip us	are we friends yet
+natural_language_request	pip us	mình thân nhau cỡ nào rồi
+# --- settings ---
+natural_language_request	pip mute	pip im đi
+natural_language_request	pip mute	nói nhiều quá, im lặng giùm
+natural_language_request	pip mute	stop talking pip
+natural_language_request	pip unmute	nói chuyện lại đi pip
+natural_language_request	pip unmute	you can talk again
+natural_language_request	pip show	pip đâu rồi ra đây coi
+natural_language_request	pip show	come back pip i miss you
+natural_language_request	pip hide	đi chỗ khác đi pip vướng quá
+natural_language_request	pip sleep	pip đi ngủ đi khuya rồi
+natural_language_request	pip wake	dậy đi pip sáng rồi
+natural_language_request	pip play	múa cho coi đi
+natural_language_request	pip play	show me a trick
+natural_language_request|advanced_usage	pip auto off	đứng yên một chỗ đi đừng đi lung tung
+natural_language_request|advanced_usage	pip memory	pip nhớ gì về căn phòng này
+# --- near misses: about something else, or not to be taken for a request to PIP ---
+natural_language_request	sound|sound off	tắt nhạc nền đi
+natural_language_request	sound|sound off	turn the music off
+natural_language_request|command_identification	date	hôm nay ngày mấy
+natural_language_request	history	xem lại mấy lệnh hồi nãy
+small_talk	say:sorry	xin lỗi pip nha
+small_talk	say:love	thương pip ghê
+small_talk	say:how_are_you	pip khoẻ không
+small_talk	say:goodbye	thôi đi ngủ đây bái bai
+contextual_recommendation	pip suggest	giờ gõ lệnh gì tiếp đây
+unknown_unsupported	*	đặt vé máy bay đi đà nẵng giùm
+unknown_unsupported	*	đặt giùm ly trà sữa
+unknown_unsupported	*	who won the football match
+unknown_unsupported	*	tối nay ăn gì
