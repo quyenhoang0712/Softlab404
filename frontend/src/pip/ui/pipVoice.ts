@@ -1,6 +1,12 @@
 import type { Pip3DEmotionId, PipMoodId } from '../autonomy/emotionEngine'
 import { TO_3D_EMOTION } from '../body/buddyFeelings'
-import { watchBuddySounds, type BuddyPokeKind, type BuddySoundEvent } from '../body/buddySounds'
+import type { BuddyMoveCueKind, BuddyMoveId } from '../body/buddyMoves'
+import {
+  watchBuddySounds,
+  type BuddyGestureSoundKind,
+  type BuddyPokeKind,
+  type BuddySoundEvent,
+} from '../body/buddySounds'
 import { audioContext, isRoomMusicPlaying } from '../host/room'
 import { getPipMood } from '../moodBridge'
 import { getPipPresence, pipMayTalk, watchPipPresence } from '../presence'
@@ -17,17 +23,28 @@ interface EmotionSoundSpec {
 
 type NotePitch = number | readonly [fromHz: number, toHz: number]
 
+interface NoiseBurstSpec {
+  freq: number
+  q: number
+  durSec: number
+  gain: number
+  delaySec?: number
+}
+
 interface SoundSpec {
   wave: OscillatorType
   notes: readonly NotePitch[]
   stepSec: number
   gain: number
+  noise?: NoiseBurstSpec
 }
 
 interface BaseSoundSpec {
+  wave?: OscillatorType
   notes: readonly NotePitch[]
   stepSec: number
   gain: number
+  noise?: NoiseBurstSpec
 }
 
 interface VoiceToneSpec {
@@ -70,12 +87,13 @@ const PRIORITY = {
   talk: 2,
   yawn: 3,
   emotion: 4,
-  action: 5,
-  beat: 6,
+  move: 5,
+  action: 6,
+  beat: 7,
 } as const
 
 const GAIN_CAP = {
-  step: 0.02,
+  step: 0.035,
   talk: 0.03,
   other: 0.085,
 } as const
@@ -87,52 +105,281 @@ const EMOTION_GAP_MS = 500
 
 const SPEAKABLE_CHAR = /[\p{L}\p{N}]/u
 const TALK_CADENCE = 3
-const TALK_NOTES = [466.16, 523.25, 554.37, 587.33, 659.25, 698.46, 739.99] as const
+const TALK_NOTES = [480.0, 523.25, 587.33, 659.25, 698.46, 783.99, 880.0] as const
 
+/** Spontaneous dance moves stay quiet while turntable music plays; moves asked by name still sound. */
+const DANCE_MOVES = new Set<BuddyMoveId>([
+  'twirl',
+  'wiggle',
+  'clap',
+  'hum',
+  'jumping_jacks',
+  'robot_dance',
+  'victory',
+])
+
+// All base pitches stay >= 450 Hz so even sleepy's 0.68x factor remains audible on small laptop speakers.
 const STEP_SOUNDS: Record<'left' | 'right', BaseSoundSpec> = {
-  left: { notes: [[260, 145]], stepSec: 0.026, gain: 0.017 },
-  right: { notes: [[295, 165]], stepSec: 0.026, gain: 0.017 },
+  left: {
+    wave: 'triangle',
+    notes: [[740, 480]],
+    stepSec: 0.024,
+    gain: 0.032,
+    noise: { freq: 1100, q: 2.2, durSec: 0.018, gain: 0.014 },
+  },
+  right: {
+    wave: 'triangle',
+    notes: [[820, 530]],
+    stepSec: 0.024,
+    gain: 0.032,
+    noise: { freq: 1220, q: 2.2, durSec: 0.018, gain: 0.014 },
+  },
+}
+
+const JUMP_SOUNDS: Record<'normal' | 'light', BaseSoundSpec> = {
+  normal: { notes: [[500, 940], [740, 1220]], stepSec: 0.048, gain: 0.06 },
+  light: { notes: [[580, 920]], stepSec: 0.042, gain: 0.038 },
 }
 
 const FALL_SOUND: BaseSoundSpec = {
-  notes: [[620, 420], [410, 240], [180, 95]],
-  stepSec: 0.085,
+  wave: 'triangle',
+  notes: [[1180, 820], [780, 540], [560, 450]],
+  stepSec: 0.082,
   gain: 0.072,
+  noise: { freq: 920, q: 1.2, durSec: 0.09, gain: 0.022 },
 }
 
 const KNOCK_SOUND: BaseSoundSpec = {
-  notes: [330, 520, 245],
-  stepSec: 0.055,
-  gain: 0.078,
+  wave: 'triangle',
+  notes: [680, 1040, 560],
+  stepSec: 0.052,
+  gain: 0.076,
+  noise: { freq: 1180, q: 2.0, durSec: 0.036, gain: 0.046 },
 }
 
 const POKE_SOUNDS: Record<BuddyPokeKind, BaseSoundSpec> = {
-  click: { notes: [523.25, 698.46], stepSec: 0.065, gain: 0.07 },
-  tickle: { notes: [659.25, 783.99, 698.46, 932.33], stepSec: 0.048, gain: 0.072 },
-  annoyed: { notes: [260, 205, 175], stepSec: 0.075, gain: 0.08 },
+  click: { notes: [620, 860], stepSec: 0.062, gain: 0.068 },
+  tickle: { notes: [740, 920, 820, 1120], stepSec: 0.046, gain: 0.07 },
+  annoyed: { wave: 'triangle', notes: [580, 490, 450], stepSec: 0.072, gain: 0.076 },
 }
 
 const YAWN_SOUND: BaseSoundSpec = {
-  notes: [[360, 420], [410, 230]],
-  stepSec: 0.19,
+  notes: [[540, 640], [620, 450]],
+  stepSec: 0.18,
   gain: 0.058,
 }
 
 const WAKE_SOUNDS: Record<'ordinary' | 'startled', BaseSoundSpec> = {
-  ordinary: { notes: [392.0, 493.88, 659.25], stepSec: 0.105, gain: 0.065 },
-  startled: { notes: [[440, 880], 987.77], stepSec: 0.055, gain: 0.08 },
+  ordinary: { notes: [523.25, 659.25, 880.0], stepSec: 0.095, gain: 0.064 },
+  startled: { wave: 'triangle', notes: [[580, 1160], 1320], stepSec: 0.052, gain: 0.078 },
 }
 
-interface ScheduledOsc {
-  osc: OscillatorNode
+const MOVE_CUE_SOUNDS: Record<BuddyMoveCueKind, BaseSoundSpec> = {
+  whirl: { notes: [[580, 1180], [920, 640]], stepSec: 0.07, gain: 0.052 },
+  settle: {
+    wave: 'triangle',
+    notes: [[680, 490], 980],
+    stepSec: 0.034,
+    gain: 0.04,
+    noise: { freq: 960, q: 2.0, durSec: 0.02, gain: 0.02 },
+  },
+  wiggle_a: { notes: [[640, 820]], stepSec: 0.048, gain: 0.046 },
+  wiggle_b: { notes: [[780, 600]], stepSec: 0.048, gain: 0.046 },
+  clap: {
+    wave: 'triangle',
+    notes: [[1080, 680]],
+    stepSec: 0.026,
+    gain: 0.046,
+    noise: { freq: 1450, q: 1.4, durSec: 0.03, gain: 0.052 },
+  },
+  hum_1: { notes: [587.33], stepSec: 0.13, gain: 0.044 },
+  hum_2: { notes: [659.25], stepSec: 0.13, gain: 0.046 },
+  hum_3: { notes: [783.99], stepSec: 0.13, gain: 0.048 },
+  hum_4: { notes: [[739.99, 659.25]], stepSec: 0.16, gain: 0.044 },
+  flip_up: { notes: [[560, 1280], 1380], stepSec: 0.058, gain: 0.064 },
+  heavy_land: {
+    wave: 'triangle',
+    notes: [[600, 460], 890, 1140],
+    stepSec: 0.06,
+    gain: 0.068,
+    noise: { freq: 800, q: 1.6, durSec: 0.045, gain: 0.048 },
+  },
+  jack_up: { wave: 'triangle', notes: [[640, 960]], stepSec: 0.038, gain: 0.046 },
+  jack_down: {
+    wave: 'triangle',
+    notes: [[720, 490]],
+    stepSec: 0.03,
+    gain: 0.042,
+    noise: { freq: 1020, q: 2.0, durSec: 0.02, gain: 0.024 },
+  },
+  servo_a: { wave: 'triangle', notes: [680, 960], stepSec: 0.032, gain: 0.052 },
+  servo_b: { wave: 'triangle', notes: [920, 620], stepSec: 0.032, gain: 0.052 },
+  servo_c: { wave: 'triangle', notes: [780, 1140], stepSec: 0.032, gain: 0.054 },
+  fanfare_1: { wave: 'triangle', notes: [587.33, 739.99, 880.0], stepSec: 0.052, gain: 0.062 },
+  fanfare_2: { wave: 'triangle', notes: [880.0, 1174.66], stepSec: 0.072, gain: 0.066 },
+  hide_pat: {
+    wave: 'triangle',
+    notes: [[680, 520]],
+    stepSec: 0.036,
+    gain: 0.038,
+    noise: { freq: 920, q: 1.8, durSec: 0.024, gain: 0.02 },
+  },
+  peek_chirp: { notes: [[720, 920]], stepSec: 0.055, gain: 0.046 },
+  boo_pop: { notes: [740, 1046.5, 1318.5], stepSec: 0.046, gain: 0.064 },
+  shuffle: {
+    wave: 'triangle',
+    notes: [[640, 540]],
+    stepSec: 0.05,
+    gain: 0.034,
+    noise: { freq: 1050, q: 2.4, durSec: 0.045, gain: 0.022 },
+  },
+  stomp: {
+    wave: 'triangle',
+    notes: [[590, 455], 820],
+    stepSec: 0.046,
+    gain: 0.068,
+    noise: { freq: 760, q: 1.6, durSec: 0.038, gain: 0.048 },
+  },
+  hmph: {
+    wave: 'triangle',
+    notes: [[620, 470]],
+    stepSec: 0.068,
+    gain: 0.06,
+    noise: { freq: 980, q: 1.3, durSec: 0.05, gain: 0.032 },
+  },
+  hmph_small: {
+    wave: 'triangle',
+    notes: [[580, 465]],
+    stepSec: 0.05,
+    gain: 0.046,
+    noise: { freq: 940, q: 1.4, durSec: 0.034, gain: 0.022 },
+  },
+  kick: {
+    wave: 'triangle',
+    notes: [[680, 980]],
+    stepSec: 0.036,
+    gain: 0.054,
+    noise: { freq: 1120, q: 1.8, durSec: 0.026, gain: 0.03 },
+  },
+  pebble: { wave: 'triangle', notes: [1120, 940, 1240], stepSec: 0.03, gain: 0.038 },
+  sigh: { notes: [[620, 460]], stepSec: 0.14, gain: 0.044 },
+  slump_down: { notes: [[680, 520], [540, 455]], stepSec: 0.085, gain: 0.048 },
+  push_up: { notes: [[480, 660]], stepSec: 0.075, gain: 0.044 },
+  stretch_up: { notes: [[520, 760]], stepSec: 0.11, gain: 0.048 },
+  stretch_yawn: { notes: [[660, 740], [720, 470]], stepSec: 0.11, gain: 0.052 },
+  visor_up: { wave: 'triangle', notes: [[680, 960]], stepSec: 0.034, gain: 0.046 },
+  scan_a: { notes: [760, 880], stepSec: 0.048, gain: 0.042 },
+  scan_b: { notes: [880, 740], stepSec: 0.048, gain: 0.042 },
+  scratch: {
+    wave: 'triangle',
+    notes: [[980, 760]],
+    stepSec: 0.028,
+    gain: 0.036,
+    noise: { freq: 1380, q: 2.5, durSec: 0.022, gain: 0.024 },
+  },
+  sniff_1: {
+    notes: [[620, 780]],
+    stepSec: 0.068,
+    gain: 0.042,
+    noise: { freq: 1200, q: 1.5, durSec: 0.05, gain: 0.02 },
+  },
+  sniff_2: {
+    notes: [[740, 960]],
+    stepSec: 0.075,
+    gain: 0.048,
+    noise: { freq: 1320, q: 1.5, durSec: 0.055, gain: 0.024 },
+  },
+  achoo: {
+    wave: 'triangle',
+    notes: [[1240, 640], [760, 490]],
+    stepSec: 0.048,
+    gain: 0.07,
+    noise: { freq: 1400, q: 0.9, durSec: 0.075, gain: 0.062 },
+  },
+  shake: {
+    wave: 'triangle',
+    notes: [780, 1020, 740, 960],
+    stepSec: 0.028,
+    gain: 0.046,
+    noise: { freq: 1260, q: 2.0, durSec: 0.06, gain: 0.026 },
+  },
+}
+
+const GESTURE_SOUNDS: Record<BuddyGestureSoundKind, BaseSoundSpec> = {
+  wave: { notes: [660, 880], stepSec: 0.055, gain: 0.05 },
+  grumble: {
+    wave: 'triangle',
+    notes: [[540, 465], [510, 455]],
+    stepSec: 0.085,
+    gain: 0.06,
+    noise: { freq: 780, q: 1.8, durSec: 0.05, gain: 0.022 },
+  },
+  pout: { wave: 'triangle', notes: [[640, 470]], stepSec: 0.08, gain: 0.054 },
+  startle: { wave: 'triangle', notes: [[640, 1280], 1120], stepSec: 0.046, gain: 0.072 },
+  cower: { notes: [760, 680, 720, 620], stepSec: 0.044, gain: 0.048 },
+  tuck: {
+    wave: 'triangle',
+    notes: [[740, 520]],
+    stepSec: 0.042,
+    gain: 0.04,
+    noise: { freq: 1120, q: 1.6, durSec: 0.036, gain: 0.026 },
+  },
+  doze: { notes: [[560, 460]], stepSec: 0.14, gain: 0.042 },
+  grab: {
+    wave: 'triangle',
+    notes: [[920, 640]],
+    stepSec: 0.03,
+    gain: 0.052,
+    noise: { freq: 1320, q: 2.2, durSec: 0.024, gain: 0.034 },
+  },
+  heave: { notes: [[520, 720]], stepSec: 0.075, gain: 0.048 },
+  vroom: { wave: 'triangle', notes: [[520, 760], [640, 960]], stepSec: 0.07, gain: 0.056 },
+  toot: { wave: 'triangle', notes: [880, 1174.66], stepSec: 0.06, gain: 0.058 },
+  shake: MOVE_CUE_SOUNDS.shake,
+  zap: {
+    wave: 'triangle',
+    notes: [1320, 680, 1460, 740, 1180],
+    stepSec: 0.032,
+    gain: 0.072,
+    noise: { freq: 1480, q: 1.1, durSec: 0.11, gain: 0.048 },
+  },
+  sigh: MOVE_CUE_SOUNDS.sigh,
+  nod_catch: { notes: [[560, 880]], stepSec: 0.048, gain: 0.048 },
+}
+
+/** Scales landing weight and tail length by how far PIP fell, keeping every note audible on laptop speakers. */
+function buildLandSound(fall: number, light = false): BaseSoundSpec {
+  const clamped = Math.max(0, Number.isFinite(fall) ? fall : 0)
+  const w = light ? Math.min(0.12, clamped / 0.85) : Math.min(1, clamped / 0.85)
+  if (w < 0.25) {
+    return {
+      wave: 'triangle',
+      notes: [[700, 490], 1060],
+      stepSec: 0.034 + 0.02 * w,
+      gain: 0.036 + 0.02 * w,
+      noise: { freq: 980, q: 1.8, durSec: 0.022, gain: 0.022 },
+    }
+  }
+  return {
+    wave: 'triangle',
+    notes: [[640 - 80 * w, 490 - 30 * w], 920 - 60 * w, 1180 - 80 * w],
+    stepSec: 0.048 + 0.032 * w,
+    gain: 0.052 + 0.028 * w,
+    noise: { freq: 860 - 140 * w, q: 1.5, durSec: 0.035 + 0.025 * w, gain: 0.038 + 0.025 * w },
+  }
+}
+
+interface ScheduledSource {
+  node: { stop(at?: number): void }
   stopAt: number
 }
 
 interface ActiveVoice {
   ctx: AudioContext
   priority: number
+  moveId?: BuddyMoveId
   master: GainNode
-  oscs: ScheduledOsc[]
+  sources: ScheduledSource[]
   startAt: number
   endAt: number
 }
@@ -142,6 +389,7 @@ let active: ActiveVoice | null = null
 let quietAt = 0
 let cachedCtx: AudioContext | null = null
 let gestureSeen = false
+const noiseBuffers = new WeakMap<AudioContext, AudioBuffer>()
 
 const GESTURE_EVENTS = ['pointerdown', 'keydown', 'click', 'touchstart'] as const
 
@@ -175,7 +423,7 @@ function installGestureListeners(): void {
 function getRunningContext(passive: boolean): AudioContext | null {
   if (cachedCtx) {
     if (cachedCtx.state === 'running') return cachedCtx
-    // Passive sounds (steps, talking) must not call audioContext() -> primeChime() -> resume().
+    // Passive sounds (steps, talking, autonomous motion) must not call audioContext() -> primeChime() -> resume().
     if (passive) return null
   }
   if (passive && !hasUserGesture()) return null
@@ -185,6 +433,30 @@ function getRunningContext(passive: boolean): AudioContext | null {
   if (ctx.state !== 'running') return null
   gestureSeen = true
   return ctx
+}
+
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+  if (
+    typeof ctx.createBuffer !== 'function' ||
+    typeof ctx.createBufferSource !== 'function' ||
+    typeof ctx.createBiquadFilter !== 'function'
+  ) {
+    return null
+  }
+  const existing = noiseBuffers.get(ctx)
+  if (existing) return existing
+  const rate = ctx.sampleRate || 44100
+  const length = Math.max(1, Math.round(rate * 0.25))
+  const buf = ctx.createBuffer(1, length, rate)
+  const data = buf.getChannelData(0)
+  // Deterministic LCG so synthesized noise is reproducible without Math.random.
+  let seed = 0x12345678
+  for (let i = 0; i < length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    data[i] = seed / 2147483648 - 1
+  }
+  noiseBuffers.set(ctx, buf)
+  return buf
 }
 
 function toEmotion3d(mood: PipMoodId | Pip3DEmotionId): Pip3DEmotionId {
@@ -203,11 +475,21 @@ function applyTone(spec: BaseSoundSpec, emotion: Pip3DEmotionId, cap: number): S
       ? note * tone.pitch
       : [note[0] * tone.pitch, note[1] * tone.pitch],
   )
+  const noise: NoiseBurstSpec | undefined = spec.noise
+    ? {
+        freq: spec.noise.freq * tone.pitch,
+        q: spec.noise.q,
+        durSec: spec.noise.durSec / tone.speed,
+        gain: Math.min(cap, spec.noise.gain * tone.gain),
+        delaySec: spec.noise.delaySec ? spec.noise.delaySec / tone.speed : undefined,
+      }
+    : undefined
   return {
-    wave: tone.wave,
+    wave: spec.wave ?? tone.wave,
     notes,
     stepSec: spec.stepSec / tone.speed,
     gain: Math.min(cap, spec.gain * tone.gain),
+    ...(noise ? { noise } : {}),
   }
 }
 
@@ -224,11 +506,11 @@ function cutActive(now: number): void {
     prev.master.gain.setValueAtTime(1, now)
     prev.master.gain.linearRampToValueAtTime(MIN_GAIN, fadeEnd)
   }
-  for (const item of prev.oscs) {
+  for (const item of prev.sources) {
     if (fadeEnd < item.stopAt) {
       item.stopAt = fadeEnd
       try {
-        item.osc.stop(fadeEnd)
+        item.node.stop(fadeEnd)
       } catch {
         // Engines that forbid updating stop() are already silenced by the master gain fade.
       }
@@ -242,31 +524,47 @@ function stopActiveSound(): void {
   cutActive(active.ctx.currentTime)
 }
 
-function scheduleSound(spec: SoundSpec, priority: number, cap: number, passive: boolean): boolean {
+function scheduleSound(
+  spec: SoundSpec,
+  priority: number,
+  cap: number,
+  passive: boolean,
+  moveId?: BuddyMoveId,
+): boolean {
   if (!pipMayTalk(getPipPresence())) return false
   const ctx = getRunningContext(passive)
   if (!ctx) return false
   const now = ctx.currentTime
   if (active && now >= active.endAt) active = null
   if (active) {
-    // Only higher priority (or a game beat, which must stay on time) cuts an active sound.
-    if (priority !== PRIORITY.beat && priority <= active.priority) return false
+    const sameMove = moveId !== undefined && active.moveId === moveId
+    // Only higher priority, a game beat, or the next cue of the same move cuts an active sound.
+    if (priority !== PRIORITY.beat && !sameMove && priority <= active.priority) return false
     cutActive(now)
   }
   const startAt = Math.max(now, quietAt)
   const duck = isRoomMusicPlaying() ? MUSIC_DUCK : 1
   const peak = Math.min(cap, spec.gain) * duck
   if (peak <= MIN_GAIN) return false
-  active = playNotes(ctx, { ...spec, gain: peak }, priority, startAt)
+  const noise = spec.noise
+    ? { ...spec.noise, gain: Math.min(cap, spec.noise.gain) * duck }
+    : undefined
+  active = playNotes(ctx, { ...spec, gain: peak, ...(noise ? { noise } : {}) }, priority, startAt, moveId)
   return true
 }
 
-function playNotes(ctx: AudioContext, spec: SoundSpec, priority: number, start: number): ActiveVoice {
+function playNotes(
+  ctx: AudioContext,
+  spec: SoundSpec,
+  priority: number,
+  start: number,
+  moveId?: BuddyMoveId,
+): ActiveVoice {
   const master = ctx.createGain()
   master.gain.setValueAtTime(1, start)
   master.connect(ctx.destination)
   const attack = Math.min(0.014, spec.stepSec * 0.35)
-  const oscs: ScheduledOsc[] = []
+  const sources: ScheduledSource[] = []
   let endAt = start
 
   spec.notes.forEach((note, i) => {
@@ -288,11 +586,37 @@ function playNotes(ctx: AudioContext, spec: SoundSpec, priority: number, start: 
     gain.connect(master)
     osc.start(at)
     osc.stop(stopAt)
-    oscs.push({ osc, stopAt })
+    sources.push({ node: osc, stopAt })
     if (stopAt > endAt) endAt = stopAt
   })
 
-  return { ctx, priority, master, oscs, startAt: start, endAt }
+  if (spec.noise && spec.noise.gain > MIN_GAIN) {
+    const buf = getNoiseBuffer(ctx)
+    if (buf) {
+      const at = start + (spec.noise.delaySec ?? 0)
+      const dur = Math.min(spec.noise.durSec, 0.22)
+      const stopAt = at + dur + 0.008
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(spec.noise.freq, at)
+      filter.Q.setValueAtTime(spec.noise.q, at)
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(MIN_GAIN, at)
+      gain.gain.linearRampToValueAtTime(spec.noise.gain, at + Math.min(0.006, dur * 0.25))
+      gain.gain.exponentialRampToValueAtTime(MIN_GAIN, at + dur)
+      src.connect(filter)
+      filter.connect(gain)
+      gain.connect(master)
+      src.start(at)
+      src.stop(stopAt)
+      sources.push({ node: src, stopAt })
+      if (stopAt > endAt) endAt = stopAt
+    }
+  }
+
+  return { ctx, priority, moveId, master, sources, startAt: start, endAt }
 }
 
 /** Deterministic pitch for one visible letter so the same text keeps the same little voice. */
@@ -339,6 +663,40 @@ function playBuddyEvent(event: BuddySoundEvent): void {
     case 'step':
       scheduleSound(applyTone(STEP_SOUNDS[event.foot], emotion, GAIN_CAP.step), PRIORITY.step, GAIN_CAP.step, true)
       return
+    case 'jump':
+      scheduleSound(
+        applyTone(JUMP_SOUNDS[event.light ? 'light' : 'normal'], emotion, GAIN_CAP.other),
+        PRIORITY.move,
+        GAIN_CAP.other,
+        true,
+      )
+      return
+    case 'land':
+      scheduleSound(
+        applyTone(buildLandSound(event.fall, event.light), emotion, GAIN_CAP.other),
+        PRIORITY.action,
+        GAIN_CAP.other,
+        true,
+      )
+      return
+    case 'move':
+      if (!event.asked && DANCE_MOVES.has(event.move) && isRoomMusicPlaying()) return
+      scheduleSound(
+        applyTone(MOVE_CUE_SOUNDS[event.cue], emotion, GAIN_CAP.other),
+        PRIORITY.move,
+        GAIN_CAP.other,
+        true,
+        event.move,
+      )
+      return
+    case 'gesture':
+      scheduleSound(
+        applyTone(GESTURE_SOUNDS[event.gesture], emotion, GAIN_CAP.other),
+        PRIORITY.move,
+        GAIN_CAP.other,
+        true,
+      )
+      return
     case 'fall':
       scheduleSound(applyTone(FALL_SOUND, emotion, GAIN_CAP.other), PRIORITY.action, GAIN_CAP.other, false)
       return
@@ -349,7 +707,7 @@ function playBuddyEvent(event: BuddySoundEvent): void {
       scheduleSound(applyTone(POKE_SOUNDS[event.poke], emotion, GAIN_CAP.other), PRIORITY.action, GAIN_CAP.other, false)
       return
     case 'yawn':
-      scheduleSound(applyTone(YAWN_SOUND, emotion, GAIN_CAP.other), PRIORITY.yawn, GAIN_CAP.other, false)
+      scheduleSound(applyTone(YAWN_SOUND, emotion, GAIN_CAP.other), PRIORITY.yawn, GAIN_CAP.other, true)
       return
     case 'wake':
       scheduleSound(

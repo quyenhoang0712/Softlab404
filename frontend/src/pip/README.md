@@ -13,7 +13,7 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `body/` | Thân 3D: dáng đi, động tác, đế sạc |
 | `svg/`, `animation/`, `spatial/`, `PipCompanion.tsx` | PIP bản vẽ 2D trên Terminal |
 | `ui/`, `app/`, `dashboard/` | Bong bóng thoại, app trong MacBook, bảng chẩn đoán |
-| `ui/pipVoice.ts`, `body/buddySounds.ts` | Tiếng tổng hợp của PIP (nói, bước chân, ngã, gạt đồ, chọc, ngáp, thức dậy), đổi giọng theo cảm xúc và tự nhỏ đi khi có nhạc |
+| `ui/pipVoice.ts`, `body/buddySounds.ts` | Tiếng tổng hợp của PIP (nói, bước chân, nhảy, đáp, 18 động tác, cử chỉ, ngã, gạt đồ, chọc, ngáp, thức dậy), đổi giọng theo cảm xúc và tự nhỏ đi khi có nhạc |
 | `hands/`, `game/` | Luật oẳn tù tì, đọc bàn tay, popup game |
 | `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
 | **`host/`** | **Cửa duy nhất nối PIP với softlab** |
