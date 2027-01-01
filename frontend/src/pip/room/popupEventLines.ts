@@ -94,10 +94,23 @@ const NOTE_WRITTEN: readonly Say[] = [
 ]
 
 const GUEST_SIGNED: readonly Say[] = [
-  ['Cảm ơn bạn đã ghé lab! Câu này tui giữ kỹ, duyệt xong là hiện.', 'Thanks for dropping by! I am guarding your line till it is approved.'],
-  ['Chữ đẹp dữ! Chờ duyệt xíu là ai ghé cũng đọc được nha.', 'Lovely handwriting! Once approved, every visitor can read it.'],
+  ['Cảm ơn bạn đã ghé lab! Tui đọc câu này rồi nha.', 'Thanks for dropping by! I read your line already.'],
+  ['Chữ đẹp dữ! Nó nằm trên trang đầu luôn kìa, thấy chưa?', 'Lovely handwriting! It is right there on the first page, see?'],
   ['Có thêm một người bạn ký sổ, tui vui muốn rớt ốc luôn!', 'A new friend in the book! I am so happy I could pop a screw.'],
   ['Ký rồi là người quen nha. Lần sau ghé nhớ chào tui đó!', 'You signed, so we are friends now. Say hi next time!'],
+]
+
+const GUEST_RUDE: readonly Say[] = [
+  ['Viết vậy là vô văn hoá đó! Tui đóng sổ liền nè.', 'That is just uncivilised! I am shutting the book.'],
+  ['Người đâu mà vô văn hoá! Sổ này để nhắn lời tử tế thôi. Đóng nha.', 'How uncivilised! This book is for kind words only. I am closing it.'],
+  ['Vô văn hoá quá trời! Viết vậy mà coi được hả? Tui cất sổ đây.', 'So uncivilised! Do you talk like that at home? I am putting the book away.'],
+  ['Chửi, đòi nợ hay móc mỉa đều là vô văn hoá hết. Khỏi ký nha!', 'Swearing, debts, mockery: all uncivilised. No signing for you!'],
+]
+
+const GUEST_BLOCKED: readonly Say[] = [
+  ['Hồi nãy bạn viết lời vô văn hoá, sổ này đóng với bạn rồi.', 'You were uncivilised in here just now. This book is shut for you.'],
+  ['Sổ này chừa người vô văn hoá ra nha. Đi ngắm món khác trong phòng đi!', 'Uncivilised guests are not welcome in this book. Go look at something else!'],
+  ['Tui nhớ bạn đó nha! Ai vô văn hoá là tui không cho đụng vô sổ nữa.', 'I remember you! Uncivilised guests do not get to touch this book again.'],
 ]
 
 const TASK_DONE_ZERO: readonly Say[] = [
@@ -189,6 +202,10 @@ function poolFor(event: PopupEvent): PoolChoice {
       return { bucket: 'noteWritten', lines: NOTE_WRITTEN }
     case 'guestSigned':
       return { bucket: 'guestSigned', lines: GUEST_SIGNED, alwaysWhenUnmuted: true }
+    case 'guestRude':
+      return { bucket: 'guestRude', lines: GUEST_RUDE, alwaysWhenUnmuted: true }
+    case 'guestBlocked':
+      return { bucket: 'guestBlocked', lines: GUEST_BLOCKED, alwaysWhenUnmuted: true }
     case 'tracksAdded':
       return { bucket: 'tracksAdded', lines: TRACKS_ADDED, vars: { count: String(Math.round(event.count)) } }
     case 'musicOn':

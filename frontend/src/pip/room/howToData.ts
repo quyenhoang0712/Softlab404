@@ -316,8 +316,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Write your name and a line on the right page, then press the Sign stamp.',
       ],
       [
-        'Ký xong phải chờ duyệt, rồi câu của bạn mới hiện cho người khác coi.',
-        'Your line waits for approval first. Then everyone can read it.',
+        'Ký cho vui nên sổ không lưu lại. Chửi, đòi nợ, móc mỉa là tui đóng sổ!',
+        'Just for fun, nothing is saved. Swear, mock or demand money and I shut it!',
       ],
       [
         'Trang bên trái là mấy câu mới nhất. Bấm góc trang để lật coi tiếp.',

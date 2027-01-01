@@ -17,7 +17,9 @@ export type PopupEvent =
   | { kind: 'taskAdded' }
   | { kind: 'taskDone'; left: number }                                      // left: tasks still to do
   | { kind: 'noteWritten' }                                                 // a few words about what today taught
-  | { kind: 'guestSigned' }                                                 // the guestbook is signed, and waits to be approved
+  | { kind: 'guestSigned' }                                                 // the guestbook is signed
+  | { kind: 'guestRude' }                                                   // it was not: the line was rude, and the book shuts
+  | { kind: 'guestBlocked' }                                                // who was rude before opens it again, and it shuts
   // The turntable.
   | { kind: 'tracksAdded'; count: number }
   | { kind: 'musicOn' }

@@ -37,7 +37,6 @@ export const pages = [
   'assistant',
   'library',
   'features',
-  'guestbook',
 ] as const
 
 export type Page = (typeof pages)[number]
@@ -47,7 +46,6 @@ export const adminCopy = {
     pages: {
       availability: { label: 'Room management', desc: 'Control access to Softlab rooms.' },
       features: { label: 'Feature management', desc: 'Choose which workspace tools visitors can open.' },
-      guestbook: { label: 'Guestbook', desc: 'Approve what visitors signed on the lab bench, or delete it. Only approved lines are shown to others.' },
       library: { label: 'Vision Library', desc: 'Edit and publish educational chapters in both languages.' },
       assistant: { label: 'AI assistant', desc: 'Prepare the future Terminal assistant and review usage availability.' },
       overview: {
@@ -222,7 +220,7 @@ export const adminCopy = {
       p1: 'Optional analytics help us understand visits, room loading, tool use and application errors. Tracking is off until you allow it.',
       p2: 'With consent, this browser stores a random visitor ID. We record anonymous session IDs, coarse device and country categories, approved campaign tags and interaction categories. Camera content, command arguments and raw IP addresses are excluded.',
       p3: 'Raw records are normally retained for 90 days. Daily totals can be kept for two years. Turning tracking off clears your browser identifiers and stops future collection.',
-      p4: 'What you write in the lab notebook stays in this browser. If you sign the guestbook, the name and the sentence you typed are sent to us, and everyone can read them once approved.',
+      p4: 'What you write in the lab’s two notebooks never leaves this browser.',
       checkbox: 'Allow anonymous visitor analytics',
       optedOut: 'Your browser privacy signal disables analytics.',
       save: 'Save preference',
@@ -235,7 +233,6 @@ export const adminCopy = {
     pages: {
       availability: { label: 'Quản lý phòng', desc: 'Điều chỉnh quyền truy cập các phòng của Softlab.' },
       features: { label: 'Quản lý tính năng', desc: 'Chọn các công cụ mà khách có thể mở trong Workspace.' },
-      guestbook: { label: 'Sổ lưu bút', desc: 'Duyệt hoặc xoá những câu khách ký ở bàn lab. Chỉ câu đã duyệt mới hiện cho người khác.' },
       library: { label: 'Thư viện thị giác', desc: 'Biên tập và xuất bản các chương học bằng hai ngôn ngữ.' },
       assistant: { label: 'Trợ lý AI', desc: 'Chuẩn bị cấu hình trợ lý Terminal và xem tình trạng ghi nhận sử dụng.' },
       overview: {
@@ -410,7 +407,7 @@ export const adminCopy = {
       p1: 'Phân tích tùy chọn giúp chúng tôi hiểu lượt truy cập, tốc độ tải phòng, mức dùng công cụ và lỗi ứng dụng. Việc thu thập luôn tắt cho đến khi bạn đồng ý.',
       p2: 'Khi đồng ý, trình duyệt lưu một mã khách ngẫu nhiên. Hệ thống chỉ ghi mã phiên ẩn danh, nhóm thiết bị và quốc gia ước lượng, thẻ chiến dịch hợp lệ và danh mục tương tác. Hình ảnh camera, tham số lệnh và IP gốc bị loại bỏ.',
       p3: 'Dữ liệu thô thường được giữ tối đa 90 ngày; tổng hợp ngày giữ 2 năm. Tắt tùy chọn này sẽ xóa mã định danh trên trình duyệt và ngừng thu thập ngay lập tức.',
-      p4: 'Những gì bạn ghi trong sổ học chỉ nằm trên trình duyệt này. Nếu bạn ký sổ lưu bút, tên và câu bạn viết được gửi cho chúng tôi, và ai cũng đọc được sau khi duyệt.',
+      p4: 'Những gì bạn ghi trong hai cuốn sổ ở lab không rời khỏi trình duyệt này.',
       checkbox: 'Cho phép phân tích truy cập ẩn danh',
       optedOut: 'Tín hiệu riêng tư của trình duyệt (DNT/GPC) đang tắt tính năng phân tích.',
       save: 'Lưu lựa chọn',

@@ -209,7 +209,7 @@ export function findHowTo(question: string): HowToHit | null {
   const mentionsBenchNotebook = /\b(?:so luu but|luu but|ky so|ky ten (?:vao|vo) so|so ghi chep lab|so lab|so ban lab|guest ?book|sign the book|lab notebook|bench notebook)\b/.test(q)
   const mentionsNotebook = /\b(?:so tay|so hoc|ghi chu hoc|hom nay hoc duoc gi|trang hom nay|study notes?|today'?s page|what i learned|bang viec|ghi viec|viec can lam|danh sach viec|notebook(?! jupyter)|task list|tasks?|to-?do|don viec|them viec|xoa viec|viec da (?:lam )?xong|clear finished)\b/.test(q)
   if (mentionsBenchNotebook && isActionOrQuestion(q)) {
-    if (/\b(?:duyet|chua (?:thay|hien)|approv\w*|show up|hien len)\b/.test(q)) return { object: 'bench-notebook', step: 1 }
+    if (/\b(?:chua (?:thay|hien)|show up|hien len|chui|moc mia|doi no|bi dong|tu dong|dong so|cam|chan|block\w*|ban(?:ned)?|rude|swear|shut)\b/.test(q)) return { object: 'bench-notebook', step: 1 }
     if (/\b(?:doc|lat|coi|xem|ai da|read|others|turn|who)\b/.test(q)) return { object: 'bench-notebook', step: 2 }
     if (/\b(?:ky|viet|ghi(?! chep)|gui|sign|write|send)\b/.test(q)) return { object: 'bench-notebook', step: 0 }
     return { object: 'bench-notebook', step: null }

@@ -13,7 +13,6 @@ export const adminCommands = [
   'assistant',
   'library',
   'features',
-  'guestbook',
   'security',
   'settings',
   'refresh',
@@ -35,7 +34,6 @@ const destinations: Partial<Record<Command, Page>> = {
   assistant: 'assistant',
   library: 'library',
   features: 'features',
-  guestbook: 'guestbook',
   security: 'security',
   settings: 'settings',
 }

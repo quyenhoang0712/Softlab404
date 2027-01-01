@@ -1,7 +1,8 @@
+import type { Lang } from '../../../shared/i18n'
 import { cut, type LinesOf } from './lines'
 import { PENS, TEXT } from './paper'
 
-// The guestbook: what the backend (backend/guestbook.mjs) gives and takes, and how it is laid out on the pages.
+// The guestbook: who signed it, and how it is laid out on the pages. It is there for the fun of it: nothing is kept.
 
 export const NAME_MAX = 40
 export const MESSAGE_MAX = 200
@@ -12,41 +13,36 @@ export interface Guest {
   message: string
   /** When it was signed, as an ISO date. */
   at: string
-  /** The visitor's own, which nobody else sees before it is approved. */
-  waiting?: boolean
 }
 
-const text = (value: unknown): value is string => typeof value === 'string'
+/** What a visitor signed stays as long as the page is open, and goes nowhere. */
+let signed: readonly Guest[] = []
+/** Plainly rude before: the book stays shut until the page is loaded again. */
+let shutOut = false
 
-/** What others signed, newest first. Rejects when the book cannot be read. */
-export async function readGuests(signal: AbortSignal): Promise<readonly Guest[]> {
-  const answer = await fetch('/api/guestbook', { signal, credentials: 'omit' })
-  if (!answer.ok) throw new Error(`The guestbook answered ${answer.status}`)
-  const { entries } = await answer.json() as { entries?: unknown }
-  if (!Array.isArray(entries)) throw new Error('The guestbook answered something else')
-  return entries.flatMap(entry => text(entry?.id) && text(entry.name) && text(entry.message) && text(entry.created_at)
-    ? [{ id: entry.id, name: entry.name, message: entry.message, at: entry.created_at }] : [])
+/** PIP went first, so that the book is not empty. */
+const FIRST = {
+  vi: 'Tui ký đầu tiên cho sổ đỡ trống nè. Ai ghé lab cũng ký một câu cho vui nha!',
+  en: 'I am signing first so the book is not empty. Drop by, leave a line, have fun!',
+} as const
+
+/** Everyone in the book, newest first, or 'blocked' for who was plainly rude before. */
+export function readGuests(lang: Lang): readonly Guest[] | 'blocked' {
+  return shutOut ? 'blocked' : [...signed, { id: 'pip', name: 'PIP', message: FIRST[lang], at: '2026-12-07T05:00:00Z' }]
 }
 
-export type Refusal = 'often' | 'words' | 'away'
-
-/** Signs it. Returns the id it got, or why not: signed too often, not words it takes, or nobody there. */
-export async function signGuestbook(name: string, message: string): Promise<{ id: string } | Refusal> {
+/** Signs it, unless that is no way to talk (manners/judge.ts). */
+export async function signGuestbook(name: string, message: string): Promise<'signed' | 'rude' | 'away'> {
   try {
-    const answer = await fetch('/api/guestbook', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, message }),
-      credentials: 'omit',
-      signal: AbortSignal.timeout(12_000),
-    })
-    if (answer.status === 429) return 'often'
-    if (answer.status === 400) return 'words'
-    const { id } = answer.ok ? await answer.json() as { id?: unknown } : {}
-    return text(id) ? { id } : 'away'
+    const { judge } = await import('./manners/judge')
+    const { rude, sure } = judge(name, message)
+    shutOut ||= sure
+    if (rude) return 'rude'
   } catch {
     return 'away'
   }
+  signed = [{ id: `own-${signed.length}`, name, message, at: new Date().toISOString() }, ...signed]
+  return 'signed'
 }
 
 export interface GuestRow { guest: Guest; row: number; lines: readonly string[]; pen: string }

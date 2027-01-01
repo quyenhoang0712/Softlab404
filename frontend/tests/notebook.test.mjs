@@ -82,21 +82,21 @@ test('the guestbook’s pages hold every line whole, each with its name', () => 
   assert.deepEqual(guestPages([], linesOf), [[]])
 })
 
-test('the guestbook takes only what it knows from the server, and says why it was not signed', async t => {
-  const before = globalThis.fetch
-  t.after(() => { globalThis.fetch = before })
-  const answer = (status, body) => { globalThis.fetch = async () => new Response(JSON.stringify(body), { status }) }
-  const good = { id: '1', name: 'A', message: 'B', created_at: '2027-01-01' }
-  answer(200, { entries: [good, { id: 2 }, null] })
-  assert.deepEqual(await readGuests(), [{ id: '1', name: 'A', message: 'B', at: '2027-01-01' }])
-  answer(503, {})
-  await assert.rejects(readGuests())
-  for (const [status, body, said] of [[201, { id: 'x' }, { id: 'x' }], [429, {}, 'often'], [400, {}, 'words'], [503, {}, 'away'], [201, {}, 'away']]) {
-    answer(status, body)
-    assert.deepEqual(await signGuestbook('A', 'B'), said)
+test('the guestbook is signed in this browser only, and stays shut for who was plainly rude', async () => {
+  const fetched = globalThis.fetch
+  globalThis.fetch = () => assert.fail('nothing is sent anywhere')
+  try {
+    assert.deepEqual(readGuests('vi').map(guest => guest.name), ['PIP'])
+    assert.equal(await signGuestbook('Bình', 'Chào cả phòng'), 'signed')
+    assert.deepEqual(readGuests('vi').map(guest => guest.name), ['Bình', 'PIP'])
+    // Mockery is refused, and may be put right; swearing may not.
+    assert.equal(await signGuestbook('Bình', 'Cỡ này mà cũng khoe'), 'rude')
+    assert.equal(readGuests('vi').length, 2)
+    assert.equal(await signGuestbook('Bình', 'đm phòng như cứt'), 'rude')
+    assert.equal(readGuests('vi'), 'blocked')
+  } finally {
+    globalThis.fetch = fetched
   }
-  globalThis.fetch = async () => { throw new TypeError('offline') }
-  assert.equal(await signGuestbook('A', 'B'), 'away')
 })
 
 test('a leaf turns from the right page to the left one without tearing or stretching', () => {

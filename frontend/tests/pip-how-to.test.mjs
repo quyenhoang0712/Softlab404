@@ -306,6 +306,9 @@ const POPUP_EVENTS = [
   { kind: 'timerPaused' },
   { kind: 'timerReset' },
   { kind: 'taskAdded' },
+  { kind: 'guestSigned' },
+  { kind: 'guestRude' },
+  { kind: 'guestBlocked' },
   { kind: 'taskDone', left: 3 },
   { kind: 'taskDone', left: 0 },
   { kind: 'tracksAdded', count: 4 },
@@ -337,8 +340,8 @@ test('createPopupEventLines cycles all wordings, honours tones, formats placehol
       // Null tone is always silent.
       assert.equal(say(event, lang, null), null, `expected null when tone is null for ${event.kind}`)
 
-      // Huffy and hurt stay silent except for 'mistakes' and 'ime'.
-      const helpfulOnly = event.kind === 'mistakes' || event.kind === 'ime'
+      // Huffy and hurt stay silent except for help, and for who signs the guestbook.
+      const helpfulOnly = ['mistakes', 'ime', 'guestSigned', 'guestRude', 'guestBlocked'].includes(event.kind)
       for (const tone of PIP_VOICE_TONES) {
         const res = createPopupEventLines(() => 0)(event, lang, tone)
         if ((tone === 'huffy' || tone === 'hurt') && !helpfulOnly) {

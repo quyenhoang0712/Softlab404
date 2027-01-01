@@ -7,7 +7,7 @@ export const sections = [
     id: 'analytics',
     pages: ['visitors', 'sources', 'geography', 'devices', 'rooms', 'tools', 'terminal', 'journey'],
   },
-  { id: 'lab', pages: ['availability', 'assistant', 'library', 'features', 'guestbook'] },
+  { id: 'lab', pages: ['availability', 'assistant', 'library', 'features'] },
   { id: 'errors', pages: ['errors'] },
   { id: 'settings', pages: ['settings', 'security'] },
 ] as const satisfies readonly { id: string; pages: readonly Page[] }[]
