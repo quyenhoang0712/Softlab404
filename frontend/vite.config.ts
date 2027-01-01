@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { hashedStaticAssetsPlugin, hashHandVision, hashModels } from './scripts/asset-hashes.mjs'
+import { softlabFigures } from './scripts/softlab-figures.mjs'
 
 /** three.js, its React bindings and what only they use: apart from each other these would import in a circle. */
 const THREE_AND_ITS_NEEDS =
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __MODEL_HASHES__: JSON.stringify(modelHashes),
       __HAND_VISION_HASH__: JSON.stringify(visionHash),
+      __SOFTLAB_FIGURES__: JSON.stringify(softlabFigures()),
     },
     plugins: [react(), hashedStaticAssetsPlugin(modelHashes, visionHash)],
     build: {

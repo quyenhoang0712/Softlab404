@@ -1,192 +1,28 @@
 import * as T from 'three'
 import type { Lang } from '../../../shared/i18n'
-import { seeded, texture } from './artwork'
-import { BOARD_TITLE, JOURNEY, JOURNEY_TITLE, MILESTONES, SOFTLAB, SOFTLAB_TITLE, type Milestone, type Sticker } from './glassBoardData'
-import { picture, type V3 } from '../geometry'
+import { texture } from './artwork'
+import * as words from './glassBoardData'
+import { H, MAGNETS, paintGlassBoard, W } from './glassBoardArt'
+import { FONT, inMillimetres, type Ctx } from './marker'
+import { picture } from '../geometry'
 import { Interior, halfPi } from '../interior'
 import { glassBoardCenterY, glassBoardSize, glassBoardX } from '../architecture'
 import { addHitbox } from '../hitbox'
 
-type Ctx = CanvasRenderingContext2D
-type Rand = () => number
-
-/** The board is drawn in millimetres, at two pixels each so it stays sharp up close. */
-const W = glassBoardSize.width * 1000,
-  H = glassBoardSize.height * 1000,
-  PIXELS = 2
-/** Bundled (RoomScene imports it): the handwriting fonts computers come with often lack Vietnamese letters. */
-const FONT = 'Itim'
-const hand = `${FONT}, "Segoe UI", system-ui, sans-serif`
-const ink = {
-  black: 'rgba(32, 35, 40, 0.95)',
-  soft: 'rgba(32, 35, 40, 0.74)',
-  blue: 'rgba(30, 78, 158, 0.95)',
-  red: 'rgba(190, 50, 42, 0.92)',
-  green: 'rgba(28, 122, 62, 0.95)',
-}
-const paper = ['#f8d27a', '#a9cdf0', '#f4b3c1', '#a9e2c1', '#f8bd7f', '#cfc0ee', '#f6e27a']
-
-/** A marker stroke through the points, with a small tremor so no line is ruler straight. */
-function stroke(ctx: Ctx, rand: Rand, points: [number, number][], color: string, width = 4, tremor = 1.6) {
-  ctx.save()
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  const jitter = () => (rand() - 0.5) * tremor * 2
-  ctx.moveTo(points[0][0] + jitter(), points[0][1] + jitter())
-  for (let i = 1; i < points.length; i++) {
-    const [x0, y0] = points[i - 1]
-    const [x1, y1] = points[i]
-    ctx.quadraticCurveTo((x0 + x1) / 2 + jitter(), (y0 + y1) / 2 + jitter(), x1 + jitter(), y1 + jitter())
-  }
-  ctx.stroke()
-  ctx.restore()
-}
-
-function line(ctx: Ctx, rand: Rand, x0: number, y0: number, x1: number, y1: number, color: string, width = 4) {
-  const steps = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 90))
-  const pts: [number, number][] = []
-  for (let i = 0; i <= steps; i++) pts.push([x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps])
-  stroke(ctx, rand, pts, color, width)
-}
-
-/** The text broken into lines no wider than `width` at the font set now. */
-function wrap(ctx: Ctx, text: string, width: number): string[] {
-  const lines: string[] = []
-  for (const word of text.split(' ')) {
-    const longer = lines.length ? `${lines[lines.length - 1]} ${word}` : word
-    if (lines.length && ctx.measureText(longer).width <= width) lines[lines.length - 1] = longer
-    else lines.push(word)
-  }
-  return lines
-}
-
-/** Writes `text` from its first baseline down, and returns the last one. */
-function write(ctx: Ctx, text: string, x: number, y: number, size: number, color: string, width = Infinity) {
-  ctx.fillStyle = color
-  ctx.font = `${size}px ${hand}`
-  const lines = wrap(ctx, text, width)
-  lines.forEach((words, i) => ctx.fillText(words, x, y + i * size * 1.06))
-  return y + (lines.length - 1) * size * 1.06
-}
-
-const STICKER = { width: 190, height: 192, pad: 14 }
-
-function sticker(ctx: Ctx, { title, note }: Sticker, lang: Lang, x: number, y: number, color: string, tilt: number) {
-  const { width: w, height: h, pad } = STICKER
-  ctx.save()
-  ctx.translate(x + w / 2, y + h / 2)
-  ctx.rotate(tilt)
-  ctx.shadowColor = 'rgba(40, 34, 26, 0.28)'
-  ctx.shadowBlur = 14
-  ctx.shadowOffsetX = 4
-  ctx.shadowOffsetY = 7
-  ctx.fillStyle = color
-  // The free bottom edge curls slightly away from the glass.
-  ctx.beginPath()
-  ctx.moveTo(-w / 2, -h / 2)
-  ctx.lineTo(w / 2, -h / 2)
-  ctx.lineTo(w / 2, h / 2 - 6)
-  ctx.quadraticCurveTo(0, h / 2 + 6, -w / 2, h / 2)
-  ctx.closePath()
-  ctx.fill()
-  ctx.shadowColor = 'transparent'
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.05)'
-  ctx.fillRect(-w / 2, -h / 2, w, 24)
-
-  // The title as large as it goes: no word past the edge, and clear of the note.
-  const room = h - 36 - (note ? 46 : 14)
-  let size = 36
-  for (; size > 24; size -= 1) {
-    ctx.font = `${size}px ${hand}`
-    const lines = wrap(ctx, title[lang], w - 2 * pad)
-    if (lines.length * size * 1.06 <= room && lines.every(words => ctx.measureText(words).width <= w - 2 * pad)) break
-  }
-  write(ctx, title[lang], -w / 2 + pad, -h / 2 + 32 + size * 0.86, size, ink.black, w - 2 * pad)
-  if (note) write(ctx, note[lang], -w / 2 + pad, h / 2 - 18, 26, ink.soft)
-  ctx.restore()
-}
-
-/** A heading and seven stickers under it, in two columns from `x`. */
-function stickers(ctx: Ctx, rand: Rand, heading: string, list: readonly Sticker[], lang: Lang, x: number, shift: number) {
-  write(ctx, heading, x + 62, 74, 36, ink.blue)
-  list.forEach((one, i) => {
-    sticker(ctx, one, lang, x + (i % 2) * 204, 100 + Math.floor(i / 2) * 206, paper[(i + shift) % paper.length], (rand() - 0.5) * 0.06)
-  })
-}
-
-/** Ticked, under way (three dots) or still to come (an open ring): drawn, as few fonts have the signs. */
-function mark(ctx: Ctx, rand: Rand, state: Milestone['state'], x: number, y: number) {
-  if (state === 'done') stroke(ctx, rand, [[x, y - 12], [x + 11, y], [x + 32, y - 30]], ink.green, 5.5, 1)
-  else if (state === 'doing') {
-    ctx.fillStyle = ink.red
-    for (const dx of [3, 16, 29]) {
-      ctx.beginPath()
-      ctx.arc(x + dx, y - 8, 4.4, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  } else {
-    ctx.strokeStyle = ink.blue
-    ctx.lineWidth = 4.5
-    ctx.beginPath()
-    ctx.arc(x + 16, y - 12, 13, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-}
-
-function plan(ctx: Ctx, rand: Rand, lang: Lang) {
-  const x = 462, width = 526
-  write(ctx, BOARD_TITLE[lang], x, 84, 42, ink.black)
-  line(ctx, rand, x, 104, x + ctx.measureText(BOARD_TITLE[lang]).width, 101, ink.red, 4)
-  const tint = { done: ink.green, doing: ink.red, next: ink.blue }
-  let y = 182
-  for (const { state, when, what } of MILESTONES) {
-    mark(ctx, rand, state, x, y)
-    write(ctx, when[lang], x + 52, y, 33, tint[state])
-    // What is not done yet has no date: its text starts on a line of its own.
-    if (state === 'done') y = write(ctx, what[lang], x + 168, y, 33, ink.black, width - 168) + 86
-    else y = write(ctx, what[lang], x + 52, y + 41, 33, ink.black, width - 52) + 78
-  }
-}
-
-function paintGlassBoard(ctx: Ctx, lang: Lang) {
-  // The same stream for both languages, so nothing but the words changes.
-  const rand = seeded(5121)
-  const base = ctx.createLinearGradient(0, 0, W, H)
-  base.addColorStop(0, '#fbfcfb')
-  base.addColorStop(0.6, '#f3f5f3')
-  base.addColorStop(1, '#eceeec')
-  ctx.fillStyle = base
-  ctx.fillRect(0, 0, W, H)
-  // Glass catches the room: two soft diagonal sheens, under the writing so they never pale it.
-  for (const [x, w, a] of [[300, 190, 0.2], [980, 110, 0.14]] as const) {
-    ctx.save()
-    const sheen = ctx.createLinearGradient(x, 0, x + w, 0)
-    sheen.addColorStop(0, 'rgba(255, 255, 255, 0)')
-    sheen.addColorStop(0.5, `rgba(255, 255, 255, ${a})`)
-    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)')
-    ctx.transform(1, 0, -0.42, 1, 0, 0)
-    ctx.fillStyle = sheen
-    ctx.fillRect(x, 0, w, H)
-    ctx.restore()
-  }
-  ctx.textBaseline = 'alphabetic'
-
-  stickers(ctx, rand, JOURNEY_TITLE[lang], JOURNEY, lang, 30, 0)
-  stickers(ctx, rand, SOFTLAB_TITLE[lang], SOFTLAB, lang, 1026, 3)
-  plan(ctx, rand, lang)
-}
+/** Pixels to a millimetre: on the wall, and in front of the visitor (4060 across, just inside what every graphics card takes). */
+const ON_THE_WALL = 1.25
+const UP_CLOSE = 2.8
 
 export interface GlassBoard {
   /** Writes the board in `lang`, and calls `painted` whenever that changed it: now, or once its font is in. */
   setLang(lang: Lang, painted: () => void): void
+  /** Taken out of the room it is drawn sharp, for reading; back on the wall that drawing is let go of. */
+  setHeld(held: boolean, painted: () => void): void
 }
 
 /**
- * A frameless white glass board on the door wall, between the back bookcase and the door: the way to SoftLab on
- * the left, its parts on the right, its plan between them (glassBoardData). Brushed standoffs hold it proud of the plaster.
+ * A white glass board in an aluminium frame on the door wall, between the back bookcase and the door, with its tray of
+ * markers. What is drawn on it: glassBoardArt; what it says: glassBoardData.
  */
 export function glassBoard(scene: Interior): GlassBoard {
   // All of it in one group: it comes out of the room as one thing (heldObject).
@@ -194,17 +30,23 @@ export function glassBoard(scene: Interior): GlassBoard {
   group.userData.interactiveId = 'whiteboard'
   let lang: Lang = 'en'
   let fontIn = false
-  const draw = (ctx: Ctx) => {
-    ctx.setTransform(PIXELS, 0, 0, PIXELS, 0, 0)
-    paintGlassBoard(ctx, lang)
+  const draw = (scale: number) => (ctx: Ctx) => inMillimetres(ctx, scale, () => paintGlassBoard(ctx, lang))
+  const drawing = (scale: number) => {
+    const map = texture(Math.round(W * scale), Math.round(H * scale), draw(scale))
+    map.anisotropy = 8
+    return map
   }
-  const map = texture(W * PIXELS, H * PIXELS, draw)
-  map.anisotropy = 8
+  const wall = drawing(ON_THE_WALL)
+  let close: T.CanvasTexture | null = null
+  const glass = new T.MeshStandardMaterial({ map: wall, roughness: 0.2, metalness: 0.02 })
   const repaint = () => {
-    draw((map.image as HTMLCanvasElement).getContext('2d')!)
-    map.needsUpdate = true
+    for (const [map, scale] of [[wall, ON_THE_WALL], [close, UP_CLOSE]] as const) {
+      if (!map) continue
+      draw(scale)((map.image as HTMLCanvasElement).getContext('2d')!)
+      map.needsUpdate = true
+    }
   }
-  scene.layer('whiteboard', () => board(scene, group, map))
+  scene.layer('whiteboard', () => board(scene, group, glass))
   return {
     setLang(next, painted) {
       if (next !== lang) {
@@ -214,42 +56,102 @@ export function glassBoard(scene: Interior): GlassBoard {
       }
       if (fontIn) return
       // Some letters are in a file of their own (Vietnamese): ask for all that the board uses.
-      const all = JSON.stringify([BOARD_TITLE, JOURNEY_TITLE, SOFTLAB_TITLE, JOURNEY, SOFTLAB, MILESTONES])
-      document.fonts.load(`40px ${FONT}`, all).then(faces => {
+      document.fonts.load(`40px ${FONT}`, `0123456789/${JSON.stringify(words)}`).then(faces => {
         if (fontIn || !faces.length) return
         fontIn = true
         repaint()
         painted()
       }, () => {}) // Without it, the computer's own font stays.
     },
+    setHeld(held, painted) {
+      if (held === Boolean(close)) return
+      if (held) glass.map = close = drawing(UP_CLOSE)
+      else {
+        glass.map = wall
+        close?.dispose()
+        close = null
+      }
+      painted()
+    },
   }
 }
 
-function board(scene: Interior, group: T.Group, map: T.Texture) {
+/** Bluish, so that it still reads as aluminium in the room's warm light. */
+const ALUMINIUM = '#b4c3d3'
+const SHADED = '#8795a4'
+
+function board(scene: Interior, group: T.Group, glass: T.Material) {
   const wallFace = -2.82
   const { width: w, height: h } = glassBoardSize
   const cx = glassBoardX,
     cy = glassBoardCenterY
-  const glassBack = wallFace + 0.035
-  const glassFront = glassBack + 0.01
+  const back = wallFace + 0.012
+  const front = wallFace + 0.03
 
-  // Green-tinged edge of a low-iron glass panel, seen only from the side.
-  scene.part('block', 'matte', '#cfded6', [cx, cy, (glassBack + glassFront) / 2], [w, h, glassFront - glassBack])
-  const face = picture(group, [w, h], [cx, cy, glassFront + 0.0008], [0, 0, 0],
-    new T.MeshStandardMaterial({ map, roughness: 0.2, metalness: 0.02 }))
+  scene.part('block', 'matte', '#cfded6', [cx, cy, (back + front) / 2], [w, h, front - back])
+  const face = picture(group, [w, h], [cx, cy, front + 0.0008], [0, 0, 0], glass)
   face.raycast = () => {}
-  // A thin box takes the pointer.
-  addHitbox(group, new T.Box3(
-    new T.Vector3(cx - w / 2, cy - h / 2, glassBack),
-    new T.Vector3(cx + w / 2, cy + h / 2, glassFront + 0.012),
-  ), { id: 'whiteboard', pad: 0.008 })
 
-  const steel = '#c3c1b9'
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      const at: V3 = [cx + sx * (w / 2 - 0.06), cy + sy * (h / 2 - 0.06), 0]
-      scene.part('cylinder', 'metal', steel, [at[0], at[1], (wallFace + glassBack) / 2], [0.026, glassBack - wallFace, 0.026], [halfPi, 0, 0])
-      scene.part('cylinder', 'metal', steel, [at[0], at[1], glassFront + 0.008], [0.036, 0.014, 0.036], [halfPi, 0, 0])
+  // The frame: a rail along each side, a bright edge where the light runs along it, a darker lip against the glass, and
+  // a cap on each corner.
+  const rail = 0.018, deep = 0.034
+  const z = wallFace + deep / 2
+  for (const side of [-1, 1]) {
+    scene.part('block', 'metal', ALUMINIUM, [cx + side * (w / 2 - rail / 2 + 0.004), cy, z], [rail, h + 0.008, deep])
+    scene.part('block', 'metal', SHADED, [cx + side * (w / 2 - rail + 0.002), cy, front + 0.0016], [0.004, h - 2 * rail, 0.0032])
+    scene.part('block', 'metal', ALUMINIUM, [cx, cy + side * (h / 2 - rail / 2 + 0.004), z], [w + 0.008, rail, deep])
+    scene.part('block', 'metal', SHADED, [cx, cy + side * (h / 2 - rail + 0.002), front + 0.0016], [w - 2 * rail, 0.004, 0.0032])
+    scene.part('block', 'matte', '#eef4fa', [cx + side * (w / 2 - 0.0015), cy, wallFace + deep], [0.0026, h - 0.04, 0.0008])
+    scene.part('block', 'matte', '#eef4fa', [cx, cy + side * (h / 2 - 0.0015), wallFace + deep], [w - 0.04, 0.0026, 0.0008])
+    for (const end of [-1, 1]) {
+      const corner = [cx + side * (w / 2 - 0.011), cy + end * (h / 2 - 0.011)] as const
+      scene.part('board', 'matte', '#565b5f', [...corner, z + 0.001], [0.034, 0.034, deep + 0.004])
+      scene.part('cylinder', 'metal', SHADED, [...corner, z + deep / 2 + 0.0035], [0.009, 0.002, 0.009], [halfPi, 0, 0])
     }
   }
+
+  // The magnets on the notes.
+  for (const { x, y, color } of MAGNETS) {
+    const at = [cx - w / 2 + x / 1000, cy + h / 2 - y / 1000] as const
+    scene.part('cylinder', 'matte', color, [...at, front + 0.0045], [0.021, 0.008, 0.021], [halfPi, 0, 0])
+    scene.part('cylinder', 'metal', color, [...at, front + 0.009], [0.016, 0.0015, 0.016], [halfPi, 0, 0])
+  }
+
+  // The tray under it, and what lies in it.
+  const shelf = { y: cy - h / 2 - 0.012, wide: 0.96, deep: 0.074 }
+  const middle = wallFace + shelf.deep / 2
+  scene.part('block', 'metal', ALUMINIUM, [cx, shelf.y, middle], [shelf.wide, 0.006, shelf.deep])
+  scene.part('block', 'metal', ALUMINIUM, [cx, shelf.y + 0.001, wallFace + shelf.deep], [shelf.wide, 0.01, 0.005])
+  for (const side of [-1, 1]) {
+    scene.part('block', 'matte', '#565b5f', [cx + side * shelf.wide / 2, shelf.y + 0.003, middle + 0.001], [0.007, 0.018, shelf.deep + 0.005])
+  }
+  const top = shelf.y + 0.003
+  const pens = [
+    { x: -0.36, z: 0.046, yaw: 0.05, color: '#23262b' },
+    { x: -0.2, z: 0.05, yaw: -0.04, color: '#1f56ad' },
+    { x: -0.045, z: 0.045, yaw: 0.07, color: '#cf3a2e' },
+    { x: 0.115, z: 0.05, yaw: -0.06, color: '#1d8a48' },
+  ]
+  for (const { x, z: out, yaw, color } of pens) {
+    const lie = new T.Matrix4().makeRotationY(yaw).setPosition(cx + x, top + 0.0095, wallFace + out)
+    const along: [number, number, number] = [0, 0, halfPi]
+    scene.part('cylinder', 'matte', '#f1f1ec', [0, 0, 0], [0.018, 0.08, 0.018], along, lie)
+    scene.part('cylinder', 'matte', color, [0.012, 0, 0], [0.0184, 0.024, 0.0184], along, lie)
+    scene.part('cylinder', 'matte', color, [0.06, 0, 0], [0.0192, 0.042, 0.0192], along, lie)
+    scene.part('cylinder', 'matte', color, [-0.042, 0, 0], [0.0165, 0.006, 0.0165], along, lie)
+    scene.part('block', 'matte', color, [0.057, 0.0098, 0], [0.032, 0.0025, 0.004], [0, 0, 0], lie)
+  }
+  // The cloth, folded over itself and hanging a little over the lip, stained with what it wiped.
+  const cloth = new T.Matrix4().makeRotationY(-0.06).setPosition(cx + 0.33, top, wallFace + 0.04)
+  scene.part('board', 'fabric', '#4f93cc', [0, 0.005, 0], [0.16, 0.009, 0.06], [0, 0, 0], cloth)
+  scene.part('board', 'fabric', '#6fb0e2', [0.008, 0.0135, -0.001], [0.136, 0.008, 0.056], [0, 0.07, 0.02], cloth)
+  scene.part('board', 'fabric', '#5ca0d6', [-0.012, 0.021, 0.001], [0.1, 0.007, 0.052], [0, -0.1, -0.03], cloth)
+  scene.part('board', 'fabric', '#4f93cc', [-0.024, -0.007, 0.0405], [0.082, 0.034, 0.0035], [0.06, 0, 0.05], cloth)
+  scene.part('board', 'fabric', '#3d6f9c', [-0.03, -0.01, 0.0428], [0.03, 0.012, 0.001], [0.06, 0, 0.3], cloth)
+
+  // A thin box takes the pointer, the tray with it.
+  addHitbox(group, new T.Box3(
+    new T.Vector3(cx - w / 2, shelf.y - 0.004, wallFace),
+    new T.Vector3(cx + w / 2, cy + h / 2, front + 0.012),
+  ), { id: 'whiteboard', pad: 0.008 })
 }

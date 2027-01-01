@@ -325,6 +325,7 @@ function SceneContent({
   const { zoom, stepCamera, reportZoom } = useRoomCamera({
     camera, controls, size, frameInsets, view, lookAt, holding, paused, revealStage, reducedMotion, commandRef, invalidate, onArrive, onZoom,
   })
+  useEffect(() => parts.glassBoard.setHeld(holding && lookAt === 'whiteboard', invalidate), [parts.glassBoard, holding, lookAt, invalidate])
   const { drawHeld } = useHeldObject({
     holding, view, id: lookAt, apart, covered, reducedMotion, room, scene, gl, camera, size, insets: frameInsets, behindRef, screenRef, keyLightRef, invalidate, onArrive, onPart, shelf,
   })

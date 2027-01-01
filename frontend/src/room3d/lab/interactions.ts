@@ -336,8 +336,8 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 34,
     name: { en: 'SoftLab Glass Board', vi: 'Bảng kính SoftLab' },
     description: {
-      en: 'The plan and progress of SoftLab',
-      vi: 'Kế hoạch và tiến độ của SoftLab',
+      en: 'The goal, badges and progress of SoftLab',
+      vi: 'Mục tiêu, huy hiệu và tiến độ của SoftLab',
     },
     tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },
