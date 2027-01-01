@@ -358,7 +358,7 @@ test('what comes out of the room turns under the hand, and the car and the arm c
   await page.locator('.scene-viewport canvas').evaluate(canvas => { canvas.dataset.kept = 'yes' })
 
   // The Porsche and the plant are just to look at: they come out of the room, with their name and a way back, and all but two turn under the hand.
-  for (const [name, leave] of [['Porsche 911', 'button'], ['Robotic Arm', 'button'], ['Coffee', 'button'], ['Vinyl Turntable', 'button'], ['AI Research Whiteboard', 'button'], ['Snake Plant', 'Escape']] as const) {
+  for (const [name, leave] of [['Porsche 911', 'button'], ['Robotic Arm', 'button'], ['Coffee', 'button'], ['Vinyl Turntable', 'button'], ['SoftLab Glass Board', 'button'], ['Snake Plant', 'Escape']] as const) {
     await press(page, name)
     await expect(page.locator('.lab.view-focused')).toBeVisible()
     const label = page.getByRole('region', { name, exact: true })
