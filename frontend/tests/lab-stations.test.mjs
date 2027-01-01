@@ -111,7 +111,7 @@ test('the new lab objects are registered with bilingual names, descriptions and 
       'porsche-911': { en: 'Porsche 911', vi: 'Porsche 911' },
       turntable: { en: 'Vinyl Turntable', vi: 'Mâm đĩa than' },
       'lab-door': { en: 'Lab Door', vi: 'Cửa 01 / lab' },
-      'bench-notebook': { en: 'Lab Notebook', vi: 'Sổ ghi chép lab' },
+      'bench-notebook': { en: 'Guestbook', vi: 'Sổ lưu bút' },
       'bench-lamp': { en: 'Bench Lamp', vi: 'Đèn bàn lab' },
     },
   )

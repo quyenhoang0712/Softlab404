@@ -1,5 +1,6 @@
 import { ApiError, request, post } from './api'
 import { Management, managementPages, type ManagementPage } from './Management'
+import { Guestbook } from './Guestbook'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Activity,
@@ -20,6 +21,7 @@ import {
   LogOut,
   Menu,
   Monitor,
+  PenLine,
   Radio,
   Settings2,
   ShieldCheck,
@@ -57,6 +59,7 @@ const tabIcons: Partial<Record<Page, typeof LayoutDashboard>> = {
   assistant: SquareTerminal,
   library: BookOpen,
   features: Wrench,
+  guestbook: PenLine,
   settings: Settings2,
   security: ShieldCheck,
 }
@@ -491,7 +494,7 @@ export default function Admin({lang, onGuest, onRoot}: {
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [drawer])
-  const management = managementPages.some(item => item === page)
+  const management = page === 'guestbook' || managementPages.some(item => item === page)
   const dated = !management && !['live', 'settings', 'security'].includes(page)
   const params = new URLSearchParams({
     page,
@@ -772,7 +775,8 @@ export default function Admin({lang, onGuest, onRoot}: {
               {error} <button onClick={() => refresh((v) => v + 1)}>{t.common.retry}</button>
             </div>
           )}
-          {(management || page === 'settings') && <Management key={page + revision} page={page as ManagementPage | 'settings'} lang={lang} onExpired={check} navigate={navigate} />}
+          {page === 'guestbook' && <Guestbook key={revision} lang={lang} onExpired={check} />}
+          {((management && page !== 'guestbook') || page === 'settings') && <Management key={page + revision} page={page as ManagementPage | 'settings'} lang={lang} onExpired={check} navigate={navigate} />}
           {!management && !data && !error && (
             <p role="status">
               {period === 'custom' && (!range.from || !range.to)

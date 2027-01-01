@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import postgres from 'postgres'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { provisionNativeAdmin, verifyPassword } from '../native-auth.mjs'
 import { createHandler } from '../handler.mjs'
 
@@ -142,6 +142,63 @@ async function verifyLifecycle(t, env, owner, appSql, handler, id = randomUUID()
     } finally {
       await owner`update softlab.system_settings set controls=${owner.json(controls)}, controls_revision=controls_revision+1 where singleton`
     }
+  })
+  await t.test('the guestbook shows only what an admin approved, as plain text, and takes a few lines a visitor', async () => {
+    const book = async () => (await (await req('guestbook')).json()).entries
+    const list = async () => (await req('admin/guestbook', undefined, cookie)).json()
+    const logged = async (action) => Number((await owner`select count(*) n from softlab.admin_audit_logs where action=${action}`)[0].n)
+    try {
+      assert.deepEqual(await book(), [])
+      assert.equal((await req('guestbook', { name: 'An', message: 'Chào' }, null, 'http://other.test')).status, 403)
+      for (const wrong of [
+        {}, { name: 'An' }, { name: ' ', message: 'Chào' }, { name: 'An', message: '\n\u200b ' }, { name: 'An', message: 5 },
+        { name: 'x'.repeat(41), message: 'Chào' }, { name: 'An', message: 'x'.repeat(201) }, { name: 'An', message: 'Chào', status: 'approved' },
+      ]) assert.equal((await req('guestbook', wrong)).status, 400, JSON.stringify(wrong))
+      const markup = '<b>Phòng</b> đẹp quá <script>alert(1)</script>'
+      const signed = await req('guestbook', { name: '  Nguye\u0302\u0303n\u202e An ', message: markup.replace(' ', '\n') })
+      assert.equal(signed.status, 201)
+      const { id: first, status } = await signed.json()
+      assert.equal(status, 'pending')
+      assert.equal((await req('guestbook', { name: '🤖'.repeat(40), message: '👍'.repeat(200) })).status, 201)
+      assert.equal((await req('guestbook', { name: 'Spam', message: 'ba' })).status, 201)
+      const tooMany = await req('guestbook', { name: 'Spam', message: 'bốn' })
+      assert.equal(tooMany.status, 429)
+      assert(Number(tooMany.headers.get('retry-after')) > 0)
+
+      assert.deepEqual(await book(), [])
+      assert.equal((await req('admin/guestbook')).status, 401)
+      assert.equal((await req('admin/guestbook', { id: first, action: 'approve' })).status, 401)
+      const { pending, approved } = await list()
+      assert.equal(pending.length, 3)
+      assert.deepEqual(approved, [])
+      const moderate = (id, action, origin = base) => req('admin/guestbook', { id, action }, cookie, origin)
+      assert.equal((await moderate(first, 'approve', 'http://other.test')).status, 403)
+      assert.equal((await moderate(first, 'publish')).status, 400)
+      assert.equal((await moderate('1 or 1=1', 'delete')).status, 400)
+      assert.equal((await moderate(randomUUID(), 'approve')).status, 404)
+      assert.equal((await moderate(first, 'approve')).status, 204)
+      assert.equal((await moderate(pending.find(row => row.name === 'Spam').id, 'delete')).status, 204)
+      const shown = await book()
+      assert.deepEqual(shown.map(({ id, name, message }) => ({ id, name, message })), [{ id: first, name: 'Nguyễn An', message: markup }])
+      assert.deepEqual(Object.keys(shown[0]).sort(), ['created_at', 'id', 'message', 'name'])
+      assert.equal((await moderate(first, 'delete')).status, 204)
+      assert.deepEqual(await book(), [])
+      assert.equal(await logged('guestbook_approved'), 1)
+      assert.equal(await logged('guestbook_deleted'), 2)
+      await assert.rejects(() => appSql`update softlab.guestbook set message='changed'`)
+    } finally {
+      await owner`delete from softlab.guestbook`
+    }
+  })
+  await t.test('the guestbook migration can be run twice', async () => {
+    const source = readFileSync(new URL('../supabase/migrations/20270102090000_guestbook.sql', import.meta.url), 'utf8')
+    const one = await owner.reserve()
+    try {
+      await one.unsafe(source)
+    } finally {
+      one.release()
+    }
+    assert.equal((await req('guestbook')).status, 200)
   })
   assert.equal((await req('analytics/ingest', initial, cookie)).status, 204)
   const queryCount = async () =>

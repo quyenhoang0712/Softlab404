@@ -194,25 +194,29 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   notebook: {
     what: [
-      'Sổ tay mở Bảng việc để bạn ghi lại những việc cần làm ngay trong lab.',
-      'The notebook opens your task list so you can track what to do in the lab.',
+      'Sổ học: trang đầu là việc cần làm, lật sang là điều học được mỗi ngày.',
+      'The study notebook: first your tasks, then a page for what each day taught.',
     ],
     steps: [
       [
-        'Gõ vào ô Thêm việc… rồi bấm Enter hoặc dấu + để thêm một việc mới nha.',
-        'Type in Add a task… and press Enter or + to add a new item to the list.',
+        'Viết thẳng vô dòng trống dưới cùng rồi bấm Enter để thêm một việc mới nha.',
+        'Write on the empty line at the bottom and press Enter to add a task.',
       ],
       [
         'Làm xong món nào thì tick ô vuông kế bên để gạch tên nó đi cho đã mắt.',
-        'Tick the checkbox beside any task once you finish it to cross it off.',
+        'Tick the box beside any task once you finish it to cross it off.',
       ],
       [
-        'Bấm Dọn việc đã xong để xoá gọn hết mấy mục bạn đã tick hoàn thành.',
-        'Click Clear finished to sweep away everything you already checked off.',
+        'Bấm dấu x để bỏ một việc, hoặc Dọn việc đã xong để bỏ hết việc đã tick.',
+        'Press x to drop one task, or Clear finished to drop all you ticked.',
       ],
       [
-        'Danh sách tự lưu trên trình duyệt và dùng chung với Sổ ghi chép lab luôn.',
-        'Your list saves in the browser and stays synced with the Lab Notebook.',
+        'Bấm góc trang để lật. Trang hôm nay để ghi coi bữa nay học được gì.',
+        'Click a page corner to turn it. Today’s page is for what you learned.',
+      ],
+      [
+        'Viết tới đâu lưu tới đó, chỉ trên trình duyệt này thôi. Xoá cache là mất nha.',
+        'It saves as you write, in this browser only. Clearing its data erases it.',
       ],
     ],
   },
@@ -303,21 +307,21 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'bench-notebook': {
     what: [
-      'Sổ ghi chép lab mở Bảng việc, dùng chung danh sách với Sổ tay bên bàn kia.',
-      'The lab notebook opens the task list, shared with the desk notebook.',
+      'Sổ lưu bút: khách ghé lab ký tên với để lại một câu cho tụi tui.',
+      'The guestbook: visitors sign their name and leave a line for the lab.',
     ],
     steps: [
       [
-        'Nhập vào ô Thêm việc… rồi bấm Enter hoặc dấu + để thêm việc mới nha.',
-        'Type in Add a task… and press Enter or + to add a new task.',
+        'Viết tên với một câu lên trang bên phải rồi bấm con dấu Ký sổ nha.',
+        'Write your name and a line on the right page, then press the Sign stamp.',
       ],
       [
-        'Tick ô vuông cạnh từng mục khi làm xong để đánh dấu hoàn thành.',
-        'Tick the box beside an item to mark it done.',
+        'Ký xong phải chờ duyệt, rồi câu của bạn mới hiện cho người khác coi.',
+        'Your line waits for approval first. Then everyone can read it.',
       ],
       [
-        'Bấm Dọn việc đã xong để xoá sạch mấy việc đã tick rồi cho gọn sổ.',
-        'Click Clear finished to clear out all the tasks you checked off.',
+        'Trang bên trái là mấy câu mới nhất. Bấm góc trang để lật coi tiếp.',
+        'The newest lines are on the left. Click a page corner to read on.',
       ],
     ],
   },

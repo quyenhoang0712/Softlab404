@@ -55,14 +55,14 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'notebook',
     covers: ['notebook', 'coffee', 'clock'],
-    vi: 'Sổ tay ghi việc cần làm, đồng hồ đếm Pomodoro, ly cà phê bấm lấy ra xoay.',
-    en: 'Notebook keeps tasks, clock runs a Pomodoro timer, coffee pulls out to spin.',
+    vi: 'Sổ học ghi việc và điều mới học, đồng hồ đếm Pomodoro, ly cà phê để xoay.',
+    en: 'The notebook holds tasks and what you learn, the clock times your work.',
   },
   {
     focus: 'robot-arm',
     covers: ['robot-arm', 'pcb-bench', 'soldering-station', 'multimeter', 'oscilloscope', 'whiteboard', 'pegboard', 'bench-notebook'],
-    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ghi sổ. Mấy món mạch thì còn đang làm.',
-    en: 'The lab bench: take the arm apart, read the board. The rest is still coming.',
+    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ký lưu bút. Mấy món mạch còn đang làm.',
+    en: 'Lab bench: take the arm apart, read the board, sign the book. More is coming.',
   },
   {
     focus: 'pip-dock',
@@ -107,7 +107,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'coffee', near: ['macbook', 'aisle-middle'], vi: 'Ly cà phê này bấm lấy ra xoay được. Uống thì không, đừng có ráng!', en: 'Click the coffee to pick it up and spin it. Drinking it? Don’t even try!' },
   { id: 'window-blind', near: ['macbook'], vi: 'Rèm cửa sổ bấm một cái xuống một nấc. Kéo đi, đừng bắt robot lùn như tui kéo!', en: 'Each click moves the blind one stop. You do it, I’m too short!' },
   { id: 'desk-drawer', near: ['macbook', 'aisle-middle'], vi: 'Ngăn kéo bàn này bấm là mở. Coi lén đi, tui quay mặt chỗ khác cho!', en: 'Click this desk drawer and it opens. Snoop away, I’ll look elsewhere!' },
-  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Hay quên việc hả? Bấm sổ tay ghi ra đi, tui đâu có nhớ giùm bạn!', en: 'Forgetful? Click the notebook and write it down. I won’t remember for you!' },
+  { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Hôm nay học được gì rồi? Bấm sổ học ghi ra đi, tui đâu có nhớ giùm bạn!', en: 'Learned something? Write it in the notebook. I won’t remember it for you!' },
   { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Bấm đèn bàn là chỉnh được cả ba đèn trong lab. Ngồi tối chi vậy bạn?', en: 'Click the desk lamp to set all three lamps. Why sit in the dark?' },
   { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ có AI20K, Python, Computer Vision. Bấm rút một cuốn, đừng ngắm gáy không!', en: 'AI20K, Python, Computer Vision. Click, pull one out, don’t just look!' },
   { id: 'turntable', near: ['bookcase'], vi: 'Bấm mâm đĩa để thêm nhạc MP3 hay mở Spotify. Để coi gu bạn tới đâu!', en: 'Click the turntable to add MP3s or open Spotify. Let’s judge your taste!' },
@@ -123,7 +123,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch này còn đang làm, mà bấm vô là đèn TX/RX nháy đó. Bấm cho vui đi!', en: 'The circuit isn’t done, but a click makes its TX/RX lights blink. Go on!' },
   { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab nè: bấm vô chỉnh sáng, rồi soi tay máy robot cho rõ mà tháo!', en: 'The bench lamp: click to set it, then take a good look at the robot arm!' },
   { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn còn đang làm, bấm chỉ bật tắt mỏ hàn thôi. Đừng có sờ thử nha!', en: 'The soldering station isn’t done: a click just heats the iron. Don’t touch!' },
-  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Sổ trên bàn lab chung danh sách với sổ tay. Bấm ghi việc đi, hết đường trốn!', en: 'The bench notebook shares your task list. Click and add one, no hiding!' },
+  { id: 'bench-notebook', near: ['aisle-east'], vi: 'Ghé lab mà chưa ký sổ lưu bút là tui dỗi đó. Bấm vô ký một câu đi!', en: 'Visiting without signing the guestbook? I’ll sulk. Click it and leave a line!' },
   { id: 'office-chair', near: ['aisle-east', 'aisle-middle', 'aisle-desk'], vi: 'Ghế xoay, bấm là quay. Trễ là tui leo lên ngủ mất chỗ đó!', en: 'The swivel chair turns when clicked. Be quick or I’ll nap on it!' },
   { id: 'pip-dock', near: ['home'], vi: 'Dock sạc của tui. Bấm là tui phải lết về, bạn khoái sai tui lắm chứ gì!', en: 'My charging dock. Click it and I have to come home. You’d love that!' },
 ]

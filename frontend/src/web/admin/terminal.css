@@ -410,3 +410,14 @@
 .admin-terminal .ac main > article {
   padding-bottom: 64px;
 }
+
+/* The guestbook's lines, waiting and approved */
+.ac .guestbook { margin-block: 1rem; max-width: 54rem; }
+.ac .guestbook > p { padding: 0 18px 15px; }
+.ac .guestbook ul { margin: 0; padding: 0; list-style: none; }
+.ac .guestbook li { display: grid; gap: .45rem; padding: 14px 18px; border-top: 1px solid var(--border); }
+.ac .guestbook li p { margin: 0; }
+.ac .guestbook-message { overflow-wrap: anywhere; }
+.ac .guestbook-from { display: flex; flex-wrap: wrap; gap: .2rem .8rem; color: var(--muted, inherit); font-size: .85em; overflow-wrap: anywhere; }
+.ac .guestbook-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.ac .guestbook-actions button { min-height: 2.1rem; padding: 0 .9rem; }

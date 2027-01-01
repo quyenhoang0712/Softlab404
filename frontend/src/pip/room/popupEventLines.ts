@@ -78,17 +78,30 @@ const TIMER_RESET: readonly Say[] = [
 const TASK_ADDED: readonly Say[] = [
   ['Ghi vô sổ rồi là nhẹ đầu liền! Làm xong nhớ quay lại tick nha bạn.', 'Written down, head cleared! Come back and tick it off once it is done.'],
   ['Thêm một việc mới rồi đó, chia nhỏ ra làm từng chút cho dễ xong nha.', 'Added to the list! Bite-sized tasks are much easier to knock out.'],
-  ['Đã lưu vô bảng việc nè, đóng sổ mở lại danh sách vẫn còn nguyên đó.', 'Saved on your list—it stays right here even if you close the notebook.'],
+  ['Ghi vô trang việc rồi nè, đóng sổ mở lại vẫn còn nguyên đó.', 'It is on the page now, and stays there even if you close the notebook.'],
 ]
 
 const TASK_DONE_LEFT: readonly Say[] = [
   ['Tick xong một món! Còn {left} việc nữa thôi, giữ đà này nha bạn.', 'One ticked off! Only {left} left to go—keep that momentum rolling.'],
-  ['Gọn gàng! Còn {left} việc trên sổ, xong hết bấm Dọn việc đã xong cho đẹp.', 'Nice! {left} left on the list—use Clear finished anytime to tidy up.'],
-  ['Đã mắt ghê! Còn {left} mục nữa là sạch bảng việc hôm nay rồi đó.', 'Satisfying tick! Just {left} more to clear today’s notebook.'],
+  ['Gọn gàng! Còn {left} việc trên sổ, xong thì bấm Dọn việc đã xong nha.', 'Nice! {left} left on the list—use Clear finished anytime to tidy up.'],
+  ['Đã mắt ghê! Còn {left} mục nữa là sạch trang việc rồi đó.', 'Satisfying tick! Just {left} more to clear today’s notebook.'],
+]
+
+const NOTE_WRITTEN: readonly Say[] = [
+  ['Ghi lại là nhớ lâu hơn đó. Mai lật coi lại nha.', 'Writing it down makes it stick. Leaf back to it tomorrow.'],
+  ['Học được vậy là ngon rồi! Kể thêm một ví dụ coi.', 'That is a good day of learning! Add an example, go on.'],
+  ['Tui đọc ké được không? À thôi, sổ của bạn mà.', 'May I read along? No, never mind, it is your notebook.'],
+]
+
+const GUEST_SIGNED: readonly Say[] = [
+  ['Cảm ơn bạn đã ghé lab! Câu này tui giữ kỹ, duyệt xong là hiện.', 'Thanks for dropping by! I am guarding your line till it is approved.'],
+  ['Chữ đẹp dữ! Chờ duyệt xíu là ai ghé cũng đọc được nha.', 'Lovely handwriting! Once approved, every visitor can read it.'],
+  ['Có thêm một người bạn ký sổ, tui vui muốn rớt ốc luôn!', 'A new friend in the book! I am so happy I could pop a screw.'],
+  ['Ký rồi là người quen nha. Lần sau ghé nhớ chào tui đó!', 'You signed, so we are friends now. Say hi next time!'],
 ]
 
 const TASK_DONE_ZERO: readonly Say[] = [
-  ['Xong sạch bảng việc luôn! Bấm Dọn việc đã xong rồi tự thưởng mình đi.', 'Every task done! Hit Clear finished and treat yourself to a break.'],
+  ['Xong sạch trang việc luôn! Bấm Dọn việc đã xong rồi tự thưởng mình đi.', 'Every task done! Hit Clear finished and treat yourself to a break.'],
   ['Không còn việc nào luôn, đỉnh quá! Sổ sạch trơn nhìn mát con mắt ghê.', 'Zero tasks left—crushed it! A finished list is a lovely sight.'],
   ['Hoàn thành hết rồi nha! Bấm Dọn việc đã xong để sổ sẵn cho đợt sau nè.', 'All checked off! Click Clear finished to ready the notebook for next time.'],
 ]
@@ -172,6 +185,10 @@ function poolFor(event: PopupEvent): PoolChoice {
       return event.left <= 0
         ? { bucket: 'taskDone:zero', lines: TASK_DONE_ZERO }
         : { bucket: 'taskDone:left', lines: TASK_DONE_LEFT, vars: { left: String(Math.round(event.left)) } }
+    case 'noteWritten':
+      return { bucket: 'noteWritten', lines: NOTE_WRITTEN }
+    case 'guestSigned':
+      return { bucket: 'guestSigned', lines: GUEST_SIGNED, alwaysWhenUnmuted: true }
     case 'tracksAdded':
       return { bucket: 'tracksAdded', lines: TRACKS_ADDED, vars: { count: String(Math.round(event.count)) } }
     case 'musicOn':

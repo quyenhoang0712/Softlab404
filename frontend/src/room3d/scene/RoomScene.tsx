@@ -5,6 +5,7 @@ import { Environment } from '@react-three/drei/core/Environment.js'
 import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
 import '@fontsource/itim/400.css'
+import '@fontsource-variable/playpen-sans'
 import * as T from 'three'
 import { lampLightWorldPosition, barWorldPosition } from './room'
 import { buddyStopNear } from './buddyMap'
@@ -28,6 +29,7 @@ import {
 } from './roomView'
 import { useRoomAmbient } from './hooks/useRoomAmbient'
 import type { PartName } from './props/explode'
+import { handIn } from '../lab/notebook/paper'
 import { useHeldObject, type ShelfState } from './hooks/useHeldObject'
 import { useRoomCamera } from './hooks/useRoomCamera'
 import { useRoomLighting } from './hooks/useRoomLighting'
@@ -255,6 +257,14 @@ function SceneContent({
     invalidate()
   }, [parts.turntable, currentTrack, invalidate])
   useEffect(() => parts.glassBoard.setLang(vision.lang, invalidate), [parts.glassBoard, vision.lang, invalidate])
+  useEffect(() => {
+    const books = [parts.studyBook, parts.guestBook]
+    void handIn(books.map(({ title }) => title).join()).then(came => {
+      if (!came) return
+      books.forEach(book => book.relabel())
+      invalidate()
+    })
+  }, [parts.studyBook, parts.guestBook, invalidate])
   useEffect(() => {
     parts.buddy.setMusicPlaying(musicPlaying)
     invalidate()

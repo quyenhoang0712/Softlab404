@@ -9,10 +9,6 @@ const LIGHTS: readonly Say[] = [
   ['Tối thì tui sợ, sáng quá thì tui chói. Khó chiều ghê ha.', 'Too dark scares me, too bright blinds me. I am hard to please.'],
   ['Chỉnh vừa vừa thôi nha, mắt tui là màn hình đó.', 'Easy on the brightness. My eyes are a screen.'],
 ]
-const TASKS: readonly Say[] = [
-  ['Ghi ra đi cho nhẹ đầu. Để tui nhìn chừng cho.', 'Write it down and clear your head. I will keep watch.'],
-  ['Việc nhỏ làm trước đi, tick một cái là đã liền.', 'Start with a small one. That first tick feels great.'],
-]
 
 /** The jokes. The MacBook and PIP's dock are not here: PIP itself is what they open. What is still being made has craftingLines.ts. */
 const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
@@ -65,8 +61,15 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Gảy đi, tui làm khán giả cho.', 'Go on, strum it. I will be the crowd.'],
     ['Đàn này tui chỉnh dây rồi đó, chơi thử đi.', 'I tuned that one myself. Give it a try.'],
   ],
-  notebook: TASKS,
-  'bench-notebook': TASKS,
+  notebook: [
+    ['Ghi ra đi cho nhẹ đầu. Để tui nhìn chừng cho.', 'Write it down and clear your head. I will keep watch.'],
+    ['Việc nhỏ làm trước đi, tick một cái là đã liền.', 'Start with a small one. That first tick feels great.'],
+    ['Hôm nay hổng học được gì hả? Thì ghi: PIP dễ thương.', 'Learned nothing today? Then write: PIP is cute.'],
+  ],
+  'bench-notebook': [
+    ['Ký đi, mai mốt nổi tiếng tui đem ra khoe.', 'Sign it. When you are famous I will show it off.'],
+    ['Khen tui một câu cũng được, tui hổng ngại đâu.', 'A kind word about me is fine too. I do not mind.'],
+  ],
   lighting_lamp: LIGHTS,
   lighting_bar: LIGHTS,
   'bench-lamp': LIGHTS,

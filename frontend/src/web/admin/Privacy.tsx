@@ -35,6 +35,7 @@ export default function Privacy() {
         <p>{t.p1}</p>
         <p>{t.p2}</p>
         <p>{t.p3}</p>
+        <p>{t.p4}</p>
         <label className="check">
           <input
             type="checkbox"

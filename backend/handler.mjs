@@ -1,4 +1,5 @@
 import { readControls, updateControls } from './controls.mjs'
+import { listGuestbook, moderate, readGuestbook, sign, signature } from './guestbook.mjs'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { database, ingest, resetDatabase, takeLimit } from './store.mjs'
 import { batch, dateRange, fields, HttpError, requireValue } from './validation.mjs'
@@ -197,6 +198,16 @@ function createRun(env, localDb, verifyPassword) {
         await ingest(sql, input, mode)
         return send(204)
       }
+      if (path === '/api/guestbook') {
+        if (req.method === 'GET') return send(200, await readGuestbook(localDb ?? database(env)))
+        method('POST')
+        origin()
+        const entry = signature(await body(req, 2048))
+        const sql = localDb ?? database(env)
+        await limiter(sql, 'guestbook', ip, 3, 600)
+        await limiter(sql, 'guestbook-day', ip, 10, 86400)
+        return send(201, await sign(sql, entry))
+      }
       requireValue(path.startsWith('/api/admin/'), 404, 'Unknown endpoint')
       if (path === '/api/admin/login') {
         method('POST')
@@ -269,6 +280,13 @@ function createRun(env, localDb, verifyPassword) {
         method('POST')
         origin()
         return send(200, await updateControls(sql, admin.user_id, await body(req, 32768)))
+      }
+      if (path === '/api/admin/guestbook') {
+        if (req.method === 'GET') return send(200, await listGuestbook(sql))
+        method('POST')
+        origin()
+        await moderate(sql, admin.user_id, await body(req, 256))
+        return send(204)
       }
       if (path === '/api/admin/settings') {
         method('POST')

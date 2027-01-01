@@ -206,19 +206,20 @@ export function findHowTo(question: string): HowToHit | null {
   }
 
   // --- 6. Notebooks & Tasks ---
-  const mentionsBenchNotebook = /\b(?:so ghi chep lab|so lab|so ban lab|lab notebook|bench notebook)\b/.test(q)
-  const mentionsNotebook = /\b(?:so tay|bang viec|ghi viec|viec can lam|danh sach viec|notebook(?! jupyter)|task list|tasks?|to-?do|don viec|them viec|xoa viec|viec da (?:lam )?xong|clear finished)\b/.test(q)
+  const mentionsBenchNotebook = /\b(?:so luu but|luu but|ky so|ky ten (?:vao|vo) so|so ghi chep lab|so lab|so ban lab|guest ?book|sign the book|lab notebook|bench notebook)\b/.test(q)
+  const mentionsNotebook = /\b(?:so tay|so hoc|ghi chu hoc|hom nay hoc duoc gi|trang hom nay|study notes?|today'?s page|what i learned|bang viec|ghi viec|viec can lam|danh sach viec|notebook(?! jupyter)|task list|tasks?|to-?do|don viec|them viec|xoa viec|viec da (?:lam )?xong|clear finished)\b/.test(q)
   if (mentionsBenchNotebook && isActionOrQuestion(q)) {
-    if (/\b(?:them viec|add\b.*\btasks?|ghi viec|new task)\b/.test(q)) return { object: 'bench-notebook', step: 0 }
-    if (/\b(?:tick|danh dau|hoan thanh|check off|mark\b.*\bdone)\b/.test(q)) return { object: 'bench-notebook', step: 1 }
-    if (/\b(?:don viec|xoa viec|clear finished|remove|delete)\b/.test(q)) return { object: 'bench-notebook', step: 2 }
+    if (/\b(?:duyet|chua (?:thay|hien)|approv\w*|show up|hien len)\b/.test(q)) return { object: 'bench-notebook', step: 1 }
+    if (/\b(?:doc|lat|coi|xem|ai da|read|others|turn|who)\b/.test(q)) return { object: 'bench-notebook', step: 2 }
+    if (/\b(?:ky|viet|ghi(?! chep)|gui|sign|write|send)\b/.test(q)) return { object: 'bench-notebook', step: 0 }
     return { object: 'bench-notebook', step: null }
   }
   if (mentionsNotebook && isActionOrQuestion(q)) {
     if (/\b(?:them viec|add\b.*\btasks?|ghi viec|tao viec|new task)\b/.test(q)) return { object: 'notebook', step: 0 }
     if (/\b(?:tick|danh dau|hoan thanh|check off|mark\b.*\bdone)\b/.test(q)) return { object: 'notebook', step: 1 }
     if (/\b(?:don viec|xoa viec|clear finished|remove|delete)\b/.test(q)) return { object: 'notebook', step: 2 }
-    if (/\b(?:luu|save|dong bo|sync|dung chung|shared)\b/.test(q)) return { object: 'notebook', step: 3 }
+    if (/\b(?:hoc duoc gi|trang hom nay|ghi chu hoc|study notes?|today'?s page|learned|lat|turn|previous|hom truoc)\b/.test(q)) return { object: 'notebook', step: 3 }
+    if (/\b(?:luu|save|saved|mat|lost)\b/.test(q)) return { object: 'notebook', step: 4 }
     return { object: 'notebook', step: null }
   }
 

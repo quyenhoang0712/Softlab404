@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { createClockTexture, createPipLaptopTexture, seeded } from './artwork'
 import { Model, picture, type V3 } from '../geometry'
+import { createNotebook } from './notebook'
 import type { InteractiveId } from '../../lab/interactions'
 
 const halfPi = Math.PI / 2
@@ -252,16 +253,14 @@ export function buildCoffeeMug(at: V3, yaw: number) {
   return { cupGroup: tagInteractive(cupGroup, 'coffee'), mugGroup, steamGroup, steamHolder, spill }
 }
 
-export function buildNotebookAndPen(at: V3, yaw: number) {
-  const m = new Model()
-  m.box([0, .011, 0], [.34, .022, .44], '#ebe1ce', .008, [0, 0, 0], 'soft')
-  m.box([-.152, .013, 0], [.038, .024, .442], '#594438', .006)
-  m.box([.08, .024, -.04], [.016, .006, .34], '#a68a64', .002)
-  // Minimal pen resting diagonally on cover
-  m.cylinder([.04, .028, .03], .009, .009, .24, '#3b3029', 'metal', [halfPi, 0, -.32])
-  m.cylinder([.078, .028, .135], .004, .009, .03, '#c7b296', 'metal', [halfPi, 0, -.32])
-  const nb = m.finish()
-  nb.position.set(...at)
-  nb.rotation.y = yaw
-  return tagInteractive(nb, 'notebook')
+/** What the visitor writes in: what to do, and what each day taught (lab/notebook/StudyBook). */
+export function buildStudyBook(at: V3, yaw: number) {
+  const book = createNotebook({
+    cover: '#ebe1ce', spine: '#594438', band: '#a68a64', pen: '#3b3029', nib: '#c7b296',
+    title: 'Sổ học', under: 'Study notes', label: '#fbf6ea', ink: '#594438',
+  })
+  book.group.position.set(...at)
+  book.group.rotation.y = yaw
+  tagInteractive(book.group, 'notebook')
+  return book
 }

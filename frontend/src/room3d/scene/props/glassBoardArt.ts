@@ -98,15 +98,16 @@ function flag(ctx: Ctx, rand: Rand, x: number, y: number) {
 
 /** The road from the first stop up to the flag: walked as far as where PIP stands, dashed from there. */
 function road(ctx: Ctx, rand: Rand, lang: Lang) {
-  const stops: Point[] = [[150, 152], [404, 146], [684, 142]]
+  const stops: Point[] = [[124, 152], [344, 146], [572, 142]]
   const end: Point = [926, 150]
-  const way = (from: Point, to: Point, sag: number): Point[] => Array.from({ length: 9 }, (_, i) => {
-    const k = i / 8
-    return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI * 2) * sag]
+  const way = (from: Point, to: Point, sag: number, bends = 1): Point[] => Array.from({ length: 8 * bends + 1 }, (_, i) => {
+    const k = i / (8 * bends)
+    return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * bends * Math.PI * 2) * sag]
   })
   const here = ROAD.findIndex(stop => stop.here)
   for (let i = 0; i < stops.length; i++) {
-    const points = way(stops[i], stops[i + 1] ?? [end[0] - 40, end[1]], i % 2 ? -13 : 13)
+    // What is still to walk is the long way.
+    const points = i < here ? way(stops[i], stops[i + 1], i % 2 ? -13 : 13) : way([stops[i][0] + 100, stops[i][1] + 18], [end[0] - 62, end[1]], 22, 2)
     if (i < here) {
       stroke(ctx, rand, points, 'rgba(29, 138, 72, 0.28)', 15, 0.8)
       stroke(ctx, rand, points, ink.green, 4.4)
@@ -117,7 +118,7 @@ function road(ctx: Ctx, rand: Rand, lang: Lang) {
       ctx.restore()
     }
   }
-  arrow(ctx, rand, [[end[0] - 62, end[1] - 1], [end[0] - 38, end[1]]], ink.orange, 4.4, 15)
+  arrow(ctx, rand, [[end[0] - 62, end[1]], [end[0] - 38, end[1] + 3]], ink.orange, 4.4, 15)
 
   write(ctx, TEXT.road[lang], 46, 68, 31, ink.green)
   line(ctx, rand, [46, 78], [48 + ctx.measureText(TEXT.road[lang]).width, 75], ink.green, 3.4)
@@ -133,8 +134,8 @@ function road(ctx: Ctx, rand: Rand, lang: Lang) {
       ring(ctx, rand, x, y, 11, 11, ink.green, 4)
       stroke(ctx, rand, [[x - 5, y], [x - 1, y + 5], [x + 9, y - 9]], ink.green, 4, 0.3)
     }
-    write(ctx, title[lang], x, y + 41, 25, ink.black, { align: 'center' })
-    if (note) write(ctx, note[lang], x, y + 62, 18, ink.soft, { align: 'center' })
+    const last = write(ctx, title[lang], x, y + 41, 25, ink.black, { align: 'center', width: now ? Infinity : 176 })
+    if (note) write(ctx, note[lang], x, last + 21, 18, ink.soft, { align: 'center' })
   })
 
   flag(ctx, rand, end[0], end[1])
@@ -183,11 +184,14 @@ function badges(ctx: Ctx, rand: Rand, lang: Lang) {
   arrow(ctx, rand, [[from + 184 + half, 543], [from + 385, 542], [from + 455, 545], [from + 459, 561]], ink.purple, 2.6, 10)
 }
 
-/** A bar filled in by hand, as far as its parts are done. */
+/** Where what is being made is written: from beside PIP to the far edge. */
+const DOING = { left: 268, right: W - 46, bar: 560, top: 796, step: 64 }
+
+/** A long bar filled in by hand, as far as its parts are done, and the parts under it, all on one line. */
 function project(ctx: Ctx, rand: Rand, { name, parts, list }: Project, lang: Lang, y: number, color: string) {
   const done = parts.filter(part => part.done).length
-  const x = 352, width = 560, height = 23, filled = (width * done) / parts.length
-  write(ctx, name[lang], 46, y + 20, 25, ink.black, { width: 292 })
+  const x = DOING.bar, width = DOING.right - 92 - x, height = 22, filled = (width * done) / parts.length
+  write(ctx, name[lang], DOING.left, y + 20, fit(ctx, name[lang], x - DOING.left - 16, 30, 25, 17), ink.black)
   ctx.save()
   ctx.beginPath()
   ctx.rect(x, y, filled, height)
@@ -200,20 +204,31 @@ function project(ctx: Ctx, rand: Rand, { name, parts, list }: Project, lang: Lan
   ctx.restore()
   const box: Point[] = [[x, y], [x + width, y - 1], [x + width + 1, y + height], [x - 1, y + height + 1], [x, y - 2]]
   for (let i = 1; i < box.length; i++) line(ctx, rand, box[i - 1], box[i], ink.black, 2.8, 0.7)
-  write(ctx, `${done}/${parts.length}`, x + width + 18, y + 22, 30, color)
+  write(ctx, `${done}/${parts.length}`, DOING.right, y + 22, 30, color, { align: 'right' })
 
-  const size = 17.5
-  let at = x
-  const below = y + height + 23
-  if (list === 'left') at += word(`${TEXT.left[lang]} `, at) + 4
-  for (const part of list === 'all' ? parts : parts.filter(one => !one.done)) {
-    tickBox(ctx, rand, at, below - 12, 12, part.done)
-    at += 18
-    at += word(part.what[lang], at) + 15
+  const before = list === 'left' ? `${TEXT.left[lang]} ` : ''
+  const shown = list === 'all' ? parts : parts.filter(one => !one.done)
+  const room = DOING.right - DOING.left
+  const long = (size: number) => {
+    font(ctx, size)
+    return ctx.measureText(before).width + shown.reduce((sum, part) => sum + size + 6 + ctx.measureText(part.what[lang]).width, 0)
   }
-  function word(text: string, from: number) {
-    write(ctx, text, from, below, size, ink.soft)
-    return ctx.measureText(text).width
+  // As large as leaves it on the board, and spread over the whole line.
+  let size = 18
+  while (size > 11 && long(size) + 10 * (shown.length - 1) > room) size -= 0.5
+  const apart = Math.min(30, (room - long(size)) / Math.max(1, shown.length - 1))
+  const below = y + height + 22
+  let at = DOING.left
+  const word = (text: string) => {
+    write(ctx, text, at, below, size, ink.soft)
+    at += ctx.measureText(text).width
+  }
+  if (before) word(before)
+  for (const part of shown) {
+    tickBox(ctx, rand, at, below - size * 0.68, size * 0.68, part.done)
+    at += size + 6
+    word(part.what[lang])
+    at += apart
   }
 }
 
@@ -225,28 +240,27 @@ function smudges(ctx: Ctx, rand: Rand) {
       stroke(ctx, rand, [[x, y + dy + 10], [x + wide * 0.3, y + dy], [x + wide * 0.7, y + dy + 3], [x + wide, y + dy - 9]], color, 17, 3)
     }
   }
-  sweep(968, 800, 150, 'rgba(31, 86, 173, 0.035)')
-  sweep(338, 768, 210, 'rgba(207, 58, 46, 0.028)')
+  sweep(890, 745, 150, 'rgba(31, 86, 173, 0.035)')
+  sweep(338, 745, 210, 'rgba(207, 58, 46, 0.028)')
   sweep(742, 196, 170, 'rgba(35, 38, 43, 0.026)')
-  stroke(ctx, rand, [[986, 824], [1000, 804], [1010, 828], [1024, 802], [1038, 826], [1060, 808], [1078, 820]], 'rgba(31, 86, 173, 0.11)', 3.4)
-  stroke(ctx, rand, [[350, 796], [374, 780], [392, 800], [420, 778], [452, 796], [498, 784]], 'rgba(207, 58, 46, 0.11)', 3.2)
 }
 
-/** PIP, cheering from the corner. */
+/** PIP, cheering beside it. */
 function cheer(ctx: Ctx, rand: Rand, lang: Lang) {
-  at(ctx, 1340, 902, 0.06, () => {
-    ctx.scale(1.5, 1.5)
+  const px = 98, py = 926
+  at(ctx, px, py, 0.06, () => {
+    ctx.scale(1.3, 1.3)
     pipHead(ctx, rand, ink.black)
     for (const side of [-1, 1]) line(ctx, rand, [side * 16, 23], [side * 16, 29], ink.black, 3, 0.2)
   })
-  stroke(ctx, rand, [[1305, 914], [1291, 900], [1285, 880]], ink.black, 4)
-  stroke(ctx, rand, [[1377, 912], [1391, 896], [1395, 876]], ink.black, 4)
-  font(ctx, 25)
-  const wide = ctx.measureText(TEXT.cheer[lang]).width / 2 + 17
-  const x = 1226, y = 832
-  const bubble: Point[] = [[x + wide * 0.5, y + 24], [x, y + 26], [x - wide * 0.8, y + 22], [x - wide, y], [x - wide * 0.8, y - 21], [x, y - 25], [x + wide * 0.8, y - 21], [x + wide, y - 2], [x + wide * 0.86, y + 15], [x + wide + 18, y + 31], [x + wide * 0.5, y + 24]]
+  stroke(ctx, rand, [[px - 31, py + 10], [px - 43, py - 2], [px - 48, py - 20]], ink.black, 4)
+  stroke(ctx, rand, [[px + 33, py + 9], [px + 45, py - 5], [px + 49, py - 22]], ink.black, 4)
+  font(ctx, 22)
+  const wide = ctx.measureText(TEXT.cheer[lang]).width / 2 + 13
+  const x = 186, y = 868
+  const bubble: Point[] = [[x - wide * 0.5, y + 22], [x, y + 24], [x + wide * 0.8, y + 20], [x + wide, y], [x + wide * 0.8, y - 19], [x, y - 23], [x - wide * 0.8, y - 19], [x - wide, y - 2], [x - wide * 0.86, y + 13], [x - wide + 2, y + 33], [x - wide * 0.5, y + 22]]
   stroke(ctx, rand, bubble, ink.black, 2.8, 0.5)
-  write(ctx, TEXT.cheer[lang], x, y + 8, 25, ink.orange, { align: 'center' })
+  write(ctx, TEXT.cheer[lang], x, y + 7, 22, ink.orange, { align: 'center' })
 }
 
 /** The window and the lamps on the glass: pale slanted bands over everything, too faint to cost a word. */
@@ -286,7 +300,7 @@ export function paintGlassBoard(ctx: Ctx, lang: Lang) {
   write(ctx, TEXT.doing[lang], 46, 822, 31, ink.red)
   line(ctx, rand, [46, 832], [48 + ctx.measureText(TEXT.doing[lang]).width, 829], ink.red, 3.4)
   const bars = [ink.green, ink.blue, ink.orange]
-  PROJECTS.forEach((one, i) => project(ctx, rand, one, lang, 846 + i * 65, bars[i % bars.length]))
+  PROJECTS.forEach((one, i) => project(ctx, rand, one, lang, DOING.top + i * DOING.step, bars[i % bars.length]))
   cheer(ctx, rand, lang)
   reflections(ctx)
 }

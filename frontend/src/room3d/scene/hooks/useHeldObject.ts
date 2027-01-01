@@ -11,6 +11,8 @@ import { reportMacStudio } from '../../../pip/host/macStudio'
 import { getMacStudio, pointAtMac, pressMacPower, pushMacPiece, releaseMacPower, resetMacStudio, seeMacSide, watchMacStudioState, type MacPlug } from '../../lab/macStudio'
 import { getRoomState, watchRoomState } from '../../lab/roomState'
 import { apartTurn, dragged, firstTurn, freeArea, HELD_LAYER, heldTransform, sideTurn, takeOut, type Area, type HeldObject, type Turn } from '../props/heldObject'
+import { BOOK_BACK_S, BOOK_OUT_S, bookTransform, mayLeave, notebookOf, type Notebook } from '../props/notebook'
+import { isNotebook, watchBook } from '../../lab/notebook/book'
 import { explode, type Exploded, type PartName } from '../props/explode'
 import type { FrameInsets, View } from '../roomView'
 
@@ -111,6 +113,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   /** The plug in the visitor's hand, and how far in it is. */
   const pullRef = useRef<{ piece: MacPlug; in: number } | null>(null)
   const boardRef = useRef<TypingBoard | null>(null)
+  /** A notebook, and where it lies in the room. */
+  const bookRef = useRef<{ book: Notebook; home: T.Matrix4 } | null>(null)
   const roomDrawnRef = useRef(-Infinity)
   const lightsRef = useRef<T.Light[]>([])
   const ray = useMemo(() => new T.Raycaster(), [])
@@ -150,6 +154,10 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       askedRef.current = 0
       macRef.current = createMacStudioRig(held.roots, HELD_LAYER)
     }
+    const book = notebookOf(held.roots)
+    if (book) book.group.updateWorldMatrix(true, false)
+    bookRef.current = book && { book, home: book.group.matrixWorld.clone() }
+    const shutBook = book?.hold(HELD_LAYER)
     turnRef.current = firstTurn(id)
     spinRef.current = 0
     outRef.current = 0
@@ -184,6 +192,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       libraryRef.current = null
       board?.dispose()
       boardRef.current = null
+      shutBook?.()
+      bookRef.current = null
       onDesk.forEach(o => { o.visible = true })
       if (pointedRef.current) shelfRef.current.onNear(null)
       canvas.classList.remove('is-on-book')
@@ -198,6 +208,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
   useEffect(() => {
     if (!holding || id !== 'keyboard') return
     return watchBoard(invalidate)
+  }, [holding, id, invalidate])
+
+  useEffect(() => {
+    if (!holding || !isNotebook(id)) return
+    return watchBook(invalidate)
   }, [holding, id, invalidate])
 
   useEffect(() => {
@@ -386,7 +401,11 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
 
     const goingBack = view === 'returning'
     const before = outRef.current
-    const out = still ? (goingBack ? 0 : 1) : T.MathUtils.clamp(before + (goingBack ? -dt / BACK_S : dt / OUT_S), 0, 1)
+    const notebook = bookRef.current
+    const [outS, backS] = notebook ? [BOOK_OUT_S, BOOK_BACK_S] : [OUT_S, BACK_S]
+    // A notebook is shut before it goes.
+    const waits = goingBack && notebook && !mayLeave(notebook.book)
+    const out = still ? (goingBack ? 0 : 1) : waits ? before : T.MathUtils.clamp(before + (goingBack ? -dt / backS : dt / outS), 0, 1)
     outRef.current = out
     // It goes back together on its way home.
     const takeApart = apart && !goingBack
@@ -416,6 +435,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     if (goingBack && out === 0 && !piecesRef.current) {
       // It is back where it stood: this frame draws the room whole again, over the blurred one.
       heldRef.current = null
+      // With motion turned off its cover has not had the time to shut.
+      bookRef.current?.book.step(Infinity, true, 0)
       held.release()
       if (keyLightRef.current) keyLightRef.current.shadow.needsUpdate = true
       onArrive('room')
@@ -493,7 +514,12 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
       area = boardArea(area, turnRef.current.tip)
       if (board.step(still ? 1 : dt, state)) invalidate()
     }
-    held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn, held.tips), eased)
+    if (notebook) {
+      const { book, home } = notebook
+      if (book.step(still ? Infinity : dt, goingBack, out)) invalidate()
+      held.place(bookTransform(home, camera, size, area, out, book.openness()), eased)
+      book.report(camera, canvas.getBoundingClientRect(), !goingBack && out === 1)
+    } else held.place(heldTransform(held.box, camera, size, area, turnRef.current, eased, 1 + ((piecesRef.current?.reach ?? 1) - 1) * apartEased, held.faceOn, held.tips), eased)
     if (mac) {
       // How much its front is turned to the eye: 1 straight on, -1 its back.
       const facing = Math.cos(turnRef.current.yaw - firstTurn(held.id).yaw)
@@ -576,8 +602,8 @@ export function useHeldObject({ holding, view, id, apart, covered, reducedMotion
     gl.shadowMap.autoUpdate = false
     gl.render(scene, eye)
     gl.shadowMap.autoUpdate = autoUpdate
-    // The bookcase is drawn for the first time as it sets out: what getting it ready took is not part of its way.
-    if (library && !before) lastRef.current = performance.now()
+    // The bookcase, or a notebook's pages, are drawn for the first time as it sets out: what getting it ready took is not part of its way.
+    if ((library || notebook) && !before) lastRef.current = performance.now()
     scene.environmentIntensity = environment
     lightsRef.current.forEach((light, i) => { light.intensity = lit[i] })
     return true

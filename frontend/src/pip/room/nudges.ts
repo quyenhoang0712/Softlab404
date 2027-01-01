@@ -139,11 +139,12 @@ export const NUDGES: readonly Nudge[] = [
   {
     id: 'notebook',
     dare: [
-      say('Nhớ hết việc trong đầu hả? Tui không tin. Bấm sổ tay ghi ra một việc coi!', 'All your tasks in your head? Doubt it. Click the notebook, write one!'),
+      say('Nhớ hết việc trong đầu hả? Tui không tin. Bấm sổ học ghi ra một việc coi!', 'All your tasks in your head? Doubt it. Click the notebook, write one!'),
     ],
     more: [
-      say('Ghi việc vô sổ tay rồi thì làm đi nha, sổ không làm giùm đâu!', 'Writing a task in the notebook isn’t doing it. Off you go!'),
-      say('Việc nào xong thì mở sổ tay tick một cái coi, cho tui lé mắt chơi!', 'Finished something? Tick it off in the notebook. Go on, impress me!'),
+      say('Ghi việc vô sổ rồi thì làm đi nha, sổ không làm giùm đâu!', 'Writing a task in the notebook isn’t doing it. Off you go!'),
+      say('Lật sổ học sang trang hôm nay, ghi coi học được gì, hay chưa học gì hết?', 'Turn to today’s page and write what you learned. Or was it nothing?'),
+      say('Việc nào xong thì mở sổ học tick một cái coi, cho tui lé mắt chơi!', 'Finished something? Tick it off in the notebook. Go on, impress me!'),
     ],
   },
   {
@@ -176,10 +177,10 @@ export const NUDGES: readonly Nudge[] = [
   {
     id: 'bench-notebook',
     dare: [
-      say('Cuốn sổ trên bàn lab đâu phải để trang trí. Bấm vô ghi một việc coi!', 'The notebook on the lab bench isn’t decor. Click it, write a task!'),
+      say('Sổ lưu bút trên bàn lab đâu phải để trang trí. Bấm vô ký một câu coi!', 'The guestbook on the lab bench isn’t decor. Click it, sign your name!'),
     ],
     more: [
-      say('Sổ này chung danh sách với sổ tay bên kia, đừng hòng ghi đây trốn đó!', 'Both notebooks share one list, so your tasks can’t hide over there!'),
+      say('Ký sổ rồi hả? Lật mấy trang sau coi ai ghé trước bạn, toàn người quen!', 'Signed already? Leaf through and see who came by before you!'),
     ],
   },
   {

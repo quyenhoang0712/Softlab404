@@ -1,0 +1,130 @@
+/*
+ * What lies over the pages of a notebook held out of the room. All that is seen is painted on the paper
+ * (scene/props/notebook.ts); here are only the fields written in, see-through, and the places to press.
+ */
+.notebook-root {
+  position: absolute;
+  z-index: 29;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.notebook {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+
+.notebook > .popup-close {
+  pointer-events: auto;
+}
+
+.notebook-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* As the ink: lab/notebook/paper.ts and lines.ts. */
+.notebook-field {
+  position: absolute;
+  display: block;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  color: transparent;
+  caret-color: #26386f;
+  font: 400 18px/27px "Playpen Sans Variable", "Segoe Print", "Bradley Hand", cursive;
+  letter-spacing: normal;
+  text-rendering: geometricPrecision;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  cursor: text;
+  pointer-events: auto;
+}
+
+.notebook-field::selection {
+  background: rgb(84 128 196 / 0.32);
+  color: transparent;
+}
+
+/* A page is a window on all that a day has written. */
+.notebook-window {
+  position: absolute;
+  overflow: clip;
+}
+
+.notebook-over {
+  position: absolute;
+  cursor: text;
+  pointer-events: auto;
+}
+
+.notebook-press,
+.notebook-tick {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Its words are on the paper already; these are for those who hear them. */
+.notebook-press {
+  overflow: hidden;
+  color: transparent;
+  font-size: 1px;
+}
+
+.notebook-tick {
+  appearance: none;
+}
+
+.notebook-press:hover,
+.notebook-tick:hover {
+  background: rgb(120 92 52 / 0.13);
+}
+
+.notebook-press:focus-visible,
+.notebook-tick:focus-visible {
+  outline: 2px solid #26386f;
+  outline-offset: 1px;
+}
+
+/* A leaf is turning, or the book is on its way: what is typed still goes where the caret is. */
+.notebook.is-moving .notebook-field {
+  caret-color: transparent;
+}
+
+.notebook.is-moving .notebook-page * {
+  pointer-events: none;
+}
+
+.notebook .corner-pip.is-above {
+  width: max(132px, calc(var(--book-left, 232px) - 34px));
+}
+
+/* Without 3D. */
+.notebook-flat {
+  position: absolute;
+  inset: calc(var(--hud-top, 60px) + 16px) 150px 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notebook-flat canvas {
+  display: block;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+}

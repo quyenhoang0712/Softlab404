@@ -130,7 +130,7 @@ function floorRug(scene: Interior) {
 
 /**
  * The bench lamp's light: a warm spot from its shade down onto the working half of the bench (the
- * green board, the breadboard, the open notebook), so switching it shows on the mat. No shadow.
+ * green board, the breadboard, the guestbook), so switching it shows on the mat. No shadow.
  * Until the lamp's model is in, it hangs where the shade will be.
  */
 function benchLampLight(gear: ReturnType<typeof labGear>) {
@@ -607,6 +607,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     canopies: [] as T.Object3D[],
     updateWindow,
     glassBoard: wallBoard,
+    guestBook: gear.guestBook,
     turntable,
     accentLights: lights,
     propSlots,

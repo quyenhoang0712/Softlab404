@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/playpen-sans": "^6.0.0",
     "@fontsource/itim": "^6.0.2",
     "@fontsource/vt323": "^5.3.0",
     "@mediapipe/tasks-vision": "0.10.17",

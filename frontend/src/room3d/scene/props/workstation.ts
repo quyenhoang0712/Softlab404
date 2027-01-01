@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Interior, deskWalnut, iron, placement, walnut } from '../interior'
 import { Model, picture, type V3 } from '../geometry'
 import type { PropSlot } from './hybridProps'
-import { buildCoffeeMug, buildDeskLamp, buildLaptopSetup, buildNotebookAndPen, buildRetroClock, buildSpeakers } from './deskObjects'
+import { buildCoffeeMug, buildDeskLamp, buildLaptopSetup, buildStudyBook, buildRetroClock, buildSpeakers } from './deskObjects'
 
 import {
   deskHeight, deskLeft, deskRight, deskFront, deskBack, monitorPosition, monitorYaw, monitorScale,
@@ -172,11 +172,11 @@ export function workstation(scene: Interior) {
     { pos: speakerRight, rotY: -0.21, volumeKnob: true },
     { pos: speakerLeft, rotY: 0.21, volumeKnob: false },
   ])
-  const notebook = buildNotebookAndPen(notebookPosition, notebookYaw)
+  const studyBook = buildStudyBook(notebookPosition, notebookYaw)
   // On the desk pad (its top 18 mm drawn, scaled with the rest), not sunk into it.
   const { cupGroup, mugGroup, steamGroup, steamHolder, spill } = buildCoffeeMug(offset(coffeePosition, 0, 0.018 * K, 0), -0.35)
-  for (const piece of [laptop, lampGroup, notebook, cupGroup, ...speakers.children]) piece.scale.setScalar(K)
-  desk.add(cupGroup, laptop, lampGroup, clockGroup, speakers, notebook)
+  for (const piece of [laptop, lampGroup, studyBook.group, cupGroup, ...speakers.children]) piece.scale.setScalar(K)
+  desk.add(cupGroup, laptop, lampGroup, clockGroup, speakers, studyBook.group)
   return {
     steamGroup,
     /** The mug on its coaster (in the coaster's frame) and the steam's holder: PIP can knock it over. */
@@ -186,6 +186,7 @@ export function workstation(scene: Interior) {
     statusLedMat,
     lampBulb: bulbMat,
     clockFace,
+    studyBook,
     /** Procedural pieces that .glb models stand in for. */
     standIns: { laptop, speakers, lamp: lampGroup, statusLed: ledMesh },
   }

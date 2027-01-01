@@ -229,12 +229,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     anchor: [-3.08, 0.78, 0.653],
     priority: 50,
     minZoomRatio: 0.82,
-    name: { en: 'Notebook', vi: 'Sổ tay' },
+    name: { en: 'Study Notebook', vi: 'Sổ học' },
     description: {
-      en: 'Opens the task list',
-      vi: 'Mở Bảng việc',
+      en: 'What to do, and what each day taught you',
+      vi: 'Việc cần làm và điều học được mỗi ngày',
     },
-    tooltip: { en: 'Open Tasks', vi: 'Mở Bảng việc' },
+    tooltip: { en: 'Write in it', vi: 'Mở sổ ra viết' },
   },
   coffee: {
     id: 'coffee',
@@ -412,12 +412,12 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'notebook',
     anchor: [-1.6, 0.77, -0.32],
     priority: 28,
-    name: { en: 'Lab Notebook', vi: 'Sổ ghi chép lab' },
+    name: { en: 'Guestbook', vi: 'Sổ lưu bút' },
     description: {
-      en: 'Servo map and PCB notes, open on the bench',
-      vi: 'Sơ đồ servo và ghi chú PCB, mở trên bàn lab',
+      en: 'Sign it, and read who came by',
+      vi: 'Ký tên và đọc lời khách để lại',
     },
-    tooltip: { en: 'Read the bench notes', vi: 'Xem ghi chú trên bàn' },
+    tooltip: { en: 'Sign the guestbook', vi: 'Ký sổ lưu bút' },
   },
   'window-blind': {
     id: 'window-blind',
@@ -499,14 +499,14 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
   },
 }
 
-/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music, the speakers with their volume and the Mac Studio with its cables and card in a small panel, a small bookcase, and things just to look at. */
-export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'coffee', 'compute_node', 'keyboard', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
+/** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music, the speakers with their volume and the Mac Studio with its cables and card in a small panel, a small bookcase, the two notebooks to write in, and things just to look at. */
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'keyboard', 'notebook', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
 
 /** Of these, what comes out facing the visitor, to be read: as large as its face fits. */
 export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyboard', 'whiteboard'])
 
-/** Of these, what no hand turns: the board, the bookcase, the turntable, seen from above while it plays, and the keyboard, which is typed on. */
-export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyboard', 'turntable', 'whiteboard'])
+/** Of these, what no hand turns: the board, the bookcase, the turntable, seen from above while it plays, and what is typed or written on. */
+export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'keyboard', 'notebook', 'turntable', 'whiteboard'])
 
 /** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
 export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
@@ -520,12 +520,10 @@ export const NO_POPUP: ReadonlySet<InteractiveId> = new Set([
 ])
 
 /** What a popup can hold. */
-export type PanelId = 'tasks' | 'lights' | 'pip'
+export type PanelId = 'lights' | 'pip'
 
 /** The objects whose popup has something in it; any other is still being made: see isUnfinished. */
 export const OBJECT_PANELS: Partial<Record<InteractiveId, PanelId>> = {
-  notebook: 'tasks',
-  'bench-notebook': 'tasks',
   lighting_lamp: 'lights',
   lighting_bar: 'lights',
   'bench-lamp': 'lights',

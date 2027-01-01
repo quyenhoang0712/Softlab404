@@ -31,6 +31,8 @@ import { pipTone } from '../../pip/ui/CornerPip'
 import { playPipEmotionSound } from '../../pip/ui/pipVoice'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { TypingView } from './typing/TypingView'
+import { isNotebook } from './notebook/book'
+import { NotebookView } from './notebook/NotebookView'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
 import { MobileInteractionDock } from './MobileInteractionDock'
@@ -158,7 +160,7 @@ interface VisionRoomShellProps {
 }
 
 /** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books, the keyboard by its lessons. */
-const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'clock', 'compute_node', 'keyboard', 'speakers', 'turntable'])
+const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'compute_node', 'keyboard', 'notebook', 'speakers', 'turntable'])
 
 function VisionRoomShell({
   visible,
@@ -1514,6 +1516,8 @@ function VisionRoomShell({
           <BookshelfView bottom={hudInsets.bottom} in3d={!failed} near={nearBook} taken={takenBook} onNear={setNearBook} onTake={setTakenBook} onAside={setShelfAside} onClose={unfocusMonitor} onCover={setCovered} />
         ) : viewedObject === 'keyboard' ? (
           <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
+        ) : viewedObject && isNotebook(viewedObject) ? (
+          <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} onClose={unfocusMonitor} />
         ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}

@@ -6,6 +6,7 @@ import { halfPi } from '../interior'
 import { benchToWorld, labBenchPosition, labBenchSize, labBenchSurface, labBenchYaw } from '../architecture'
 import type { PropSlot } from './hybridProps'
 import { addHitbox, makeInteractive } from '../hitbox'
+import { createNotebook } from './notebook'
 
 // Everything here stands on the hardware bench, in the bench's own frame: x along its length, z
 // toward the rug (front), y up from the floor. What stands on the ESD mat stands on its top, what
@@ -92,54 +93,6 @@ function breadboardTexture() {
     }
     ctx.fillStyle = '#dcd9d0'
     ctx.fillRect(14, h / 2 - 4, w - 28, 8)
-  })
-}
-
-function notebookPage(side: 'left' | 'right') {
-  return texture(420, 560, (ctx, w, h) => {
-    const rand = seeded(side === 'left' ? 71 : 72)
-    ctx.fillStyle = '#f4eedf'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = 'rgba(96, 130, 170, 0.32)'
-    ctx.lineWidth = 1.5
-    for (let y = 60; y < h - 20; y += 26) {
-      ctx.beginPath()
-      ctx.moveTo(20, y)
-      ctx.lineTo(w - 20, y)
-      ctx.stroke()
-    }
-    const shade = ctx.createLinearGradient(side === 'left' ? w : 0, 0, side === 'left' ? w - 40 : 40, 0)
-    shade.addColorStop(0, 'rgba(80, 60, 40, 0.22)')
-    shade.addColorStop(1, 'rgba(80, 60, 40, 0)')
-    ctx.fillStyle = shade
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(40, 46, 60, 0.85)'
-    ctx.font = 'italic 600 22px "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
-    const lines = side === 'left'
-      ? ['arm v2 — servo map', 'J1 base   PWM 9', 'J2 shldr  PWM 10', 'J3 elbow  PWM 11', 'J4 grip   PWM 6', 'IK: θ2 = acos(..)', '5V @ 2A — check!']
-      : ['PCB rev B', '- reflow U1', '- swap R4 → 4k7']
-    lines.forEach((t, i) => ctx.fillText(t, 28 + rand() * 6, 54 + i * 26))
-    if (side === 'right') {
-      // Quick sketch of the arm's joints and reach.
-      ctx.strokeStyle = 'rgba(40, 46, 60, 0.8)'
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.moveTo(90, 470)
-      ctx.lineTo(150, 340)
-      ctx.lineTo(280, 300)
-      ctx.lineTo(320, 360)
-      ctx.stroke()
-      for (const [x, y] of [[90, 470], [150, 340], [280, 300]]) {
-        ctx.beginPath()
-        ctx.arc(x, y, 12, 0, Math.PI * 2)
-        ctx.stroke()
-      }
-      ctx.fillRect(50, 476, 80, 10)
-      ctx.setLineDash([6, 6])
-      ctx.beginPath()
-      ctx.arc(90, 470, 250, -1.25, -0.2)
-      ctx.stroke()
-    }
   })
 }
 
@@ -534,24 +487,16 @@ function benchAccessories() {
   return group
 }
 
-function openNotebook() {
-  const g = new T.Group()
-  const m = new Model()
-  m.box([0, 0.003, 0], [0.31, 0.006, 0.215], '#5a3d2c', 0.003)
-  m.box([0, 0.009, 0], [0.006, 0.006, 0.205], '#3d2a1f', 0.002)
-  g.add(m.finish())
-  for (const side of ['left', 'right'] as const) {
-    const s = side === 'left' ? -1 : 1
-    // Each page lifts slightly toward the spine.
-    picture(g, [0.148, 0.205], [s * 0.076, 0.011, 0], [-halfPi, s * 0.05, 0],
-      new T.MeshStandardMaterial({ map: notebookPage(side), roughness: 0.85 }))
-  }
-  // A pencil resting across the right page.
-  const p = new Model()
-  p.rod([0.03, 0.016, 0.07], [0.15, 0.016, -0.03], 0.0035, '#e0b43c', 'clay')
-  p.rod([0.15, 0.016, -0.03], [0.162, 0.016, -0.04], 0.002, '#3a3a37', 'clay')
-  g.add(p.finish())
-  return g
+/** What visitors sign (lab/notebook/GuestBook), shut, half the size it is drawn at. */
+function guestBook() {
+  const book = createNotebook({
+    cover: '#35594a', spine: '#263f35', band: '#c9a45c', pen: '#e0b43c', nib: '#3a3a37',
+    title: 'Lưu bút', under: 'Guestbook', label: '#f6ecd2', ink: '#35594a',
+  })
+  book.group.scale.setScalar(0.48)
+  const holder = new T.Group()
+  holder.add(book.group)
+  return { book, holder }
 }
 
 /**
@@ -713,7 +658,7 @@ const armYaw = labBenchYaw + Math.PI / 2
 
 /**
  * The hardware bench, laid out for someone who swings the desk chair round to it. The chair side
- * (bench-local -z, toward the desk) is the hands-on half: the open notebook, the green board, the
+ * (bench-local -z, toward the desk) is the hands-on half: the guestbook, the green board, the
  * breadboard and the meter. The ends and the far edge hold the equipment: the iron at the left end,
  * the robot arm at the right end with its gripper turned to the board, the lamp on the far edge
  * shining down onto the working half. One table on two end frames.
@@ -729,7 +674,8 @@ export function labGear(root: T.Group) {
   const arm = item(layout.arm, armYaw - labBenchYaw, robotArm())
   const breadboard = item([-0.38, -0.07], Math.PI + 0.1, breadboards())
   const board = item(layout.board, Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]]))
-  const notebook = item(layout.notebook, Math.PI, openNotebook())
+  const { book, holder } = guestBook()
+  const notebook = item(layout.notebook, Math.PI, holder)
   const accessories = benchAccessories()
   const cart = toolCart()
   // At the bench's left end, beside the iron, square to it.
@@ -754,7 +700,7 @@ export function labGear(root: T.Group) {
   makeInteractive(breadboard, 'pcb-bench')
   makeInteractive(board, 'pcb-bench')
   makeInteractive(iron, 'soldering-station')
-  // The open notebook on the chair side: its pages and pencil outline, a flat box takes the click.
+  // The guestbook on the chair side: a flat box takes the click.
   makeInteractive(notebook, 'bench-notebook')
   // The meter's box covers its body, not the probe leads curling across the mat.
   meter.userData.interactiveId = 'multimeter'
@@ -779,5 +725,5 @@ export function labGear(root: T.Group) {
     // It has no built-in stand-in: it is clickable (and switchable) once the model is in.
     benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + benchLampAim.yaw, fallback: [], within: top, interactiveId: 'bench-lamp' },
   } satisfies Record<string, PropSlot>
-  return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, accessories }
+  return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, guestBook: book, accessories }
 }

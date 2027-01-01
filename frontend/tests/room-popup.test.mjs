@@ -7,7 +7,7 @@ const { outputFiles } = await build({
     contents: `
       export * from './src/room3d/lab/focusSession';
       export * from './src/room3d/lab/roomState';
-      export * from './src/room3d/lab/popup/tasks';
+      export * from './src/room3d/lab/notebook/tasks';
       export * from './src/room3d/lab/popup/volume';
       export { musicEngine } from './src/room3d/lab/music/musicEngine';
       export { OBJECT_PANELS } from './src/room3d/lab/interactions';
@@ -30,7 +30,7 @@ function useStorage(t, storage) {
 }
 
 test('every panel is in the popup of some object', () => {
-  assert.deepEqual([...new Set(Object.values(OBJECT_PANELS))].sort(), ['lights', 'pip', 'tasks'])
+  assert.deepEqual([...new Set(Object.values(OBJECT_PANELS))].sort(), ['lights', 'pip'])
 })
 
 const MIN = 60_000

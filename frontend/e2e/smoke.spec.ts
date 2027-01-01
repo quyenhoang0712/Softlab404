@@ -318,7 +318,7 @@ test('PIP stands in the corner of every popup with something in it, once, and go
   const problems = await watch(page)
   await joinLab(page)
   const pip = page.locator('.corner-pip')
-  for (const object of ['Flip Clock', 'Mac Studio', 'Porsche 911', 'Electric Guitar', 'Notebook', 'Desk Lamp']) {
+  for (const object of ['Flip Clock', 'Mac Studio', 'Porsche 911', 'Electric Guitar', 'Study Notebook', 'Desk Lamp']) {
     await press(page, object)
     await expect(pip, object).toHaveCount(1)
     await expect(pip.locator('svg')).toBeInViewport()
@@ -718,15 +718,25 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await page.keyboard.press('Escape')
 
   // A task is added, ticked, and still there the next time.
-  await press(page, 'Notebook')
-  const notebook = await expectPopup(page, 'Notebook')
-  await notebook.getByLabel('New task').fill('Solder the servo board')
+  await press(page, 'Study Notebook')
+  const notebook = page.getByRole('group', { name: 'Study Notebook', exact: true })
+  const task = notebook.getByRole('checkbox', { name: 'Solder the servo board' })
+  await expect(notebook.getByLabel('New task')).toBeFocused({ timeout: 15_000 })
+  await page.keyboard.type('Solder the servo board')
   await page.keyboard.press('Enter')
-  await notebook.getByLabel('Solder the servo board').check()
+  await task.check()
   await page.keyboard.press('Escape')
-  await press(page, 'Notebook')
-  await expect(notebook.getByLabel('Solder the servo board')).toBeChecked()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  await press(page, 'Study Notebook')
+  await expect(task).toBeChecked({ timeout: 15_000 })
+  // The page after it is today's, and keeps what is written there.
+  await notebook.getByRole('button', { name: 'Today’s page' }).click()
+  const learned = notebook.getByRole('textbox', { name: /^What I learned today/ })
+  await expect(learned).toBeFocused({ timeout: 15_000 })
+  await page.keyboard.type('Ohm’s law')
   await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+  expect(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('softlab.room.study.v1')!)))).toEqual(['Ohm’s law'])
 
   // The bookcase comes out of the room and stands still, its name under it with a way back; three books are on it.
   await press(page, 'Bookshelf')
@@ -880,4 +890,32 @@ test('3D PIP keeps to what was set in the Terminal: muted it says nothing, unmut
   await pressDock()
   await expect(bubble).toBeVisible()
   expect(await presence()).toEqual({ muted: false, visible: true, asleep: false, autoMode: true })
+})
+
+test('the guestbook shows what was approved as plain words, and is signed on its page', async ({ page }) => {
+  const sent: unknown[] = []
+  await page.route('**/api/guestbook', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { entries: [{ id: 'a', name: '<b>Ann</b>', message: '<img src=x onerror=alert(1)> Hello', created_at: '2027-01-01T08:00:00Z' }] } })
+    sent.push(route.request().postDataJSON())
+    return sent.length > 1 ? route.fulfill({ status: 429, json: {} }) : route.fulfill({ status: 201, json: { id: 'b', status: 'pending' } })
+  })
+  await joinLab(page)
+  await press(page, 'Guestbook')
+  const book = page.getByRole('group', { name: 'Guestbook', exact: true })
+  await expect(book.getByText('<img src=x onerror=alert(1)> Hello')).toBeAttached({ timeout: 15_000 })
+  await expect(book.locator('img, b')).toHaveCount(0)
+  const sign = async (words: string) => {
+    await book.getByRole('textbox', { name: 'Your name' }).fill('Bình')
+    await book.getByRole('textbox', { name: 'A line for the lab' }).fill(words)
+    await book.getByRole('button', { name: 'Sign', exact: true }).click()
+  }
+  await sign('Chào cả phòng')
+  await expect(book.getByText('Chào cả phòng')).toBeAttached()
+  await expect(book.getByRole('textbox', { name: 'A line for the lab' })).toHaveValue('')
+  // Refused, nothing written is lost.
+  await sign('Again')
+  await expect.poll(() => sent).toEqual([{ name: 'Bình', message: 'Chào cả phòng' }, { name: 'Bình', message: 'Again' }])
+  await expect(book.getByRole('textbox', { name: 'A line for the lab' })).toHaveValue('Again')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
 })

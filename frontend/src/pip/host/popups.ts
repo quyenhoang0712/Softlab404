@@ -16,6 +16,8 @@ export type PopupEvent =
   // The notebooks.
   | { kind: 'taskAdded' }
   | { kind: 'taskDone'; left: number }                                      // left: tasks still to do
+  | { kind: 'noteWritten' }                                                 // a few words about what today taught
+  | { kind: 'guestSigned' }                                                 // the guestbook is signed, and waits to be approved
   // The turntable.
   | { kind: 'tracksAdded'; count: number }
   | { kind: 'musicOn' }

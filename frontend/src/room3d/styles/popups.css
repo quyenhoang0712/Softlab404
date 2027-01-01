@@ -316,34 +316,6 @@
   line-height: 1.1;
 }
 
-.popup-tasks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.popup-tasks label {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  padding: 5px 0;
-  cursor: pointer;
-}
-
-.popup-tasks span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.popup-tasks input:checked + span {
-  color: var(--text-secondary);
-  text-decoration: line-through;
-}
-
-.popup-page form {
-  flex-wrap: nowrap;
-}
-
 .popup-credits {
   color: var(--text-secondary);
 }
