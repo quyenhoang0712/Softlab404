@@ -254,6 +254,11 @@ export const musicEngine = {
     return state
   },
 
+  /** Whether the room's sound is off, by its speaker button or its speakers: the guitar, the chime and PIP ask it too. */
+  silent(): boolean {
+    return state.muted || state.volume <= 0
+  },
+
   /** How hard the music hits now, 0 to 1, less when it is turned down; null where the browser cannot tell. */
   beat(): number | null {
     if (!state.playing || state.muted || inLeadIn || state.volume === 0) return 0

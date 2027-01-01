@@ -570,7 +570,7 @@ export class PipTutorEngine {
       navigation: 'rooms',
       rooms: 'enterroom',
       system: 'neofetch',
-      pip_ml: 'pip status',
+      pip_ml: 'pip help',
       error_recovery: 'pip explain joinroom',
     }
     const suggested = markovCmd ?? skillCmdMap[weakest]

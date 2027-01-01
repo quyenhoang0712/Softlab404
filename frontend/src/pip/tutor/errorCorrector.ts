@@ -121,7 +121,7 @@ export function extractMentionedCommand(query: string): string | null {
   if (/phòng|phong|room/.test(lower)) return 'rooms'
   if (/lịch sử|lich su|history/.test(lower)) return 'history'
   if (/xóa màn|xoa man|clear/.test(lower)) return 'clear'
-  if (/debug|dashboard|linucb/.test(lower)) return 'pip debug'
+  if (/linucb/.test(lower)) return 'pip model'
   if (/bài học|bai hoc|lesson|tutorial|người mới|nguoi moi/.test(lower)) return 'help'
   return null
 }
@@ -135,7 +135,7 @@ function defaultCommandForIntent(intent: TutorIntentId): string | null {
     case 'contextual_recommendation':
       return 'pip suggest'
     case 'advanced_usage':
-      return 'pip debug'
+      return 'pip model'
     case 'feature_discovery':
       return 'about'
     case 'error_recognition':
@@ -167,6 +167,8 @@ const REPLACED: Readonly<Record<string, string>> = {
   'pip lesson': 'help',
   'pip practice': 'pip suggest',
   'pip progress': 'pip suggest',
+  'pip debug': 'pip model',
+  'pip feedback': 'pip stats',
 }
 
 /** The model's answer, as a command PIP has today. */
@@ -395,19 +397,6 @@ export function analyzeAndCorrectCommand(rawInput: string): CommandCorrectionRes
       return {
         kind: 'syntax', originalInput: rawInput, suggestedCommand: hint, similarity: closest?.sim ?? 0,
         requiresConfirmation: true, reason: { en: 'Try ' + hint, vi: 'Thử ' + hint },
-      }
-    }
-    if (arg1 === 'feedback' && !parts[2]) {
-      return {
-        kind: 'missing_arg',
-        originalInput: rawInput,
-        suggestedCommand: 'pip feedback good',
-        similarity: 0.78,
-        requiresConfirmation: true,
-        reason: {
-          en: "Missing feedback polarity. Use 'pip feedback good' or 'pip feedback bad'.",
-          vi: "Thiếu tham số phản hồi. Dùng 'pip feedback good' hoặc 'pip feedback bad'.",
-        },
       }
     }
     if (arg1 === 'auto' && parts[2] !== 'on' && parts[2] !== 'off') {

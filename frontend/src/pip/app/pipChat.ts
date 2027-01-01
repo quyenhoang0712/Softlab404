@@ -12,10 +12,7 @@ const LOAD_WAIT_MS = 2500
 
 type Words = Record<Lang, string>
 
-/*
- * PIP's commands that do something here in the room. Those for the Terminal (PIP's walks round it) stay
- * there.
- */
+// PIP's commands, as its app in the lab shows them. At the Terminal PIP is only a guide.
 
 /** A button in PIP's app. `run` is as typed after 'pip '. */
 export interface AppCommand {
@@ -105,7 +102,7 @@ export async function askPip(message: string, lang: Lang, pip: () => PipContextV
   }
   const typed = `pip ${args.join(' ')}`
   now.recordTerminalCommand(typed, 'ok')
-  const lines = executePipCommand(args, lang, here)
+  const lines = executePipCommand(args, lang, here, 'lab')
   now.observeTerminalResult(typed, lines.some(line => line.tone === 'error'), lang)
   const asked = args[0].toLowerCase() === 'ask'
   // A move speaks for itself: PIP does it right there.

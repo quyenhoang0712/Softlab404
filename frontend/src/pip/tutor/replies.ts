@@ -108,27 +108,18 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
     say("PIP đây! Nghề chính là phụ bạn, nghề phụ là quậy. Coi 'pip help' nha.", "PIP here! Main job: helping you. Side job: mischief. See 'pip help'."),
   ],
   'pip status': [
-    say("Hỏi thăm tui hả, cảm động ghê. 'pip status' nè.", "Checking on me? I'm touched. 'pip status'."),
-    say("Gõ 'pip status' là thấy tui đang vui hay đang dỗi.", "'pip status' shows if I'm happy or sulking."),
-  ],
-  'pip debug': [
-    say("Muốn dòm vô đầu tui hả? 'pip debug', nhìn nhẹ tay thôi nha.", "Want a look inside my head? 'pip debug', and be gentle."),
-    say("Trong đầu tui toàn số không à. Gõ 'pip debug' coi cho biết.", "It's all numbers in here. 'pip debug' if you're curious."),
+    say('Hỏi thăm tui hả, cảm động ghê. Trong lab, mở app PIP trên MacBook là thấy tui đang vui hay dỗi.', "Checking on me? I'm touched. In the lab, my app on the MacBook shows if I'm happy or sulking."),
   ],
   'pip model': [
-    say("Não tui nhỏ xíu, chạy ngay trên máy bạn luôn, không phải chatbot khổng lồ đâu. Coi 'pip model' nha.", "My brain is tiny and runs right on your machine, I'm no giant chatbot. See 'pip model'."),
-    say("Bí quyết nằm trong 'pip model' đó. Nhỏ mà có võ!", "The recipe is in 'pip model'. Small but mighty!"),
+    say('Não tui nhỏ xíu, chạy ngay trên máy bạn, không phải chatbot khổng lồ đâu. Vô lab, mở app PIP trên MacBook là thấy.', "My brain is tiny and runs on your machine, I'm no giant chatbot. See it in the lab, in my app on the MacBook."),
+    say('Muốn dòm vô đầu tui hả? Vô lab, mở app PIP trên MacBook, mà nhìn nhẹ tay thôi nha.', 'Want a look inside my head? In the lab, open my app on the MacBook. And be gentle.'),
   ],
   'pip stats': [
-    say("Tui học từ từ, mỗi lần bạn chơi là khôn thêm xíu. Số liệu ở 'pip stats'.", "I learn a little every time you play. The numbers are in 'pip stats'."),
-    say("Gõ 'pip stats' coi tui học tới đâu. Đừng cười nha!", "'pip stats' shows how far I've come. No laughing!"),
-  ],
-  'pip feedback': [
-    say("Chấm điểm tui hả? 'pip feedback good' nha… hoặc bad, tui chịu được.", "Rating me? 'pip feedback good'… or bad, I can take it."),
+    say('Tui học từ từ, mỗi lần bạn chơi là khôn thêm xíu. Số liệu nằm trong app PIP trên MacBook ở lab.', 'I learn a little every time you play. The numbers are in my app on the MacBook, in the lab.'),
   ],
   'pip play': [
-    say("Chơi hả? Chơi liền! Gõ 'pip play dance' coi tui nhảy.", "Play? Yes please! 'pip play dance' and watch me go."),
-    say("Tui chờ câu này nãy giờ. 'pip play list' có đủ trò đó.", "I've been waiting for this. 'pip play list' has all my tricks."),
+    say('Chơi hả? Chơi liền! Trong lab, mở app PIP trên MacBook là tui nhảy cho coi.', 'Play? Yes please! In the lab, open my app on the MacBook and watch me go.'),
+    say('Tui chờ câu này nãy giờ. Mấy trò của tui nằm hết trong app PIP trên MacBook ở lab đó.', "I've been waiting for this. All my tricks are in my app on the MacBook, in the lab."),
   ],
   'pip sleep': [
     say("Cho tui ngủ thiệt hả? 'pip sleep' nha, đừng quên gọi tui dậy.", "I get a nap? 'pip sleep', just don't forget to wake me."),
@@ -239,7 +230,7 @@ export const REPLIES: Record<string, readonly PipReply[]> = {
   'miss:off_topic': [
     say("Cái này ngoài nghề của tui rồi. Tui rành mỗi softlab thôi, vô 'join lab' chơi không?", "That's outside my trade. softlab is what I know. Want to 'join lab' instead?"),
     say('Hỏi robot để bàn chuyện đó hả? Tui chịu! Nhưng lệnh ở đây thì hỏi gì cũng được.', "Asking a desk robot that? Pass! But ask me anything about the commands here."),
-    say("Ước gì tui biết. Tui chỉ biết nhảy thôi, coi không? 'pip play dance'.", "I wish I knew. What I can do is dance. Wanna see? 'pip play dance'."),
+    say("Ước gì tui biết. Tui chỉ biết nhảy thôi, coi không? Gõ 'join lab' nha.", "I wish I knew. What I can do is dance. Wanna see? Type 'join lab'."),
     say("Chuyện ngoài kia tui mù tịt, tui có ra khỏi phòng bao giờ đâu. Coi 'pip help' biết tui làm được gì nha.", "No clue about the outside world, I never leave this place. 'pip help' shows what I'm good for."),
   ],
   'miss:other_shell': [

@@ -45,7 +45,7 @@ const feel: PipCommandHandler = ({ lang, pip }) => {
 /** 'pip us' (also 'pip bond', 'pip ban be', 'pip bạn bè'): friendship summary, <= 10 lines at 80 cols. */
 const us: PipCommandHandler = ({ lang, pip }) => formatBondLines(pip.bond ?? getPipBond(), lang)
 
-// 'pip ml …' and 'pip dev …': what PIP has learned, its model, and diagnostics.
+// What PIP has learned, its model, and how it is doing.
 
 const status: PipCommandHandler = ({ lang, pip, snap }) => {
   const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
@@ -64,8 +64,8 @@ const status: PipCommandHandler = ({ lang, pip, snap }) => {
     { text: `  visible      ${pip.visible ? 'yes' : 'no'}${pip.asleep ? ' · asleep' : ''}${pip.muted ? ' · muted' : ''}`, tone: pip.visible ? 'sage' : 'amber' },
     { text: `  animation    ${pip.currentAnimation}${pip.currentExpression ? ` · expression: ${pip.currentExpression}` : ''}` },
     ...moodLines,
-    { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'} · room01 observe: ${pip.roomObserveEnabled === false ? 'off' : 'on'}` },
-    { text: `  motion       ${pip.paused ? 'paused' : pip.reducedMotion ? 'reduced-motion' : 'active (spring 60fps)'}` },
+    { text: `  auto mode    ${pip.autoMode ? 'on' : 'off'}` },
+    { text: `  motion       ${pip.reducedMotion ? 'reduced-motion' : 'active (spring 60fps)'}` },
     { text: `  theme        ${pip.theme}` },
     { text: `  samples      ${snap.sampleCount} actual rewards (storage: ${snap.storageBackend})` },
     { text: `  room01 obs   ${r01.totalObservations} observations · last workspace: ${r01.lastWorkspace ?? 'none'}` },
@@ -101,59 +101,6 @@ const memory: PipCommandHandler = ({ lang, pip, snap }) => {
     lines.push({ text: `  preferences  ${prefs.map(([k, v]) => `${k}=${String(v)}`).join(' · ')}`, tone: 'muted' })
   }
   return lines
-}
-
-const observe: PipCommandHandler = ({ arg1, lang, pip }) => {
-  if (arg1 === 'on' || arg1 === 'off') {
-    const next = arg1 === 'on'
-    pip.setRoomObserveEnabled(next)
-    return [say(lang, `[ OK ] quan sát Room 01 qua Core Event Bus: ${next ? 'bật' : 'tắt'}.`, `[ OK ] Room 01 Core Event Bus observation: ${next ? 'on' : 'off'}.`, next ? 'sage' : 'amber')]
-  }
-  const r01 = pip.longTermMemory?.room01 ?? createInitialRoom01Memory()
-  const recent = r01.recentObservations.slice(-6).reverse()
-  const lines: LineOut[] = [
-    say(lang, 'trạng thái quan sát Room 01:', 'Room 01 observation stream:', 'sand'),
-    { text: `  bus watch    ${pip.roomObserveEnabled ? 'active' : 'paused'} · total=${r01.totalObservations} (excludes demo, frames, landmarks)`, tone: pip.roomObserveEnabled ? 'sage' : 'amber' },
-  ]
-  if (!recent.length) {
-    lines.push(say(lang, '  chưa ghi nhận sự kiện Room 01 nào.', '  no Room 01 observations recorded yet.', 'muted'))
-  } else {
-    for (const item of recent) {
-      const ts = new Date(item.timestamp).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', { hour12: false })
-      lines.push({ text: `  [${ts}] ${item.kind.padEnd(15, ' ')} ${item.detail}`, tone: 'muted' })
-    }
-  }
-  return lines
-}
-
-const predict: PipCommandHandler = ({ lang, pip }) => {
-  const pred = pip.runPredict()
-  const topArm = pred.armScores.find(a => a.arm === pred.chosenArm)
-  const lines: LineOut[] = [
-    say(lang, 'kết quả suy luận LinUCB:', 'LinUCB contextual inference:', 'sand'),
-    { text: `  chosen arm   ${pred.chosenArm} (ucb=${topArm?.ucbScore.toFixed(3) ?? '0.000'}, E[r]=${topArm?.expectedReward.toFixed(3) ?? '0.000'})`, tone: 'sage' },
-    { text: `  animation    ${pred.recommendedAnimation}` },
-  ]
-  if (pred.suggestedCommand) {
-    lines.push({ text: `  cmd suggest  ${pred.suggestedCommand.command} (${Math.round(pred.suggestedCommand.probability * 100)}% · ${pred.suggestedCommand.reason})`, tone: 'amber' })
-  }
-  lines.push({ text: `  context(8D)  [${pred.contextVector.map(v => v.toFixed(2)).join(', ')}]`, tone: 'muted' })
-  return lines
-}
-
-const POSITIVE = new Set(['good', '+', 'pos', 'positive', 'like', '1'])
-const NEGATIVE = new Set(['bad', '-', 'neg', 'negative', 'dislike', '-1'])
-
-const feedback: PipCommandHandler = ({ arg1, lang, pip }) => {
-  if (arg1 && POSITIVE.has(arg1)) {
-    const entry = pip.giveFeedback(true)
-    return [say(lang, `[ OK ] đã ghi nhận phản hồi tích cực (+1.0) cho arm '${entry.arm}'.`, `[ OK ] recorded positive reward (+1.0) for arm '${entry.arm}'.`, 'sage')]
-  }
-  if (arg1 && NEGATIVE.has(arg1)) {
-    const entry = pip.giveFeedback(false)
-    return [say(lang, `[ OK ] đã ghi nhận phản hồi tiêu cực (-1.0) cho arm '${entry.arm}'.`, `[ OK ] recorded negative reward (-1.0) for arm '${entry.arm}'.`, 'amber')]
-  }
-  return [say(lang, "cú pháp: 'pip feedback good' (hoặc '+') | 'pip feedback bad' (hoặc '-')", "usage: 'pip feedback good' (or '+') | 'pip feedback bad' (or '-')", 'muted')]
 }
 
 const model: PipCommandHandler = ({ lang, pip, snap }) => {
@@ -200,14 +147,4 @@ const reset: PipCommandHandler = ({ lang, pip }) => {
   return [say(lang, '[ OK ] đang đặt lại dữ liệu học và tình bạn.', '[ OK ] Resetting local learning data and friendship.', 'amber')]
 }
 
-const debug: PipCommandHandler = ({ arg1, lang, pip }) => {
-  if (arg1 === 'spatial' || arg1 === 'overlay') {
-    const next = !pip.spatialDebugOverlay
-    pip.setSpatialDebugOverlay(next)
-    return [say(lang, `[ OK ] Spatial Debug Overlay: ${next ? 'bật' : 'tắt'}.`, `[ OK ] Spatial Debug Overlay: ${next ? 'on' : 'off'}.`, 'sage')]
-  }
-  pip.setDashboardOpen(true)
-  return [say(lang, "[ OK ] đã mở PIP Intelligence Dashboard (dùng 'pip dev spatial debug' để bật lưới không gian).", "[ OK ] opened PIP Intelligence Dashboard (use 'pip dev spatial debug' to toggle spatial overlay).", 'sage')]
-}
-
-export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, observe, predict, feedback, model, stats, reset, debug, feel, us }
+export const insightHandlers: Record<string, PipCommandHandler> = { status, memory, model, stats, reset, feel, us }

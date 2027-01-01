@@ -534,14 +534,9 @@ test('pip us formatting stays within 10 lines at 80 cols in EN and VI across all
 
   // Verify aliases, unfelt guard, and dashboard wiring in source files
   const regSrc = readFileSync(new URL('../src/pip/commands/registry.ts', import.meta.url), 'utf8')
-  assert.match(regSrc, /'interact us'/)
   assert.match(regSrc, /'bond'/)
   assert.match(regSrc, /'ban be'/)
   assert.match(regSrc, /'bạn bè'/)
-  assert.match(regSrc, /command\?\.action === 'us'/)
-
-  const dashSrc = readFileSync(new URL('../src/pip/dashboard/PipDashboard.tsx', import.meta.url), 'utf8')
-  assert.match(dashSrc, /Friendship & Visitor Memory/)
 })
 
 test('feelings network is unchanged, accepts bond familiarity [0, 1], passes pip-feelings-exam, and stays happy when woken at night', () => {

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AutonomousDecisionRecord, AutonomousGoalId } from '../autonomy/decisionEngine'
 import type { PipDialogue } from '../autonomy/dialogue'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import { recoverOfflineEnergy, type PipInternalState } from '../autonomy/internalState'
@@ -12,34 +11,17 @@ import type { SerializedTutorState } from '../tutor/tutorEngine'
 import type { PipModelSnapshot } from '../types'
 import type { PipEngines } from './engines'
 
-/** What PIP has learned, mirrored into React state: the bandit's snapshot, its mood, memory and decisions, saved on change. */
+/** What PIP has learned, mirrored into React state: the bandit's snapshot, its mood and memory, saved on change. */
 export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   const bond = useSyncExternalStore(engines.bond.subscribe, engines.bond.getState, engines.bond.getState)
   const [internalState, setInternalState] = useState<PipInternalState>(() => engines.internal.getState())
   const [mood, setMood] = useState<PipMoodState>(() => engines.emotion.getState())
   const [charging, setCharging] = useState(false)
   const chargingRef = useRef(false)
-  const [lastDecision, setLastDecision] = useState<AutonomousDecisionRecord | null>(null)
-  const [decisionHistory, setDecisionHistory] = useState<AutonomousDecisionRecord[]>([])
-  const [currentGoal, setCurrentGoal] = useState<AutonomousGoalId>('observe_user')
   const [longTermMemory, setLongTermMemory] = useState<PipLongTermMemoryState>(() => engines.memory.getState())
-  const [statusNote, setStatusNote] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<PipModelSnapshot>(() =>
     engines.model.getSnapshot(Date.now(), engines.storage.backend),
   )
-  const noteTimerRef = useRef<number | null>(null)
-
-  const flashNote = useCallback((text: string, durationMs = 3400) => {
-    setStatusNote(text)
-    if (noteTimerRef.current !== null) {
-      window.clearTimeout(noteTimerRef.current)
-    }
-    noteTimerRef.current = window.setTimeout(() => {
-      setStatusNote(null)
-      noteTimerRef.current = null
-    }, durationMs)
-  }, [])
-
   const syncSnapshot = useCallback(() => {
     const model = engines.model
     const storage = engines.storage
@@ -60,9 +42,6 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
     const nextMemory = engines.memory.getState()
     publishPipRoomVisits(nextMemory.room01.workspaceVisits)
     setLongTermMemory(nextMemory)
-    setLastDecision(engines.decision.getLastDecision())
-    setDecisionHistory(engines.decision.getDecisionHistory())
-    setCurrentGoal(engines.decision.getCurrentGoal())
   }, [engines, setInternalState])
 
   // The room reports what 3D PIP is up to every few seconds; while it does, the Terminal's clock below stands by.
@@ -266,7 +245,7 @@ export function usePipLearning(engines: PipEngines, dialogue?: PipDialogue) {
   }, [syncSnapshot, persistModel, engines, dialogue])
 
   return {
-    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
-    statusNote, flashNote, syncSnapshot, persistModel,
+    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory,
+    syncSnapshot, persistModel,
   }
 }

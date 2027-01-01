@@ -292,7 +292,7 @@ test('passive sounds never create or resume AudioContext before a gesture, and s
   assert.ok(ctx.oscillators.length > 0, 'talking beep plays after gesture + running context')
 })
 
-test('every sound event produces distinct audio within gain limits, all six emotions change tone, and steps/landings stay audible above 300 Hz', async () => {
+test('every sound event produces distinct audio within gain limits, all six emotions change tone, steps stay low and soft, and landings audible above 300 Hz', async () => {
   const { mod, env } = await loadFresh({ initialState: 'running' })
   env.fakeWindow.dispatchGesture('pointerdown')
   mod.playPipBeat(0)
@@ -367,7 +367,7 @@ test('every sound event produces distinct audio within gain limits, all six emot
   assert.ok(deskPeak > hopPeak * 1.4, `desk landing peak (${deskPeak.toFixed(4)}) must be heavier than hop (${hopPeak.toFixed(4)})`)
   assert.ok(deskDur > hopDur * 1.8, `desk landing duration (${deskDur.toFixed(3)}s) must be longer than hop (${hopDur.toFixed(3)}s)`)
 
-  // 2. All 6 emotions produce distinct tones, stay within gain caps, and keep step/land energy above 300 Hz.
+  // 2. All 6 emotions produce distinct tones, stay within gain caps, and keep landings above 300 Hz and steps low.
   const talkSigs = new Set()
   const stepSigs = new Set()
   const landSigs = new Set()
@@ -389,19 +389,19 @@ test('every sound event produces distinct audio within gain limits, all six emot
     for (const n of tCap.notes) assert.ok(n.peak > 0 && n.peak <= 0.03, `talk gain ${n.peak} exceeded 0.03 for ${em}`)
     for (const cap of [sLeft, sRight]) {
       for (const n of [...cap.notes, ...cap.noises]) {
-        assert.ok(n.peak > 0 && n.peak <= 0.035, `step gain ${n.peak} exceeded 0.035 for ${em}`)
-        assert.ok(Math.max(...n.freqs) >= 300, `step energy under 300 Hz (${n.freqs.join(',')}) for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.004, `step gain ${n.peak} exceeded 0.004 for ${em}`)
+        assert.ok(Math.max(...n.freqs) <= 700, `a step is a low pat, not a tick (${n.freqs.join(',')}) for ${em}`)
       }
     }
     for (const cap of [lDesk, lHop]) {
       for (const n of [...cap.notes, ...cap.noises]) {
-        assert.ok(n.peak > 0 && n.peak <= 0.085, `land gain ${n.peak} exceeded 0.085 for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.0425, `land gain ${n.peak} exceeded 0.0425 for ${em}`)
         assert.ok(Math.max(...n.freqs) >= 300, `landing energy under 300 Hz (${n.freqs.join(',')}) for ${em}`)
       }
     }
     for (const cap of [jCap, pCap, fCap, kCap, yCap, wCap]) {
       for (const n of [...cap.notes, ...cap.noises]) {
-        assert.ok(n.peak > 0 && n.peak <= 0.085, `other sound gain ${n.peak} exceeded 0.085 for ${em}`)
+        assert.ok(n.peak > 0 && n.peak <= 0.0425, `other sound gain ${n.peak} exceeded 0.0425 for ${em}`)
       }
     }
     talkSigs.add(soundSignature(tCap.notes))
@@ -637,14 +637,14 @@ test('music lowers volume to ~35%, silences spontaneous dance moves, and keeps n
   assert.ok(Math.abs(restoredPeak - quietPeak) < 1e-6, 'volume must restore once music stops')
 })
 
-test('mute, hide, and sleep silence all sounds and cut a currently playing sound at once', async () => {
+test('mute, hide, sleep and the room\'s speaker button silence all sounds and cut a currently playing sound at once', async () => {
   const { mod, env } = await loadFresh({ initialState: 'running' })
   env.fakeWindow.dispatchGesture('pointerdown')
   mod.playPipBeat(0)
   const ctx = env.contexts[0]
   ctx.currentTime = 2
 
-  for (const patch of [{ muted: true }, { visible: false }, { asleep: true }]) {
+  for (const patch of [{ muted: true }, { visible: false }, { asleep: true }, 'room sound off']) {
     mod.updatePipPresence({ muted: false, visible: true, asleep: false })
     ctx.currentTime += 2
 
@@ -657,7 +657,8 @@ test('mute, hide, and sleep silence all sounds and cut a currently playing sound
 
     ctx.currentTime += 0.05
     const cutAt = ctx.currentTime
-    mod.updatePipPresence(patch)
+    if (typeof patch === 'string') mod.musicEngine.setMuted(true)
+    else mod.updatePipPresence(patch)
 
     const cutItems = [...readNotes(ctx, startOsc), ...readNoise(ctx, startNoise)]
     const newEnd = Math.max(...cutItems.map(n => n.stop))
@@ -679,6 +680,12 @@ test('mute, hide, and sleep silence all sounds and cut a currently playing sound
     mod.emitBuddySound({ kind: 'yawn', emotion: 'sleepy' })
     assert.equal(ctx.oscillators.length, countWhileSilent, `${JSON.stringify(patch)} must block all new sounds`)
   }
+
+  // Back on at the same button, PIP is heard again.
+  mod.musicEngine.setMuted(false)
+  const silent = ctx.oscillators.length
+  mod.emitBuddySound({ kind: 'yawn', emotion: 'sleepy' })
+  assert.ok(ctx.oscillators.length > silent)
 })
 
 test('real createDeskBuddy emits desk-to-floor jump/land, walk steps only on ground, and nap/room-sleep/mischief/zap/poke once', async () => {

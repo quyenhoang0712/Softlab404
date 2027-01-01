@@ -16,7 +16,6 @@ interface AutonomyDeps {
   muted: boolean
   visible: boolean
   asleep: boolean
-  paused: boolean
   autoMode: boolean
   setExpression: (expr: PipExpressionId) => void
   playAnimation: (id: PipAnimationId) => void
@@ -46,7 +45,7 @@ export function shouldRecordIgnored(params: {
 
 /** PIP acting on its own: every 11 to 19 s it perceives, picks a goal, moves and learns, unless it is busy or hidden. */
 export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: AutonomyDeps) {
-  const { interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
+  const { interfaceLang, muted, visible, asleep, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot } = deps
 
   // The last thing PIP said it noticed about the room, so it isn't said again and again.
   const lastObservationRef = useRef<string | null>(null)
@@ -187,7 +186,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
 
   // Autonomous Cognitive Loop (Perception -> Memory -> Goal Selection -> Planning -> Action -> Feedback -> Learning)
   useEffect(() => {
-    if (!autoMode || !visible || asleep || paused) return
+    if (!autoMode || !visible || asleep) return
     let timerId = 0
 
     const scheduleNext = () => {
@@ -215,7 +214,5 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
 
     scheduleNext()
     return () => window.clearTimeout(timerId)
-  }, [autoMode, visible, asleep, paused, runAutonomousCycle, engines, refs])
-
-  return { runAutonomousCycle }
+  }, [autoMode, visible, asleep, runAutonomousCycle, engines, refs])
 }

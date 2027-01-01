@@ -73,7 +73,7 @@ test('PIP answers in the Terminal', async ({ page }) => {
   const problems = await watch(page)
   await openTerminal(page)
   const input = page.getByLabel('Terminal command input')
-  for (const [command, answer] of [['pip dev status', 'PIP status:'], ['pip interact play list', 'PIP movements (18)'], ['pip ml model', 'PIP ML model specification:']]) {
+  for (const [command, answer] of [['pip help all', 'pip settings mute'], ['pip mute', 'PIP dialogue · off'], ['pip play dance', 'That one is in the lab']]) {
     await input.fill(command)
     await input.press('Enter')
     await expect(page.getByText(answer).first()).toBeVisible()
@@ -156,11 +156,14 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await expect(dialogs).toHaveCount(0)
 
   // Every other object opens its popup, but the door, which leads out, those that come out of the room, and those that act on the spot. Music plays on.
-  const music = page.locator('.hud-music-btn')
-  // There is no music but the visitor's own.
-  await music.dispatchEvent('click')
-  await expect(page.locator('.room-action-toast')).toContainText('Add music to listen')
+  const music = page.locator('.hud-sound-btn')
+  // One button for every sound in the room: off, and on again.
+  await expect(music).toHaveAttribute('aria-pressed', 'true')
+  await music.click()
   await expect(music).toHaveAttribute('aria-pressed', 'false')
+  await expect(music).toHaveAccessibleName('Turn the room’s sound on')
+  await music.click()
+  await expect(music).toHaveAttribute('aria-pressed', 'true')
   const asked: string[] = []
   await page.route('https://open.spotify.com/**', route => {
     asked.push(route.request().url())
@@ -197,9 +200,9 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await expect.poll(() => asked.length).toBe(1)
   const spotify = card.frameLocator('iframe')
   await deck.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(music).toHaveAttribute('aria-pressed', 'true')
+  await expect(deck.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   await spotify.getByRole('button', { name: 'Play' }).click()
-  await expect(music).toHaveAttribute('aria-pressed', 'false')
+  await expect(deck.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await deck.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(spotify.locator('body')).toHaveAttribute('data-paused', 'yes')
   await deck.getByRole('button', { name: 'Pause', exact: true }).click()
@@ -213,8 +216,6 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
-  await music.dispatchEvent('click')
-  await expect(music).toHaveAttribute('aria-pressed', 'true')
   for (const { id, name } of INTERACTIVE_LIST) {
     if (id === 'lab-door' || LOOK_AT.has(id) || ZOOM_TO.has(id)) continue
     await press(page, name.en)
@@ -611,7 +612,6 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   const problems = await watch(page)
   await joinLab(page)
   const dialogs = page.getByRole('dialog')
-  const music = page.locator('.hud-music-btn')
   await page.locator('.scene-viewport canvas').evaluate(canvas => { canvas.dataset.kept = 'yes' })
   // Work at the clock puts the visitor's music on: there must be some.
   await press(page, 'Vinyl Turntable')
@@ -665,8 +665,12 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await expect(count).toHaveText(/^24:\d\d$/)
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.lab.view-room')).toBeVisible()
-  await expect(music).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.pip-3d-bubble')).toContainText('I’ll watch the clock')
+  // It put the music on.
+  await press(page, 'Vinyl Turntable')
+  await expect(deck.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.lab.view-room')).toBeVisible()
   // It turned the bench lamp off.
   await press(page, 'Bench Lamp')
   const lights = await expectPopup(page, 'Lights')
@@ -678,7 +682,6 @@ test('the guitar, the speakers, the clock, the lamps, the notebook and the books
   await clock.getByRole('button', { name: 'Pause' }).click()
   const paused = await count.textContent()
   expect(paused).toMatch(/^24:\d\d$/)
-  await expect(music).toHaveAttribute('aria-pressed', 'false')
   await page.waitForTimeout(1500)
   await expect(count).toHaveText(paused!)
   await clock.getByRole('button', { name: 'Reset' }).click()

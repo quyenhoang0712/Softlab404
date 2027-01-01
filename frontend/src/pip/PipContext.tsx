@@ -10,7 +10,6 @@ import { useI18n, type Lang } from './host'
 import type { PipAnimationStateMachine } from './animation/stateMachine'
 import type { PipExpressionId } from './animation/expressions'
 import { dialogueHistoryStore, PipDialogue } from './autonomy/dialogue'
-import type { AutonomousDecisionRecord, AutonomousGoalId } from './autonomy/decisionEngine'
 import type { PipMoodState } from './autonomy/emotionEngine'
 import type { PipInternalState } from './autonomy/internalState'
 import type { PipLongTermMemoryState } from './autonomy/memory'
@@ -37,8 +36,6 @@ import type {
   PipAnimationId,
   PipCommandPrediction,
   PipModelSnapshot,
-  PipPredictionResult,
-  PipRewardEntry,
   PipThemeMode,
 } from './types'
 
@@ -51,27 +48,18 @@ export interface PipContextValue {
   setMuted: (enabled: boolean) => void
   visible: boolean
   autoMode: boolean
-  paused: boolean
   reducedMotion: boolean
-  dashboardOpen: boolean
-  spatialDebugOverlay: boolean
-  followMode: boolean
   theme: PipThemeMode
   currentAnimation: PipAnimationId
   currentExpression: PipExpressionId
-  currentGoal: AutonomousGoalId
   internalState: PipInternalState
   mood: PipMoodState
   charging: boolean
   tickEnergy: (dtSec: number, params: { isSleeping: boolean; isMoving: boolean; isCharging?: boolean; idleSec?: number; activityRate?: number }) => void
-  lastDecision: AutonomousDecisionRecord | null
-  decisionHistory: AutonomousDecisionRecord[]
   longTermMemory: PipLongTermMemoryState
   bond: Readonly<PipBondState>
   snapshot: PipModelSnapshot
-  activeSuggestion: PipCommandPrediction | null
   speechBubble: PipSpeechBubble | null
-  statusNote: string | null
   machine: PipAnimationStateMachine
   movement: PipSpatialMovementEngine
   tutor: PipTutorEngine
@@ -82,15 +70,10 @@ export interface PipContextValue {
   handlePokeAnnoy: (stage: 3 | 4) => void
   requestRest: () => void
   playHideAndSeek: () => void
-  callPipToPoint: (localX: number, localY: number) => void
-  runAutonomousCycle: () => AutonomousDecisionRecord | null
-  navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number; animation?: PipAnimationId }) => void
   dismissSpeech: () => void
   goHome: () => void
   exploreTerminal: () => SpatialAnchorId
-  toggleFollowMode: (enable?: boolean) => boolean
-  setSpatialDebugOverlay: (open: boolean) => void
   registerSpatialMap: (map: TerminalSpatialMap | null) => void
   /** Call on every prompt edit; pass the current text so PIP can prepare for 'pip …' questions. */
   notifyTyping: (text?: string) => void
@@ -110,16 +93,8 @@ export interface PipContextValue {
   sleepPip: () => void
   wakePip: () => void
   setAutoMode: (enabled: boolean) => void
-  roomObserveEnabled: boolean
-  setRoomObserveEnabled: (enabled: boolean) => void
-  setPaused: (paused: boolean) => void
-  setDashboardOpen: (open: boolean) => void
-  setTheme: (theme: PipThemeMode) => void
-  runPredict: () => PipPredictionResult
-  giveFeedback: (positive: boolean) => PipRewardEntry
   handlePetClick: () => void
   acceptSuggestion: (confirmedCommand?: string) => void
-  dismissSuggestion: () => void
   recordTerminalCommand: (rawCmd: string, outcome: CommandOutcome) => void
   resetModel: () => Promise<void>
   registerCommandRunner: (runner: PipCommandRunner | null) => void
@@ -146,22 +121,19 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const refs = usePipRefs()
 
   const {
-    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory, lastDecision, decisionHistory, currentGoal,
-    statusNote, flashNote, syncSnapshot, persistModel,
+    bond, snapshot, internalState, mood, charging, tickEnergy, longTermMemory, setLongTermMemory,
+    syncSnapshot, persistModel,
   } = usePipLearning(engines, dialogue)
-  const { roomObserveEnabled, setRoomObserveEnabled } = usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
+  usePipRoomObserver(engines, refs, persistModel, syncSnapshot, setLongTermMemory)
+  const { muted, setMuted, visible, asleep, autoMode, theme } = usePipPresence()
   const {
-    muted, setMuted, visible, asleep, autoMode, paused, setPausedState,
-    dashboardOpen, setDashboardOpen, spatialDebugOverlay, setSpatialDebugOverlay, theme, setTheme,
-  } = usePipPresence()
-  const {
-    reducedMotion, followMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
-    navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
+    reducedMotion, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
+    navigateToAnchor, goHome, exploreTerminal,
   } = usePipMotion(engines, refs, asleep)
   const { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, speakVoice, dismissSpeech, moveToAndSpeak } = usePipSpeech(
     engines,
     refs,
-    { interfaceLang, dialogue, visible, paused, autoMode, followMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel },
+    { interfaceLang, dialogue, visible, autoMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel },
   )
   const { introBubble, notifyBootComplete, noteTyping, noteCommand } = usePipIntro(
     engines,
@@ -169,21 +141,21 @@ export function PipProvider({ children }: { children: ReactNode }) {
     { interfaceLang, reducedMotion, setSpeechBubble, playAnimation, navigateToAnchor },
   )
   const {
-    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion, dismissSuggestion,
+    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion,
     recordTerminalCommand, registerCommandRunner,
   } = usePipTerminalBridge(engines, refs, {
-    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
+    interfaceLang, dialogue, visible, asleep, muted, autoMode, activeSuggestion, setActiveSuggestion,
     noteTyping, noteCommand, playAnimation, setExpression, quip, speakVoice, navigateToAnchor, moveToAndSpeak, persistModel,
   })
   const {
-    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, giveFeedback, handlePetClick,
-    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
+    showPip, hidePip, sleepPip, wakePip, setAutoMode, handlePetClick,
+    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, resetModel,
   } = usePipCare(engines, refs, {
-    interfaceLang, dialogue, paused, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
-    setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
+    interfaceLang, dialogue, setActiveSuggestion, setSpeechBubble, playAnimation,
+    setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel, syncSnapshot,
   })
-  const { runAutonomousCycle } = usePipAutonomy(engines, refs, {
-    interfaceLang, muted, visible, asleep, paused, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot,
+  usePipAutonomy(engines, refs, {
+    interfaceLang, muted, visible, asleep, autoMode, setExpression, playAnimation, speakVoice, navigateToAnchor, moveToAndSpeak, syncSnapshot,
   })
 
   // Quiet-moment 2D return greeting (once per visit) and one-time stage celebration.
@@ -191,7 +163,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const hasPendingReturn = engines.bond.hasPendingReturnGreeting()
   const pendingCelebrationStage = engines.bond.peekPendingCelebration()
   useEffect(() => {
-    if (!visible || asleep || muted || paused || introBubble !== null || speechBubble !== null) return
+    if (!visible || asleep || muted || introBubble !== null || speechBubble !== null) return
     if (!hasPendingReturn && pendingCelebrationStage === null) return
 
     // Again and again until it is quiet: the key that skipped the intro would else cost the visitor the greeting.
@@ -223,7 +195,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     }, hasPendingReturn ? 1200 : 1800)
     return () => window.clearInterval(timer)
   }, [
-    visible, asleep, muted, paused, introBubble, speechBubble, hasPendingReturn, pendingCelebrationStage,
+    visible, asleep, muted, introBubble, speechBubble, hasPendingReturn, pendingCelebrationStage,
     interfaceLang, engines, refs, setExpression, playAnimation, setSpeechBubble,
   ])
 
@@ -233,28 +205,19 @@ export function PipProvider({ children }: { children: ReactNode }) {
       asleep,
       muted,
       autoMode,
-      paused,
       reducedMotion,
-      dashboardOpen,
-      spatialDebugOverlay,
-      followMode,
       theme,
       currentAnimation,
       currentExpression,
-      currentGoal,
       internalState,
       mood,
       charging,
       tickEnergy,
-      lastDecision,
-      decisionHistory,
       longTermMemory,
       bond,
       snapshot,
-      activeSuggestion,
       setMuted,
       speechBubble: muted ? null : introBubble ?? speechBubble,
-      statusNote,
       machine: engines.machine,
       movement: engines.movement,
       tutor: engines.tutor,
@@ -265,15 +228,10 @@ export function PipProvider({ children }: { children: ReactNode }) {
       handlePokeAnnoy,
       requestRest,
       playHideAndSeek,
-      callPipToPoint,
-      runAutonomousCycle,
-      navigateToAnchor,
       moveToAndSpeak,
       dismissSpeech,
       goHome,
       exploreTerminal,
-      toggleFollowMode,
-      setSpatialDebugOverlay,
       registerSpatialMap,
       notifyTyping,
       notifyClearCommand,
@@ -286,16 +244,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
       sleepPip,
       wakePip,
       setAutoMode,
-      roomObserveEnabled,
-      setRoomObserveEnabled,
-      setPaused,
-      setDashboardOpen,
-      setTheme,
-      runPredict,
-      giveFeedback,
       handlePetClick,
       acceptSuggestion,
-      dismissSuggestion,
       recordTerminalCommand,
       resetModel,
       registerCommandRunner,
@@ -304,27 +254,18 @@ export function PipProvider({ children }: { children: ReactNode }) {
       visible,
       asleep,
       autoMode,
-      paused,
       reducedMotion,
-      dashboardOpen,
-      spatialDebugOverlay,
-      followMode,
       theme,
       currentAnimation,
       currentExpression,
-      currentGoal,
       internalState,
       mood,
       charging,
       tickEnergy,
-      lastDecision,
-      decisionHistory,
       longTermMemory,
       bond,
       snapshot,
-      activeSuggestion,
       muted, introBubble, speechBubble,
-      statusNote,
       playAnimation,
       setExpression,
       handleHoverPip,
@@ -332,15 +273,10 @@ export function PipProvider({ children }: { children: ReactNode }) {
       handlePokeAnnoy,
       requestRest,
       playHideAndSeek,
-      callPipToPoint,
-      runAutonomousCycle,
-      navigateToAnchor,
       moveToAndSpeak,
       dismissSpeech,
       goHome,
       exploreTerminal,
-      toggleFollowMode,
-      setSpatialDebugOverlay,
       registerSpatialMap,
       notifyTyping,
       notifyClearCommand,
@@ -353,21 +289,13 @@ export function PipProvider({ children }: { children: ReactNode }) {
       sleepPip,
       wakePip,
       setAutoMode,
-      roomObserveEnabled,
-      setRoomObserveEnabled,
-      setPaused,
-      setDashboardOpen,
-      runPredict,
-      giveFeedback,
       handlePetClick,
       acceptSuggestion,
-      dismissSuggestion,
       recordTerminalCommand,
       resetModel,
       registerCommandRunner,
       engines,
       setMuted,
-      setTheme,
     ],
   )
 

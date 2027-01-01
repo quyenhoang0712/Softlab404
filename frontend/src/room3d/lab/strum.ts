@@ -25,9 +25,9 @@ let last: GainNode | null = null
 
 /** A short chord on the guitar, at the room's volume. Call from a click. */
 export function strumGuitar(): void {
-  const { volume, muted } = musicEngine.getSnapshot()
+  const { volume } = musicEngine.getSnapshot()
   const ctx = audioContext()
-  if (!ctx || muted || volume <= 0) return
+  if (!ctx || musicEngine.silent()) return
   strings ??= CHORD.map(pitch => {
     const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * RING_S), ctx.sampleRate)
     buffer.copyToChannel(pluck(pitch, ctx.sampleRate), 0)

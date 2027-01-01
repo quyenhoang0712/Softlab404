@@ -554,7 +554,7 @@ export const MOVE_STOP = at('desk-stage')
 
 /** The floor stops by the chair (in any of its poses): on a stroll there, now and then, PIP takes a nap on it. */
 export const NAP_STOPS: readonly number[] = ['aisle-east', 'aisle-middle', 'aisle-desk', 'aisle-bench'].map(at)
-/** Where 'pip nap' sends it. */
+/** The one beside the chair. */
 export const NAP_STOP = at('aisle-east')
 
 /**

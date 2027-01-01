@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { Lang } from '../host'
 import type { PipExpressionId } from '../animation/expressions'
 import type { PipDialogue, VoiceCategory } from '../autonomy/dialogue'
-import { isUnfeltPipCommand } from '../commands/registry'
+import { atTerminal, isUnfeltPipCommand } from '../commands/registry'
 import type { PipMoodState } from '../autonomy/emotionEngine'
 import type { BondEventKind } from '../bond/bondModel'
 import type { Feelings } from '../feelings/feelingsModel'
@@ -30,7 +30,6 @@ interface BridgeDeps {
   dialogue: PipDialogue
   visible: boolean
   asleep: boolean
-  paused: boolean
   muted: boolean
   autoMode: boolean
   activeSuggestion: PipCommandPrediction | null
@@ -66,7 +65,7 @@ function toSmallTalkBondEvent(kind: string | null | undefined): BondEventKind | 
 /** The Terminal's side of PIP: typing, results, suggestions it accepts or dismisses, and the runner PIP types into. */
 export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: BridgeDeps) {
   const {
-    interfaceLang, dialogue, visible, asleep, paused, muted, autoMode, activeSuggestion, setActiveSuggestion,
+    interfaceLang, dialogue, visible, asleep, muted, autoMode, activeSuggestion, setActiveSuggestion,
     noteTyping, noteCommand, playAnimation, setExpression, quip, speakVoice, navigateToAnchor, moveToAndSpeak, persistModel,
   } = deps
 
@@ -102,7 +101,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   }, [visible, asleep, playAnimation, navigateToAnchor, setExpression, quip, refs])
 
   const proposeSuggestion = useCallback(
-    (command: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov', words?: string) => {
+    (wanted: string, probability = 0.85, reason: PipCommandPrediction['reason'] = 'markov', words?: string) => {
+      const command = atTerminal(wanted)
       setActiveSuggestion({ command, probability, reason })
       const targetAnchor: SpatialAnchorId =
         command.startsWith('join') || command.startsWith('enter')
@@ -155,11 +155,12 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         refs.recentErrorCount.current += 1
         refs.recentSuccessCount.current = 0
       }
+      const suggested = obs.correction?.suggestedCommand ? atTerminal(obs.correction.suggestedCommand) : null
       let currentMood = engines.emotion.getState()
       const visitorAsleep = getPipPresence().asleep
       // Run as a pip command, as the prompt reads it: 'pip' and a space. 'pip, how are you' is a sentence to PIP, no command.
       const toPip = /^pip(?:\s|$)/i.test(rawCmd.trim())
-      // One command is one event: "pip ask sorry" was already felt as an apology, "pip interact sleep" as a rest.
+      // One command is one event: "pip ask sorry" was already felt as an apology, "pip sleep" as a rest.
       // While the visitor has PIP asleep, passive commands never step or wake the feelings network (SPEC: rest until wake).
       const alreadyFelt = toPip && engines.emotion.feltCount !== refs.feltBeforeCommand.current
       if (visitorAsleep || alreadyFelt || (toPip && isUnfeltPipCommand(rawCmd))) {
@@ -196,8 +197,8 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         return []
       }
       if (wasError && !talkedToPip) refs.errorHintAt.current = now + 12000
-      // Skip the bubble, face and motion while hidden, asleep, paused or mid-tour (muting is what silences Terminal lines).
-      if (!visible || asleep || visitorAsleep || paused || refs.introActive.current) { persistModel(); return obs.feedbackLines }
+      // Skip the bubble, face and motion while hidden, asleep or mid-tour (muting is what silences Terminal lines).
+      if (!visible || asleep || visitorAsleep || refs.introActive.current) { persistModel(); return obs.feedbackLines }
       if (wasError && smallTalkTopic && obs.correction) {
         const voiced = currentMood.feelings
           ? tutor.voiceSmallTalk(smallTalkTopic, currentMood.feelings, lang, dialogue)
@@ -224,13 +225,13 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         playAnimation(anim)
         const bubbleText =
           obs.spoken ??
-          (obs.correction.suggestedCommand
+          (suggested
             ? lang === 'vi'
-              ? `Thử lệnh '${obs.correction.suggestedCommand}' nhé?`
-              : `Try '${obs.correction.suggestedCommand}'?`
+              ? `Thử lệnh '${suggested}' nhé?`
+              : `Try '${suggested}'?`
             : obs.correction.reason[lang])
         moveToAndSpeak('input_edge', bubbleText, {
-          command: obs.correction.suggestedCommand,
+          command: suggested,
           urgent: true,
           autoDismissMs: 14_000,
           animation: anim,
@@ -255,7 +256,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
           // Not a slip: the reason is an answer in itself.
           (obs.correction.kind === 'unsupported' ? '' : dialogue.next(repeated ? 'repeat' : 'typo', lang) + ' ') + obs.correction.reason[lang],
           {
-            command: obs.correction.suggestedCommand,
+            command: suggested,
             urgent: true,
             autoDismissMs: 14_000,
           },
@@ -276,7 +277,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       persistModel()
       return obs.feedbackLines
     },
-    [visible, asleep, paused, muted, playAnimation, moveToAndSpeak, persistModel, setExpression, quip, dialogue, engines, refs],
+    [visible, asleep, muted, playAnimation, moveToAndSpeak, persistModel, setExpression, quip, dialogue, engines, refs],
   )
 
   const acceptSuggestion = useCallback((confirmedCommand?: string) => {
@@ -296,18 +297,6 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
     }
   }, [activeSuggestion, playAnimation, persistModel, engines, refs, setActiveSuggestion])
 
-  const dismissSuggestion = useCallback(() => {
-    if (!activeSuggestion) return
-    const now = Date.now()
-    const model = engines.model
-    model.recordSuggestionOutcome(false, now)
-    const next = engines.internal.onInteraction('suggestion_dismiss')
-    engines.emotion.recordActivity({ kind: 'suggestion_dismiss', detail: activeSuggestion.command, nowMs: now }, next)
-    setActiveSuggestion(null)
-    playAnimation('head_tilt')
-    persistModel()
-  }, [activeSuggestion, playAnimation, persistModel, engines, setActiveSuggestion])
-
   const recordTerminalCommand = useCallback(
     (rawCmd: string, outcome: CommandOutcome) => {
       const now = Date.now()
@@ -318,7 +307,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
         // Felt once its answer is known, in observeTerminalResult.
         refs.feltBeforeCommand.current = engines.emotion.feltCount
         if (!getPipPresence().asleep && !isUnfeltPipCommand(rawCmd)) engines.internal.onInteraction('pip_command')
-      } else if (visible && !asleep && !getPipPresence().asleep && autoMode && !paused && !refs.introActive.current) {
+      } else if (visible && !asleep && !getPipPresence().asleep && autoMode && !refs.introActive.current) {
         if (verb === 'joinroom' || verb === 'enterroom' || verb === 'enter') {
           playAnimation('scanning')
         } else if (verb === 'help' || verb === 'rooms' || verb === 'ls') {
@@ -329,7 +318,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
       }
       persistModel()
     },
-    [visible, asleep, autoMode, paused, playAnimation, persistModel, engines, refs, noteCommand],
+    [visible, asleep, autoMode, playAnimation, persistModel, engines, refs, noteCommand],
   )
 
   const registerCommandRunner = useCallback((runner: PipCommandRunner | null) => {
@@ -337,7 +326,7 @@ export function usePipTerminalBridge(engines: PipEngines, refs: PipRefs, deps: B
   }, [refs])
 
   return {
-    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion, dismissSuggestion,
+    notifyTyping, notifyClearCommand, proposeSuggestion, recordSmallTalk, observeTerminalResult, acceptSuggestion,
     recordTerminalCommand, registerCommandRunner,
   }
 }

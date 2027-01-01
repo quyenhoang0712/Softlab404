@@ -9,7 +9,6 @@ const { outputFiles } = await build({
       export { planAntic, NAP_CHANCE, ZAP_CHANCE, ANTIC_COOLDOWN, MISCHIEF_GAP, NAP_LENGTH } from './src/room3d/scene/hooks/useLabMischief';
       export { CHAIR_POSES } from './src/room3d/scene/roomMotion';
       export * as channel from './src/pip/room/labMischief';
-      export { executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand } from './src/pip/commands/pipCommands';
       export * as layout from './src/room3d/scene/workstationLayout';
       export * as map from './src/room3d/scene/buddyMap';
       export * as arch from './src/room3d/scene/architecture';
@@ -24,7 +23,7 @@ const { outputFiles } = await build({
 })
 const {
   createDeskBuddy, planAntic, NAP_CHANCE, ZAP_CHANCE, ANTIC_COOLDOWN, MISCHIEF_GAP, NAP_LENGTH, CHAIR_POSES,
-  channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, layout, map, arch, T,
+  channel, layout, map, arch, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 /** PIP, on its own, at a stop: run `seconds` of frames at 30 a second, calling `each` with the time (false stops). */
@@ -318,38 +317,17 @@ test('on a stroll: now and then a nap by the chair, or a go at the scope from th
   assert.ok(NAP_CHANCE <= 0.5 && ZAP_CHANCE <= 0.5 && ANTIC_COOLDOWN >= 120 && NAP_LENGTH >= 15)
 })
 
-test("'pip nap' and 'pip zap' are hidden: they ask the room, which may be away; reduced motion keeps PIP still", () => {
-  const lines = args => executePipCommand(args, 'en', {}).map(l => l.text).join(' ')
-  for (const word of ['nap', 'zap']) {
-    assert.ok(!PIP_SUBCOMMANDS.some(c => c.startsWith(word)))
-    assert.ok(!(autocompletePipCommand?.(word.slice(0, 2)) ?? []).some?.(c => c.includes(word)))
-    assert.match(lines([word]), /join lab/)
-  }
-  const asked = [], long = [], woken = []
-  const detach = channel.attachRoom({ knock: () => {}, right: () => {}, antic: (kind, untilWoken) => { asked.push(kind); long.push(untilWoken) }, wake: () => woken.push(1) })
-  const events = []
+test('the room lets its UI wake PIP, and its antics knock nothing over', () => {
+  const woken = [], events = []
+  const detach = channel.attachRoom({ right: () => {}, wake: () => woken.push(1) })
   const unwatch = channel.watchMischief(e => events.push(e))
-  try {
-    assert.match(lines(['nap']), /chair/)
-    assert.match(lines(['zap']), /oscilloscope/)
-    assert.deepEqual(asked, ['nap', 'zap'])
-    // Low on battery, PIP sleeps until it is woken (full).
-    channel.requestAntic('nap', true)
-    assert.deepEqual(long, [false, false, true])
-    channel.requestWake()
-    assert.equal(woken.length, 1)
-    // What PIP got up to goes to the room's UI, and knocks nothing over.
-    channel.reportMischief({ kind: 'antic', antic: 'zap', source: 'command' })
-    assert.equal(events.at(-1).antic, 'zap')
-    assert.equal(channel.isKnocked(), false)
-    globalThis.window = { matchMedia: q => ({ matches: q.includes('reduce') }) }
-    assert.equal(channel.requestAntic('nap'), 'still')
-    assert.match(lines(['zap']), /Reduced motion/)
-  } finally {
-    delete globalThis.window
-    unwatch()
-    detach()
-  }
+  channel.requestWake()
+  assert.equal(woken.length, 1)
+  channel.reportMischief({ kind: 'antic', antic: 'zap' })
+  assert.equal(events.at(-1).antic, 'zap')
+  assert.equal(channel.isKnocked(), false)
+  unwatch()
+  detach()
 })
 
 test('Finding 5: BuddyNap fires onWake exactly once on natural nap end and on explicit wake(), and never if woken before sleeping', () => {

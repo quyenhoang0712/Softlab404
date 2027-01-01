@@ -123,6 +123,8 @@ export const PROJECTS: readonly Project[] = [
     parts: [
       done('nói', 'talking'),
       done('bước chân', 'footsteps'),
+      done('nhảy, đáp đất', 'jumps, landings'),
+      done('18 động tác', '18 moves'),
       done('ngã, gạt đồ', 'falls and knocks'),
       done('bị chọc', 'pokes'),
       done('ngáp, thức dậy', 'yawning, waking'),

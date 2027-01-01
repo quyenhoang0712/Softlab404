@@ -186,8 +186,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Click Open Spotify (or the headphone button) to listen to Toshiki Soejima.',
       ],
       [
-        'Muốn chỉnh nhạc to nhỏ thì bấm cặp loa trên bàn hoặc nút loa trên góc.',
-        'Adjust volume on the desk speakers, or mute quickly from the top bar.',
+        'Chỉnh nhạc to nhỏ ở cặp loa bàn. Nút loa trên góc tắt hết tiếng trong phòng.',
+        'Set the volume on the desk speakers. The top bar button silences the room.',
       ],
     ],
   },

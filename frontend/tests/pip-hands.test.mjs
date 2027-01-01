@@ -58,12 +58,10 @@ const {
   attachHandsLab,
   reportHandsMoment,
   requestHandsGame,
-  openWishedGame,
   watchHandsMoment,
 } = await import('../src/pip/hands/bridge.ts')
 
 const {
-  autocompletePipCommand,
   executePipCommand,
   resolvePipPath,
 } = await import('../src/pip/commands/registry.ts').then(async reg => {
@@ -560,7 +558,6 @@ test('Learner storage validates untrusted data, clamps bounds, preserves older f
 test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in both languages inside and outside the lab', () => {
   const aliases = [
     ['game'],
-    ['interact', 'game'],
     ['rps'],
     ['oan', 'tu', 'ti'],
     ['oẳn', 'tù', 'tì'],
@@ -569,12 +566,10 @@ test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in b
   for (const words of aliases) {
     assert.equal(resolvePipPath(words)?.command.action, 'game')
   }
-  assert.equal(autocompletePipCommand('pip gam'), 'pip game')
-  assert.equal(autocompletePipCommand('pip interact gam'), 'pip interact game')
 
   const fakePip = { snapshot: { modelVersion: 'linucb-v1.0', sampleCount: 0, meanReward: 0 }, proposeSuggestion: () => {} }
 
-  // Outside the lab: tells visitor how to get there (never errors).
+  // At the Terminal: tells the visitor how to get there (never errors).
   for (const lang of ['vi', 'en']) {
     for (const words of aliases) {
       const out = executePipCommand(words, lang, fakePip)
@@ -584,27 +579,14 @@ test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in b
     }
   }
 
-  // The game asked for there opens once as the visitor comes in, unless that was long ago.
-  let wished = 0
-  const enter = attachHandsLab({ openGame: () => { wished++; return true } })
-  openWishedGame()
-  openWishedGame()
-  assert.equal(wished, 1)
-  enter()
-  requestHandsGame(0)
-  const late = attachHandsLab({ openGame: () => { wished++; return true } })
-  openWishedGame(6 * 60_000)
-  assert.equal(wished, 1)
-  late()
-
   // Inside the lab: opens camera workspace at the game.
   let openCalls = 0
   const detach = attachHandsLab({ openGame: () => { openCalls++; return true } })
   try {
-    assert.equal(requestHandsGame(), 'opened')
+    assert.equal(requestHandsGame(), true)
     for (const lang of ['vi', 'en']) {
       for (const words of aliases) {
-        const out = executePipCommand(words, lang, fakePip)
+        const out = executePipCommand(words, lang, fakePip, 'lab')
         assert.equal(out[0].tone, 'sage')
         assert.match(out[0].text, /1 2 3/)
       }
@@ -617,9 +599,9 @@ test('CLI commands pip game, pip rps, pip oan tu ti, pip oẳn tù tì work in b
   // Unavailable workspace handled gracefully.
   const detachOff = attachHandsLab({ openGame: () => false })
   try {
-    assert.equal(requestHandsGame(), 'unavailable')
-    assert.equal(executePipCommand(['game'], 'en', fakePip)[0].tone, 'muted')
-    assert.equal(executePipCommand(['rps'], 'vi', fakePip)[0].tone, 'muted')
+    assert.equal(requestHandsGame(), false)
+    assert.equal(executePipCommand(['game'], 'en', fakePip, 'lab')[0].tone, 'muted')
+    assert.equal(executePipCommand(['rps'], 'vi', fakePip, 'lab')[0].tone, 'muted')
   } finally {
     detachOff()
   }

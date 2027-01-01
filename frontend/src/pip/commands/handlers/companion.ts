@@ -7,7 +7,7 @@ import { rousePip } from '../../presence'
 import { PIP_ANIMATION_IDS, type PipAnimationId } from '../../types'
 import { say, type LineOut, type PipCommandHandler } from './types'
 
-// 'pip interact …' and 'pip settings …': PIP's movement, animations and visibility.
+// PIP's moves and games in the lab, and its settings: 'pip play', 'pip game', 'pip mute'…
 
 export interface PipMoveCatalogEntry {
   readonly id: BuddyMoveId
@@ -16,7 +16,7 @@ export interface PipMoveCatalogEntry {
   readonly aliases?: readonly string[]
 }
 
-/** Shared 2D + 3D movements shown first in 'pip play list'; Vietnamese names double as CLI aliases. */
+/** PIP's moves, shown first in 'pip play list'; their Vietnamese names work in its place. */
 export const PIP_MOVE_CATALOG: readonly PipMoveCatalogEntry[] = [
   { id: 'twirl', en: 'spin in place', vi: 'xoay vòng' },
   { id: 'wiggle', en: 'wiggle side to side', vi: 'lắc lư' },
@@ -102,8 +102,8 @@ function buildPlayListLines(lang: Lang): LineOut[] {
   return [
     say(
       lang,
-      `động tác của PIP (${BUDDY_MOVE_IDS.length}) — 2D + 01 / lab:`,
-      `PIP movements (${BUDDY_MOVE_IDS.length}) — 2D + 01 / lab:`,
+      `động tác của PIP (${BUDDY_MOVE_IDS.length}):`,
+      `PIP movements (${BUDDY_MOVE_IDS.length}):`,
       'sand',
     ),
     ...moveRows,
@@ -115,21 +115,6 @@ function buildPlayListLines(lang: Lang): LineOut[] {
     ),
     ...wrapCommaList(OTHER_ANIMATION_IDS, 78),
   ]
-}
-
-const home: PipCommandHandler = ({ lang, pip }) => {
-  pip.goHome()
-  return [say(lang, '[ OK ] PIP đang quay về nóc Terminal.', '[ OK ] PIP is heading back to the Terminal roof.', 'sage')]
-}
-
-const explore: PipCommandHandler = ({ lang, pip }) => {
-  const target = pip.exploreTerminal()
-  return [say(lang, `[ OK ] PIP đang đi khám phá khu vực '${target}'.`, `[ OK ] PIP is exploring '${target}'.`, 'sage')]
-}
-
-const follow: PipCommandHandler = ({ lang, pip }) => {
-  const enabled = pip.toggleFollowMode()
-  return [say(lang, `[ OK ] chế độ đi theo ô nhập lệnh: ${enabled ? 'bật' : 'tắt'}.`, `[ OK ] PIP follow mode: ${enabled ? 'on' : 'off'}.`, enabled ? 'sage' : 'amber')]
 }
 
 const play: PipCommandHandler = ({ args, lang, pip }) => {
@@ -153,38 +138,13 @@ const play: PipCommandHandler = ({ args, lang, pip }) => {
   if (!isBuddyMoveId(target)) {
     return [say(lang, `[ OK ] đang phát hoạt ảnh PIP: ${target}`, `[ OK ] playing PIP animation: ${target}`, 'sage')]
   }
-  const roomAnswer = pip.reducedMotion ? 'still' : requestMove(target)
-  if (roomAnswer === 'queued') {
-    return [
-      say(
-        lang,
-        `[ OK ] đang phát động tác PIP: ${target} (trên Terminal và trong 01 / lab).`,
-        `[ OK ] playing PIP movement: ${target} (on Terminal and in 01 / lab).`,
-        'sage',
-      ),
-    ]
+  if (pip.reducedMotion || requestMove(target) === 'still') {
+    return [say(lang, `[ OK ] ${target}: đang bật giảm chuyển động nên PIP đứng yên.`, `[ OK ] ${target}: reduced motion is on, so PIP stays still.`, 'muted')]
   }
-  if (roomAnswer === 'still') {
-    return [
-      say(
-        lang,
-        `[ OK ] động tác PIP: ${target} — đang bật giảm chuyển động nên PIP 2D và 3D đứng yên.`,
-        `[ OK ] PIP movement: ${target} — reduced motion is on, so 2D and 3D PIP stay still.`,
-        'muted',
-      ),
-    ]
-  }
-  return [
-    say(
-      lang,
-      `[ OK ] đang phát động tác PIP: ${target} trên Terminal. gõ 'join lab', PIP 3D cũng sẽ diễn cho bạn xem.`,
-      `[ OK ] playing PIP movement: ${target} on Terminal. 'join lab' and 3D PIP does it for you too.`,
-      'sage',
-    ),
-  ]
+  return [say(lang, `[ OK ] đang phát động tác PIP: ${target}`, `[ OK ] playing PIP movement: ${target}`, 'sage')]
 }
 
-const focus: PipCommandHandler = ({ arg1, lang, pip }) => {
+const focus: PipCommandHandler = ({ arg1, lang }) => {
   if (arg1 === 'stop') {
     return [stopStudy()
       ? say(lang, '[ OK ] nghỉ học nha. bữa khác mình học tiếp.', "[ OK ] that's it for now. we'll pick it up another time.", 'sage')
@@ -197,21 +157,15 @@ const focus: PipCommandHandler = ({ arg1, lang, pip }) => {
   const answer = requestStudy(minutes)
   if (answer === 'running') return [say(lang, "đang học dở mà! 'pip focus stop' nếu muốn nghỉ.", "we're already at it! 'pip focus stop' if you want out.", 'amber')]
   if (answer === 'started') return [say(lang, `[ OK ] ${minutes} phút bắt đầu. tui ngồi yên học chung, hứa không quậy.`, `[ OK ] ${minutes} minutes, starting now. I'll sit still and study too, promise.`, 'sage')]
-  pip.proposeSuggestion('join lab', 0.95, 'prior')
-  return [say(lang, `[ OK ] ${minutes} phút nha. gõ 'join lab', vô tới nơi là đồng hồ chạy liền.`, `[ OK ] ${minutes} minutes it is. type 'join lab' and the clock starts as you walk in.`, 'sage')]
+  return [say(lang, 'cái đồng hồ chưa sẵn sàng, chờ phòng hiện ra xong nha.', "the clock isn't ready yet, wait for the room to finish loading.", 'muted')]
 }
 
-const game: PipCommandHandler = ({ lang, pip }) => {
-  const answer = requestHandsGame()
-  if (answer === 'opened') {
+const game: PipCommandHandler = ({ lang }) => {
+  if (requestHandsGame()) {
     rousePip()
     return [say(lang, '[ OK ] Mở oẳn tù tì cùng PIP rồi nè! Giơ tay lên hoặc bấm 1 2 3 chơi nha.', '[ OK ] Rock-paper-scissors with PIP is open! Show your hand or press 1 2 3.', 'sage')]
   }
-  if (answer === 'unavailable') {
-    return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
-  }
-  pip.proposeSuggestion('join lab', 0.95, 'prior')
-  return [say(lang, "Oẳn tù tì hả, chơi luôn! Gõ 'join lab', vô tới nơi là tui bày bàn sẵn.", "Rock-paper-scissors? You're on! Type 'join lab' and I'll have the table ready.", 'sand')]
+  return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
 }
 
 const dialogue = (mute: boolean): PipCommandHandler => ({ lang, pip }) => {
@@ -252,9 +206,6 @@ const auto: PipCommandHandler = ({ arg1, lang, pip }) => {
 }
 
 export const companionHandlers: Record<string, PipCommandHandler> = {
-  home,
-  explore,
-  follow,
   play,
   focus,
   game,

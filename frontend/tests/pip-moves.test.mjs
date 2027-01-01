@@ -717,12 +717,9 @@ test('requestMove respects reduced motion, attaches to room, and waits up to 8 s
     move: id => seen.push(id),
   })
   try {
-    // The Terminal and the room are never open together: what was asked for out there waits for PIP to be up.
     assert.deepEqual(seen, [])
-    assert.equal(channel.takeMoveWish(), 'twirl')
     assert.equal(channel.requestMove('backflip'), 'queued')
     assert.deepEqual(seen, ['backflip'])
-    assert.equal(channel.takeMoveWish(), null)
 
     globalThis.window = { matchMedia: q => ({ matches: q.includes('reduce') }) }
     assert.equal(channel.requestMove('clap'), 'still')
@@ -745,18 +742,6 @@ test('requestMove respects reduced motion, attaches to room, and waits up to 8 s
   res = stepPendingMove(pending, 18.01, () => false)
   assert.equal(res.ran, false)
   assert.equal(res.pending, null)
-})
-
-test('a move asked for outside the room is done once, the last one only, and not long after', t => {
-  channel.requestMove('clap')
-  channel.requestMove('backflip')
-  assert.equal(channel.takeMoveWish(), 'backflip')
-  assert.equal(channel.takeMoveWish(), null)
-
-  channel.requestMove('twirl')
-  const now = Date.now()
-  t.mock.method(Date, 'now', () => now + channel.MOVE_WISH_KEPT + 1)
-  assert.equal(channel.takeMoveWish(), null)
 })
 
 test('from the dock PIP gets to a stop with room for every move well within the time it has', () => {

@@ -11,7 +11,7 @@ const { outputFiles } = await build({
       export * from './src/pip/tutor/intentClassifier';
       export * from './src/pip/tutor/tutorEngine';
       export { currentCommand } from './src/pip/tutor/errorCorrector';
-      export { resolvePipPath, groups } from './src/pip/commands/registry';
+      export { resolvePipPath, groups, atTerminal } from './src/pip/commands/registry';
       export { resolveCommand } from './src/web/terminal/resolver';
     `,
     resolveDir: process.cwd(),
@@ -38,7 +38,10 @@ test('replies are bilingual, fit the speech bubble, and only name commands that 
     for (const reply of lines) {
       for (const text of [reply.vi, reply.en]) {
         assert.ok(text.length > 0 && text.length <= 125, `${key} (${text.length}): ${text}`)
-        for (const [, command] of text.matchAll(/(?<!\w)'([a-z][a-z ]*(?: \d+)?)'/g)) assert.ok(runs(command), `${key} names '${command}'`)
+        for (const [, command] of text.matchAll(/(?<!\w)'([a-z][a-z ]*(?: \d+)?)'/g)) {
+          assert.ok(runs(command), `${key} names '${command}'`)
+          assert.equal(pip.atTerminal(command), command, `${key} names '${command}', which is for the lab`)
+        }
       }
       const named = text => [...text.matchAll(/(?<!\w)'([a-z][a-z ]*(?: \d+)?)'/g)].map(m => m[1]).sort()
       assert.deepEqual(named(reply.vi), named(reply.en), `${key}: both languages offer the same commands`)

@@ -84,8 +84,8 @@ export interface Dictionary {
     fullscreenUnavailable: string
     loadingRoom: string
     loadingRoomLabel: string
-    musicOn: string
-    musicOff: string
+    soundOn: string
+    soundOff: string
     zoomOut: string
     zoomIn: string
     resetCamera: string
@@ -213,8 +213,8 @@ const en: Dictionary = {
     fullscreenUnavailable: 'Fullscreen mode is unavailable in this browser.',
     loadingRoom: 'loading',
     loadingRoomLabel: 'Loading room…',
-    musicOn: 'Play music',
-    musicOff: 'Pause music',
+    soundOn: 'Turn the room’s sound on',
+    soundOff: 'Turn the room’s sound off',
     zoomOut: 'Zoom out',
     zoomIn: 'Zoom in',
     resetCamera: 'Reset camera view',
@@ -342,8 +342,8 @@ const vi: Dictionary = {
     fullscreenUnavailable: 'Trình duyệt chưa hỗ trợ chế độ toàn màn hình.',
     loadingRoom: 'đang tải',
     loadingRoomLabel: 'Đang tải phòng…',
-    musicOn: 'Bật nhạc',
-    musicOff: 'Tắt nhạc',
+    soundOn: 'Bật âm thanh trong phòng',
+    soundOff: 'Tắt âm thanh trong phòng',
     zoomOut: 'Thu nhỏ',
     zoomIn: 'Phóng to',
     resetCamera: 'Đặt lại góc nhìn',

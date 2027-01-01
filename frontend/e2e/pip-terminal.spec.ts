@@ -1,19 +1,20 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openTerminal, reloadTerminal, run, watch } from './helpers'
 
 // PIP in the front Terminal. No test here waits for the 3D room, so this file can run beside smoke.spec.ts.
+
+const savedPresence = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('softlab.pip.presence.v1') ?? '{}'))
 
 test('mute, hide, sleep and auto off are still set after a reload', async ({ page }) => {
   const problems = await watch(page)
   await openTerminal(page)
   await run(page, 'pip settings mute')
   await run(page, 'pip settings auto off')
-  await run(page, 'pip interact sleep')
+  await run(page, 'pip settings sleep')
   await reloadTerminal(page)
-  await run(page, 'pip dev status')
-  await expect(page.getByText(/visible +yes · asleep · muted/)).toBeVisible()
-  await expect(page.getByText(/animation +sleep/)).toBeVisible()
-  await expect(page.getByText(/auto mode +off/)).toBeVisible()
+  expect(await savedPresence(page)).toMatchObject({ visible: true, asleep: true, muted: true, autoMode: false })
+  await expect(page.locator('.pip-creature')).toBeVisible()
 
   await run(page, 'pip settings hide')
   await reloadTerminal(page)
@@ -22,8 +23,7 @@ test('mute, hide, sleep and auto off are still set after a reload', async ({ pag
   await expect(page.locator('.pip-creature')).toHaveCount(0)
   await page.locator('.pip-hidden-peek').click()
   await expect(page.locator('.pip-creature')).toBeVisible()
-  await run(page, 'pip dev status')
-  await expect(page.getByText(/visible +yes · muted/)).toBeVisible()
+  expect(await savedPresence(page)).toMatchObject({ visible: true, asleep: false, muted: true })
   expect(problems.console).toEqual([])
 })
 

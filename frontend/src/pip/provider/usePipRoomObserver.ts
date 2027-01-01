@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { softlabCore, type CoreEvent, type CoreEventMap } from '../host'
 import { isRoomAsleep, watchMacStudio } from '../host/macStudio'
 import type { PipLongTermMemoryState } from '../autonomy/memory'
@@ -11,7 +11,7 @@ import { getPipPresence } from '../presence'
 import type { PipEngines } from './engines'
 import type { PipRefs } from './refs'
 
-/** Room 01 events from the core bus, recorded into PIP's memory (never as rewards); 'pip ml observe off' pauses it. */
+/** Room 01 events from the core bus, recorded into PIP's memory (never as rewards). */
 export function usePipRoomObserver(
   engines: PipEngines,
   refs: PipRefs,
@@ -21,12 +21,6 @@ export function usePipRoomObserver(
 ) {
   // Single deduplicated Core Engine event subscription for PIP Room 01 observational learning.
   // Observations update room01 memory & emotional context only (never fabricate LinUCB rewards; excludes demo/frames/landmarks).
-  const [roomObserveEnabled, setRoomObserveEnabledState] = useState(true)
-  const roomObserveRef = useRef(true)
-  const setRoomObserveEnabled = useCallback((enabled: boolean) => {
-    roomObserveRef.current = enabled
-    setRoomObserveEnabledState(enabled)
-  }, [])
   const coreLastEventRef = useRef<CoreEvent | null>(null)
   const seenCoreIdsRef = useRef<Set<string>>(new Set())
   const roomNappingRef = useRef(false)
@@ -42,7 +36,6 @@ export function usePipRoomObserver(
     }
     const unsub = softlabCore.readOnlyEvents.onAny(event => {
       coreLastEventRef.current = event
-      if (!roomObserveRef.current) return
       if (seenCoreIdsRef.current.has(event.id)) return
       seenCoreIdsRef.current.add(event.id)
       if (seenCoreIdsRef.current.size > 200) {
@@ -292,6 +285,4 @@ export function usePipRoomObserver(
       if (persistTimer) window.clearTimeout(persistTimer)
     }
   }, [persistModel, syncSnapshot, engines, refs, setLongTermMemory])
-
-  return { roomObserveEnabled, setRoomObserveEnabled }
 }

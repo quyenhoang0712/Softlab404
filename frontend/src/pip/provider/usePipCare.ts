@@ -15,8 +15,6 @@ import type { PipRefs } from './refs'
 interface CareDeps {
   interfaceLang: Lang
   dialogue: PipDialogue
-  paused: boolean
-  setPausedState: Dispatch<SetStateAction<boolean>>
   setActiveSuggestion: Dispatch<SetStateAction<PipCommandPrediction | null>>
   setSpeechBubble: Dispatch<SetStateAction<PipSpeechBubble | null>>
   playAnimation: (id: PipAnimationId) => void
@@ -24,7 +22,6 @@ interface CareDeps {
   quip: (topic: Parameters<PipDialogue['next']>[0]) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
   moveToAndSpeak: (anchor: SpatialAnchorId, text: string, opts?: { command?: string | null; urgent?: boolean; autoDismissMs?: number }) => void
-  flashNote: (text: string, durationMs?: number) => void
   persistModel: () => void
   syncSnapshot: () => void
 }
@@ -32,8 +29,8 @@ interface CareDeps {
 /** Direct care of PIP: show, hide, sleep, pet and play with it, and the ML commands that train, predict or reset it. */
 export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
   const {
-    interfaceLang, dialogue, paused, setPausedState, setActiveSuggestion, setSpeechBubble, playAnimation,
-    setExpression, quip, navigateToAnchor, moveToAndSpeak, flashNote, persistModel, syncSnapshot,
+    interfaceLang, dialogue, setActiveSuggestion, setSpeechBubble, playAnimation,
+    setExpression, quip, navigateToAnchor, moveToAndSpeak, persistModel, syncSnapshot,
   } = deps
 
   const showPip = useCallback(() => {
@@ -72,52 +69,9 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     if (!enabled) setActiveSuggestion(null)
   }, [setActiveSuggestion])
 
-  const setPaused = useCallback((nextPaused: boolean) => {
-    setPausedState(nextPaused)
-    engines.machine.setPaused(nextPaused)
-  }, [engines, setPausedState])
-
-  const runPredict = useCallback(() => {
-    const model = engines.model
-    model.recordInteraction(Date.now())
-    const pred = model.predict(Date.now())
-    playAnimation('prediction')
-    if (pred.suggestedCommand) {
-      model.recordSuggestionShown()
-      setActiveSuggestion(pred.suggestedCommand)
-    }
-    persistModel()
-    return pred
-  }, [playAnimation, persistModel, engines, setActiveSuggestion])
-
-  const giveFeedback = useCallback(
-    (positive: boolean) => {
-      const model = engines.model
-      const tutor = engines.tutor
-      const entry = model.recordFeedback(
-        positive ? 1.0 : -1.0,
-        positive ? 'explicit_positive' : 'explicit_negative',
-      )
-      tutor.teaching.recordOutcome(positive ? 1.0 : -1.0)
-      dialogue.recordPreferenceFeedback(positive)
-      engines.memory.recordVoluntaryFeedback(positive, 'cli_feedback')
-      if (!getPipPresence().asleep) {
-        engines.bond.recordEvent(positive ? 'feedback_pos' : 'feedback_neg')
-        const next = engines.internal.onInteraction(positive ? 'feedback_pos' : 'feedback_neg')
-        engines.emotion.recordActivity({ kind: positive ? 'feedback_pos' : 'feedback_neg' }, next)
-      }
-      engines.decision.attachActualReward(entry.reward)
-      playAnimation(positive ? 'learning' : 'error_recovery')
-      flashNote(positive ? `Reward +1.0 -> ${entry.arm}` : `Reward -1.0 -> ${entry.arm}`)
-      persistModel()
-      return entry
-    },
-    [playAnimation, flashNote, persistModel, engines, dialogue],
-  )
-
   const handlePetClick = useCallback(() => {
     const now = Date.now()
-    if (now < refs.nextPoke.current || paused) return
+    if (now < refs.nextPoke.current) return
     updatePipPresence({ asleep: false })
     refs.lastActivityMs.current = now
     const model = engines.model
@@ -170,7 +124,7 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     setExpression(nextAnim === 'curious' ? 'curious' : 'happy')
     playAnimation(nextAnim)
     persistModel()
-  }, [interfaceLang, paused, playAnimation, setExpression, moveToAndSpeak, navigateToAnchor, persistModel, quip, engines, refs])
+  }, [interfaceLang, playAnimation, setExpression, moveToAndSpeak, navigateToAnchor, persistModel, quip, engines, refs])
 
   const handleHoverPip = useCallback(() => {
     if (getPipPresence().asleep) return
@@ -249,27 +203,6 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     [engines, refs, setExpression, persistModel],
   )
 
-  const callPipToPoint = useCallback(
-    (localX: number, localY: number) => {
-      const map = refs.spatialMap.current
-      if (!map) return
-      let closest: SpatialAnchorId = 'top_center'
-      let bestDist = Infinity
-      for (const anchor of Object.values(map.anchors)) {
-        if (!anchor.safeRest) continue
-        const d = Math.hypot(anchor.x - localX, anchor.y - localY)
-        if (d < bestDist) {
-          bestDist = d
-          closest = anchor.id
-        }
-      }
-      rousePip()
-      setExpression('curious')
-      navigateToAnchor(closest, true, () => playAnimation('greeting'))
-    },
-    [setExpression, navigateToAnchor, playAnimation, refs],
-  )
-
   const resetModel = useCallback(async () => {
     const model = engines.model
     const tutor = engines.tutor
@@ -286,12 +219,11 @@ export function usePipCare(engines: PipEngines, refs: PipRefs, deps: CareDeps) {
     await storage.save({ ...model.exportState(), tutorState: tutor.exportState() })
     setActiveSuggestion(null)
     playAnimation('pixel_disintegration')
-    flashNote('Model, BKT tutor & friendship reset')
     syncSnapshot()
-  }, [playAnimation, flashNote, syncSnapshot, engines, setActiveSuggestion])
+  }, [playAnimation, syncSnapshot, engines, setActiveSuggestion])
 
   return {
-    showPip, hidePip, sleepPip, wakePip, setAutoMode, setPaused, runPredict, giveFeedback, handlePetClick,
-    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, callPipToPoint, resetModel,
+    showPip, hidePip, sleepPip, wakePip, setAutoMode, handlePetClick,
+    handleHoverPip, handleHeadPat, handlePokeAnnoy, requestRest, playHideAndSeek, resetModel,
   }
 }

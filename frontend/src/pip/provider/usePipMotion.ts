@@ -9,7 +9,6 @@ import type { PipRefs } from './refs'
 /** PIP's body: the animation and face it shows, and its walks between the Terminal's anchors. */
 export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false) {
   const [reducedMotion, setReducedMotion] = useState(engines.initialReducedMotion)
-  const [followMode, setFollowMode] = useState(false)
   const [currentAnimation, setCurrentAnimation] = useState<PipAnimationId>('sitting')
   const [currentExpression, setCurrentExpression] = useState<PipExpressionId>('neutral')
 
@@ -104,7 +103,6 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false)
 
   const goHome = useCallback(() => {
     rousePip()
-    setFollowMode(false)
     navigateToAnchor('top_right', false, () => playAnimation('sitting'))
   }, [navigateToAnchor, playAnimation])
 
@@ -122,19 +120,6 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false)
     return decision.anchor
   }, [navigateToAnchor, playAnimation, engines, refs])
 
-  const toggleFollowMode = useCallback(
-    (enable?: boolean): boolean => {
-      const next = typeof enable === 'boolean' ? enable : !followMode
-      setFollowMode(next)
-      if (next) {
-        rousePip()
-        navigateToAnchor('input_edge', false, () => playAnimation('cursor_tracking'))
-      }
-      return next
-    },
-    [followMode, navigateToAnchor, playAnimation],
-  )
-
   // Sync currentAnimation state when state machine transitions internally
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -147,7 +132,7 @@ export function usePipMotion(engines: PipEngines, refs: PipRefs, asleep = false)
   }, [engines])
 
   return {
-    reducedMotion, followMode, setFollowMode, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
-    navigateToAnchor, goHome, exploreTerminal, toggleFollowMode,
+    reducedMotion, currentAnimation, currentExpression, registerSpatialMap, playAnimation, setExpression,
+    navigateToAnchor, goHome, exploreTerminal,
   }
 }

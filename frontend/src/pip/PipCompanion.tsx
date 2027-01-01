@@ -1,12 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from './host'
 import { createNeutralPose } from './animation/pose'
-const PipDashboard = lazy(() => import('./dashboard/PipDashboard').then(m => ({ default: m.PipDashboard })))
 import { FloatingDialogue } from './ui/FloatingDialogue'
 import { usePip } from './PipContext'
 import { getPipPresence } from './presence'
-import { SpatialDebugOverlay } from './spatial/SpatialDebugOverlay'
 import { measureTerminalEnvironment, type TerminalSpatialMap } from './spatial/terminalEnvironment'
 import { PipCharacterSvg } from './svg/PipCharacterSvg'
 import type { PipPose } from './types'
@@ -37,15 +35,11 @@ export function PipCompanion() {
   const {
     visible,
     asleep,
-    paused,
     reducedMotion,
-    dashboardOpen,
-    spatialDebugOverlay,
     theme,
     currentAnimation,
     currentExpression,
     mood,
-    snapshot,
     speechBubble,
     machine,
     movement,
@@ -56,8 +50,6 @@ export function PipCompanion() {
     goHome,
     exploreTerminal,
     dismissSpeech,
-    setDashboardOpen,
-    setSpatialDebugOverlay,
     registerSpatialMap,
     handlePetClick,
     handleHoverPip,
@@ -65,8 +57,6 @@ export function PipCompanion() {
     requestRest,
     playHideAndSeek,
     acceptSuggestion,
-    followMode,
-    callPipToPoint,
   } = usePip()
 
   const patTrackerRef = useRef<{ lastX: number; dir: number; reversals: number; lastPatAt: number }>({
@@ -80,7 +70,6 @@ export function PipCompanion() {
   const [spatialMap, setSpatialMap] = useState<TerminalSpatialMap | null>(null)
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
-  const [fps, setFps] = useState(60)
   const [frame, setFrame] = useState<{ pose: PipPose; timeSec: number; motion: ReturnType<typeof movement.getSnapshot> }>(() => ({
     pose: createNeutralPose(),
     timeSec: 0,
@@ -174,7 +163,6 @@ export function PipCompanion() {
   // Track pointer gaze & playful cursor dodge when pointer rushes too close
   useEffect(() => {
     if (!visible || asleep || reducedMotion) return
-    let lastFollow = -Infinity
     const onPointerMove = (e: PointerEvent) => {
       const rect = stageRectRef.current
       const map = spatialMapRef.current
@@ -186,11 +174,6 @@ export function PipCompanion() {
       machine.setGaze((localX - curMotion.x) / 220, (localY - curMotion.y) / 180)
 
       const now = performance.now()
-      if (followMode && !paused && !movement.isMoving() && now - lastFollow > 1400) {
-        lastFollow = now
-        callPipToPoint(localX, localY)
-        return
-      }
       const dt = Math.max(16, now - lastPointerRef.current.t)
       const speed = Math.hypot(e.clientX - lastPointerRef.current.x, e.clientY - lastPointerRef.current.y) / dt
       lastPointerRef.current = { x: e.clientX, y: e.clientY, t: now }
@@ -219,7 +202,7 @@ export function PipCompanion() {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [visible, asleep, reducedMotion, machine, movement, playAnimation, followMode, paused, callPipToPoint])
+  }, [visible, asleep, reducedMotion, machine, movement, playAnimation])
 
   const inTerminal = Boolean(stageRect && spatialMap)
 
@@ -228,8 +211,6 @@ export function PipCompanion() {
     if (!visible || !inTerminal) return
     let rafId = 0
     let lastNow = performance.now()
-    let frameCount = 0
-    let fpsWindowStart = lastNow
 
     const tick = (now: number) => {
       if (document.visibilityState === 'hidden') {
@@ -243,7 +224,7 @@ export function PipCompanion() {
 
       const map = spatialMapRef.current
       let motionSnap = movement.getSnapshot()
-      if (map && !paused) {
+      if (map) {
         const stepped = movement.step(dtSec, map, reducedMotion)
         motionSnap = stepped.snapshot
         // Put to sleep on its way somewhere: it gets there, asleep.
@@ -255,19 +236,12 @@ export function PipCompanion() {
       const pose = machine.step(dtSec)
       setFrame({ pose, timeSec: machine.getTotalTimeSec(), motion: motionSnap })
 
-      frameCount += 1
-      if (now - fpsWindowStart >= 1000) {
-        setFps(Math.round((frameCount * 1000) / (now - fpsWindowStart)))
-        frameCount = 0
-        fpsWindowStart = now
-      }
-
       rafId = window.requestAnimationFrame(tick)
     }
 
     rafId = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(rafId)
-  }, [visible, inTerminal, paused, reducedMotion, machine, movement])
+  }, [visible, inTerminal, reducedMotion, machine, movement])
 
   const handleConfirmSpeechCommand = (cmd: string) => {
     dismissSpeech()
@@ -289,17 +263,6 @@ export function PipCompanion() {
             height: `${stageRect.height}px`,
           }}
         >
-          {/* Optional developer-only Spatial Debug Overlay (off by default) */}
-          {spatialDebugOverlay && (
-            <SpatialDebugOverlay
-              map={spatialMap}
-              motion={frame.motion}
-              animation={currentAnimation}
-              snapshot={snapshot}
-              fps={fps}
-            />
-          )}
-
           {/* Free-roaming pure-SVG PIP creature (no card, no border, no fixed toolbar) */}
           <button
             type="button"
@@ -400,12 +363,6 @@ export function PipCompanion() {
               <button type="button" onClick={() => { setContextMenu(null); currentAnimation === 'sleep' ? wakePip() : requestRest() }}>
                 {currentAnimation === 'sleep' ? (lang === 'vi' ? 'Đánh thức' : 'Wake up') : (lang === 'vi' ? 'Nghỉ ngơi' : 'Rest / Sleep')}
               </button>
-              <button type="button" onClick={() => { setContextMenu(null); setSpatialDebugOverlay(!spatialDebugOverlay) }}>
-                {spatialDebugOverlay ? (lang === 'vi' ? 'Tắt Spatial Debug' : 'Hide Spatial Debug') : (lang === 'vi' ? 'Bật Spatial Debug' : 'Spatial Debug')}
-              </button>
-              <button type="button" onClick={() => { setContextMenu(null); setDashboardOpen(true) }}>
-                {lang === 'vi' ? 'Mở ML Dashboard' : 'ML Dashboard'}
-              </button>
               <button type="button" onClick={() => { setContextMenu(null); hidePip() }}>
                 {lang === 'vi' ? 'Ẩn PIP' : 'Hide PIP'}
               </button>
@@ -430,11 +387,6 @@ export function PipCompanion() {
         />
       )}
 
-      {dashboardOpen && (
-        <Suspense fallback={null}>
-          <PipDashboard open={dashboardOpen} onClose={() => setDashboardOpen(false)} />
-        </Suspense>
-      )}
     </>
   )
 

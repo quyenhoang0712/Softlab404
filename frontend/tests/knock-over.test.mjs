@@ -8,9 +8,8 @@ const { outputFiles } = await build({
       export * as knock from './src/room3d/scene/props/knockOver';
       export { knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, TAPE_ROLL } from './src/room3d/scene/props/knockables';
       export { kaptonStrip } from './src/room3d/scene/props/labGear';
-      export { planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN } from './src/room3d/scene/hooks/useLabMischief';
+      export { planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN } from './src/room3d/scene/hooks/useLabMischief';
       export * as channel from './src/pip/room/labMischief';
-      export { executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand } from './src/pip/commands/pipCommands';
       export { buildCoffeeMug, MUG_FALL_TURN } from './src/room3d/scene/props/deskObjects';
       export { createDeskBuddy } from './src/pip/body/deskBuddy';
       export * as layout from './src/room3d/scene/workstationLayout';
@@ -25,8 +24,8 @@ const { outputFiles } = await build({
   format: 'esm',
 })
 const {
-  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, TAPE_ROLL, kaptonStrip, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN, COMMAND_KNOCK_WITHIN,
-  channel, executePipCommand, PIP_SUBCOMMANDS, autocompletePipCommand, buildCoffeeMug, MUG_FALL_TURN, createDeskBuddy, layout, map, T,
+  knock, knockRig, knockRigs, KNOCK_STOPS, KNOCK_STYLES, MUG_TIP, KNOCK_HIDE, KNOCK_REACH, TAPE_ROLL, kaptonStrip, planMischief, STROLL_KNOCK_CHANCE, STROLL_KNOCK_COOLDOWN,
+  channel, buildCoffeeMug, MUG_FALL_TURN, createDeskBuddy, layout, map, T,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 const { createKnockOver, KNOCK_FALL, KNOCK_RIGHT, KNOCK_RATTLE, fallPose, rightPose } = knock
@@ -238,23 +237,16 @@ test('a rig is a pure function of its pose', () => {
   assert.ok(o.position.distanceTo(a[0]) < 1e-9 && o.quaternion.angleTo(a[1]) < 1e-6)
 })
 
-test('the plan: a command sends PIP to the item and knocks on arrival; a stroll seldom does', () => {
+test('the plan: on a stroll PIP seldom knocks the thing it comes up to', () => {
   const upright = () => true
-  const base = { standing: null, previous: null, pending: null, now: 100, lastStroll: -Infinity, roll: 0, upright }
+  const base = { standing: null, previous: null, now: 100, lastStroll: -Infinity, roll: 0, upright }
   assert.ok(KNOCK_STOPS.mug >= 0 && KNOCK_STOPS.tape >= 0)
   assert.equal(map.buddyStops[KNOCK_STOPS.mug].zone, 'desk')
   assert.equal(map.buddyStops[KNOCK_STOPS.tape].zone, 'bench')
 
-  // Asked: off to the stop; on the way, waiting; there, the knock; too long, give up.
-  assert.deepEqual(planMischief({ ...base, standing: 0, pending: { item: 'mug', until: null } }), { kind: 'go', item: 'mug', stop: KNOCK_STOPS.mug })
-  assert.deepEqual(planMischief({ ...base, pending: { item: 'mug', until: 130 } }), { kind: 'idle' })
-  assert.deepEqual(planMischief({ ...base, standing: KNOCK_STOPS.mug, pending: { item: 'mug', until: 130 } }), { kind: 'knock', item: 'mug', source: 'command' })
-  assert.deepEqual(planMischief({ ...base, standing: KNOCK_STOPS.tape, pending: { item: 'tape', until: null } }), { kind: 'knock', item: 'tape', source: 'command' })
-  assert.deepEqual(planMischief({ ...base, now: 131, pending: { item: 'mug', until: 130 } }), { kind: 'give-up' })
-
   // A stroll: only on arriving by an item that stands, past the cool-down, on a low roll.
   const arrive = { ...base, standing: KNOCK_STOPS.tape, previous: null }
-  assert.deepEqual(planMischief({ ...arrive, roll: STROLL_KNOCK_CHANCE / 2 }), { kind: 'knock', item: 'tape', source: 'stroll' })
+  assert.deepEqual(planMischief({ ...arrive, roll: STROLL_KNOCK_CHANCE / 2 }), { kind: 'knock', item: 'tape' })
   assert.equal(planMischief({ ...arrive, roll: STROLL_KNOCK_CHANCE }).kind, 'idle', 'too likely')
   assert.equal(planMischief({ ...arrive, previous: KNOCK_STOPS.tape }).kind, 'idle', 'standing there is no arrival')
   assert.equal(planMischief({ ...arrive, lastStroll: 100 - STROLL_KNOCK_COOLDOWN / 2 }).kind, 'idle', 'too soon after the last')
@@ -280,55 +272,27 @@ test('PIP finds its way to the stop it is sent to, and says when it stands there
       reached = buddy.standingAt() === stop
     }
     assert.ok(reached, `${item}: PIP never got to ${map.buddyStops[stop].name}`)
-    // From the dock, well within the time 'pip knock' gives it.
-    assert.ok(t < COMMAND_KNOCK_WITHIN * 0.75, `${item}: ${t.toFixed(1)} s from the dock`)
+    assert.ok(t < 68, `${item}: ${t.toFixed(1)} s from the dock`)
     // Its hit box goes along with it.
     assert.ok(buddy.object.getObjectByName('pip-hitbox'), 'no hit box')
   }
 })
 
-test("'pip knock' is hidden: it asks the room, which may be away; reduced motion keeps PIP still", () => {
-  const lines = args => executePipCommand(args, 'en', {}).map(l => l.text).join(' ')
-  // Not in the registry, the autocomplete or the help.
-  assert.ok(!PIP_SUBCOMMANDS.some(c => c.startsWith('knock')))
-  assert.ok(!autocompletePipCommand?.('kno')?.some?.(c => c.includes('knock')))
-
-  // No room: away.
-  assert.equal(channel.requestKnock(), 'away')
-  assert.match(lines(['knock']), /join lab/)
-
-  // A room: queued, with the item asked for.
-  const asked = [], righted = []
-  const detach = channel.attachRoom({ knock: item => asked.push(item), right: item => righted.push(item) })
-  try {
-    assert.match(lines(['knock']), /tiptoes/)
-    assert.match(lines(['knock', 'mug']), /tiptoes/)
-    assert.deepEqual(asked, [undefined, 'mug'])
-    // Not a knock: anything else after it goes the usual way.
-    assert.doesNotMatch(lines(['knock', 'porsche']), /tiptoes/)
-    assert.equal(asked.length, 2)
-
-    // What the room reports, the UI hears; the mug's click knows it is down.
-    const heard = []
-    const unwatch = channel.watchMischief(e => heard.push(e))
-    channel.reportMischief({ kind: 'knocked', item: 'mug', source: 'command' })
-    assert.ok(channel.isKnocked('mug') && channel.isKnocked() && !channel.isKnocked('tape'))
-    channel.requestRight('mug')
-    assert.deepEqual(righted, ['mug'])
-    channel.reportMischief({ kind: 'righted', item: 'mug' })
-    assert.ok(!channel.isKnocked())
-    unwatch()
-    assert.deepEqual(heard.map(e => e.kind), ['knocked', 'righted'])
-
-    // Reduced motion: nothing asked of the room.
-    globalThis.window = { matchMedia: q => ({ matches: q.includes('reduce') }) }
-    assert.match(lines(['knock']), /Reduced motion/)
-    assert.equal(asked.length, 2)
-  } finally {
-    delete globalThis.window
-    detach()
-  }
-  assert.equal(channel.requestKnock(), 'away', 'the room let go')
+test('what the room reports, its UI hears, and a click that mends the mug knows it is down', () => {
+  const righted = [], heard = []
+  const detach = channel.attachRoom({ right: item => righted.push(item), wake: () => {} })
+  const unwatch = channel.watchMischief(e => heard.push(e))
+  channel.reportMischief({ kind: 'knocked', item: 'mug' })
+  assert.ok(channel.isKnocked('mug') && channel.isKnocked() && !channel.isKnocked('tape'))
+  channel.requestRight('mug')
+  assert.deepEqual(righted, ['mug'])
+  channel.reportMischief({ kind: 'righted', item: 'mug' })
+  assert.ok(!channel.isKnocked())
+  channel.reportMischief({ kind: 'knocked', item: 'tape' })
+  unwatch()
+  detach()
+  assert.ok(!channel.isKnocked(), 'the room let go of what lay about in it')
+  assert.deepEqual(heard.map(e => e.kind), ['knocked', 'righted', 'knocked'])
 })
 
 test('the coffee splashes out as the mug lands and spreads into a puddle away from it, then dries as it stands up', () => {

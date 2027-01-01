@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
-import { attachRoom, reportMischief, takeMoveWish, type BondReturnStance, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../../../pip/room/labMischief'
+import { attachRoom, reportMischief, type BondReturnStance, type BuddyMoveId, type MischiefItem, type PipAntic, type PipHideKind, type PipPropKind } from '../../../pip/room/labMischief'
 import { getPipMood } from '../../../pip/moodBridge'
-import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, MOVE_STOP, NAP_STOP, NAP_STOPS, napSpot, pickHideSpot } from '../buddyMap'
+import { BUDDY_PROPS, BUDDY_ZAP, hideSpotFor, MOVE_STOP, NAP_STOPS, napSpot, pickHideSpot } from '../buddyMap'
 import type { BuddyMode } from '../../../pip/body/buddyDriver'
 import type { BuddySeat, DeskBuddy } from '../../../pip/body/deskBuddyTypes'
 import { KNOCK_HIDE, KNOCK_REACH, KNOCK_STOPS, KNOCK_STYLES, knockRigs } from '../props/knockables'
@@ -15,8 +15,6 @@ import { createKnockOver, KNOCK_ITEMS, type KnockItem } from '../props/knockOver
  */
 export const STROLL_KNOCK_CHANCE = 0.5
 export const STROLL_KNOCK_COOLDOWN = 45
-/** How long PIP has to get there on 'pip knock' before it gives up, PIP-seconds (the bench is ~40 s from the dock). */
-export const COMMAND_KNOCK_WITHIN = 90
 /**
  * On a stroll, the odds PIP naps on the chair when it comes to a stop beside it, or goes for the
  * scope from the CV desk's front stop; the least time between two of each, and between any two bits
@@ -36,8 +34,6 @@ export const MOVE_ERRAND_TIMEOUT = 30
 /** The desk and the bench stand equally high (metres). */
 const SURFACE_Y = 0.75
 
-interface Pending { item: KnockItem; until: number | null }
-interface PendingAntic { kind: PipAntic; untilWoken: boolean; until: number | null }
 export interface PendingMove { id: BuddyMoveId; until: number; sent?: boolean }
 
 /** Tries a queued move request each frame; drops it if PIP stays busy past its deadline. */
@@ -57,8 +53,6 @@ interface MischiefPlan {
   standing: number | null
   /** The stop it stood on last frame. */
   previous: number | null
-  /** What 'pip knock' asked for, and by when PIP must get there (null: not sent yet). */
-  pending: Pending | null
   /** PIP's time now, and when it last knocked something over on a stroll. */
   now: number
   lastStroll: number
@@ -70,9 +64,7 @@ interface MischiefPlan {
 
 export type MischiefStep =
   | { kind: 'idle' }
-  | { kind: 'knock'; item: KnockItem; source: 'command' | 'stroll' }
-  | { kind: 'go'; item: KnockItem; stop: number }
-  | { kind: 'give-up' }
+  | { kind: 'knock'; item: KnockItem }
 
 interface AnticPlan {
   standing: number | null
@@ -94,27 +86,15 @@ export function planAntic({ standing, previous, now, last, roll }: AnticPlan): P
   return null
 }
 
-/** Where a command sends PIP for an antic, and whether a stop will do for it. */
-const anticStop = (kind: PipAntic) => (kind === 'nap' ? NAP_STOP : BUDDY_ZAP.stop)
-const anticFrom = (kind: PipAntic, stop: number | null) => stop !== null && (kind === 'nap' ? NAP_STOPS.includes(stop) : stop === BUDDY_ZAP.stop)
-
 /**
- * What to do this frame, from where PIP stands: the rules, apart from the room. A command sends
- * PIP to the item's stop and knocks on arrival (at once if it is there already); on a stroll, a
+ * What to do this frame, from where PIP stands: the rules, apart from the room. On a stroll, a
  * fresh arrival by an item that stands may knock it, seldom.
  */
-export function planMischief({ standing, previous, pending, now, lastStroll, roll, upright }: MischiefPlan): MischiefStep {
-  if (pending) {
-    const stop = KNOCK_STOPS[pending.item]
-    if (standing === stop) return { kind: 'knock', item: pending.item, source: 'command' }
-    if (pending.until === null) return { kind: 'go', item: pending.item, stop }
-    if (now > pending.until) return { kind: 'give-up' }
-    return { kind: 'idle' }
-  }
+export function planMischief({ standing, previous, now, lastStroll, roll, upright }: MischiefPlan): MischiefStep {
   if (standing === null || standing === previous) return { kind: 'idle' }
   const item = KNOCK_ITEMS.find(i => KNOCK_STOPS[i] === standing)
   if (!item || !upright(item) || now - lastStroll < STROLL_KNOCK_COOLDOWN || roll >= STROLL_KNOCK_CHANCE) return { kind: 'idle' }
-  return { kind: 'knock', item, source: 'stroll' }
+  return { kind: 'knock', item }
 }
 
 export interface PropRequest { kind: PipPropKind; source: 'command' | 'stroll' | 'trigger' }
@@ -152,11 +132,11 @@ interface Options {
 }
 
 /**
- * PIP's mischief in the room: 'pip knock' and the odd bump on a stroll knock the mug or the tape
- * over; each lies there until the visitor mends it (its box's button, or a click on the mug). 'pip nap' and 'pip zap', and
- * now and then a stroll, send PIP for a nap on the chair or a go at the scope (and a shock). It runs
- * on PIP's clock, so a workspace or the monitor freezes it with PIP; the reconstruction and reduced
- * motion stand everything back up at once, and send PIP home.
+ * PIP's mischief in the room: now and then, on a stroll, a bump knocks the mug or the tape over, and
+ * each lies there until the visitor mends it (its box's button, or a click on the mug); or PIP naps on
+ * the chair, or has a go at the scope (and gets a shock). It runs on PIP's clock, so a workspace or the
+ * monitor freezes it with PIP; the reconstruction and reduced motion stand everything back up at once,
+ * and send PIP home.
  */
 export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onPorscheDrive, invalidate }: Options) {
   const { buddy } = parts
@@ -168,16 +148,14 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
   const porscheRef = useRef(onPorscheDrive)
   porscheRef.current = onPorscheDrive
   const outbox = useRef<{
-    knock: (KnockItem | undefined)[]
     right: (KnockItem | undefined)[]
-    antic: Omit<PendingAntic, 'until'>[]
     wake: number
     hide: (PipHideKind | undefined)[]
     prop: PropRequest[]
     move: BuddyMoveId[]
     greet: BondReturnStance[]
   }>({
-    knock: [], right: [], antic: [], wake: 0, hide: [], prop: [], move: [], greet: [],
+    right: [], wake: 0, hide: [], prop: [], move: [], greet: [],
   })
   const tape = useMemo(() => parts.room.getObjectByName('bench-kapton-tape') ?? null, [parts])
   const knocks = useMemo(() => createKnockOver({
@@ -186,8 +164,6 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     onPhase: (item, phase) => { if (phase === 'upright') reportMischief({ kind: 'righted', item }) },
   }), [parts, tape])
   const state = useRef({
-    pending: null as Pending | null,
-    antic: null as PendingAntic | null,
     pendingMove: null as PendingMove | null,
     previous: buddy.standingAt(),
     lastStroll: -Infinity,
@@ -206,9 +182,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
   }, [])
 
   useEffect(() => attachRoom({
-    knock: (item?: MischiefItem) => { outbox.current.knock.push(item); invalidate() },
     right: (item?: MischiefItem) => { outbox.current.right.push(item); invalidate() },
-    antic: (kind, untilWoken = false) => { outbox.current.antic.push({ kind, untilWoken }); invalidate() },
     wake: () => { outbox.current.wake++; invalidate() },
     hide: (spot?: PipHideKind) => { outbox.current.hide.push(spot); invalidate() },
     prop: (kind, source = 'trigger') => { outbox.current.prop.push({ kind, source }); invalidate() },
@@ -217,11 +191,11 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
   }), [invalidate])
 
   /** Sends PIP on an antic from where it stands; false if it cannot go now. */
-  function runAntic(kind: PipAntic, source: 'command' | 'stroll', now: number, untilWoken = false) {
+  function runAntic(kind: PipAntic, now: number) {
     const s = state.current
     const said = () => {
       if (kind === 'nap') s.napAsleep = true
-      reportMischief({ kind: 'antic', antic: kind, source })
+      reportMischief({ kind: 'antic', antic: kind })
     }
     const woke = () => {
       if (!s.napAsleep) return
@@ -230,7 +204,7 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     }
     const seat = parts.chairSeat
     const off = kind === 'nap'
-      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: untilWoken ? Infinity : NAP_LENGTH, onSleep: said, onWake: woke }, now)
+      ? Boolean(seat) && buddy.nap({ seat: seat!, spot: napSpot, length: NAP_LENGTH, onSleep: said, onWake: woke }, now)
       : buddy.zap({ ...BUDDY_ZAP, onZap: said }, now)
     if (off) s.last[kind] = s.last.any = now
     return off
@@ -243,12 +217,8 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     const s = state.current
     if (mode === 'rest') {
       // The reconstruction or reduced motion: everything stands, no plan survives.
-      s.pending = null
-      s.antic = null
       s.pendingMove = null
-      outbox.current.knock.length = 0
       outbox.current.right.length = 0
-      outbox.current.antic.length = 0
       outbox.current.wake = 0
       outbox.current.hide.length = 0
       outbox.current.prop.length = 0
@@ -271,13 +241,6 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     for (const asked of outbox.current.right.splice(0)) {
       for (const item of asked ? [asked] : knocks.down()) knocks.right(item, now)
     }
-    for (const asked of outbox.current.knock.splice(0)) {
-      // A standing one: the one asked for, else either.
-      const standing = KNOCK_ITEMS.filter(canFall)
-      const item = asked ?? standing[Math.floor(Math.random() * standing.length)]
-      if (item && canFall(item)) s.pending = { item, until: null }
-    }
-    for (const asked of outbox.current.antic.splice(0)) s.antic = { ...asked, until: null }
     for (const asked of outbox.current.hide.splice(0)) {
       const seat = parts.chairSeat?.() ?? null
       const spot = asked ? hideSpotFor(asked, seat) : pickHideSpot(Math.random, seat, s.lastHideSpot)
@@ -298,8 +261,6 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
         s.lastProp = asked.kind
       }
     }
-    const wish = takeMoveWish()
-    if (wish) outbox.current.move.push(wish)
     for (const id of outbox.current.move.splice(0)) {
       s.pendingMove = { id, until: now + MOVE_REQUEST_TIMEOUT }
     }
@@ -320,77 +281,61 @@ export function useLabMischief({ parts, pipNow, taken, musicPlaying = false, onP
     }
     const standing = buddy.standingAt()
     const currentMood = getPipMood().mood
-    // Told to stay in, it gets up to nothing on its own; what it is asked for ('pip knock') it still does.
+    // Told to stay in, it gets up to nothing on its own.
     const strolling = buddy.routine() === 'free'
     const knockRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / (currentMood === 'bored' ? 1.45 : currentMood === 'tired' ? 0.65 : 1)))
     const next = planMischief({
-      standing, previous: s.previous, pending: s.pending, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: knockRoll,
+      standing, previous: s.previous, now, lastStroll: Math.max(s.lastStroll, s.last.any), roll: knockRoll,
       upright: canFall,
     })
     const previous = s.previous
     s.previous = standing
-    if (next.kind === 'go') {
-      // Off it goes; no way there (visit says no): it gives up on the next frame.
-      if (buddy.visit(next.stop, now)) s.pending = { item: next.item, until: now + COMMAND_KNOCK_WITHIN }
-      else s.pending = { item: next.item, until: now }
-    } else if (next.kind === 'give-up') s.pending = null
-    else if (next.kind === 'knock') {
-      const { item, source } = next
-      if (source === 'command') s.pending = null
-      else s.lastStroll = s.last.any = now
+    if (next.kind === 'knock') {
+      const { item } = next
+      s.lastStroll = s.last.any = now
       const knock = (at: number) => {
-        if (takenRef.current !== item && knocks.knock(item, at)) reportMischief({ kind: 'knocked', item, source })
+        if (takenRef.current !== item && knocks.knock(item, at)) reportMischief({ kind: 'knocked', item })
       }
       // PIP steps up and swipes at it: it goes over at the touch. PIP on its way somewhere: at once.
       if (!buddy.mischief({ target: targetOf(item), radius: KNOCK_REACH[item], hide: KNOCK_HIDE, onBump: knock }, now)) knock(now)
     }
-    if (next.kind === 'idle' && !s.pending) {
-      const asked = s.antic
-      if (asked) {
-        // Asked for: off to its stop, and on with it there; given up if it cannot get there in time.
-        if (anticFrom(asked.kind, standing)) {
-          if (runAntic(asked.kind, 'command', now, asked.untilWoken)) s.antic = null
-        } else if (asked.until === null) {
-          asked.until = buddy.visit(anticStop(asked.kind), now) ? now + COMMAND_KNOCK_WITHIN : now
-        } else if (now > asked.until) s.antic = null
-      } else {
-        const anticBoost = currentMood === 'tired' ? 1.65 : currentMood === 'curious' ? 1.5 : 1
-        const anticRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / anticBoost))
-        const kind = planAntic({ standing, previous, now, last: s.last, roll: anticRoll })
-        if (kind) runAntic(kind, 'stroll', now)
-        else if (
-          strolling &&
-          standing !== null &&
-          standing !== previous &&
-          standing !== 0 &&
-          !buddy.battery().mustCharge &&
-          now - s.last.any >= MISCHIEF_GAP
-        ) {
-          // Spontaneous per-object prop interactions when PIP strolls up to a prop's stop.
-          const propAtStop: PipPropKind | null =
-            standing === BUDDY_PROPS.turntable.stop && musicRef.current ? 'turntable'
-              : standing === BUDDY_PROPS.speakers.stop && musicRef.current ? 'speakers'
-                : standing === BUDDY_PROPS.porsche.stop ? 'porsche'
-                  : standing === BUDDY_PROPS.lamp.stop ? 'lamp'
-                    : standing === BUDDY_PROPS.plant.stop ? 'plant'
-                      : null
-          if (propAtStop && propAtStop !== s.lastProp && now - s.last.prop >= ANTIC_COOLDOWN * 0.6 && Math.random() < PROP_CHANCE) {
-            if (buddy.interactProp(propAtStop, now, {
-              onStart: k => {
-                if (k === 'porsche') porscheRef.current?.()
-                reportMischief({ kind: 'prop', prop: k, source: 'stroll' })
-              },
-            })) {
-              s.last.prop = s.last.any = now
-              s.lastProp = propAtStop
-            }
-          } else if (now - s.last.hide >= ANTIC_COOLDOWN && Math.random() < HIDE_CHANCE) {
-            const seat = parts.chairSeat?.() ?? null
-            const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
-            if (buddy.hideBehind(spot, now, () => reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' }))) {
-              s.last.hide = s.last.any = now
-              s.lastHideSpot = spot.kind
-            }
+    if (next.kind === 'idle') {
+      const anticBoost = currentMood === 'tired' ? 1.65 : currentMood === 'curious' ? 1.5 : 1
+      const anticRoll = !strolling ? 1 : Math.min(1, Math.max(0, Math.random() / anticBoost))
+      const kind = planAntic({ standing, previous, now, last: s.last, roll: anticRoll })
+      if (kind) runAntic(kind, now)
+      else if (
+        strolling &&
+        standing !== null &&
+        standing !== previous &&
+        standing !== 0 &&
+        !buddy.battery().mustCharge &&
+        now - s.last.any >= MISCHIEF_GAP
+      ) {
+        // Spontaneous per-object prop interactions when PIP strolls up to a prop's stop.
+        const propAtStop: PipPropKind | null =
+          standing === BUDDY_PROPS.turntable.stop && musicRef.current ? 'turntable'
+            : standing === BUDDY_PROPS.speakers.stop && musicRef.current ? 'speakers'
+              : standing === BUDDY_PROPS.porsche.stop ? 'porsche'
+                : standing === BUDDY_PROPS.lamp.stop ? 'lamp'
+                  : standing === BUDDY_PROPS.plant.stop ? 'plant'
+                    : null
+        if (propAtStop && propAtStop !== s.lastProp && now - s.last.prop >= ANTIC_COOLDOWN * 0.6 && Math.random() < PROP_CHANCE) {
+          if (buddy.interactProp(propAtStop, now, {
+            onStart: k => {
+              if (k === 'porsche') porscheRef.current?.()
+              reportMischief({ kind: 'prop', prop: k, source: 'stroll' })
+            },
+          })) {
+            s.last.prop = s.last.any = now
+            s.lastProp = propAtStop
+          }
+        } else if (now - s.last.hide >= ANTIC_COOLDOWN && Math.random() < HIDE_CHANCE) {
+          const seat = parts.chairSeat?.() ?? null
+          const spot = pickHideSpot(Math.random, seat, s.lastHideSpot)
+          if (buddy.hideBehind(spot, now, () => reportMischief({ kind: 'hide', spot: spot.kind, source: 'stroll' }))) {
+            s.last.hide = s.last.any = now
+            s.lastHideSpot = spot.kind
           }
         }
       }

@@ -104,9 +104,9 @@ test('Command Error Corrector distinguishes typo, syntax, missing_arg, offline_t
   assert.equal(syntax2.kind, 'syntax')
   assert.equal(syntax2.suggestedCommand, 'lang vi')
 
-  const missing = analyzeAndCorrectCommand('pip feedback')
+  const missing = analyzeAndCorrectCommand('pip auto')
   assert.equal(missing.kind, 'missing_arg')
-  assert.equal(missing.suggestedCommand, 'pip feedback good')
+  assert.equal(missing.suggestedCommand, 'pip auto on')
 
   const offline = analyzeAndCorrectCommand('joinroom 02')
   assert.equal(offline.kind, 'offline_target')

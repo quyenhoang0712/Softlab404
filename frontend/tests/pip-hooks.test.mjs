@@ -321,8 +321,6 @@ test('Finding 8 (hover): handleHoverPip syncs snapshot so feelings publish', () 
   latest = usePipCare(engines, refs, {
     interfaceLang: 'en',
     dialogue,
-    paused: false,
-    setPausedState: () => {},
     setActiveSuggestion: () => {},
     setSpeechBubble: () => {},
     playAnimation: () => {},
@@ -330,7 +328,6 @@ test('Finding 8 (hover): handleHoverPip syncs snapshot so feelings publish', () 
     quip: () => {},
     navigateToAnchor: () => {},
     moveToAndSpeak: () => {},
-    flashNote: () => {},
     persistModel: () => {},
     syncSnapshot: () => { synced += 1 },
   })
@@ -384,7 +381,6 @@ test('Finding 2 (bridge): forgiven apology in observeTerminalResult follows spok
     dialogue,
     visible: true,
     asleep: false,
-    paused: false,
     muted: false,
     autoMode: true,
     activeSuggestion: null,
@@ -431,8 +427,6 @@ test('Finding 3: 2D hide-and-seek discovery records found_hiding (not lesson_pas
   const care = usePipCare(engines, refs, {
     interfaceLang: 'en',
     dialogue,
-    paused: false,
-    setPausedState: () => {},
     setActiveSuggestion: () => {},
     setSpeechBubble: () => {},
     playAnimation: () => {},
@@ -440,7 +434,6 @@ test('Finding 3: 2D hide-and-seek discovery records found_hiding (not lesson_pas
     quip: () => {},
     navigateToAnchor: () => {},
     moveToAndSpeak: () => {},
-    flashNote: () => {},
     persistModel: () => {},
     syncSnapshot: () => {},
   })
@@ -661,7 +654,7 @@ test('Finding 5 (observer): nap end emits wake once, and leaving room during a n
     FakeReact.__flushEffects()
 
     // 1) Normal nap -> woke
-    reportMischief({ kind: 'antic', antic: 'nap', source: 'stroll' })
+    reportMischief({ kind: 'antic', antic: 'nap' })
     assert.equal(engines.emotion.isSleeping(), true)
     reportMischief({ kind: 'woke' })
     assert.deepEqual(recorded, ['rest', 'wake'], 'woke event must record wake once')
@@ -671,7 +664,7 @@ test('Finding 5 (observer): nap end emits wake once, and leaving room during a n
 
     // 2) Nap broken off by leaving the room (room.exit + unmount woke) -> wake recorded once, not left asleep
     recorded.length = 0
-    reportMischief({ kind: 'antic', antic: 'nap', source: 'stroll' })
+    reportMischief({ kind: 'antic', antic: 'nap' })
     assert.equal(engines.emotion.isSleeping(), true)
     softlabCore.events.emit('room.exit', { roomId: 'node_01' })
     reportMischief({ kind: 'woke' })
@@ -837,7 +830,6 @@ test('Finding 11 (3D reduced motion): live reducedMotion changes toggle useRoomA
         FakeReact.__beginRender()
         useRoomAmbient({
           visible: true,
-          paused: false,
           reducedMotion: reduced,
           vision,
           parts,
@@ -974,7 +966,6 @@ function mountPromptSession(mod, overrides = {}) {
   const state = {
     visible: overrides.visible ?? true,
     asleep: overrides.asleep ?? false,
-    paused: overrides.paused ?? false,
     muted: overrides.muted ?? false,
     autoMode: overrides.autoMode ?? true,
     lang: overrides.lang ?? 'en',
@@ -1017,7 +1008,6 @@ function mountPromptSession(mod, overrides = {}) {
       dialogue,
       visible: state.visible,
       asleep: state.asleep,
-      paused: state.paused,
       muted: state.muted,
       autoMode: state.autoMode,
       activeSuggestion: null,
@@ -1036,7 +1026,6 @@ function mountPromptSession(mod, overrides = {}) {
       visible: state.visible,
       asleep: state.asleep,
       muted: state.muted,
-      paused: state.paused,
       autoMode: state.autoMode,
       tutor: engines.tutor,
       mood: engines.emotion.getState(),
@@ -1345,8 +1334,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
         care = usePipCare(engines, refs, {
           interfaceLang: 'en',
           dialogue,
-          paused: false,
-          setPausedState: () => {},
           setActiveSuggestion: () => {},
           setSpeechBubble: () => {},
           playAnimation: a => {
@@ -1358,7 +1345,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
           quip: () => {},
           navigateToAnchor: () => {},
           moveToAndSpeak: (anchor, text, opts) => bubbles.push({ anchor, text, opts }),
-          flashNote: () => {},
           persistModel: learning.persistModel,
           syncSnapshot: learning.syncSnapshot,
         })
@@ -1367,7 +1353,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
           dialogue,
           visible: presence.visible,
           asleep: presence.asleep,
-          paused: false,
           muted: presence.muted,
           autoMode: presence.autoMode,
           activeSuggestion: null,
@@ -1427,7 +1412,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
         asleep: true,
         muted: false,
         autoMode: true,
-        paused: false,
         reducedMotion: false,
         theme: 'day',
         currentAnimation: 'sleep',
@@ -1438,11 +1422,11 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
         roomObserveEnabled: true,
         tutor: engines.tutor,
       }
-      const feelLines = executePipCommand(['interact', 'feel'], 'en', fakePipCtx).map(l => l.text).join('\n')
-      const statusLines = executePipCommand(['dev', 'status'], 'en', fakePipCtx).map(l => l.text).join('\n')
-      assert.match(feelLines, /sleepy|recharge|nap|zzz/i, 'pip interact feel must say it sleeps')
-      assert.match(statusLines, /mood\s+tired/i, 'pip dev status must report tired mood while asleep')
-      assert.match(statusLines, /sleepy|recharge|nap|zzz/i, 'pip dev status mood note must say it sleeps')
+      const feelLines = executePipCommand(['feel'], 'en', fakePipCtx, 'lab').map(l => l.text).join('\n')
+      const statusLines = executePipCommand(['status'], 'en', fakePipCtx, 'lab').map(l => l.text).join('\n')
+      assert.match(feelLines, /sleepy|recharge|nap|zzz/i, 'pip feel must say it sleeps')
+      assert.match(statusLines, /mood\s+tired/i, 'pip status must report tired mood while asleep')
+      assert.match(statusLines, /sleepy|recharge|nap|zzz/i, 'pip status mood note must say it sleeps')
 
       FakeReact.__unmount()
 
@@ -1459,8 +1443,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
         care2 = usePipCare(engines2, makeRefs(), {
           interfaceLang: 'en',
           dialogue,
-          paused: false,
-          setPausedState: () => {},
           setActiveSuggestion: () => {},
           setSpeechBubble: () => {},
           playAnimation: () => {},
@@ -1468,7 +1450,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
           quip: () => {},
           navigateToAnchor: () => {},
           moveToAndSpeak: () => {},
-          flashNote: () => {},
           persistModel: learning2.persistModel,
           syncSnapshot: learning2.syncSnapshot,
         })
@@ -1514,8 +1495,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
           careNight = usePipCare(enginesNight, makeRefs(), {
             interfaceLang: 'en',
             dialogue,
-            paused: false,
-            setPausedState: () => {},
             setActiveSuggestion: () => {},
             setSpeechBubble: () => {},
             playAnimation: () => {},
@@ -1523,7 +1502,6 @@ test('Review #1 & #6: visitor-set sleep ignores commands/room events until woken
             quip: () => {},
             navigateToAnchor: () => {},
             moveToAndSpeak: () => {},
-            flashNote: () => {},
             persistModel: learningNight.persistModel,
             syncSnapshot: learningNight.syncSnapshot,
           })
@@ -1639,7 +1617,6 @@ test('Review #3: chair nap and stepped-off dock clicks pat/poke without plugged-
     FakeReact.__beginRender()
     picking = useRoomPicking({
       visible: true,
-      paused: false,
       revealStage: 'active',
       view: 'room',
       activeHotspotId: null,
@@ -1916,7 +1893,6 @@ test('Review #8: waiting intent sentence is dropped when Terminal locks or a but
         dialogue,
         visible: true,
         asleep: false,
-        paused: false,
         muted: false,
         autoMode: true,
         activeSuggestion: null,
@@ -1935,7 +1911,6 @@ test('Review #8: waiting intent sentence is dropped when Terminal locks or a but
         visible: true,
         asleep: false,
         muted: false,
-        paused: false,
         autoMode: true,
         tutor: engines.tutor,
         mood: engines.emotion.getState(),
@@ -2047,7 +2022,7 @@ test("a sentence to PIP that is no pip command ('pip, how are you') is felt, eve
   FakeReact.__resetHooks()
   FakeReact.__beginRender()
   const bridge = usePipTerminalBridge(engines, refs, {
-    interfaceLang: 'en', dialogue, visible: true, asleep: false, paused: false, muted: false, autoMode: true,
+    interfaceLang: 'en', dialogue, visible: true, asleep: false, muted: false, autoMode: true,
     activeSuggestion: null, setActiveSuggestion: () => {}, noteTyping: () => {}, noteCommand: () => {},
     playAnimation: () => {}, setExpression: () => {}, quip: () => {}, speakVoice: () => {},
     navigateToAnchor: () => {}, moveToAndSpeak: () => {}, persistModel: () => {},

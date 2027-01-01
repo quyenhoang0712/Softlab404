@@ -272,21 +272,17 @@ test('PIP Terminal book answers follow voice, verbatim excerpt, plain source, En
   }
 })
 
-test('pip read (and aliases interact read / doc / đọc), bookChannel TTL, and help/completion work cleanly', () => {
+test('pip read (and its aliases doc / đọc), bookChannel TTL, and help work cleanly', () => {
   const storage = makeMockStorage()
   mod.configureReadingStorage(storage)
   mod.clearPendingBookRequest()
   const pip = makeMockPip()
 
-  // Help & completion expose 'pip read'.
-  assert.ok(mod.buildPipHelpLines('vi', 'interact').some(l => l.text.includes('pip interact read')))
-  assert.ok(mod.buildPipHelpLines('en', 'all').some(l => l.text.includes('pip interact read')))
-  assert.equal(mod.autocompletePipCommand('pip read p'), 'pip read python')
-  assert.equal(mod.autocompletePipCommand('pip interact read a'), 'pip interact read ai20k')
-  assert.equal(mod.autocompletePipCommand('pip read ai20k 1'), 'pip read ai20k 1')
+  // The Terminal's guide has 'pip read'.
+  assert.ok(mod.buildPipHelpLines('vi', 'ask').some(l => l.text.includes('pip read')))
+  assert.ok(mod.buildPipHelpLines('en', 'all').some(l => l.text.includes('pip read')))
   assert.equal(mod.resolvePipPath(['doc'])?.command.action, 'read')
   assert.equal(mod.resolvePipPath(['đọc'])?.command.action, 'read')
-  assert.equal(mod.resolvePipPath(['interact', 'read'])?.command.action, 'read')
 
   // Bare 'pip read' with no bookmark lists every book and queues nothing.
   const emptyList = mod.executePipCommand(['read'], 'vi', pip).map(l => l.text).join('\n')

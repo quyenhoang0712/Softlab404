@@ -15,3 +15,8 @@ export function isRoomMusicPlaying(): boolean {
   const snap = musicEngine.getSnapshot()
   return snap.playing && !snap.muted && snap.volume > 0
 }
+
+/** True while the room's sound is off: its music, its guitar and PIP. */
+export const isRoomMuted = musicEngine.silent
+
+export const watchRoomSound = musicEngine.subscribe

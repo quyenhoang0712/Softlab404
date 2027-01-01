@@ -18,6 +18,7 @@ const { outputFiles } = await build({
       export * from './src/pip/ml/banditModel';
       export * from './src/pip/tutor/tutorEngine';
       export * from './src/pip/commands/pipCommands';
+      export { atTerminal } from './src/pip/commands/registry';
       export { PIP_MOVE_CATALOG } from './src/pip/commands/handlers/companion';
       export * from './src/pip/room/labMischief';
       export { BUDDY_MOVES } from './src/pip/body/buddyMoves';
@@ -51,7 +52,7 @@ const {
   PipBanditModel,
   PipTutorEngine,
   executePipCommand,
-  autocompletePipCommand,
+  atTerminal,
   PIP_MOVE_CATALOG,
   BUDDY_MOVE_IDS,
   BUDDY_MOVES,
@@ -218,15 +219,13 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
       assert.equal(card.kind, 'output', input)
       const text = card.lines.map(l => l.text).join('\n')
       assert.ok(text.includes('pip help') && text.includes('join lab'), `${lang} ${input}`)
-      assert.ok(!/pip (ask|tutor|interact|ml|settings|dev)\b/.test(text), `${lang} ${input} hides deep groups`)
+      assert.ok(!/pip (ask|tutor|settings|lab)\b/.test(text), `${lang} ${input} hides deep groups`)
     }
   }
   assert.deepEqual(runTerminalCommand('pip auto on'), { kind: 'pip', args: ['auto', 'on'] })
   assert.deepEqual(runTerminalCommand('pip help all'), { kind: 'pip', args: ['help', 'all'] })
   assert.equal(autocompleteCommand('pip st'), 'pip st')
   assert.equal(autocompleteCommand('pip auto o'), 'pip auto o')
-  assert.equal(autocompletePipCommand('pip feedback g'), 'pip feedback good')
-  assert.equal(autocompletePipCommand('pip play cel'), 'pip play celebration')
 
   // Help in EN and VI includes PIP commands
   const helpEn = runTerminalCommand('help', 'en')
@@ -234,35 +233,27 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
   const helpVi = runTerminalCommand('help', 'vi')
   assert.ok(helpVi.lines.some(l => l.text.includes('pip')))
 
-  // Exercise all 17 commands via mock PipContext
+  // Every command, via a mock PipContext
   const model = new PipBanditModel(Date.now())
   let visible = true
   let autoMode = true
-  let dashboardOpen = false
   let currentAnimation = 'idle'
+  const proposed = []
   const mockPip = {
     get visible() { return visible },
     get autoMode() { return autoMode },
-    paused: false,
     reducedMotion: false,
-    get dashboardOpen() { return dashboardOpen },
     theme: 'night',
     get currentAnimation() { return currentAnimation },
     get snapshot() { return model.getSnapshot(Date.now(), 'memory') },
-    activeSuggestion: null,
-    statusNote: null,
     machine: new PipAnimationStateMachine('idle', false),
     tutor: new PipTutorEngine(),
-    spatialDebugOverlay: false,
-    followMode: false,
     speechBubble: null,
     playAnimation: id => { currentAnimation = id },
     setExpression: () => {},
     goHome: () => {},
     exploreTerminal: () => 'top_center',
-    toggleFollowMode: () => true,
-    setSpatialDebugOverlay: () => {},
-    proposeSuggestion: () => {},
+    proposeSuggestion: command => { proposed.push(command) },
     recordSmallTalk: () => null,
     observeTerminalResult: () => [],
     showPip: () => { visible = true },
@@ -270,14 +261,8 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     sleepPip: () => { currentAnimation = 'sleep' },
     wakePip: () => { currentAnimation = 'wake_up' },
     setAutoMode: v => { autoMode = v },
-    setPaused: () => {},
-    setDashboardOpen: v => { dashboardOpen = v },
-    setTheme: () => {},
-    runPredict: () => model.predict(Date.now()),
-    giveFeedback: pos => model.recordFeedback(pos ? 1 : -1, pos ? 'explicit_positive' : 'explicit_negative'),
     handlePetClick: () => {},
     acceptSuggestion: () => {},
-    dismissSuggestion: () => {},
     recordTerminalCommand: () => {},
     resetModel: async () => { model.reset(Date.now()) },
     registerCommandRunner: () => {},
@@ -287,26 +272,30 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
   for (const lang of ['en', 'vi']) {
     const rows = args => executePipCommand(args.split(' '), lang, mockPip).map(l => l.text)
     const overview = rows('help')
-    assert.equal(overview.filter(s => s.startsWith('  pip ')).length, 5)
-    assert.ok(!overview.join(' ').includes('debug'))
-    assert.ok(rows('help all').join(' ').includes('dev spatial debug'))
-    assert.ok(rows('interact').join(' ').includes('pip interact play dance'))
-    assert.match(rows('dev sttaus').join(' '), /pip dev status/)
-    assert.equal(rows('dev sttaus').length, 1)
-    assert.equal(autocompletePipCommand('pip interact play cel'), 'pip interact play celebration')
-    assert.equal(autocompletePipCommand('pip ml fe'), 'pip ml feedback')
-    assert.equal(autocompletePipCommand('pip le'), null, 'PIP in the Terminal guides, it gives no lessons')
-    assert.ok(!/lesson|practice|progress|skills/.test(rows('help all').join(' ')))
-    assert.ok(!rows('ml').join(' ').includes('pip ml learn'))
+    assert.equal(overview.filter(s => s.startsWith('  pip ')).length, 4)
+    const all = rows('help all').join(' ')
+    for (const gone of ['interact', 'dev', 'ml', 'debug', 'predict', 'feedback', 'observe', 'explore', 'follow', 'home', 'knock', 'nap', 'zap', 'lesson', 'practice', 'progress']) {
+      assert.ok(!new RegExp('pip ' + gone + '\\b').test(all), `${gone} is still offered`)
+      assert.match(rows(gone).join(' '), /chưa đúng|Unknown/, `${gone} still runs`)
+    }
+    assert.match(rows('settings sttaus').join(' '), /chưa đúng|Unknown/)
+    assert.match(rows('settings mtue').join(' '), /pip settings mute/)
     assert.ok(mockPip.tutor.ask('pip settings?', lang).lines.some(l => l.text.includes('settings auto')))
+    // PIP at the Terminal is a guide: what is done with PIP is done in the lab, and it says so.
+    for (const run of ['play dance', 'game', 'focus 25', 'feel', 'us', 'diary', 'status', 'memory', 'stats', 'model']) {
+      currentAnimation = 'idle'
+      proposed.length = 0
+      assert.match(rows(run).join(' '), /join lab.*MacBook/, run)
+      assert.deepEqual(proposed, ['join lab'], run)
+      assert.equal(currentAnimation, 'idle', run)
+      assert.equal(atTerminal('pip ' + run), 'join lab')
+    }
+    for (const kept of ['pip help', 'pip mute', 'pip read python 4', 'pip suggest', 'help', 'join lab']) assert.equal(atTerminal(kept), kept)
   }
-  assert.ok(executePipCommand(['status'], 'en', mockPip).some(l => l.text.includes('visible')))
-  assert.ok(executePipCommand(['predict'], 'en', mockPip).some(l => l.text.includes('chosen arm')))
-  assert.ok(executePipCommand(['feedback', 'good'], 'en', mockPip).some(l => l.text.includes('+1.0')))
-  assert.ok(executePipCommand(['feedback', 'bad'], 'vi', mockPip).some(l => l.text.includes('-1.0')))
-  assert.ok(executePipCommand(['model'], 'en', mockPip).some(l => l.text.includes('linucb-v1.0')))
-  assert.ok(executePipCommand(['stats'], 'en', mockPip).some(l => l.text.includes('samples')))
-  assert.ok(executePipCommand(['play', 'dance'], 'en', mockPip).some(l => l.text.includes('dance')))
+  assert.ok(executePipCommand(['status'], 'en', mockPip, 'lab').some(l => l.text.includes('visible')))
+  assert.ok(executePipCommand(['model'], 'en', mockPip, 'lab').some(l => l.text.includes('linucb-v1.0')))
+  assert.ok(executePipCommand(['stats'], 'en', mockPip, 'lab').some(l => l.text.includes('samples')))
+  assert.ok(executePipCommand(['play', 'dance'], 'en', mockPip, 'lab').some(l => l.text.includes('dance')))
   assert.equal(currentAnimation, 'dance')
   executePipCommand(['sleep'], 'en', mockPip)
   assert.equal(currentAnimation, 'sleep')
@@ -320,8 +309,6 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
   assert.equal(autoMode, false)
   executePipCommand(['auto', 'on'], 'en', mockPip)
   assert.equal(autoMode, true)
-  executePipCommand(['debug'], 'en', mockPip)
-  assert.equal(dashboardOpen, true)
   let resets = 0
   mockPip.resetModel = async () => { resets++; model.reset(Date.now()) }
   const oldWindow = globalThis.window
@@ -330,7 +317,7 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     executePipCommand(['reset'], 'en', mockPip)
     assert.equal(resets, 0)
     globalThis.window.confirm = () => true
-    executePipCommand(['dev','reset'], 'vi', mockPip)
+    executePipCommand(['settings', 'reset'], 'vi', mockPip)
     assert.equal(resets, 1)
   } finally {
     if (oldWindow === undefined) delete globalThis.window
@@ -475,7 +462,7 @@ test('full-turn 2D animations (backflip and twirl) complete a 360° spin and tra
   }
 })
 
-test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritics, hyphen/space, 80-col list, completion, and bilingual answers', () => {
+test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritics, hyphen/space, 80-col list, and bilingual answers', () => {
   const model = new PipBanditModel(Date.now())
   let visible = false
   let asleep = true
@@ -487,9 +474,7 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
     get visible() { return visible },
     get asleep() { return asleep },
     get autoMode() { return true },
-    paused: false,
     get reducedMotion() { return reducedMotion },
-    dashboardOpen: false,
     theme: 'night',
     get currentAnimation() { return currentAnimation },
     get snapshot() { return model.getSnapshot(Date.now(), 'memory') },
@@ -499,18 +484,16 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
 
   const stripDiacritics = s => s.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
-  // 1. Out of 01 / lab: plays 2D and says 3D PIP is not there, in both EN and VI.
-  const outEn = executePipCommand(['play', 'backflip'], 'en', mockPip)
+  // 1. Plays it, and says so in both languages.
+  const outEn = executePipCommand(['play', 'backflip'], 'en', mockPip, 'lab')
   assert.equal(currentAnimation, 'backflip')
   assert.equal(showCalls, 1, 'sleeping/hidden PIP is woken & shown by pip play as before')
   assert.equal(asleep, false)
   assert.match(outEn[0].text, /backflip/)
-  assert.match(outEn[0].text, /01 \/ lab|3D/i)
 
-  const outVi = executePipCommand(['interact', 'play', 'clap'], 'vi', mockPip)
+  const outVi = executePipCommand(['play', 'clap'], 'vi', mockPip, 'lab')
   assert.equal(currentAnimation, 'clap')
   assert.match(outVi[0].text, /clap/)
-  assert.match(outVi[0].text, /01 \/ lab|3D/i)
 
   // 2. Non-3D animations stay as they are and never ask 3D PIP.
   const movedInRoom = []
@@ -522,34 +505,32 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
     move: id => movedInRoom.push(id),
   })
   try {
-    const danceEn = executePipCommand(['play', 'dance'], 'en', mockPip)
+    const danceEn = executePipCommand(['play', 'dance'], 'en', mockPip, 'lab')
     assert.equal(danceEn[0].text, '[ OK ] playing PIP animation: dance')
-    const danceVi = executePipCommand(['play', 'dance'], 'vi', mockPip)
+    const danceVi = executePipCommand(['play', 'dance'], 'vi', mockPip, 'lab')
     assert.equal(danceVi[0].text, '[ OK ] đang phát hoạt ảnh PIP: dance')
     assert.deepEqual(movedInRoom, [], 'non-3D animation must not request 3D move')
 
-    // 3. In 01 / lab: plays 2D AND asks 3D PIP; answers say so in both languages.
-    const inEn = executePipCommand(['play', 'twirl'], 'en', mockPip)
+    // 3. In 01 / lab 3D PIP is asked too.
+    const inEn = executePipCommand(['play', 'twirl'], 'en', mockPip, 'lab')
     assert.equal(currentAnimation, 'twirl')
     assert.deepEqual(movedInRoom, ['twirl'])
     assert.match(inEn[0].text, /twirl/)
-    assert.match(inEn[0].text, /01 \/ lab/)
 
-    const inVi = executePipCommand(['interact', 'play', 'wiggle'], 'vi', mockPip)
+    const inVi = executePipCommand(['play', 'wiggle'], 'vi', mockPip, 'lab')
     assert.equal(currentAnimation, 'wiggle')
     assert.deepEqual(movedInRoom, ['twirl', 'wiggle'])
     assert.match(inVi[0].text, /wiggle/)
-    assert.match(inVi[0].text, /01 \/ lab/)
 
-    // 4. Hyphen and space separators work for underscored ids under both 'pip play' and 'pip interact play'.
+    // 4. Hyphen and space separators work for underscored ids.
     for (const id of BUDDY_MOVE_IDS.filter(m => m.includes('_'))) {
       movedInRoom.length = 0
-      executePipCommand(['play', id.replace(/_/g, '-')], 'en', mockPip)
+      executePipCommand(['play', id.replace(/_/g, '-')], 'en', mockPip, 'lab')
       assert.equal(currentAnimation, id)
       assert.deepEqual(movedInRoom, [id])
 
       movedInRoom.length = 0
-      executePipCommand(['interact', 'play', ...id.split('_')], 'vi', mockPip)
+      executePipCommand(['play', ...id.split('_')], 'vi', mockPip, 'lab')
       assert.equal(currentAnimation, id)
       assert.deepEqual(movedInRoom, [id])
     }
@@ -557,37 +538,37 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
     // 5. Vietnamese names from the list work BOTH with and without diacritics (including "lon nguoc" and "vo tay").
     for (const entry of PIP_MOVE_CATALOG) {
       movedInRoom.length = 0
-      executePipCommand(['play', ...entry.vi.split(' ')], 'vi', mockPip)
+      executePipCommand(['play', ...entry.vi.split(' ')], 'vi', mockPip, 'lab')
       assert.equal(currentAnimation, entry.id, `VI name with diacritics '${entry.vi}' failed`)
       assert.deepEqual(movedInRoom, [entry.id])
 
       movedInRoom.length = 0
       const plain = stripDiacritics(entry.vi)
-      executePipCommand(['interact', 'play', ...plain.split(' ')], 'en', mockPip)
+      executePipCommand(['play', ...plain.split(' ')], 'en', mockPip, 'lab')
       assert.equal(currentAnimation, entry.id, `VI name without diacritics '${plain}' failed`)
       assert.deepEqual(movedInRoom, [entry.id])
     }
 
     // Explicit examples from specification
     movedInRoom.length = 0
-    executePipCommand(['play', 'lon', 'nguoc'], 'vi', mockPip)
+    executePipCommand(['play', 'lon', 'nguoc'], 'vi', mockPip, 'lab')
     assert.equal(currentAnimation, 'backflip')
     assert.deepEqual(movedInRoom, ['backflip'])
 
     movedInRoom.length = 0
-    executePipCommand(['play', 'vo', 'tay'], 'vi', mockPip)
+    executePipCommand(['play', 'vo', 'tay'], 'vi', mockPip, 'lab')
     assert.equal(currentAnimation, 'clap')
     assert.deepEqual(movedInRoom, ['clap'])
 
     // 6. Reduced motion: 3D PIP is told to keep still, and the answer says so in both languages.
     movedInRoom.length = 0
     reducedMotion = true
-    const stillEn = executePipCommand(['play', 'backflip'], 'en', mockPip)
+    const stillEn = executePipCommand(['play', 'backflip'], 'en', mockPip, 'lab')
     assert.deepEqual(movedInRoom, [], 'reduced motion must not queue 3D move')
     assert.match(stillEn[0].text, /reduced motion/i)
     assert.match(stillEn[0].text, /still/i)
 
-    const stillVi = executePipCommand(['play', 'backflip'], 'vi', mockPip)
+    const stillVi = executePipCommand(['play', 'backflip'], 'vi', mockPip, 'lab')
     assert.match(stillVi[0].text, /giảm chuyển động/i)
     assert.match(stillVi[0].text, /đứng yên/i)
     reducedMotion = false
@@ -596,7 +577,7 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
     const oldWindow = globalThis.window
     try {
       globalThis.window = { matchMedia: q => ({ matches: q.includes('reduce') }) }
-      const stillMedia = executePipCommand(['play', 'sneeze'], 'en', mockPip)
+      const stillMedia = executePipCommand(['play', 'sneeze'], 'en', mockPip, 'lab')
       assert.deepEqual(movedInRoom, [])
       assert.match(stillMedia[0].text, /reduced motion/i)
     } finally {
@@ -609,7 +590,7 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
 
   // 7. 'pip play list' in both languages: movements first with 2–4 word descriptions, then other animations, <= 80 cols.
   for (const lang of ['en', 'vi']) {
-    const listLines = executePipCommand(['play', 'list'], lang, mockPip).map(l => l.text)
+    const listLines = executePipCommand(['play', 'list'], lang, mockPip, 'lab').map(l => l.text)
     for (const line of listLines) {
       assert.ok(line.length <= 80, `${lang} play list line exceeds 80 cols (${line.length}): ${line}`)
     }
@@ -631,35 +612,6 @@ test('pip play handles 18 movements in 2D and 3D, aliases with/without diacritic
     }
     assert.ok(fullText.length > 0)
   }
-
-  // 8. Completion offers every movement id (for both 'pip play' and 'pip interact play').
-  const uniquePrefixes = {
-    twirl: 'tw',
-    wiggle: 'wi',
-    clap: 'cla',
-    hum: 'hu',
-    backflip: 'bac',
-    jumping_jacks: 'jumpi',
-    robot_dance: 'rob',
-    victory: 'vic',
-    peekaboo: 'peeka',
-    toe_circle: 'toe',
-    stomp: 'sto',
-    hmph: 'hm',
-    kick_pebble: 'kic',
-    slump: 'slu',
-    big_stretch: 'big',
-    look_out: 'loo',
-    scratch_head: 'scr',
-    sneeze: 'sne',
-  }
-  for (const id of BUDDY_MOVE_IDS) {
-    assert.equal(autocompletePipCommand(`pip play ${uniquePrefixes[id]}`), `pip play ${id}`)
-    assert.equal(autocompletePipCommand(`pip interact play ${uniquePrefixes[id]}`), `pip interact play ${id}`)
-    assert.equal(autocompletePipCommand(`pip play ${id}`), `pip play ${id}`)
-  }
-  assert.equal(autocompletePipCommand('pip play robot d'), 'pip play robot_dance')
-  assert.equal(autocompletePipCommand('pip play kick-p'), 'pip play kick_pebble')
 })
 
 test('2D autonomous decision engine picks feeling-suited movements calmly without repeating the last 4', () => {

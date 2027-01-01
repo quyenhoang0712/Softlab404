@@ -23,7 +23,7 @@ import { usePipRoomTour } from '../../pip/ui/usePipRoomTour'
 import { detectWebGL, useVision, VisionProvider } from './VisionContext'
 import { WorkspaceModal } from './studio/WorkspaceModal'
 import { isStudying } from '../../pip/room/studySession'
-import { openWishedGame, requestHandsGame, watchHandsMoment } from '../../pip/hands/bridge'
+import { requestHandsGame, watchHandsMoment } from '../../pip/hands/bridge'
 import { gameInviter, macbookInviter } from '../../pip/room/invite'
 import { FOCUS_LINES } from './focusSession'
 import { strumGuitar } from './strum'
@@ -530,12 +530,6 @@ function VisionRoomShell({
     heldLineRef.current = null
     emitPipSequence(line, { urgent: true, always: true, next: line.next })
   }, [inRoom, ready, failed, tour.active, focusMoment, asleep, emitPipSequence])
-  // A game with PIP asked for at the Terminal opens once the visitor has seen where they are.
-  useEffect(() => {
-    if (!inRoom || (!ready && !failed) || tour.active) return
-    const id = window.setTimeout(() => openWishedGame(), 1200)
-    return () => window.clearTimeout(id)
-  }, [inRoom, ready, failed, tour.active])
   const showObjectRef = useRef(showObject)
   showObjectRef.current = showObject
   const openFromPip = useCallback((id: InteractiveId) => {
@@ -1030,8 +1024,8 @@ function VisionRoomShell({
     }
     emitPipSequence(
       {
-        lineId: `antic_knock_${event.item}_${event.source}`,
-        mood: event.source === 'command' ? 'happy' : 'shy',
+        lineId: `antic_knock_${event.item}`,
+        mood: 'shy',
         style: 'tease',
         lines: [mischiefLine(event, vi)],
       },
@@ -1269,23 +1263,12 @@ function VisionRoomShell({
           : 'is-preloading'
 
   const music = useSyncExternalStore(musicEngine.subscribe, musicEngine.getSnapshot)
-  const musicAudible = music.playing && !music.muted && music.volume > 0
-  const handleHudMusicToggle = () => {
-    if (musicAudible) {
-      musicEngine.togglePlay()
-      return
-    }
-    if (music.playing) {
-      if (music.muted) musicEngine.setMuted(false)
-      if (music.volume <= 0) musicEngine.setVolume(0.55)
-      return
-    }
-    if (music.tracks.length === 0) {
-      showRoomToast(lang === 'vi' ? 'Thêm nhạc để nghe' : 'Add music to listen')
-      return
-    }
-    if (music.muted) musicEngine.setMuted(false)
-    musicEngine.togglePlay()
+  // One button for all the room's sounds: the music, the guitar, the clock's chime and PIP.
+  const soundOn = !musicEngine.silent()
+  const toggleRoomSound = () => {
+    if (soundOn) return musicEngine.setMuted(true)
+    if (music.volume <= 0) musicEngine.setVolume(0.55)
+    else musicEngine.setMuted(false)
   }
   useEffect(() => {
     const started = music.playing && !prevMusicPlayingRef.current
@@ -1339,13 +1322,13 @@ function VisionRoomShell({
           )}
           <button
             type="button"
-            className="ui-btn ui-btn--secondary ui-btn--icon hud-music-btn"
-            aria-pressed={musicAudible}
-            onClick={handleHudMusicToggle}
-            title={musicAudible ? t.room.musicOff : t.room.musicOn}
-            aria-label={musicAudible ? t.room.musicOff : t.room.musicOn}
+            className="ui-btn ui-btn--secondary ui-btn--icon hud-sound-btn"
+            aria-pressed={soundOn}
+            onClick={toggleRoomSound}
+            title={soundOn ? t.room.soundOff : t.room.soundOn}
+            aria-label={soundOn ? t.room.soundOff : t.room.soundOn}
           >
-            {musicAudible ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
+            {soundOn ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
           </button>
           <div className="ui-segmented hud-lang-switch" role="group" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button
@@ -1657,23 +1640,13 @@ const CHAIR_POSE_NAMES = {
 function mischiefLine(event: Extract<MischiefEvent, { kind: 'knocked' }>, vi: boolean) {
   const mug = event.item === 'mug'
   if (vi) {
-    if (mug) {
-      return event.source === 'stroll'
-        ? 'Ơ kìa cốc cà phê tự ngã đó! Không phải tui đâu, tui chuồn đây!'
-        : 'Bạn xúi tui gạt cốc đó nha! Đổ rồi kìa, tui trốn trước đây!'
-    }
-    return event.source === 'stroll'
-      ? 'Cuộn băng tự lăn ra đó nha! Tui vô tội, tui biến trước đây!'
-      : 'Gạt xong cuộn băng rồi đó! Dài ngoằng luôn, tui chuồn lẹ!'
+    return mug
+      ? 'Ơ kìa cốc cà phê tự ngã đó! Không phải tui đâu, tui chuồn đây!'
+      : 'Cuộn băng tự lăn ra đó nha! Tui vô tội, tui biến trước đây!'
   }
-  if (mug) {
-    return event.source === 'stroll'
-      ? 'Whoa, that mug tripped on its own! Wasn’t me, I’m outta here!'
-      : 'Hey, you dared me to knock it! Spilled everywhere—hiding now!'
-  }
-  return event.source === 'stroll'
-    ? 'That tape rolled off by itself! I’m innocent—vanishing now!'
-    : 'Sent the tape rolling like you asked! Gotta run and hide!'
+  return mug
+    ? 'Whoa, that mug tripped on its own! Wasn’t me, I’m outta here!'
+    : 'That tape rolled off by itself! I’m innocent—vanishing now!'
 }
 
 function reactionToast(reaction: Exclude<SceneReaction, { kind: 'pip' }>, vi: boolean): string {

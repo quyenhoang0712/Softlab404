@@ -100,7 +100,7 @@ const TRACKS_ADDED: readonly Say[] = [
 ]
 
 const MUSIC_ON: readonly Say[] = [
-  ['Nhạc lên rồi! Chỉnh to nhỏ ở cặp loa bàn hoặc nút loa trên góc nha.', 'Music is rolling! Tweak volume on the speakers or mute from the top bar.'],
+  ['Nhạc lên rồi! To nhỏ thì chỉnh cặp loa, nút loa trên góc là tắt hết tiếng.', 'Music is rolling! Speakers set the volume, the top bar button mutes it all.'],
   ['Đĩa quay đều rồi kìa, tui nghe là muốn nhún theo liền luôn á.', 'Record is spinning! Already makes me want to bob along to the beat.'],
   ['Có nhạc là phòng ấm hẳn lên ha, dùng nút tới lui để đổi bài bất cứ lúc nào.', 'Music warms the whole lab right up—use Next or Previous to skip anytime.'],
 ]

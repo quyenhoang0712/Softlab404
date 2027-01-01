@@ -449,18 +449,12 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     skillGroup: 'pip_ml',
     difficulty: 'intermediate',
     purpose: {
-      en: 'Control PIP Machine Learning Companion & Intelligent Terminal Tutor.',
-      vi: 'Điều khiển trợ lý học máy PIP và chế độ hướng dẫn Terminal thông minh.',
+      en: 'Ask PIP, your guide at the Terminal, or set how it behaves.',
+      vi: 'Hỏi PIP, người chỉ đường ở Terminal, hoặc chỉnh cách PIP hoạt động.',
     },
     examples: ['pip help', 'pip help all'],
     preconditions: { en: 'Runs 100% locally on-device without paid APIs.', vi: 'Chạy 100% cục bộ trên trình duyệt, không cần API trả phí.' },
-    commonErrors: [
-      {
-        pattern: 'pip feedback (without + or -)',
-        cause: { en: 'Missing polarity argument.', vi: 'Thiếu tham số đánh giá tích cực/tiêu cực.' },
-        fix: { en: "Use 'pip feedback good' or 'pip feedback bad'.", vi: "Dùng 'pip feedback good' hoặc 'pip feedback bad'." },
-      },
-    ],
+    commonErrors: [],
   },
   ...groups.map((g): CommandKnowledgeEntry => ({
     command: 'pip ' + g.name,
@@ -468,7 +462,7 @@ const detailedEntries: readonly CommandKnowledgeEntry[] = [
     args: commands.filter(cmd => cmd.group === g.name).map(cmd => 'pip ' + cmd.path),
     aliases: [],
     skillGroup: 'pip_ml',
-    difficulty: g.name === 'dev' ? 'advanced' : 'beginner',
+    difficulty: 'beginner',
     purpose: { en: g.en, vi: g.vi },
     examples: [...new Set(Object.values(g.example).map(example => 'pip ' + example))],
     preconditions: { en: 'Open the Terminal.', vi: 'Mở Terminal.' },

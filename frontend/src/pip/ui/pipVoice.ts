@@ -7,7 +7,7 @@ import {
   type BuddyPokeKind,
   type BuddySoundEvent,
 } from '../body/buddySounds'
-import { audioContext, isRoomMusicPlaying } from '../host/room'
+import { audioContext, isRoomMusicPlaying, isRoomMuted, watchRoomSound } from '../host/room'
 import { getPipMood } from '../moodBridge'
 import { getPipPresence, pipMayTalk, watchPipPresence } from '../presence'
 
@@ -93,7 +93,7 @@ const PRIORITY = {
 } as const
 
 const GAIN_CAP = {
-  step: 0.035,
+  step: 0.004,
   talk: 0.03,
   other: 0.085,
 } as const
@@ -118,23 +118,19 @@ const DANCE_MOVES = new Set<BuddyMoveId>([
   'victory',
 ])
 
-// All base pitches stay >= 450 Hz so even sleepy's 0.68x factor remains audible on small laptop speakers.
+/** Steps never stop coming: a low, soft pat, felt more than heard. */
 const STEP_SOUNDS: Record<'left' | 'right', BaseSoundSpec> = {
-  left: {
-    wave: 'triangle',
-    notes: [[740, 480]],
-    stepSec: 0.024,
-    gain: 0.032,
-    noise: { freq: 1100, q: 2.2, durSec: 0.018, gain: 0.014 },
-  },
-  right: {
-    wave: 'triangle',
-    notes: [[820, 530]],
-    stepSec: 0.024,
-    gain: 0.032,
-    noise: { freq: 1220, q: 2.2, durSec: 0.018, gain: 0.014 },
-  },
+  left: { wave: 'sine', notes: [[235, 160]], stepSec: 0.075, gain: 0.004 },
+  right: { wave: 'sine', notes: [[255, 175]], stepSec: 0.075, gain: 0.004 },
 }
+/** Not every step is heard: a patter in the ear soon annoys. */
+const STEP_GAP_SEC = 0.42
+
+/** What PIP's body does sounds lower and softer than its voice. */
+const BODY_PITCH = 0.8
+const BODY_LEVEL = 0.5
+/** Nothing of PIP is sharp: what lies above this is rolled off. */
+const SOFT_ABOVE_HZ = 1500
 
 const JUMP_SOUNDS: Record<'normal' | 'light', BaseSoundSpec> = {
   normal: { notes: [[500, 940], [740, 1220]], stepSec: 0.048, gain: 0.06 },
@@ -385,6 +381,7 @@ interface ActiveVoice {
 }
 
 let lastPlayedAt = -Infinity
+let lastStepAt = -Infinity
 let active: ActiveVoice | null = null
 let quietAt = 0
 let cachedCtx: AudioContext | null = null
@@ -419,6 +416,9 @@ function installGestureListeners(): void {
     window.addEventListener(type, onGesture, { capture: true, passive: true })
   }
 }
+
+/** Silent by the visitor's word to PIP, or by the room's speaker button. */
+const mayMakeSound = () => pipMayTalk(getPipPresence()) && !isRoomMuted()
 
 function getRunningContext(passive: boolean): AudioContext | null {
   if (cachedCtx) {
@@ -466,6 +466,17 @@ function toEmotion3d(mood: PipMoodId | Pip3DEmotionId): Pip3DEmotionId {
 function currentMoodEmotion(): Pip3DEmotionId {
   const mood = getPipMood()
   return mood.emotion3d?.emotion ?? mood.feelings?.top ?? toEmotion3d(mood.mood)
+}
+
+/** `spec` as PIP's body makes it, in the tone of `emotion`. */
+function bodyTone(spec: BaseSoundSpec, emotion: Pip3DEmotionId): SoundSpec {
+  const toned = applyTone(spec, emotion, GAIN_CAP.other)
+  return {
+    ...toned,
+    notes: toned.notes.map(note => typeof note === 'number' ? note * BODY_PITCH : [note[0] * BODY_PITCH, note[1] * BODY_PITCH] as const),
+    gain: toned.gain * BODY_LEVEL,
+    ...(toned.noise ? { noise: { ...toned.noise, freq: toned.noise.freq * BODY_PITCH, gain: toned.noise.gain * BODY_LEVEL } } : {}),
+  }
 }
 
 function applyTone(spec: BaseSoundSpec, emotion: Pip3DEmotionId, cap: number): SoundSpec {
@@ -531,7 +542,7 @@ function scheduleSound(
   passive: boolean,
   moveId?: BuddyMoveId,
 ): boolean {
-  if (!pipMayTalk(getPipPresence())) return false
+  if (!mayMakeSound()) return false
   const ctx = getRunningContext(passive)
   if (!ctx) return false
   const now = ctx.currentTime
@@ -562,7 +573,16 @@ function playNotes(
 ): ActiveVoice {
   const master = ctx.createGain()
   master.gain.setValueAtTime(1, start)
-  master.connect(ctx.destination)
+  if (typeof ctx.createBiquadFilter === 'function') {
+    const soft = ctx.createBiquadFilter()
+    soft.type = 'lowpass'
+    soft.frequency.setValueAtTime(SOFT_ABOVE_HZ, start)
+    soft.Q.setValueAtTime(0.5, start)
+    master.connect(soft)
+    soft.connect(ctx.destination)
+  } else {
+    master.connect(ctx.destination)
+  }
   const attack = Math.min(0.014, spec.stepSec * 0.35)
   const sources: ScheduledSource[] = []
   let endAt = start
@@ -660,12 +680,16 @@ export function createPipTalkTracker(): PipTalkTracker {
 function playBuddyEvent(event: BuddySoundEvent): void {
   const emotion = event.emotion ?? currentMoodEmotion()
   switch (event.kind) {
-    case 'step':
-      scheduleSound(applyTone(STEP_SOUNDS[event.foot], emotion, GAIN_CAP.step), PRIORITY.step, GAIN_CAP.step, true)
+    case 'step': {
+      const now = cachedCtx?.currentTime ?? 0
+      if (now >= lastStepAt && now - lastStepAt < STEP_GAP_SEC) return
+      const played = scheduleSound(applyTone(STEP_SOUNDS[event.foot], emotion, GAIN_CAP.step), PRIORITY.step, GAIN_CAP.step, true)
+      if (played) lastStepAt = now
       return
+    }
     case 'jump':
       scheduleSound(
-        applyTone(JUMP_SOUNDS[event.light ? 'light' : 'normal'], emotion, GAIN_CAP.other),
+        bodyTone(JUMP_SOUNDS[event.light ? 'light' : 'normal'], emotion),
         PRIORITY.move,
         GAIN_CAP.other,
         true,
@@ -673,7 +697,7 @@ function playBuddyEvent(event: BuddySoundEvent): void {
       return
     case 'land':
       scheduleSound(
-        applyTone(buildLandSound(event.fall, event.light), emotion, GAIN_CAP.other),
+        bodyTone(buildLandSound(event.fall, event.light), emotion),
         PRIORITY.action,
         GAIN_CAP.other,
         true,
@@ -682,7 +706,7 @@ function playBuddyEvent(event: BuddySoundEvent): void {
     case 'move':
       if (!event.asked && DANCE_MOVES.has(event.move) && isRoomMusicPlaying()) return
       scheduleSound(
-        applyTone(MOVE_CUE_SOUNDS[event.cue], emotion, GAIN_CAP.other),
+        bodyTone(MOVE_CUE_SOUNDS[event.cue], emotion),
         PRIORITY.move,
         GAIN_CAP.other,
         true,
@@ -691,27 +715,27 @@ function playBuddyEvent(event: BuddySoundEvent): void {
       return
     case 'gesture':
       scheduleSound(
-        applyTone(GESTURE_SOUNDS[event.gesture], emotion, GAIN_CAP.other),
+        bodyTone(GESTURE_SOUNDS[event.gesture], emotion),
         PRIORITY.move,
         GAIN_CAP.other,
         true,
       )
       return
     case 'fall':
-      scheduleSound(applyTone(FALL_SOUND, emotion, GAIN_CAP.other), PRIORITY.action, GAIN_CAP.other, false)
+      scheduleSound(bodyTone(FALL_SOUND, emotion), PRIORITY.action, GAIN_CAP.other, false)
       return
     case 'knock':
-      scheduleSound(applyTone(KNOCK_SOUND, emotion, GAIN_CAP.other), PRIORITY.action, GAIN_CAP.other, false)
+      scheduleSound(bodyTone(KNOCK_SOUND, emotion), PRIORITY.action, GAIN_CAP.other, false)
       return
     case 'poke':
-      scheduleSound(applyTone(POKE_SOUNDS[event.poke], emotion, GAIN_CAP.other), PRIORITY.action, GAIN_CAP.other, false)
+      scheduleSound(bodyTone(POKE_SOUNDS[event.poke], emotion), PRIORITY.action, GAIN_CAP.other, false)
       return
     case 'yawn':
-      scheduleSound(applyTone(YAWN_SOUND, emotion, GAIN_CAP.other), PRIORITY.yawn, GAIN_CAP.other, true)
+      scheduleSound(bodyTone(YAWN_SOUND, emotion), PRIORITY.yawn, GAIN_CAP.other, true)
       return
     case 'wake':
       scheduleSound(
-        applyTone(WAKE_SOUNDS[event.startled ? 'startled' : 'ordinary'], emotion, GAIN_CAP.other),
+        bodyTone(WAKE_SOUNDS[event.startled ? 'startled' : 'ordinary'], emotion),
         PRIORITY.action,
         GAIN_CAP.other,
         false,
@@ -722,10 +746,9 @@ function playBuddyEvent(event: BuddySoundEvent): void {
 
 /**
  * Plays PIP's synthesized emotion chirp when unmuted, visible, and awake.
- * Strictly obeys `pip mute`, `pip hide`, and `pip sleep`.
+ * Strictly obeys `pip mute`, `pip hide`, `pip sleep`, and the room's speaker button.
  */
 export function playPipEmotionSound(emotion: Pip3DEmotionId, nowMs = Date.now()): boolean {
-  if (!pipMayTalk(getPipPresence())) return false
   if (nowMs - lastPlayedAt < EMOTION_GAP_MS) return false
   if (!scheduleSound(PIP_EMOTION_SOUNDS[emotion], PRIORITY.emotion, GAIN_CAP.other, false)) return false
   lastPlayedAt = nowMs
@@ -743,7 +766,7 @@ export function playPipBeat(beat: 0 | 1 | 2): void {
 }
 
 installGestureListeners()
-watchBuddySounds(playBuddyEvent)
-watchPipPresence(() => {
-  if (!pipMayTalk(getPipPresence())) stopActiveSound()
-})
+const hush = () => { if (!mayMakeSound()) stopActiveSound() }
+const unwatch = [watchBuddySounds(playBuddyEvent), watchPipPresence(hush), watchRoomSound(hush)]
+// Edited while the page is open, the old sounds would go on beside the new ones.
+import.meta.hot?.dispose(() => { for (const stop of unwatch) stop() })

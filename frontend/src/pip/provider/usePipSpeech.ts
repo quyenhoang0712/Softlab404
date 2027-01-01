@@ -14,9 +14,7 @@ interface SpeechDeps {
   interfaceLang: Lang
   dialogue: PipDialogue
   visible: boolean
-  paused: boolean
   autoMode: boolean
-  followMode: boolean
   playAnimation: (id: PipAnimationId) => void
   setExpression: (expr: PipExpressionId) => void
   navigateToAnchor: (anchor: SpatialAnchorId, urgent?: boolean, onArrive?: () => void) => void
@@ -26,7 +24,7 @@ interface SpeechDeps {
 
 /** What PIP says: its speech bubble, quips, and the command it suggests (which fades after 18 s). */
 export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDeps) {
-  const { interfaceLang, dialogue, visible, paused, autoMode, followMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
+  const { interfaceLang, dialogue, visible, autoMode, playAnimation, setExpression, navigateToAnchor, exploreTerminal, persistModel } = deps
   const [activeSuggestion, setActiveSuggestion] = useState<PipCommandPrediction | null>(null)
   const [speechBubble, setSpeechBubble] = useState<PipSpeechBubble | null>(null)
 
@@ -41,20 +39,20 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
 
   const quip = useCallback((topic: Parameters<PipDialogue['next']>[0]) => {
     const now = Date.now()
-    if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || getPipPresence().asleep || paused || refs.introActive.current) return
+    if (now < (refs.nextQuip.current.get(topic) ?? 0) || !visible || getPipPresence().asleep || refs.introActive.current) return
     const gap = engines.internal.getState().socialPreference < 0.5 ? 22000 : 9000
     refs.nextQuip.current.set(topic, now + gap)
     const text = dialogue.next(topic, interfaceLang)
     const line = { id: ++refs.speechId.current, text, autoDismissMs: 3400 }
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
-  }, [dialogue, interfaceLang, visible, paused, engines, refs])
+  }, [dialogue, interfaceLang, visible, engines, refs])
 
   const speakVoice = useCallback((category: VoiceCategory, feelings: Feelings | undefined) => {
-    if (!visible || getPipPresence().asleep || paused || refs.introActive.current) return
+    if (!visible || getPipPresence().asleep || refs.introActive.current) return
     const seq = dialogue.speakVoice(category, feelings, interfaceLang)
     const line = { id: ++refs.speechId.current, text: seq.lines[0], autoDismissMs: 3600 }
     setSpeechBubble(prev => prev?.command || prev?.choices ? prev : line)
-  }, [dialogue, interfaceLang, visible, paused, refs])
+  }, [dialogue, interfaceLang, visible, refs])
 
   const dismissSpeech = useCallback(() => {
     setSpeechBubble(null)
@@ -108,13 +106,13 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
     if (!speechBubble?.autoDismissMs) return
     const timer = window.setTimeout(() => {
       setSpeechBubble(null)
-      if (speechBubble.command && visible && !getPipPresence().asleep && autoMode && !paused && !followMode &&
+      if (speechBubble.command && visible && !getPipPresence().asleep && autoMode &&
           Date.now() - refs.lastKeystrokeMs.current > 5000) {
         exploreTerminal()
       }
     }, speechBubble.autoDismissMs)
     return () => window.clearTimeout(timer)
-  }, [speechBubble, visible, autoMode, paused, followMode, exploreTerminal, refs])
+  }, [speechBubble, visible, autoMode, exploreTerminal, refs])
 
   return { activeSuggestion, setActiveSuggestion, speechBubble, setSpeechBubble, quip, speakVoice, dismissSpeech, moveToAndSpeak }
 }

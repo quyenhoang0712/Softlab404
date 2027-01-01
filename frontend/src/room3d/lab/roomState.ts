@@ -171,7 +171,7 @@ export function setWorkMinutes(minutes: WorkMinutes): void {
 export function tickTimer(now = Date.now()): void {
   const { timer } = current
   if (timer.endsAt === null || now < timer.endsAt) return
-  ringChime()
+  if (!musicEngine.silent()) ringChime()
   const breakMs = BREAK_MINUTES * 60_000
   updateRoomState(timer.phase === 'work'
     ? { ...endFocus(), timer: { ...timer, phase: 'break', leftMs: breakMs, endsAt: now + breakMs }, focusMoment: 'done' }

@@ -529,10 +529,10 @@ test('a pat right after pokes does not make PIP plainly happy (history matters)'
 })
 
 test('looking at data and changing settings leave PIP cold; asking and playing do not', () => {
-  for (const cold of ['pip dev status', 'pip status', 'pip ml stats', 'pip settings mute', 'pip mute', 'PIP  dev', 'pip auto off']) {
+  for (const cold of ['pip status', 'pip stats', 'pip settings mute', 'pip mute', 'PIP  reset', 'pip auto off']) {
     assert.equal(isUnfeltPipCommand(cold), true, cold)
   }
-  for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip interact play dance', 'pip tutor on', 'ls', 'dev status']) {
+  for (const warm of ['pip', 'pip help', 'pip ask thank you', 'pip dance', 'pip play dance', 'pip sleep', 'pip tutor on', 'ls', 'dev status']) {
     assert.equal(isUnfeltPipCommand(warm), false, warm)
   }
 })
@@ -559,14 +559,14 @@ test("'pip feel' shows all six feelings, strongest first, with the reason, and d
   engine.recordActivity({ kind: 'room_enter', nowMs: 1_000 }, internal)
   engine.recordActivity({ kind: 'poke_spam', nowMs: 5_000 }, internal)
   const pip = { mood: engine.getState(), snapshot: {} }
-  const lines = executePipCommand(['feel'], 'en', pip).map((l) => l.text)
+  const lines = executePipCommand(['feel'], 'en', pip, 'lab').map((l) => l.text)
   const bars = lines.filter((l) => /%$/.test(l))
   assert.equal(bars.length, 6)
   assert.match(bars[0], /sulky/)
   const shares = bars.map((l) => Number(l.match(/(\d+)%/)[1]))
   assert.deepEqual(shares, [...shares].sort((a, b) => b - a))
   assert.ok(lines.some((l) => /poked me/i.test(l)))
-  assert.match(executePipCommand(['interact', 'feel'], 'vi', pip).map((l) => l.text).join('\n'), /dỗi/)
+  assert.match(executePipCommand(['feel'], 'vi', pip, 'lab').map((l) => l.text).join('\n'), /dỗi/)
   assert.equal(isUnfeltPipCommand('pip feel'), true)
   assert.equal(engine.feltCount, 2)
 })
