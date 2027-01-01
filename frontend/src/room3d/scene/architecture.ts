@@ -54,7 +54,7 @@ const doorCasingLeft = doorCenterX - DOOR.width / 2 - casing / 2
 const WINDOW = { width: 2.35, height: 1.35, sill: 0.95 } as const
 const windowCenterZ = deskToWorld([(deskLeft + deskRight) / 2, 0, 0])[2]
 
-/** The messy glass board on wall B, left of the plant. */
+/** The glass board on wall B, left of the plant. */
 export const glassBoardSize = { width: 1.45, height: 1.0 } as const
 export const glassBoardCenterY = 1.5
 // The snake plant (about 0.5 m across at 1.05 m tall) stands between the board and the door casing.

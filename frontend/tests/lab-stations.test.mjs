@@ -105,7 +105,7 @@ test('the new lab objects are registered with bilingual names, descriptions and 
       'soldering-station': { en: 'Soldering Station', vi: 'Trạm hàn' },
       multimeter: { en: 'Multimeter', vi: 'Đồng hồ vạn năng' },
       oscilloscope: { en: 'Oscilloscope', vi: 'Máy hiện sóng' },
-      whiteboard: { en: 'AI Research Whiteboard', vi: 'Bảng kính AI' },
+      whiteboard: { en: 'SoftLab Glass Board', vi: 'Bảng kính SoftLab' },
       pegboard: { en: 'Tool Pegboard', vi: 'Bảng dụng cụ' },
       'pip-dock': { en: 'PIP Charging Dock', vi: 'Dock sạc PIP' },
       'porsche-911': { en: 'Porsche 911', vi: 'Porsche 911' },

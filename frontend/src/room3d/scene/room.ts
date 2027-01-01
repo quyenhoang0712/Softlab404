@@ -177,7 +177,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   )
   scene.layer('chair', () => taskChair(scene))
   const equipment = workstation(scene)
-  glassBoard(scene)
+  const wallBoard = glassBoard(scene)
   // The bench's ESD mat: RoomScene gives its print the renderer's anisotropy.
   const { mat: labMat } = labBench(scene)
   const gear = labGear(scene.root)
@@ -606,6 +606,7 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     ...equipment,
     canopies: [] as T.Object3D[],
     updateWindow,
+    glassBoard: wallBoard,
     turntable,
     accentLights: lights,
     propSlots,

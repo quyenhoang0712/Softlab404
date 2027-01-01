@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Environment } from '@react-three/drei/core/Environment.js'
 import { Lightformer } from '@react-three/drei/core/Lightformer.js'
 import type { ComponentRef } from 'react'
+import '@fontsource/itim/400.css'
 import * as T from 'three'
 import { lampLightWorldPosition, barWorldPosition } from './room'
 import { buddyStopNear } from './buddyMap'
@@ -253,6 +254,7 @@ function SceneContent({
     )
     invalidate()
   }, [parts.turntable, currentTrack, invalidate])
+  useEffect(() => parts.glassBoard.setLang(vision.lang, invalidate), [parts.glassBoard, vision.lang, invalidate])
   useEffect(() => {
     parts.buddy.setMusicPlaying(musicPlaying)
     invalidate()

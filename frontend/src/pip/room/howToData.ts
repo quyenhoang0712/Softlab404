@@ -421,8 +421,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   whiteboard: {
     what: [
-      'Bảng kính AI trên tường giữ mấy ghi chú nghiên cứu để bạn kéo ra đọc gần.',
-      'The glass AI whiteboard holds research notes you can pull closer to read.',
+      'Bảng kính trên tường ghi hành trình, các phần và tiến độ của SoftLab.',
+      'The glass board on the wall shows SoftLab’s journey, parts and progress.',
     ],
     steps: [
       [

@@ -130,10 +130,10 @@ export const NUDGES: readonly Nudge[] = [
   {
     id: 'whiteboard',
     dare: [
-      say('Bảng kính đầy chữ mà ai cũng đi ngang. Bấm vô đọc thử coi hiểu mấy dòng!', 'Everyone walks past the glass board. Click it: how much do you get?'),
+      say('Ai cũng đi ngang bảng kính. Bấm vô coi SoftLab làm được gì rồi nè!', 'Everyone walks past the glass board. Click it: see how far SoftLab got!'),
     ],
     more: [
-      say('Đọc bảng kính mà chưa hiểu hả? Mở MacBook hỏi tui đi, tui không méc ai đâu!', 'Lost on the glass board? Ask me in the MacBook. I won’t tell anyone!'),
+      say('Thấy ngày tui ra đời trên bảng kính chưa? 07/12, nhớ mà tặng quà đó!', 'Saw my birthday on the glass board? 7 December. I like presents!'),
     ],
   },
   {

@@ -334,10 +334,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     icon: 'board',
     anchor: [-1.99, 1.5, -2.77],
     priority: 34,
-    name: { en: 'AI Research Whiteboard', vi: 'Bảng kính AI' },
+    name: { en: 'SoftLab Glass Board', vi: 'Bảng kính SoftLab' },
     description: {
-      en: 'Glass board of research notes',
-      vi: 'Bảng kính ghi chú nghiên cứu AI',
+      en: 'The plan and progress of SoftLab',
+      vi: 'Kế hoạch và tiến độ của SoftLab',
     },
     tooltip: { en: 'Take it out', vi: 'Lấy ra xem' },
   },

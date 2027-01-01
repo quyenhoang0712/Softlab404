@@ -115,7 +115,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'porsche-911', near: ['bookcase'], vi: 'Porsche nè, bấm lấy ra tháo tung được. Xe thiệt thì đừng có thử nha!', en: 'A Porsche! Click it and take it apart. Don’t try that on a real one!' },
   { id: 'oscilloscope', near: ['desk-front', 'aisle-south'], vi: 'Máy hiện sóng casablanca. còn đang làm. Rảnh thì qua tháo tay máy robot kìa!', en: 'casablanca. is still making the oscilloscope. Go take the robot arm apart!' },
   { id: 'pegboard', near: ['aisle-south', 'desk-front'], vi: 'Bảng dụng cụ chưa lấy đồ được đâu, đừng với! Bấm bảng kính đọc đỡ đi.', en: 'The pegboard tools stay put for now, hands off! Read the glass board instead.' },
-  { id: 'whiteboard', near: ['glass-board'], vi: 'Bảng nghiên cứu của tui đó. Bấm lấy ra đọc, coi bạn hiểu được mấy dòng!', en: 'My research board. Click to bring it closer. How much do you get?' },
+  { id: 'whiteboard', near: ['glass-board'], vi: 'SoftLab làm tới đâu ghi hết trên bảng kính. Bấm lấy ra đọc, đừng đoán mò!', en: 'How far SoftLab has come is on the glass board. Click it, don’t guess!' },
   { id: 'snake-plant', near: ['bench-south', 'plant-west', 'plant-east', 'door'], vi: 'Cây lưỡi hổ nè, bấm một cái là tưới. Đứng ngó không thì cây khát đó!', en: 'The snake plant: one click waters it. Staring won’t!' },
   { id: 'lab-door', near: ['door'], vi: 'Cửa này bấm vô là ra khỏi lab, về Terminal. Mà chưa quậy đủ thì đừng về!', en: 'Click this door and you’re out, back at the Terminal. Too soon, though!' },
   { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè. Bấm vô rồi Tách rời, coi bạn gan tới đâu!', en: 'A robot arm. Click it, then Take apart. Let’s see how brave you are!' },

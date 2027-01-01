@@ -57,8 +57,8 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Bạn cùng phòng ít nói nhất của tui.', 'The quietest roommate I have ever had.'],
   ],
   whiteboard: [
-    ['Bảng của tui đó. Chữ hơi xấu, ý thì đẹp.', 'My board. Messy writing, lovely ideas.'],
-    ['Hiểu hết bảng này là khỏi hỏi tui nữa.', 'Understand all of this and you will not need me.'],
+    ['Bên trái là hành trình, bên phải là đồ trong SoftLab.', 'The journey is on the left, SoftLab’s parts on the right.'],
+    ['Ở giữa có ngày tui ra đời đó, thấy chưa?', 'My birthday is in the middle. Found it yet?'],
   ],
   'electric-guitar': [
     ['Gảy đi, tui làm khán giả cho.', 'Go on, strum it. I will be the crowd.'],
