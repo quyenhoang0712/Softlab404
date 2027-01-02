@@ -113,15 +113,15 @@ const POWER_CIRCUIT: CircuitSpec = {
   hints: [
     {
       en: 'Check both pairs of rails on the breadboard: the top rails and the bottom rails are not linked internally.',
-      vi: 'Để ý cả hai cặp thanh nguồn trên và dưới của breadboard — bên trong chúng không hề nối với nhau đâu.',
+      vi: 'Để ý cả hai cặp thanh nguồn trên và dưới của breadboard: bên trong chúng không hề nối với nhau đâu.',
     },
     {
-      en: 'With power on, probe between t+ and t-, then between b+ and b-, and between mcu.5V and mcu.GND1.',
-      vi: 'Bật nguồn rồi lấy đồng hồ đo áp giữa t+ với t-, giữa b+ với b-, và giữa mcu.5V với mcu.GND1 xem sao.',
+      en: 'With power on, probe between the top + and - rails, then the bottom + and - rails, and between 5V and GND on the controller.',
+      vi: 'Bật nguồn rồi lấy đồng hồ đo áp giữa thanh + với - phía trên, thanh + với - phía dưới, và giữa chân 5V với GND trên MCU xem sao.',
     },
     {
-      en: 'Wire psu.+ to t+ and psu.- to t-, jumper t+ to b+ and t- to b-, then feed mcu.5V from + and mcu.GND1 from -.',
-      vi: 'Nối psu.+ vào t+ và psu.- vào t-, nối cầu t+ sang b+ và t- sang b-, rồi cấp mcu.5V từ thanh + và mcu.GND1 từ thanh -.',
+      en: 'Wire supply + to top + and supply - to top -, jumper top + to bottom + and top - to bottom -, then feed controller 5V from + and GND from -.',
+      vi: 'Nối cực + nguồn vào thanh + trên và cực - nguồn vào thanh - trên, nối cầu thanh + trên xuống + dưới và - trên xuống - dưới, rồi cấp 5V từ thanh + và GND từ thanh - cho MCU.',
     },
   ],
   pinMap: [
@@ -180,16 +180,16 @@ const EYES_CIRCUIT: CircuitSpec = {
   },
   hints: [
     {
-      en: 'Follow the path from mcu.D2 through your resistor and LED all the way back to GND, and check the LED polarity.',
-      vi: 'Dò lại đường đi từ mcu.D2 qua điện trở và LED về tới GND, nhớ xem kỹ chiều anode/cathode của LED.',
+      en: 'Follow the path from D2 through your resistor and LED all the way back to GND, and check the LED polarity.',
+      vi: 'Dò lại đường đi từ chân D2 qua điện trở và LED về tới GND, nhớ xem kỹ chiều anode/cathode của LED.',
     },
     {
-      en: 'Probe the voltage at the LED anode and cathode against GND while D2 is high — a conducting red LED drops about 2.0 V.',
-      vi: 'Đo áp ở chân anode và cathode của LED so với GND lúc D2 ở mức cao — LED đỏ khi sáng sụt áp cỡ 2.0 V.',
+      en: 'Probe the voltage at the LED anode and cathode against GND while D2 is high: a conducting red LED drops about 2.0 V.',
+      vi: 'Đo áp ở chân anode và cathode của LED so với GND lúc D2 ở mức cao: LED đỏ khi sáng sụt áp cỡ 2.0 V.',
     },
     {
-      en: 'Put a 220 ohm resistor in series with the LED between mcu.D2 and GND, with the anode facing D2 and the cathode facing GND.',
-      vi: 'Mắc nối tiếp điện trở 220 Ω với LED giữa mcu.D2 và GND, chân anode hướng về D2 còn cathode hướng về GND.',
+      en: 'Put a 220 ohm resistor in series with the LED between D2 and GND, with the anode facing D2 and the cathode facing GND.',
+      vi: 'Mắc nối tiếp điện trở 220 Ω với LED giữa chân D2 và GND, chân anode hướng về D2 còn cathode hướng về GND.',
     },
   ],
   pinMap: [
@@ -257,8 +257,8 @@ const WHEELS_CIRCUIT: CircuitSpec = {
     vi: 'D3 cao, D4 thấp thì motor quay tới; đảo lại thì quay lui; không chân MCU nào vượt quá 12 mA.',
   },
   lesson: {
-    en: 'A motor draws far more current than a logic pin can survive — use the motor driver, and tie its GND to the common ground.',
-    vi: 'Motor ăn dòng vượt xa mức chịu đựng của chân logic — phải chạy qua driver và nối chân GND của driver vào mass chung.',
+    en: 'A motor draws far more current than a logic pin can survive: use the motor driver, and tie its GND to the common ground.',
+    vi: 'Motor ăn dòng vượt xa mức chịu đựng của chân logic: phải chạy qua driver và nối chân GND của driver vào mass chung.',
   },
   hints: [
     {
@@ -266,12 +266,12 @@ const WHEELS_CIRCUIT: CircuitSpec = {
       vi: 'Cắm IC motor driver bắc ngang rãnh giữa hàng e và hàng f, rồi kiểm tra kỹ hai chân VM và GND của nó.',
     },
     {
-      en: 'Probe the driver VM against GND, and check continuity from the driver GND pin to mcu.GND1 with the power off.',
-      vi: 'Đo áp VM so với GND của driver, và tắt nguồn đo thông mạch từ chân GND của driver về mcu.GND1.',
+      en: 'Probe the driver VM against GND, and check continuity from the driver GND pin to controller GND with the power off.',
+      vi: 'Đo áp VM so với GND của driver, và tắt nguồn đo thông mạch từ chân GND của driver về chân GND của MCU.',
     },
     {
-      en: 'Wire D3 to IN1, D4 to IN2, driver GND to -, VM to +, OUT1 to motor.M1 and OUT2 to motor.M2.',
-      vi: 'Nối D3 vào IN1, D4 vào IN2, GND của driver về thanh -, VM lên thanh +, OUT1 ra motor.M1 và OUT2 ra motor.M2.',
+      en: 'Wire D3 to IN1, D4 to IN2, driver GND to -, VM to +, OUT1 to motor M1 and OUT2 to motor M2.',
+      vi: 'Nối D3 vào IN1, D4 vào IN2, GND của driver về thanh -, VM lên thanh +, OUT1 ra M1 và OUT2 ra M2 của motor.',
     },
   ],
   pinMap: [
@@ -347,16 +347,16 @@ const ARMS_CIRCUIT: CircuitSpec = {
   },
   hints: [
     {
-      en: 'Look at the supply rails feeding the servo — what holds the voltage steady during its starting surge?',
-      vi: 'Nhìn vào thanh nguồn đang nuôi servo — có gì giữ áp khỏi sụt lúc servo giật dòng khởi động chưa?',
+      en: 'Look at the supply rails feeding the servo: what holds the voltage steady during its starting surge?',
+      vi: 'Nhìn vào thanh nguồn đang nuôi servo: có gì giữ áp khỏi sụt lúc servo giật dòng khởi động chưa?',
     },
     {
-      en: 'Probe between servo.5V and servo.GND and between servo.SIG and servo.GND; check if the controller resets below 4.35 V.',
-      vi: 'Đo áp giữa servo.5V với servo.GND và servo.SIG với servo.GND; xem mạch điều khiển có tụt dưới 4.35 V không.',
+      en: 'Probe between 5V and GND on the servo and between SIG and GND on the servo; check if the controller resets below 4.35 V.',
+      vi: 'Đo áp giữa chân 5V với GND và giữa SIG với GND trên servo; xem mạch điều khiển có tụt dưới 4.35 V không.',
     },
     {
-      en: 'Wire servo.5V to +, servo.GND to -, servo.SIG to mcu.D5, and place the 470 uF capacitor across + and - with + on the + rail.',
-      vi: 'Nối servo.5V lên +, servo.GND về -, servo.SIG vào mcu.D5, rồi cắm tụ 470 uF ngang thanh + và - đúng cực (+ vào thanh +).',
+      en: 'Wire servo 5V to +, servo GND to -, servo SIG to D5, and place the 470 uF capacitor across + and - with + on the + rail.',
+      vi: 'Nối chân 5V của servo lên +, GND của servo về -, SIG của servo vào D5, rồi cắm tụ 470 uF ngang thanh + và - đúng cực (+ vào thanh +).',
     },
   ],
   pinMap: [
@@ -415,8 +415,8 @@ const SENSE_CIRCUIT: CircuitSpec = {
     vi: 'D6 kích cảm biến và D7 đọc tín hiệu echo an toàn trong khoảng 2.0 V đến 3.6 V.',
   },
   lesson: {
-    en: 'A 5 V echo straight into a 3.3 V input kills the pin — step it down with a resistor divider such as 1 kohm over 2 kohm.',
-    vi: 'Đưa thẳng echo 5 V vào chân 3.3 V sẽ chết chân MCU — phải hạ áp bằng cầu phân áp như 1 kΩ trên, 2 kΩ dưới.',
+    en: 'A 5 V echo straight into a 3.3 V input kills the pin: step it down with a resistor divider such as 1 kohm over 2 kohm.',
+    vi: 'Đưa thẳng echo 5 V vào chân 3.3 V sẽ chết chân MCU: phải hạ áp bằng cầu phân áp như 1 kΩ trên, 2 kΩ dưới.',
   },
   hints: [
     {
@@ -424,12 +424,12 @@ const SENSE_CIRCUIT: CircuitSpec = {
       vi: 'Để ý mức áp giữa chân ECHO 5 V của cảm biến và chân ngõ vào D7 chỉ chịu tối đa 3.6 V của MCU.',
     },
     {
-      en: 'Probe sensor.VCC against sensor.GND, then probe the midpoint of your divider against GND while D6 is high.',
-      vi: 'Đo áp giữa sensor.VCC với sensor.GND, rồi đo điểm giữa cầu phân áp so với GND khi D6 ở mức cao.',
+      en: 'Probe VCC against GND on the sensor, then probe the midpoint of your divider against GND while D6 is high.',
+      vi: 'Đo áp giữa chân VCC với GND trên cảm biến, rồi đo điểm giữa cầu phân áp so với GND khi D6 ở mức cao.',
     },
     {
-      en: 'Power sensor.VCC from 5 V and sensor.GND from -, wire D6 to sensor.TRIG, and divide sensor.ECHO through 1 kohm to D7 with 2 kohm from D7 to GND.',
-      vi: 'Cấp 5 V cho sensor.VCC và mass cho sensor.GND, nối D6 vào sensor.TRIG, rồi mắc 1 kΩ từ sensor.ECHO sang D7 và 2 kΩ từ D7 về GND.',
+      en: 'Power sensor VCC from 5 V and sensor GND from -, wire D6 to TRIG, and divide ECHO through 1 kohm to D7 with 2 kohm from D7 to GND.',
+      vi: 'Cấp 5 V cho chân VCC và mass cho GND của cảm biến, nối D6 vào TRIG, rồi mắc 1 kΩ từ ECHO sang D7 và 2 kΩ từ D7 về GND.',
     },
   ],
   pinMap: [

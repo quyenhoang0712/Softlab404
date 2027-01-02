@@ -9,7 +9,7 @@ import { INTERACTIVE_REGISTRY, LOOK_AT, NO_POPUP, type InteractiveId, type Works
 import type { VisionMedia } from './useVisionMedia'
 
 /** The tools among what is held out of the room. */
-const HELD_TOOLS: Partial<Record<InteractiveId, WorkspaceId>> = { clock: 'clock_panel', bookshelf: 'cv_library', compute_node: 'vehicle_vision' }
+const HELD_TOOLS: Partial<Record<InteractiveId, WorkspaceId>> = { clock: 'clock_panel', bookshelf: 'cv_library', compute_node: 'vehicle_vision', 'pcb-bench': 'station_pcb_bench' }
 
 /**
  * What is open over the room: the popup of the object that was clicked, Vision Studio (where there is no 3D: WebGL is

@@ -142,9 +142,37 @@ and load, until it is swapped; the meter reads what `probeVolts` and `continuity
 
 ## Task C: the room
 
-The robot that stands on the bench shows what is passed, read from `benchStore.ts`: its eyes blink, its wheels turn, its arm
-waves. The board on the 3D bench lights up. PIP's texts about `pcb-bench` no longer say it is unfinished. To be detailed once
-B is reviewed.
+What is wired is what the robot can do. The bench is where its brain is made; the robot on the lab bench is where it shows.
+
+**The robot** (`scene/props/robotWorkshop.ts`). It is told which circuits are passed, `setWired(passed)`, from `benchStore.ts` by
+way of `RoomScene`, as it is told its record. The end of the assembly stays as it is. After that, `hello()` (it is looked at)
+plays one show, in this order, of what is wired, and nothing else moves:
+
+- always: the small hop;
+- `eyes`: two blinks;
+- `wheels`: it rolls about 2 cm forwards and back to its place, its wheels or tracks turning with the way it goes, if the model
+  has something that turns;
+- `arms`: the wave, as today;
+- `sense`: its head turns to one side, to the other, and back, and its chest lamp beats once at each side.
+
+With nothing passed but the hop, its eyes stay at half their light. It ends exactly where it began, and under reduced motion
+nothing moves. A circuit that is passed while the robot stands there counts at once.
+
+**The way between them.** `RobotView`, where the robot stands: one line, "Brain wired: 2 of 5", and a button that goes to
+`pcb-bench` ("Wire its brain", or "The circuit bench" when all five are done). `CircuitView`, once a circuit is passed and a
+robot stands: a quiet button "See it on <name>" beside the next circuit, which goes to `my-robot`. No robot yet: nothing there.
+
+**The 3D boards** (`roomMotion.ts`). Their lights no longer toggle with each click: they are on while the bench is open or once
+`power` is passed, off otherwise (`setPcb(on)` in place of `togglePcb`), and the click has no reaction of its own any more.
+
+**PIP.** `pcb-bench` is finished now: `howToData.ts` (what it is; steps: pick and wire with the power off, switch on and read the
+log, measure with the two probes, hints, what it does for the robot), `roomGuide.ts` (its own line, and the lab bench's line),
+`nudges.ts`, `popupRemarks.ts`, and `PopupPip` in the view as `TypingView` has it, where it covers nothing. Its voice: cheeky,
+short, both languages, never a solution. Every list that says what opens, what is unfinished or what PIP speaks about has to
+agree, and so do the tests that hold them together. `tooltip` and `description` in `interactions.ts` say what it is now.
+
+Tests: the show moves only what is wired and ends in the same pose; `setPcb`; and the existing suites for PIP pass unchanged in
+their rules (only data they list may change).
 
 ## Rules of this repository
 

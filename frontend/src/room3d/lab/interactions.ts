@@ -570,13 +570,13 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
 }
 
 /** What comes out of the room when clicked, to be turned round by hand with the room blurred behind: the clock with its timer, the turntable with its music, the speakers with their volume and the Mac Studio with its cables and card in a small panel, a small bookcase, the two notebooks to write in, and things just to look at. */
-export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'keyboard', 'notebook', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
+export const LOOK_AT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'keyboard', 'notebook', 'pcb-bench', 'porsche-911', 'robot-arm', 'snake-plant', 'speakers', 'turntable', 'whiteboard'])
 
 /** Of these, what comes out facing the visitor, to be read: as large as its face fits. */
 export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyboard', 'whiteboard'])
 
 /** Of these, what no hand turns: the board, the bookcase, the turntable, seen from above while it plays, and what is typed or written on. */
-export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'keyboard', 'notebook', 'turntable', 'whiteboard'])
+export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'keyboard', 'notebook', 'pcb-bench', 'turntable', 'whiteboard'])
 
 /** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
 export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set([

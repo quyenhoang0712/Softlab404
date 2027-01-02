@@ -41,6 +41,7 @@ import { attachSeekRoom, reportSeekEvent, requestSeekGame, watchSeekEvent } from
 import { getLevel, noteGame } from '../../pip/game/level'
 import { createSeekGame, lineText, SEEK_SPOT_IDS, type SeekSnapshot } from '../../pip/room/seekGame'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
+import { CircuitView } from './circuit/CircuitView'
 import { TypingView } from './typing/TypingView'
 import { isNotebook } from './notebook/book'
 import { NotebookView } from './notebook/NotebookView'
@@ -173,8 +174,8 @@ interface VisionRoomShellProps {
   onExitToTerminal: () => void
 }
 
-/** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books, the keyboard by its lessons. */
-const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'compute_node', 'keyboard', 'notebook', 'speakers', 'turntable'])
+/** What is of use without 3D: the clock, the music and the Mac Studio by their panels, the bookcase by its books, the keyboard by its lessons, the circuit bench. */
+const NEEDS_NO_3D: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'clock', 'compute_node', 'keyboard', 'notebook', 'pcb-bench', 'speakers', 'turntable'])
 
 function VisionRoomShell({
   visible,
@@ -1773,6 +1774,8 @@ function VisionRoomShell({
           <BookshelfView bottom={hudInsets.bottom} in3d={!failed} near={nearBook} taken={takenBook} onNear={setNearBook} onTake={setTakenBook} onAside={setShelfAside} onClose={unfocusMonitor} onCover={setCovered} />
         ) : viewedObject === 'keyboard' ? (
           <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
+        ) : viewedObject === 'pcb-bench' ? (
+          <CircuitView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
         ) : viewedObject && isNotebook(viewedObject) ? (
           <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} atToday={writeToday} onClose={() => { setWriteToday(false); unfocusMonitor() }} />
         ) : viewedObject && isRobotThing(viewedObject) ? (
