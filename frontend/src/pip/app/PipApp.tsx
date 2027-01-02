@@ -181,7 +181,7 @@ export function PipApp() {
                   {answer?.asks && <PipAsksBack asks={answer.asks} onReply={say} />}
                   {proposed && (
                     <button type="button" className="pip-3d-bubble-action" onClick={() => void send(proposed)}>
-                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed.startsWith('pip quiz') ? (vi ? 'Ôn luôn' : 'Review now') : (proposed === 'pip game' || proposed === 'pip seek') ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
+                      {proposed.startsWith('pip read') ? (vi ? 'Mở sách' : 'Open the book') : proposed.startsWith('pip quiz') ? (vi ? 'Ôn luôn' : 'Review now') : /^pip (?:game|says|seek)\b/.test(proposed) ? (vi ? 'Chơi luôn' : 'Let’s play') : proposed}
                     </button>
                   )}
                 </>

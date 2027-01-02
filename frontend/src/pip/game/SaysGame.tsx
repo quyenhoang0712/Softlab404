@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Heart, Play, RotateCcw, ThumbsUp } from 'lucide-react'
 import { reportHandsMoment } from '../hands/bridge'
 import type { HandSign } from '../hands/handSigns'
@@ -13,6 +13,8 @@ import { PipStage } from '../ui/PipStage'
 import { playPipBeat, playPipGameSound } from '../ui/pipVoice'
 import { useTransientPipPose } from '../ui/useTransientPipPose'
 import { GameCameraView, useGameCamera } from './GameCamera'
+import { getLevel, noteGame, watchLevels } from './level'
+import { LevelPick } from './LevelPick'
 import { RpsSignIcon } from './RpsSignIcon'
 
 const SIGN_ICONS: Record<SaysSign, ReactNode> = {
@@ -22,6 +24,9 @@ const SIGN_ICONS: Record<SaysSign, ReactNode> = {
   thumb: <ThumbsUp size={16} strokeWidth={1.8} aria-hidden="true" />,
 }
 const TICK_MS = 50
+/** Points that make a game go well, and below which it went badly: PIP offers another level after a few alike. */
+const WELL = 15
+const BADLY = 5
 
 /** "PIP says": do as told when it says so, keep still when it does not. Keys 1 to 4, the buttons and the camera all play. */
 export function SaysGame({ switcher }: { switcher: ReactNode }) {
@@ -32,7 +37,8 @@ export function SaysGame({ switcher }: { switcher: ReactNode }) {
   const [mood, setMood] = useState(getPipMood)
   useEffect(() => watchPipMood(() => setMood(getPipMood())), [])
 
-  const [rules] = useState(() => new Rules(loadSaysBest()))
+  const level = useSyncExternalStore(watchLevels, () => getLevel('says'))
+  const [rules] = useState(() => new Rules(loadSaysBest(getLevel('says'))))
   const [talk] = useState(() => createSaysTalk())
   const [state, setState] = useState<SaysState>(rules.state)
   const [seen, setSeen] = useState<SaysSign | null>(null)
@@ -49,8 +55,10 @@ export function SaysGame({ switcher }: { switcher: ReactNode }) {
   // The keyboard is on "Start", not on the way out.
   useEffect(() => startRef.current?.focus(), [])
 
-  const { phase, turn, called, result, score, lives, best, record } = state
+  const { phase, turn, called, result, score, lives, record } = state
   const running = phase === 'call' || phase === 'told'
+  // Another level has another best.
+  const best = running ? state.best : loadSaysBest(level)
   useEffect(() => {
     if (!running) return
     const timer = window.setInterval(() => setState(rules.tick(performance.now())), TICK_MS)
@@ -73,7 +81,9 @@ export function SaysGame({ switcher }: { switcher: ReactNode }) {
       const good = rules.state.result === 'did' || rules.state.result === 'still'
       playPipGameSound(phase === 'over' ? (rules.state.record ? 'match_player_win' : 'match_pip_win') : good ? 'player_win' : 'pip_win')
       if (phase === 'over') {
-        saveSaysBest(rules.state.best)
+        // No level can be chosen while a game is on, so this is the one it was played at.
+        saveSaysBest(rules.state.best, getLevel('says'))
+        noteGame('says', rules.state.score >= WELL ? true : rules.state.score < BADLY ? false : null)
         reportHandsMoment({ kind: 'says_played', record: rules.state.record })
       }
     }
@@ -112,8 +122,9 @@ export function SaysGame({ switcher }: { switcher: ReactNode }) {
         {switcher}
         <header className="rps-title-wrap">
           <h1 id="pip-game-title" className="rps-title">{vi ? 'Chơi “PIP bảo”' : 'Play “PIP says”'}</h1>
-          <span className="rps-best-of">{vi ? `Sai ${SAYS_LIVES} lần là hết ván, càng chơi càng nhanh` : `${SAYS_LIVES} mistakes end the game, and it gets faster`}</span>
+          <span className="rps-best-of">{vi ? `Sai ${SAYS_LIVES} lần là hết ván` : `${SAYS_LIVES} mistakes end the game`}</span>
         </header>
+        <LevelPick game="says" lang={lang} playing={running} />
         <div className="rps-score">
           <span>{vi ? 'Điểm' : 'Score'} <b>{score}</b></span>
           <span className="says-lives" role="img" aria-label={vi ? `Còn ${lives} lượt sai` : `${lives} mistakes left`}>
@@ -139,7 +150,7 @@ export function SaysGame({ switcher }: { switcher: ReactNode }) {
         </div>
         <div className="rps-flow-row">
           {!running && (
-            <button ref={startRef} type="button" className="rps-primary-btn" onClick={() => setState(rules.start(performance.now()))}>
+            <button ref={startRef} type="button" className="rps-primary-btn" onClick={() => setState(rules.start(performance.now(), level, loadSaysBest(level)))}>
               {phase === 'over' ? <RotateCcw size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
               <span>{phase === 'over' ? (vi ? 'Chơi lại' : 'Play again') : (vi ? 'Bắt đầu' : 'Start')}</span>
             </button>

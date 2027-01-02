@@ -3,6 +3,7 @@
  * a little quicker; three mistakes end the game. No DOM, no clock of its own.
  */
 
+import type { Level } from '../game/level'
 import type { HandSign } from './handSigns'
 
 export const SAYS_SIGNS = ['fist', 'open', 'two', 'thumb'] as const
@@ -23,6 +24,8 @@ export interface SaysTurn {
   sign: SaysSign
   /** Whether "PIP says" came with it. */
   says: boolean
+  /** A trick that sounds like the real thing: which of the others "says" so, counted from 0. */
+  lure?: number
 }
 
 export interface SaysState {
@@ -42,23 +45,30 @@ export interface SaysState {
 }
 
 export const SAYS_LIVES = 3
-/** Time to do as told: the first turn, what each turn takes off, and the least there ever is. */
-const FIRST_MS = 3600
-const QUICKER_MS = 110
-const LEAST_MS = 1700
+/**
+ * Time to do as told: the first turn, what each turn takes off, and the least there ever is, which leaves a camera enough to
+ * see a hand change. Then how many turns are honest at first, how many calls are tricks, and how many of those sound like the
+ * real thing.
+ */
+const PACE: Readonly<Record<Level, { first: number; quicker: number; least: number; honest: number; tricks: number; lures: number }>> = {
+  easy: { first: 4600, quicker: 80, least: 2600, honest: 4, tricks: 0.25, lures: 0 },
+  normal: { first: 3600, quicker: 110, least: 1700, honest: 2, tricks: 0.38, lures: 0 },
+  hard: { first: 2700, quicker: 100, least: 1500, honest: 1, tricks: 0.5, lures: 0.6 },
+}
+/** How many others there are to say so (saysLines.ts). */
+export const LURES = 4
 /** PIP has its say about a turn before the next one. */
 const TOLD_MS = 1500
 /** A sign on camera counts once it has been held this long: a hand on its way to another sign passes through some. */
 const HOLD_MS = 280
-/** The first turns are never a trick, and no more than two tricks come in a row. */
-const HONEST_TURNS = 2
+/** No more than two tricks come in a row. */
 const TRICKS_IN_A_ROW = 2
-const TRICK_CHANCE = 0.38
 
-export const turnLength = (turn: number) => Math.max(LEAST_MS, FIRST_MS - QUICKER_MS * (turn - 1))
+export const turnLength = (turn: number, level: Level = 'normal') => Math.max(PACE[level].least, PACE[level].first - PACE[level].quicker * (turn - 1))
 
 export class SaysGame {
   private now: SaysState
+  private level: Level = 'normal'
   private tricks = 0
   private held: { sign: SaysSign | null; since: number } = { sign: null, since: 0 }
   private readonly random: () => number
@@ -72,9 +82,11 @@ export class SaysGame {
     return this.now
   }
 
-  start(at: number): SaysState {
+  /** `best` is the best at that level. */
+  start(at: number, level: Level = this.level, best = this.now.best): SaysState {
+    this.level = level
     this.tricks = 0
-    this.now = { ...this.now, turn: 0, called: null, result: null, score: 0, lives: SAYS_LIVES, record: false }
+    this.now = { ...this.now, best, turn: 0, called: null, result: null, score: 0, lives: SAYS_LIVES, record: false }
     return this.call(at)
   }
 
@@ -109,9 +121,11 @@ export class SaysGame {
     // Never what was just asked for, nor what the hand is doing already.
     const signs = SAYS_SIGNS.filter(sign => sign !== this.now.called?.sign && sign !== this.held.sign)
     const sign = signs[Math.floor(this.random() * signs.length)]
-    const trick = turn > HONEST_TURNS && this.tricks < TRICKS_IN_A_ROW && this.random() < TRICK_CHANCE
+    const { honest, tricks, lures } = PACE[this.level]
+    const trick = turn > honest && this.tricks < TRICKS_IN_A_ROW && this.random() < tricks
+    const lure = trick && lures > 0 && this.random() < lures ? Math.floor(this.random() * LURES) : undefined
     this.tricks = trick ? this.tricks + 1 : 0
-    return this.now = { ...this.now, phase: 'call', turn, called: { sign, says: !trick }, result: null, from: at, until: at + turnLength(turn) }
+    return this.now = { ...this.now, phase: 'call', turn, called: { sign, says: !trick, lure }, result: null, from: at, until: at + turnLength(turn, this.level) }
   }
 
   private tell(result: SaysResult, at: number): SaysState {
@@ -128,20 +142,21 @@ export class SaysGame {
   }
 }
 
-const BEST_KEY = 'softlab.pip.says.v1'
+/** Each level has a best of its own; the one from before there were levels is normal's. */
+const bestKey = (level: Level) => `softlab.pip.says.v1${level === 'normal' ? '' : `.${level}`}`
 
-export function loadSaysBest(): number {
+export function loadSaysBest(level: Level = 'normal'): number {
   try {
-    const best = Number(window.localStorage.getItem(BEST_KEY))
+    const best = Number(window.localStorage.getItem(bestKey(level)))
     return Number.isInteger(best) && best > 0 ? best : 0
   } catch {
     return 0
   }
 }
 
-export function saveSaysBest(best: number): void {
+export function saveSaysBest(best: number, level: Level = 'normal'): void {
   try {
-    window.localStorage.setItem(BEST_KEY, String(best))
+    window.localStorage.setItem(bestKey(level), String(best))
   } catch {
     // Private browsing: the best is forgotten with the page.
   }

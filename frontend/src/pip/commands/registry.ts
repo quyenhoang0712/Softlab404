@@ -1,6 +1,7 @@
 import type { Lang } from '../host'
 import { BOOK_IDS } from '../library/bookCatalog'
 import { PIP_ANIMATION_IDS } from '../types'
+import { LEVELS } from '../game/level'
 import { STUDY_MINUTES } from '../room/studySession'
 
 export interface HelpGroup {
@@ -52,9 +53,9 @@ export const commands = [
   entry('settings', 'settings auto', 'auto', 'Bật/tắt hành vi tự chủ', 'Toggle autonomous behavior', ['on', 'off']),
   entry('settings', 'settings reset', 'reset', 'Xoá những gì PIP nhớ về bạn, có hỏi lại', 'Erase what PIP remembers of you, after asking'),
   entry(LAB, 'play', 'play', 'Nhờ PIP diễn một động tác', 'Have PIP do a move', ['list', ...PIP_ANIMATION_IDS]),
-  entry(LAB, 'game', 'game', 'Chơi oẳn tù tì với PIP', 'Play rock-paper-scissors with PIP'),
-  entry(LAB, 'says', 'says', 'Chơi “PIP bảo”: chỉ làm theo khi PIP nói “PIP bảo”', 'Play “PIP says”: only do it when PIP says so'),
-  entry(LAB, 'seek', 'seek', 'Chơi trốn tìm với PIP trong phòng', 'Play hide and seek with PIP in the room'),
+  entry(LAB, 'game', 'game', 'Chơi oẳn tù tì với PIP', 'Play rock-paper-scissors with PIP', LEVELS),
+  entry(LAB, 'says', 'says', 'Chơi “PIP bảo”: chỉ làm theo khi PIP nói “PIP bảo”', 'Play “PIP says”: only do it when PIP says so', LEVELS),
+  entry(LAB, 'seek', 'seek', 'Chơi trốn tìm với PIP trong phòng', 'Play hide and seek with PIP in the room', LEVELS),
   entry(LAB, 'focus', 'focus', 'PIP ngồi học cùng bạn theo đồng hồ', 'PIP studies along with you by the clock', [...STUDY_MINUTES.map(String), 'stop']),
   entry(LAB, 'quiz', 'quiz', 'Ôn bài đã đọc và ghi chú cùng PIP', 'Review lessons you read and your notes with PIP', BOOK_IDS),
   entry(LAB, 'week', 'week', 'Tuần này bạn học được gì', 'How your week of study went'),

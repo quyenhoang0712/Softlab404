@@ -7,6 +7,7 @@ import type { Lang } from '../host'
 import type { Feelings } from '../feelings/feelingsModel'
 import { moodBucketFor, type MoodBucket } from '../hands/rpsDialogue'
 import type { HandsGame } from '../hands/bridge'
+import { getLevel } from '../game/level'
 import { loadSaysBest } from '../hands/saysGame'
 import { loadSeekStats } from './seekGame'
 
@@ -58,7 +59,7 @@ const ASK: Record<Exclude<Game, 'rps'>, readonly Words[]> = {
   ],
   seek: [
     { vi: 'Trốn tìm hông? Tui mới kiếm được chỗ này kín lắm!', en: 'Hide and seek? I just found a really good spot!' },
-    { vi: 'Bạn nhắm mắt, tui đi trốn. Sáu lần đoán là đủ chưa?', en: 'You close your eyes, I go hide. Are six guesses enough for you?' },
+    { vi: 'Bạn nhắm mắt, tui đi trốn. Để coi bao lâu thì bạn thấy tui!', en: 'You close your eyes, I go hide. Let’s see how long it takes you!' },
     { vi: 'Phòng này tui rành hơn bạn. Không tin thì chơi trốn tìm đi!', en: 'I know this room better than you. Prove me wrong at hide and seek!' },
   ],
 }
@@ -217,7 +218,7 @@ export class GameInviter extends Inviter {
 }
 
 const withNumber = ({ vi, en }: Words, n: number): Words => ({ vi: vi.replace('{n}', String(n)), en: en.replace('{n}', String(n)) })
-const bestSoFar = () => ({ says: loadSaysBest(), seek: loadSeekStats().bestGuesses ?? 0 })
+const bestSoFar = () => ({ says: loadSaysBest(getLevel('says')), seek: loadSeekStats(undefined, getLevel('seek')).bestGuesses ?? 0 })
 
 /** One each for the visit: leaving the room and coming back does not start them over. */
 export const gameInviter = new GameInviter()

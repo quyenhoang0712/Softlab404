@@ -16,7 +16,8 @@ Một căn phòng 3D chạy ngay trong trình duyệt. Bạn vào phòng, nghe n
 | --- | --- |
 | `pip game` | Chơi oẳn tù tì với bạn, bằng tay trước camera hoặc bằng nút bấm |
 | `pip read python` | Mở sách trên kệ (`ai20k`, `python`, `cv`) |
-| `pip seek` | Chơi trốn tìm trong phòng |
+| `pip seek` | Chơi trốn tìm trong phòng. Cả ba trò có mức `easy`, `normal`, `hard`, ví dụ `pip seek hard` |
+| `pip says` | Chơi “PIP bảo”: chỉ làm theo khi PIP nói “PIP bảo” |
 | `pip quiz` | Ôn lại những bài bạn đã đọc |
 | `pip focus 25` | Ngồi học cùng bạn 25 phút, hết giờ hỏi lại 3 câu về bài vừa đọc |
 | `pip week` | Kể lại tuần này bạn học được gì |

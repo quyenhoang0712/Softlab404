@@ -5,6 +5,7 @@
  * Stores only bounded numeric counts on this device — never pictures, landmarks, or typed text.
  */
 
+import type { Level } from '../game/level'
 import type { RpsSign } from './handSigns.ts'
 
 const RPS_SIGNS: readonly RpsSign[] = ['rock', 'paper', 'scissors'] as const
@@ -64,8 +65,12 @@ const MAX_WEIGHT = 8
 const DECAY_GLOBAL = 0.96
 const DECAY_CONTEXT = 0.92
 const PRIOR = 0.5
-const EXPLORATION_RATE = 0.22
-const MIN_EDGE = 0.05
+/** How often PIP throws anything at all, and how clear a habit must be for it to play against. */
+const PLAY: Readonly<Record<Level, { anything: number; edge: number }>> = {
+  easy: { anything: 1, edge: 1 },
+  normal: { anything: 0.22, edge: 0.05 },
+  hard: { anything: 0.04, edge: 0.02 },
+}
 
 type Triple = [number, number, number]
 
@@ -262,7 +267,8 @@ export class RpsLearner {
    * Picks PIP's next sign BEFORE the player's window opens.
    * Plays the expected-value counter most of the time, mixing in uniform random play so PIP stays beatable.
    */
-  choosePipSign(random: () => number = Math.random): RpsSign {
+  choosePipSign(random: () => number = Math.random, level: Level = 'normal'): RpsSign {
+    const { anything, edge } = PLAY[level]
     const [pRock, pPaper, pScissors] = this.predictPlayer()
     const ev: [number, number, number] = [
       pScissors - pPaper, // rock beats scissors, loses to paper
@@ -273,7 +279,7 @@ export class RpsLearner {
     const minEv = Math.min(ev[0], ev[1], ev[2])
 
     const rExplore = clamp(random(), 0, 0.999999)
-    if (maxEv - minEv < MIN_EDGE || rExplore < EXPLORATION_RATE) {
+    if (maxEv - minEv < edge || rExplore < anything) {
       const rPick = clamp(random(), 0, 0.999999)
       return RPS_SIGNS[Math.floor(rPick * 3)]
     }

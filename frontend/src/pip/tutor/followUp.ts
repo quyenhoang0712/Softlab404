@@ -3,7 +3,7 @@ import { foldVietnamese } from '../library/textFold'
 import type { BookId } from '../library/types'
 import { STUDY_MINUTES } from '../room/studySession'
 import { classifyTutorIntent, scoreFollowUp } from './intentClassifier'
-import { BOOKS, requestedCommand } from './pipRequests'
+import { BOOKS, GAMES, levelIn, requestedCommand } from './pipRequests'
 
 /*
  * Sentences that only mean something after the one before: 'bài kế đi', 'giải thích lại coi', 'ván nữa'. A small model
@@ -35,6 +35,19 @@ export type FollowUp =
 /** As likely as this, and likelier than a sentence of its own. */
 const SURE = 0.3
 const MAX_WORDS = 10
+/** 'khó hơn đi', 'dễ thôi': no longer than this, a level named after a game is for that game. */
+const LEVEL_WORDS = 6
+/** 'trốn tìm mức khó' while PIP offers another game, or 'đố tui câu khó', is not about that one. */
+const NAMES: Readonly<Record<string, RegExp>> = {
+  'pip game': /\b(?:oan tu ti|keo bua bao|bua bao keo|bua keo bao|rock paper|rps)\b/,
+  'pip says': /\b(?:pip (?:bao|says?)|simon)\b/,
+  'pip seek': /\b(?:tron|hide|seek)\b/,
+  other: /\b(?:do tui|do toi|do minh|cau|hoi|quiz|question|lenh|command|doc|hoc|giai thich|explain)\b/,
+}
+const namesAnother = (message: string, last: string) => {
+  const words = foldVietnamese(message)
+  return Object.entries(NAMES).some(([command, name]) => command !== last && name.test(words))
+}
 
 /** The intent model at least this sure that it is one of these, the sentence has a meaning of its own. */
 const OWN_SURE = 0.87
@@ -176,6 +189,9 @@ export function followUp(message: string, topics: readonly Topic[], bookmark: To
     near = [...(reading.length > 0 || !bookmark ? reading : [bookmark]), ...topics.filter(topic => !isReading(topic))]
   }
   if (near.length === 0) return null
+  const last = near[0].kind === 'done' || near[0].kind === 'offer' ? near[0].command.split(' ').slice(0, 2).join(' ') : ''
+  const level = GAMES[last] && !ofBooks && message.trim().split(/\s+/).length <= LEVEL_WORDS ? levelIn(message, GAMES[last]) : null
+  if (level && !namesAnother(message, last)) return does(`${last} ${level}`)
   const reading = near.map(bookOf).find(book => book !== null) ?? null
   // '50 đi' while the clock runs is minutes, also with a book on offer.
   const clock = ofBooks ? undefined : near.find(topic => topic.kind === 'done' && /^pip focus(?: \d+)?$/.test(topic.command))

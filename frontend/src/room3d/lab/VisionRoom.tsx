@@ -39,6 +39,7 @@ import { PipPeek } from '../../pip/ui/PipPeek'
 import { playPipBeat, playPipEmotionSound, playPipSeekSound } from '../../pip/ui/pipVoice'
 import { PipSeekHud } from '../../pip/ui/PipSeekHud'
 import { attachSeekRoom, reportSeekEvent, requestSeekGame, watchSeekEvent } from '../../pip/room/seek'
+import { getLevel, noteGame } from '../../pip/game/level'
 import { createSeekGame, lineText, SEEK_SPOT_IDS, type SeekSnapshot } from '../../pip/room/seekGame'
 import { BookshelfView, type TakenBook } from './popup/BookshelfView'
 import { TypingView } from './typing/TypingView'
@@ -599,7 +600,7 @@ function VisionRoomShell({
     setCursorPos(null)
     setPipAnchor(null)
     seekArmedRef.current = false
-    const next = seekGameRef.current!.start(Date.now(), available)
+    const next = seekGameRef.current!.start(Date.now(), available, getLevel('seek'))
     setSeekSnap(next)
     reportSeekEvent({ kind: 'started' })
     return true
@@ -610,7 +611,7 @@ function VisionRoomShell({
     const { snapshot, result } = seekGameRef.current!.guess(id, Date.now())
     setSeekSnap(snapshot)
     if (result.kind === 'wrong') {
-      playPipSeekSound(result.temp)
+      playPipSeekSound(result.sneaked ? 'giggle' : result.temp)
     } else if (result.kind === 'found') {
       playPipSeekSound('found')
       seekSeqRef.current += 1
@@ -659,7 +660,7 @@ function VisionRoomShell({
           playPipBeat(ev.step === 3 ? 0 : ev.step === 2 ? 1 : 2)
         } else if (ev.kind === 'seeking') {
           playPipEmotionSound('excited')
-        } else if (ev.kind === 'giveaway') {
+        } else if (ev.kind === 'giveaway' || ev.kind === 'sneaked') {
           playPipSeekSound('giggle')
         } else if (ev.kind === 'lost') {
           playPipSeekSound('pip_won')
@@ -1020,6 +1021,7 @@ function VisionRoomShell({
   }), [])
   useEffect(() => watchSeekEvent(event => {
     if (event.kind === 'started') gameInviter.opened(Date.now())
+    if (event.kind === 'found' || event.kind === 'pip_won') noteGame('seek', event.kind === 'found')
     if (event.kind === 'found' || event.kind === 'pip_won') gameInviter.finished(Date.now(), event.kind === 'found' ? 'player' : 'pip', 'seek')
   }), [])
   useEffect(() => { if (vision.handsGame) gameInviter.opened(Date.now()) }, [vision.handsGame])

@@ -1030,8 +1030,16 @@ test('hide and seek with PIP: start from the MacBook app, guess wrong without op
   await expect(result).toContainText('You found PIP!')
   await expect(result).toContainText('2 guesses')
   await expect(result).toContainText('Best: 2 guesses')
-  await result.getByRole('button', { name: 'Done' }).click()
-  await expect(result).toHaveCount(0)
+
+  // Another level, with rules of its own.
+  await result.getByRole('button', { name: 'Hard', exact: true }).click()
+  await expect(result).toContainText('5 guesses, 1 minute')
+  await result.getByRole('button', { name: 'Play again' }).click()
+  await expect(bar).toContainText('Hard')
+  await expect(bar).toContainText('5 guesses left')
+  await expect(page.locator('.seek-blindfold')).toHaveCount(0, { timeout: 10_000 })
+  await bar.getByRole('button', { name: 'Stop' }).click()
+  await expect(bar).toHaveCount(0)
 
   // With the game over, a normal click opens its popup again.
   await press(page, 'Main Display')

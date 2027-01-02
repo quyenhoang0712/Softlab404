@@ -1,5 +1,6 @@
 import type { Lang } from '../../host'
 import { isPipAnimationId } from '../../animation/animations'
+import { LEVEL_NAMES, LEVELS, setLevel, type Level, type LeveledGame } from '../../game/level'
 import { requestHandsGame } from '../../hands/bridge'
 import { getBookMeta, hasLesson, isBookId } from '../../library/bookCatalog'
 import { getLastBookmark, lessonToRead } from '../../library/readingProgress'
@@ -151,7 +152,20 @@ const focus: PipCommandHandler = ({ arg1, lang, pip }) => {
   return [say(lang, 'cái đồng hồ chưa sẵn sàng, chờ phòng hiện ra xong nha.', "the clock isn't ready yet, wait for the room to finish loading.", 'muted')]
 }
 
-const game: PipCommandHandler = ({ lang }) => {
+/** 'pip seek hard': the games take a level, and keep it. What to say when it is not one. */
+function badLevel(game: LeveledGame, arg: string | undefined, lang: Lang): LineOut[] | null {
+  if (arg === undefined) return null
+  if (!LEVELS.includes(arg as Level)) {
+    const names = LEVELS.map(level => lang === 'vi' ? `${level} (${LEVEL_NAMES[level].vi.toLowerCase()})` : level).join(', ')
+    return [say(lang, `Chọn mức: ${names}.`, `Pick a level: ${names}.`, 'error')]
+  }
+  setLevel(game, arg as Level)
+  return null
+}
+
+const game: PipCommandHandler = ({ arg1, lang }) => {
+  const bad = badLevel('rps', arg1, lang)
+  if (bad) return bad
   if (requestHandsGame('rps')) {
     rousePip()
     return [say(lang, '[ OK ] Mở oẳn tù tì cùng PIP rồi nè! Giơ tay lên hoặc bấm 1 2 3 chơi nha.', '[ OK ] Rock-paper-scissors with PIP is open! Show your hand or press 1 2 3.', 'sage')]
@@ -159,13 +173,17 @@ const game: PipCommandHandler = ({ lang }) => {
   return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
 }
 
-const says: PipCommandHandler = ({ lang }) => {
+const says: PipCommandHandler = ({ arg1, lang }) => {
+  const bad = badLevel('says', arg1, lang)
+  if (bad) return bad
   if (!requestHandsGame('says')) return [say(lang, 'Không gian camera đang tạm tắt nên chưa mở bàn chơi được.', 'The camera workspace is currently unavailable.', 'muted')]
   rousePip()
   return [say(lang, '[ OK ] Chơi “PIP bảo” nha! Chỉ làm theo khi tui nói “PIP bảo” thôi đó.', '[ OK ] Let’s play “PIP says”! Only do it when I say “PIP says”.', 'sage')]
 }
 
-const seek: PipCommandHandler = ({ lang }) => {
+const seek: PipCommandHandler = ({ arg1, lang }) => {
+  const bad = badLevel('seek', arg1, lang)
+  if (bad) return bad
   if (requestSeekGame()) {
     rousePip()
     return [say(lang, '[ OK ] Nhắm mắt lại nha! Tui đi trốn đây!', '[ OK ] Close your eyes! Going to hide now!', 'sage')]

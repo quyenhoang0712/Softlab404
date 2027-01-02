@@ -21,9 +21,18 @@ const ORDERS: Record<SaysSign, Words> = {
   thumb: { vi: 'giơ ngón cái', en: 'thumbs up' },
 }
 
+/** Who else may "say" so, at the hard level: none of them is PIP (LURES in saysGame.ts counts them). */
+export const SAYS_LURES: readonly Words[] = [
+  { vi: 'Mèo bảo', en: 'The cat says' },
+  { vi: 'PIP nghĩ', en: 'PIP thinks' },
+  { vi: 'Cái đèn bảo', en: 'The lamp says' },
+  { vi: 'PIP mơ thấy', en: 'PIP dreams' },
+]
+
 /** The call itself: with "PIP says" it is to be done, without it is a trick. */
-export function sayOrder({ sign, says }: SaysTurn, lang: Lang): string {
+export function sayOrder({ sign, says, lure }: SaysTurn, lang: Lang): string {
   const order = ORDERS[sign][lang]
+  if (lure !== undefined) return `${SAYS_LURES[lure][lang]}: ${order}!`
   return says ? (lang === 'vi' ? `PIP bảo: ${order}!` : `PIP says: ${order}!`) : `${order[0].toUpperCase()}${order.slice(1)}!`
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { INTERACTIVE_REGISTRY, type Lang } from '../host'
-import { lineText, SEEK_TEMP_LABELS, type SeekSnapshot } from '../room/seekGame'
+import { LEVEL_NAMES } from '../game/level'
+import { LevelPick } from '../game/LevelPick'
+import { lineText, SEEK_RULES, SEEK_TEMP_LABELS, type SeekSnapshot } from '../room/seekGame'
 import './pipSeek.css'
 
 interface PipSeekHudProps {
@@ -81,7 +83,7 @@ export function PipSeekHud({ snap, lang, onStop, onPlayAgain, onDone }: PipSeekH
 
       {playing && (
         <div className="seek-bar" role="region" aria-label={vi ? 'Trốn tìm với PIP' : 'Hide and seek with PIP'}>
-          <span className="seek-bar-title">{vi ? 'Trốn tìm' : 'Hide & seek'}</span>
+          <span className="seek-bar-title">{vi ? 'Trốn tìm' : 'Hide & seek'} · {LEVEL_NAMES[snap.level][lang]}</span>
           <span className="seek-bar-stat">{leftLabel(snap.guessesLeft, lang)}</span>
           {snap.phase === 'seeking' && (
             <span className="seek-bar-clock" aria-label={vi ? 'Thời gian còn lại' : 'Time remaining'}>
@@ -134,8 +136,8 @@ export function PipSeekHud({ snap, lang, onStop, onPlayAgain, onDone }: PipSeekH
               <>
                 <span>
                   {snap.lossReason === 'timeout'
-                    ? (vi ? 'Hết 90 giây' : 'Time is up')
-                    : (vi ? 'Hết 6 lượt đoán' : '6 wrong guesses')}
+                    ? (vi ? `Hết ${SEEK_RULES[snap.level].durationMs / 1000} giây` : 'Time is up')
+                    : (vi ? `Hết ${SEEK_RULES[snap.level].maxWrong} lượt đoán` : `${SEEK_RULES[snap.level].maxWrong} wrong guesses`)}
                 </span>
                 {spotName && (
                   <>
@@ -154,6 +156,7 @@ export function PipSeekHud({ snap, lang, onStop, onPlayAgain, onDone }: PipSeekH
               </>
             )}
           </p>
+          <LevelPick game="seek" lang={lang} />
           <div className="seek-result-actions">
             <button ref={againRef} type="button" className="popup-btn is-primary" onClick={onPlayAgain}>
               {vi ? 'Chơi lại' : 'Play again'}

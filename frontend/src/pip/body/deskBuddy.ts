@@ -2659,6 +2659,13 @@ export function createDeskBuddy({ stops, paths, surfaceBelow, isWalkClear, viewY
   }
 
   function setSeekHidden(hidden: boolean, place?: Readonly<V3>) {
+    if (hidden && seekHidden && place) {
+      // Off to another place in the same round, without a sound or a hop.
+      pos.set(...place)
+      peekStart = -Infinity
+      seekPose(0)
+      return
+    }
     if (hidden === seekHidden) return
     seekHidden = hidden
     if (hidden) {

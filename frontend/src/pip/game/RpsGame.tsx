@@ -25,6 +25,8 @@ import { PipStage } from '../ui/PipStage'
 import { playPipBeat, playPipGameSound, type PipGameSoundKind } from '../ui/pipVoice'
 import { usePrefersReducedMotion, useVision } from '../host/room'
 import { GameCameraView, useGameCamera } from './GameCamera'
+import { getLevel, noteGame } from './level'
+import { LevelPick } from './LevelPick'
 import { RpsSignIcon } from './RpsSignIcon'
 import { useTransientPipPose } from '../ui/useTransientPipPose'
 
@@ -36,6 +38,7 @@ function snapshotVisiblyChanged(a: RpsSnapshot, b: RpsSnapshot): boolean {
     a.pipScore !== b.pipScore ||
     a.playerScore !== b.playerScore ||
     a.pipSign !== b.pipSign ||
+    a.slip !== b.slip ||
     a.playerSign !== b.playerSign ||
     a.outcome !== b.outcome ||
     a.seenSign !== b.seenSign ||
@@ -158,6 +161,7 @@ export function RpsGame({ switcher }: { switcher: ReactNode }) {
     // Feelings event fires once per completed match, never per individual round.
     if (snap.phase === 'match_over' && snap.matchWinner) {
       reportHandsMoment({ kind: 'match_played', winner: snap.matchWinner })
+      noteGame('rps', snap.matchWinner === 'player')
       setHabitLine(snap.habit ? HABIT_TEASE_LINES[snap.habit.kind][langRef.current] : null)
     } else {
       setHabitLine(null)
@@ -199,7 +203,7 @@ export function RpsGame({ switcher }: { switcher: ReactNode }) {
     const game = gameRef.current!
     setReaction(null)
     setHabitLine(null)
-    const next = game.startMatch()
+    const next = game.startMatch(undefined, getLevel('rps'))
     setSnap(next)
   }, [])
 
@@ -311,6 +315,7 @@ export function RpsGame({ switcher }: { switcher: ReactNode }) {
           <h1 id="pip-game-title" className="rps-title">{vi ? 'Oẳn tù tì với PIP' : 'Rock-paper-scissors with PIP'}</h1>
           <span className="rps-best-of">{vi ? `Ai thắng ${snap.winsNeeded} ván trước là thắng` : `First to ${snap.winsNeeded} wins`}</span>
         </header>
+        <LevelPick game="rps" lang={lang} playing={snap.phase !== 'idle' && snap.phase !== 'match_over'} />
         <div className="rps-score" aria-label={vi ? `Tỉ số Bạn ${snap.playerScore} - PIP ${snap.pipScore}` : `Score You ${snap.playerScore} to PIP ${snap.pipScore}`}>
           <span>PIP <b>{snap.pipScore}</b></span>
           <span className="rps-score-sep" aria-hidden="true">:</span>
@@ -344,7 +349,9 @@ export function RpsGame({ switcher }: { switcher: ReactNode }) {
         </div>
         <SignChip
           sign={snap.pipSign}
-          label={snap.pipSign ? `PIP: ${RPS_SIGN_LABELS[snap.pipSign][lang]}` : pipCommitted ? (vi ? 'PIP đã chọn' : 'PIP is ready') : 'PIP'}
+          label={snap.pipSign ? `PIP: ${RPS_SIGN_LABELS[snap.pipSign][lang]}`
+            : snap.slip ? (vi ? `PIP lỡ miệng: “Tui ra ${RPS_SIGN_LABELS[snap.slip].vi}…”` : `PIP let slip: “I’ll throw ${RPS_SIGN_LABELS[snap.slip].en}…”`)
+            : pipCommitted ? (vi ? 'PIP đã chọn' : 'PIP is ready') : 'PIP'}
         />
         {habitLine && <p className="rps-habit">{habitLine}</p>}
 

@@ -6,6 +6,7 @@
  * and strict pre-window commitment so PIP never peeks at or cheats against the player's hand.
  */
 
+import type { Level } from '../game/level'
 import { handSignToRps, type HandSign, type RpsSign } from './handSigns.ts'
 import {
   createRpsLearner,
@@ -77,6 +78,8 @@ export interface RpsSnapshot {
   readonly pipScore: number
   readonly playerScore: number
   readonly pipSign: RpsSign | null
+  /** PIP let slip that it will throw this, while it still counts. */
+  readonly slip: RpsSign | null
   readonly playerSign: RpsSign | null
   readonly outcome: RpsOutcome | null
   readonly matchWinner: 'pip' | 'player' | null
@@ -115,6 +118,8 @@ const DEFAULT_IDLE_MS = 10_000
 const RETRY_REVEAL_MS = 2000
 /** A second press this soon after a result is the first one's echo, not the next round's choice. */
 const ECHO_MS = 350
+/** At the easy level PIP gives its sign away this often. Once it says so it is true. */
+const SLIP_CHANCE = 0.5
 
 export class RpsGame {
   private readonly clock: () => number
@@ -129,6 +134,8 @@ export class RpsGame {
   private readonly revealMs: number
   private readonly idleMs: number
 
+  private level: Level = 'normal'
+  private slipped = false
   private phase: RpsPhase = 'idle'
   private round = 0
   private phaseStartedAt = 0
@@ -199,7 +206,8 @@ export class RpsGame {
   }
 
   /** Starts a fresh best-of-5 match and immediately begins round 1 countdown. */
-  startMatch(now = this.clock()): RpsSnapshot {
+  startMatch(now = this.clock(), level: Level = this.level): RpsSnapshot {
+    this.level = level
     this.pipScore = 0
     this.playerScore = 0
     this.round = 0
@@ -242,8 +250,9 @@ export class RpsGame {
     this.windowEndsAt = this.handsSeen ? this.windowOpensAt + this.windowMs : Infinity
 
     // Fair play: PIP chooses and locks its sign BEFORE the capture window ever opens.
-    this.committedPipSign = this.learner.choosePipSign(this.random)
+    this.committedPipSign = this.learner.choosePipSign(this.random, this.level)
     this.committedAt = now
+    this.slipped = this.level === 'easy' && this.random() < SLIP_CHANCE
     this.revealedPipSign = null
     this.playerSign = null
     this.outcome = null
@@ -399,7 +408,7 @@ export class RpsGame {
   }
 
   private resolveWithPlayerSign(player: RpsSign, now: number): void {
-    const pip = this.committedPipSign ?? this.learner.choosePipSign(this.random)
+    const pip = this.committedPipSign ?? this.learner.choosePipSign(this.random, this.level)
     const result = resolveRpsRound(player, pip)
 
     this.revealedPipSign = pip
@@ -407,7 +416,8 @@ export class RpsGame {
     this.outcome = result
     this.waitingSince = null
     this.resultSeq += 1
-    this.learner.observeRound(player, result)
+    // Having been told what PIP throws, the visitor shows no habit by it.
+    if (!this.slipped) this.learner.observeRound(player, result)
 
     if (result === 'pip_win') this.pipScore += 1
     else if (result === 'player_win') this.playerScore += 1
@@ -467,6 +477,7 @@ export class RpsGame {
       pipSign: this.phase === 'reveal' || this.phase === 'match_over'
         ? this.revealedPipSign
         : this.phase === 'window' && (this.handsSeen || this.chosenSign) ? this.committedPipSign : null,
+      slip: this.slipped && (this.phase === 'countdown' || this.phase === 'window') ? this.committedPipSign : null,
       playerSign: this.playerSign,
       outcome: this.outcome,
       matchWinner: this.matchWinner,

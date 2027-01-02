@@ -39,9 +39,7 @@ const mod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[
 const {
   SEEK_STORAGE_KEY,
   SEEK_COUNTDOWN_MS,
-  SEEK_DURATION_MS,
-  SEEK_GIVEAWAY_MS,
-  SEEK_MAX_WRONG,
+  SEEK_RULES,
   SEEK_SPOT_IDS,
   SEEK_LINES,
   SEEK_TREND_LINES,
@@ -131,9 +129,7 @@ test('PIP hides by 9 clickable things, each with a place of its own, spread out,
 
 test('countdown, temperature bands, trend hints, 8 s giveaway, found score, 6 wrong guesses and 90 s timeout', () => {
   assert.equal(SEEK_COUNTDOWN_MS, 4_000)
-  assert.equal(SEEK_DURATION_MS, 90_000)
-  assert.equal(SEEK_GIVEAWAY_MS, 8_000)
-  assert.equal(SEEK_MAX_WRONG, 6)
+  assert.deepEqual(SEEK_RULES.normal, { durationMs: 90_000, maxWrong: 6, giveawayMs: 8_000, tellAfter: 3, sneaksAt: null })
 
   assert.equal(countdownStep(0), 'intro')
   assert.equal(countdownStep(999), 'intro')
@@ -260,7 +256,7 @@ test('nobody finds it: from the third giveaway on PIP says what it hides by, in 
   const game = createSeekGame({ anchorOf, nameOf, rand: seqRand([0]), storage: memoryStorage() })
   const { spot } = game.start(0)
   game.tick(4_000)
-  const said = [1, 2, 3, 4].map(n => game.tick(4_000 + n * SEEK_GIVEAWAY_MS).events[0].line)
+  const said = [1, 2, 3, 4].map(n => game.tick(4_000 + n * SEEK_RULES.normal.giveawayMs).events[0].line)
   assert.deepEqual(said.map(line => line[0].includes(nameOf(spot)[0])), [false, false, true, true])
   assert.deepEqual(said.map(line => line[1].includes(nameOf(spot)[1])), [false, false, true, true])
   assert.ok(SEEK_TELL_LINES.length >= 4)

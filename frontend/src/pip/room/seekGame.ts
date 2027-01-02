@@ -1,4 +1,5 @@
 import type { InteractiveId, Lang } from '../host'
+import type { Level } from '../game/level'
 
 /**
  * Pure hide-and-seek ("Trốn tìm") rules, bilingual dialogue pools, timers and localStorage score.
@@ -7,12 +8,24 @@ import type { InteractiveId, Lang } from '../host'
 
 export const SEEK_STORAGE_KEY = 'softlab.pip.seek.v1'
 export const SEEK_COUNTDOWN_MS = 4_000
-export const SEEK_DURATION_MS = 90_000
-/** Without a guess for this long, PIP pops its head up. */
-export const SEEK_GIVEAWAY_MS = 8_000
-/** From this giveaway on it also says what it hides by. */
-export const SEEK_TELL_AFTER = 3
-export const SEEK_MAX_WRONG = 6
+
+export interface SeekRules {
+  /** How long there is to find PIP. */
+  durationMs: number
+  maxWrong: number
+  /** Without a guess for this long, PIP pops its head up. */
+  giveawayMs: number
+  /** From this giveaway on it also says what it hides by. */
+  tellAfter: number
+  /** Once in a round, at this wrong guess or instead of the first giveaway, PIP sneaks off to another place, and says so. */
+  sneaksAt: number | null
+}
+
+export const SEEK_RULES: Readonly<Record<Level, SeekRules>> = {
+  easy: { durationMs: 120_000, maxWrong: 8, giveawayMs: 6_000, tellAfter: 2, sneaksAt: null },
+  normal: { durationMs: 90_000, maxWrong: 6, giveawayMs: 8_000, tellAfter: 3, sneaksAt: null },
+  hard: { durationMs: 60_000, maxWrong: 5, giveawayMs: 12_000, tellAfter: Infinity, sneaksAt: 2 },
+}
 
 /** Distance thresholds (metres between 3D anchors) across the ~4.8 m room. */
 export const SEEK_TEMP_BANDS = {
@@ -53,6 +66,7 @@ export type SeekLineKind =
   | 'warm'
   | 'hot'
   | 'giggle'
+  | 'sneaked'
   | 'found_fast'
   | 'found'
   | 'lost_guesses'
@@ -72,6 +86,7 @@ export interface SeekStorage {
 
 export interface SeekSnapshot {
   phase: SeekPhase
+  level: Level
   spot: InteractiveId | null
   countdown: SeekCountdownStep
   wrongGuesses: number
@@ -93,12 +108,13 @@ export type SeekTickEvent =
   | { kind: 'countdown'; step: 3 | 2 | 1 }
   | { kind: 'seeking'; line: SeekLinePair }
   | { kind: 'giveaway'; spot: InteractiveId; line: SeekLinePair }
+  | { kind: 'sneaked'; line: SeekLinePair }
   | { kind: 'lost'; reason: 'timeout'; spot: InteractiveId; line: SeekLinePair }
 
 export type SeekGuessResult =
   | { kind: 'ignored' }
   | { kind: 'found'; spot: InteractiveId; guesses: number; fast: boolean; isNewBest: boolean; line: SeekLinePair }
-  | { kind: 'wrong'; temp: SeekTemp; trend: SeekTrend; guessesLeft: number; line: SeekLinePair }
+  | { kind: 'wrong'; temp: SeekTemp; trend: SeekTrend; guessesLeft: number; sneaked: boolean; line: SeekLinePair }
   | { kind: 'lost'; reason: 'guesses'; spot: InteractiveId; line: SeekLinePair }
 
 export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>> = {
@@ -144,6 +160,12 @@ export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>>
     ['Hí hí, bạn đứng nhìn gì lâu vậy? Tui hơi nhúc nhích đó!', 'Hehe, staring so hard! I might have wiggled a tiny bit!'],
     ['Suỵt… tui ló đầu lên rồi đó, nhìn lẹ đi!', 'Shh… my head just popped up, look quick!'],
   ],
+  sneaked: [
+    ['Hehe, tui vừa lén qua chỗ khác rồi! Tìm lại từ đầu nha.', 'Hehe, I just sneaked off somewhere else! Start looking again.'],
+    ['Bạn vừa chớp mắt là tui đổi chỗ liền. Giờ tui ở đâu ta?', 'You blinked, so I switched places. Where am I now?'],
+    ['Suỵt… tui nhón chân qua góc khác rồi, chỗ cũ trống trơn á!', 'Shh… I tiptoed to another corner. The old one is empty!'],
+    ['Mức Khó mà! Tui được đổi chỗ một lần, và tui vừa đổi xong.', 'It is the hard level! I get to move once, and I just did.'],
+  ],
   found_fast: [
     ['Á, mới đó đã tìm ra tui rồi! Ngượng quá, mắt bạn tinh ghê!', 'Whoa, found me so fast! Blushing here, sharp eyes!'],
     ['Ủa sao bạn đoán nhanh dữ vậy! Tui ngại mà cũng nể bạn á!', 'How did you spot me that quick? Shy now, and impressed!'],
@@ -157,16 +179,16 @@ export const SEEK_LINES: Readonly<Record<SeekLineKind, readonly SeekLinePair[]>>
     ['Chịu thua bạn luôn! Lần sau tui kiếm chỗ kín hơn nữa nha.', 'Okay, you win! Next time I am finding an even sneakier spot.'],
   ],
   lost_guesses: [
-    ['Ú òa! Hết 6 lượt rồi nha, tui thắng! Chỗ này đỉnh quá mà!', 'Ta-da! Six tries up, I win! Admit it, that spot was genius!'],
+    ['Ú òa! Hết {n} lượt rồi nha, tui thắng! Chỗ này đỉnh quá mà!', 'Ta-da! All {n} tries up, I win! Admit it, that spot was genius!'],
     ['Hì hì, hết lượt đoán rồi! Tui vô địch trốn tìm phòng lab!', 'Hehe, out of guesses! Undefeated hide-and-seek champ right here!'],
-    ['Tui tự bước ra nè! Bạn đoán hụt hết trơn, phục tui chưa?', 'Coming out on my own! Six misses, bow to the hiding master!'],
+    ['Tui tự bước ra nè! Bạn đoán hụt hết trơn, phục tui chưa?', 'Coming out on my own! {n} misses, bow to the hiding master!'],
     ['Tui thắng rồi nha bạn! Núp ngay đây mà bạn không ngờ tới!', 'I win! Hiding right under your nose the whole time!'],
   ],
   lost_timeout: [
-    ['Hết 90 giây rồi! Tui thắng nha, núp kỹ tới mức quên tui luôn!', 'Time is up, 90 seconds! I win, hid so well you lost track!'],
+    ['Hết {n} giây rồi! Tui thắng nha, núp kỹ tới mức quên tui luôn!', 'Time is up, {n} seconds! I win, hid so well you lost track!'],
     ['Ú òa, hết giờ rồi bạn ơi! Tui ra nhận cúp vô địch trốn tìm!', 'Peekaboo, time is up! Stepping out to claim my hiding trophy!'],
     ['Hết giờ rồi nha! Tui ngồi nãy giờ ê chân luôn mà bạn chịu thua!', 'Clock ran out! My feet fell asleep waiting, so I win this one!'],
-    ['Tui thắng rồi nè! 90 giây trôi vèo mà bạn chưa bắt được tui!', 'Victory is mine! Ninety seconds gone and still unfound!'],
+    ['Tui thắng rồi nè! {n} giây trôi vèo mà bạn chưa bắt được tui!', 'Victory is mine! {n} seconds gone and still unfound!'],
   ],
   stopped: [
     ['Nghỉ chơi hả? Rồi, tui chui ra đi dạo tiếp đây nha!', 'Stopping early? Fair enough, back to my stroll!'],
@@ -263,8 +285,10 @@ export function createSeekLinePicker(rand: () => number = Math.random) {
   }
 
   return {
-    pick(kind: SeekLineKind): SeekLinePair {
-      return pickFrom(kind, SEEK_LINES[kind])
+    /** `n` is for the lines that count the tries or the seconds. */
+    pick(kind: SeekLineKind, n = 0): SeekLinePair {
+      const [vi, en] = pickFrom(kind, SEEK_LINES[kind])
+      return [vi.replace('{n}', String(n)), en.replace('{n}', String(n))]
     },
     pickTell([vi, en]: SeekLinePair): SeekLinePair {
       const line = pickFrom('tell', SEEK_TELL_LINES)
@@ -295,11 +319,14 @@ function cleanCount(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1_000_000 ? value : 0
 }
 
+/** Each level has a score of its own; the one from before there were levels is normal's. */
+const statsKey = (level: Level) => level === 'normal' ? SEEK_STORAGE_KEY : `${SEEK_STORAGE_KEY}.${level}`
+
 /** Reads saved hide-and-seek best score; falls back cleanly on missing or corrupt storage. */
-export function loadSeekStats(storage: SeekStorage | null = defaultStorage()): SeekStats {
+export function loadSeekStats(storage: SeekStorage | null = defaultStorage(), level: Level = 'normal'): SeekStats {
   if (!storage) return { ...EMPTY_STATS }
   try {
-    const raw = storage.getItem(SEEK_STORAGE_KEY)
+    const raw = storage.getItem(statsKey(level))
     if (!raw) return { ...EMPTY_STATS }
     const parsed = JSON.parse(raw) as Partial<SeekStats> | null
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...EMPTY_STATS }
@@ -307,7 +334,7 @@ export function loadSeekStats(storage: SeekStorage | null = defaultStorage()): S
       typeof parsed.bestGuesses === 'number' &&
       Number.isInteger(parsed.bestGuesses) &&
       parsed.bestGuesses >= 1 &&
-      parsed.bestGuesses <= SEEK_MAX_WRONG + 1
+      parsed.bestGuesses <= SEEK_RULES[level].maxWrong
         ? parsed.bestGuesses
         : null
     return {
@@ -321,10 +348,10 @@ export function loadSeekStats(storage: SeekStorage | null = defaultStorage()): S
 }
 
 /** Writes hide-and-seek best score; returns false without throwing if storage is blocked. */
-export function saveSeekStats(stats: SeekStats, storage: SeekStorage | null = defaultStorage()): boolean {
+export function saveSeekStats(stats: SeekStats, storage: SeekStorage | null = defaultStorage(), level: Level = 'normal'): boolean {
   if (!storage) return false
   try {
-    storage.setItem(SEEK_STORAGE_KEY, JSON.stringify(stats))
+    storage.setItem(statsKey(level), JSON.stringify(stats))
     return true
   } catch {
     return false
@@ -344,7 +371,11 @@ export interface CreateSeekGameOptions {
 /** Stateful pure controller for hide-and-seek rounds; all clocks are plain ms numbers passed in. */
 export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Math.random, storage }: CreateSeekGameOptions) {
   const picker = createSeekLinePicker(rand)
+  let level: Level = 'normal'
+  let rules = SEEK_RULES.normal
   let stats: SeekStats = loadSeekStats(storage)
+  let places: readonly InteractiveId[] = SEEK_SPOT_IDS
+  let sneaked = false
   let phase: SeekPhase = 'idle'
   let spot: InteractiveId | null = null
   let lastSpot: InteractiveId | null = null
@@ -371,16 +402,17 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
   function snapshot(nowMs?: number): SeekSnapshot {
     const timeLeftMs =
       phase === 'seeking'
-        ? Math.max(0, SEEK_DURATION_MS - ((nowMs ?? seekingStartedAt) - seekingStartedAt))
+        ? Math.max(0, rules.durationMs - ((nowMs ?? seekingStartedAt) - seekingStartedAt))
         : phase === 'countdown'
-          ? SEEK_DURATION_MS
+          ? rules.durationMs
           : 0
     return {
       phase,
+      level,
       spot,
       countdown,
       wrongGuesses,
-      guessesLeft: Math.max(0, SEEK_MAX_WRONG - wrongGuesses),
+      guessesLeft: Math.max(0, rules.maxWrong - wrongGuesses),
       totalGuesses: phase === 'found' ? wrongGuesses + 1 : wrongGuesses,
       timeLeftMs,
       lastTemp,
@@ -395,9 +427,23 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
     }
   }
 
-  function start(nowMs: number, availableIds?: readonly InteractiveId[]): SeekSnapshot {
+  /** PIP goes to another place, and never to the one just looked at: the distances so far say nothing any more. */
+  function sneak(lookedAt: InteractiveId | null) {
+    sneaked = true
+    const others = places.filter(id => id !== spot && id !== lookedAt)
+    if (others.length === 0) return false
+    spot = lastSpot = pickSeekSpot(others, null, rand)
+    prevDistance = null
+    return true
+  }
+
+  function start(nowMs: number, availableIds?: readonly InteractiveId[], at: Level = 'normal'): SeekSnapshot {
+    level = at
+    rules = SEEK_RULES[at]
+    sneaked = false
     const pool = (availableIds ?? SEEK_SPOT_IDS).filter(id => anchorOf(id) !== null)
-    spot = pickSeekSpot(pool.length > 0 ? pool : SEEK_SPOT_IDS, lastSpot, rand)
+    places = pool.length > 0 ? pool : SEEK_SPOT_IDS
+    spot = pickSeekSpot(places, lastSpot, rand)
     lastSpot = spot
     phase = 'countdown'
     startedAt = nowMs
@@ -412,7 +458,7 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
     fast = false
     isNewBest = false
     giveawaySeq = 0
-    stats = loadSeekStats(storage)
+    stats = loadSeekStats(storage, level)
     setLine(picker.pick('intro'))
     return snapshot(nowMs)
   }
@@ -429,7 +475,7 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
         }
         return { snapshot: snapshot(nowMs), events }
       }
-      // Countdown finished: lift the blindfold and start the 90 s clock.
+      // Countdown finished: lift the blindfold and start the clock.
       phase = 'seeking'
       countdown = null
       seekingStartedAt = nowMs
@@ -441,20 +487,27 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
     }
 
     if (phase === 'seeking' && spot) {
-      if (nowMs - seekingStartedAt >= SEEK_DURATION_MS) {
+      if (nowMs - seekingStartedAt >= rules.durationMs) {
         phase = 'lost'
         lossReason = 'timeout'
         stats = { ...stats, losses: stats.losses + 1 }
-        saveSeekStats(stats, storage)
-        const lostLine = picker.pick('lost_timeout')
+        saveSeekStats(stats, storage, level)
+        const lostLine = picker.pick('lost_timeout', rules.durationMs / 1000)
         setLine(lostLine)
         events.push({ kind: 'lost', reason: 'timeout', spot, line: lostLine })
         return { snapshot: snapshot(nowMs), events }
       }
-      if (nowMs - lastActivityAt >= SEEK_GIVEAWAY_MS) {
+      if (nowMs - lastActivityAt >= rules.giveawayMs) {
         lastActivityAt = nowMs
+        if (rules.sneaksAt !== null && !sneaked && sneak(null)) {
+          const sneakLine = picker.pick('sneaked')
+          lastTemp = lastTrend = null
+          setLine(sneakLine)
+          events.push({ kind: 'sneaked', line: sneakLine })
+          return { snapshot: snapshot(nowMs), events }
+        }
         giveawaySeq += 1
-        const name = giveawaySeq >= SEEK_TELL_AFTER ? nameOf?.(spot) : null
+        const name = giveawaySeq >= rules.tellAfter ? nameOf?.(spot) : null
         const giggleLine = name ? picker.pickTell(name) : picker.pick('giggle')
         setLine(giggleLine)
         events.push({ kind: 'giveaway', spot, line: giggleLine })
@@ -477,7 +530,7 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
         wins: stats.wins + 1,
         losses: stats.losses,
       }
-      saveSeekStats(stats, storage)
+      saveSeekStats(stats, storage, level)
       const foundLine = picker.pick(fast ? 'found_fast' : 'found')
       setLine(foundLine)
       return {
@@ -489,12 +542,12 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
     wrongGuesses += 1
     lastActivityAt = nowMs
 
-    if (wrongGuesses >= SEEK_MAX_WRONG) {
+    if (wrongGuesses >= rules.maxWrong) {
       phase = 'lost'
       lossReason = 'guesses'
       stats = { ...stats, losses: stats.losses + 1 }
-      saveSeekStats(stats, storage)
-      const lostLine = picker.pick('lost_guesses')
+      saveSeekStats(stats, storage, level)
+      const lostLine = picker.pick('lost_guesses', rules.maxWrong)
       setLine(lostLine)
       return {
         snapshot: snapshot(nowMs),
@@ -502,6 +555,7 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
       }
     }
 
+    const gone = rules.sneaksAt !== null && wrongGuesses >= rules.sneaksAt && !sneaked && sneak(id)
     const guessedAnchor = anchorOf(id)
     const targetAnchor = placeOf(spot)
     const dist = guessedAnchor && targetAnchor ? distance3d(guessedAnchor, targetAnchor) : SEEK_TEMP_BANDS.cold + 0.5
@@ -510,11 +564,11 @@ export function createSeekGame({ anchorOf, placeOf = anchorOf, nameOf, rand = Ma
     prevDistance = dist
     lastTemp = temp
     lastTrend = trend
-    const hintLine = picker.pickGuess(temp, trend)
+    const hintLine = gone ? picker.pick('sneaked') : picker.pickGuess(temp, trend)
     setLine(hintLine)
     return {
       snapshot: snapshot(nowMs),
-      result: { kind: 'wrong', temp, trend, guessesLeft: SEEK_MAX_WRONG - wrongGuesses, line: hintLine },
+      result: { kind: 'wrong', temp, trend, guessesLeft: rules.maxWrong - wrongGuesses, sneaked: gone, line: hintLine },
     }
   }
 

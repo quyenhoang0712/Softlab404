@@ -18,6 +18,7 @@ PIP là robot nhỏ của softlab: biết đi lại, nói chuyện, có cảm x�
 | `ui/`, `app/` | Bong bóng thoại, app trong MacBook |
 | `ui/pipVoice.ts`, `body/buddySounds.ts` | Tiếng tổng hợp của PIP (nói, bước chân, nhảy, đáp, 18 động tác, cử chỉ, ngã, gạt đồ, chọc, ngáp, thức dậy), đổi giọng theo cảm xúc và tự nhỏ đi khi có nhạc |
 | `hands/`, `game/` | Luật hai trò oẳn tù tì và “PIP bảo”, đọc bàn tay, popup game |
+| `game/level.ts`, `game/LevelPick.tsx` | Ba mức Dễ, Vừa, Khó của cả ba trò. Mỗi trò nhớ mức và kỷ lục riêng; PIP gợi ý đổi mức sau hai ván thắng hoặc thua liền, không tự đổi |
 | `room/` | Cách PIP cư xử trong phòng: giới thiệu đồ vật, nghịch phá, rủ chơi |
 | `room/seekGame.ts`, `room/seek.ts`, `ui/PipSeekHud.tsx` | Trò trốn tìm trong phòng 3D (luật, cầu nối, giao diện). PIP núp sau đồ vật nhưng luôn ló ra một phần; chỗ núp ở `src/room3d/lab/seekHideouts.ts` |
 | `room/studySession.ts`, `room/studyEnd.ts` | Buổi học chung: bấm giờ, hết giờ thì hỏi 3 câu về đúng bài vừa đọc |
