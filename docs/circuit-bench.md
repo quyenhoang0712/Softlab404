@@ -83,13 +83,68 @@ throw, never give NaN, and solve in under 20 ms each; a broken saved bench is re
 
 ## Task B: the bench (`frontend/src/room3d/lab/circuit/`)
 
-An SVG breadboard large enough to work on, the supply with its readout and switch, the controller, parts tray, meter and the
-card of the circuit in hand. By mouse and by keyboard alike. To be detailed once A is reviewed.
+Clicking `pcb-bench` opens `CircuitView`, as `keyboard` opens `TypingView`. Desktop only: it has to fit 1280 x 720 without
+scrolling, and use the room on 1920 x 1080. It should look like a bench seen from above, not like a form: a dark mat, a
+cream breadboard, silver and black instruments, real colours on wires and resistor bands. No cards within cards, no glow for
+its own sake: what shines is a lamp that is on.
+
+**Where things are.** One SVG (`viewBox` 0 0 1200 640). The breadboard in the middle, 30 columns 20 units apart, rails red
+and blue along it, `a`-`j` and every fifth column printed. Left: the supply above, the controller below, its pins towards the
+board. Right: the motor, the servo and the sensor. Every terminal has its printed name (`5V`, `GND`, `D2`, `TRIG`), never an id
+such as `mcu.D2`. Beside the SVG, a narrow column: the five circuits with their marks, the card of the one in hand (goal, pin
+map, hints on request). Under it, one row: the parts tray, wire colours, the meter, the main switch. Then the bench log.
+
+**Hands** (power off only)
+
+- Nothing in hand: press a free point and press another, or drag from one to the other, and there is a wire, in the chosen
+  colour. Press a part or a wire to select it; Delete, or the button that appears, takes it off.
+- Two-lead part in hand: press the hole for the first lead, then the one for the second. An LED and the capacitor say which
+  lead it is ("long leg, +"). A resistor shows its colour bands and its value. Holes too far away for the second lead dim.
+- The motor driver in hand: its ghost follows the pointer over row `e`, R turns it round, a press puts it in.
+- Esc puts down what is in hand; with nothing in hand it closes the view. Ctrl/Cmd+Z undoes, Shift with it redoes.
+- Pointing at a hole lights up the five holes it is joined to inside (a whole rail for a rail). This is what a breadboard
+  is, and the one thing a beginner cannot see.
+- A move that is not possible says why in one short line, and changes nothing.
+
+**Power**. The main switch runs `powerOn` for the circuit in hand and plays its steps, 800 ms each. The supply shows volts, amps
+and a CV or CC lamp; the controller's lamp is on while it runs, and blinks over and over on a brownout; LEDs shine by their
+current; the motor turns the way its current goes; the servo's arm swings; a dying part gives one puff of smoke and stays
+charred. Then the last step is held, and the steps are buttons: hold any of them and measure. What died is put into the bench
+at once (`markDead`), and the held steps are a second run with it dead, so the meter never reads a part that is gone. While
+it is on, parts do not move: trying to says "switch the power off first".
+
+**Meter**. Two probes, red and black, each put on a point by choosing it and pressing the point. Power on: volts, two decimals,
+of the held step. Power off: continuity, a beep mark and `0.0 ohm`, or `OL`. Floating probes read 0.00 V.
+
+**Log**. The symptoms of the last run, as `describeSymptom` words them, pin trouble and deaths first. Passed: the lesson, and
+a button to the next circuit. A dead part or pin has one button to swap it. Nothing tells the player which wire to move.
+
+**Keyboard**. The SVG is one tab stop with a cursor on a point. Arrows move it to the next point that way, Enter does what a
+press does, and a polite live region names the point and what sits in it. Everything else is an ordinary button.
+
+**Files**
+
+- `layout.ts`, pure: `pointAt(point): { x, y }`, `nearestPoint(x, y, within)`, `stepFrom(point, direction)`, `wirePath(from, to)`.
+- `benchGame.ts`, pure: the whole game as `start(saved)` and `play(state, action)`: tool in hand, first lead, selection, undo and
+  redo, power, held step, probes, the last run, a message id. React only draws it and sends actions.
+- `benchStore.ts`: `{ version: 1, bench, passed, at }` in `localStorage['softlab.circuit']`, as `shared/robot/robotStore.ts` does
+  it (never throws, follows other tabs, leaves a later version alone). The bench is kept between visits. Circuits open one
+  after the other; a passed one can always be opened again.
+- `CircuitView.tsx`, `Breadboard.tsx`, `Devices.tsx`, `Meter.tsx`, `circuit.css`, `words.ts` (both languages).
+- In `shared/circuit/circuits.ts`, the words use printed names instead of ids such as `mcu.5V` or `sensor.VCC`.
+
+`prefers-reduced-motion`: nothing turns, swings or puffs; arrows and words show it instead. Meaning is never in colour alone.
+
+Tests, `frontend/tests/circuit-bench.test.mjs`: every point has its own place inside the viewBox, at least 16 units from any
+other; arrows reach every point from `a1`; the whole of `power` and `eyes` is played through `play` alone, press by press, to a
+pass; nothing moves with the power on; undo and redo give back the same bench; a burnt LED stays burnt through undo, save
+and load, until it is swapped; the meter reads what `probeVolts` and `continuity` say; a broken save opens an empty bench.
 
 ## Task C: the room
 
-Passed circuits go into the robot's record (`shared/robot`), the board on the 3D bench lights up, and the robot that stands
-there shows it: its eyes blink, its wheels turn, its arm waves. To be detailed once B is reviewed.
+The robot that stands on the bench shows what is passed, read from `benchStore.ts`: its eyes blink, its wheels turn, its arm
+waves. The board on the 3D bench lights up. PIP's texts about `pcb-bench` no longer say it is unfinished. To be detailed once
+B is reviewed.
 
 ## Rules of this repository
 
