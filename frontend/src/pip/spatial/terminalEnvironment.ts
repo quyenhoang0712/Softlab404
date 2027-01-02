@@ -257,6 +257,10 @@ export function measureTerminalEnvironment(hostEl: HTMLElement): TerminalSpatial
       label: 'quick_controls',
     })
   }
+  // The button into the lab, and the bar under it: it holds the link to the privacy page.
+  for (const bar of [joinRect, relRect(hostEl.querySelector('.terminal-session-bar'), hostRect, 'session_bar')]) {
+    if (bar) noGoZones.push(bar)
+  }
   if (inputRect) {
     noGoZones.push({
       x: inputRect.x - 6,

@@ -32,6 +32,11 @@ export { TOP_LEVEL_COMMANDS } from '../../shared/config/commandNames'
 /** Quick-command chips under the Terminal, ordered for a first visit. */
 export const QUICK_TERMINAL_COMMANDS: readonly string[] = ['join lab', 'help', 'lang']
 
+/** A service's state in the visitor's language. */
+export function stateWord(state: string, lang: Lang): string {
+  return getDictionary(lang).terminal.states[state] ?? state
+}
+
 /** What the front Terminal shows for 'help': exactly FRONT_COMMANDS, with usage hints where useful. */
 function frontHelpLines(lang: Lang): Omit<TerminalLine, 'id'>[] {
   const d = getDictionary(lang).terminal
@@ -131,16 +136,16 @@ export function runTerminalCommand(
     }
     case 'api status': {
       const health = getServiceHealth()
-      return output('API · ' + health.api, health.api === 'online' ? 'sage' : 'amber')
+      return output('API · ' + stateWord(health.api, lang), health.api === 'online' ? 'sage' : 'amber')
     }
     case 'api ping':
     case 'api retry':
       return { kind: 'network', probe: cmd }
-    case 'config': return output('lang ' + lang + ' · sound ' + (soundEnabled ? 'on' : 'off') + ' · ' + getServiceHealth().mode)
+    case 'config': return output((lang === 'vi' ? 'ngôn ngữ ' : 'lang ') + lang + (lang === 'vi' ? ' · âm thanh ' : ' · sound ') + stateWord(soundEnabled ? 'on' : 'off', lang) + ' · ' + getServiceHealth().mode)
     case 'sound':
       if (rest === 'on' || rest === 'off') return { kind: 'sound', enabled: rest === 'on' }
       // Bare 'sound' says how it stands and how to change it; anything else is a usage error.
-      if (!rest) return output((lang === 'vi' ? 'âm thanh: ' : 'sound: ') + (soundEnabled ? 'on' : 'off') + (lang === 'vi' ? " · gõ 'sound on' hoặc 'sound off'" : " · type 'sound on' or 'sound off'"))
+      if (!rest) return output((lang === 'vi' ? 'âm thanh: ' : 'sound: ') + stateWord(soundEnabled ? 'on' : 'off', lang) + (lang === 'vi' ? " · gõ 'sound on' hoặc 'sound off'" : " · type 'sound on' or 'sound off'"))
       return output((lang === 'vi' ? 'Cú pháp: ' : 'Usage: ') + 'sound on|off', 'error')
     case 'about': {
       const intro = dict.terminal.aboutLines
@@ -183,7 +188,7 @@ export function runTerminalCommand(
           ...rooms.filter(room => room.implemented).map(room => {
             const available = isRoomAvailable(room)
             return {
-              text: `  ${room.shortPath.padEnd(16)} ${available ? 'online ' : 'offline'}  ${room.statusLabel[lang]}`,
+              text: `  ${room.shortPath.padEnd(16)} ${stateWord(available ? 'online' : 'offline', lang)}`,
               tone: available ? ('sage' as const) : ('muted' as const),
             }
           }),
@@ -300,27 +305,30 @@ export function runTerminalCommand(
 
     case 'status': {
       const h = getServiceHealth()
-      const fmt = (v: string) => v
-      // One row per implemented room, so new rooms appear here without editing this command.
-      const roomLines = rooms.filter(room => room.implemented).map(room => {
-        const online = isRoomAvailable(room)
-        return {
-          text: `  ${room.slug.padEnd(11)} ${online ? (h.database === 'online' ? 'online' : 'online (local)') : 'offline'}`,
-          tone: online ? ('sage' as const) : ('amber' as const),
-        }
-      })
+      const vi = lang === 'vi'
+      const row = (name: string, state: string, tone: TerminalTone, note = '') =>
+        ({ text: `  ${name.padEnd(13)}${stateWord(state, lang)}${note && ` (${note})`}`, tone })
+      const service = (name: string, state: string) => row(name, state, state === 'online' ? 'sage' : 'muted')
       const statusLines: Omit<TerminalLine, 'id'>[] = [
-        { text: lang === 'vi' ? 'trạng thái dịch vụ softlab:' : 'softlab service status:', tone: 'sand' },
-        { text: `  mode        ${h.mode}`, tone: 'default' },
-        { text: `  frontend    ${fmt(h.frontend)}`, tone: 'sage' },
-        { text: `  pip_ml      ${fmt(h.pipMl)} (IndexedDB · client-side)`, tone: 'sage' },
-        ...roomLines,
-        { text: `  api         ${fmt(h.api)}`, tone: h.api === 'online' ? 'sage' : 'muted' },
-        { text: `  database    ${fmt(h.database)}`, tone: h.database === 'online' ? 'sage' : 'muted' },
-        { text: `  supabase    ${fmt(h.supabase)}`, tone: h.supabase === 'online' ? 'sage' : 'muted' },
-        { text: `  analytics   ${fmt(h.analytics)}`, tone: h.analytics === 'online' ? 'sage' : 'muted' },
+        { text: vi ? 'trạng thái dịch vụ softlab:' : 'softlab service status:', tone: 'sand' },
+        row(vi ? 'chế độ' : 'mode', h.mode, 'default'),
+        row(vi ? 'giao diện' : 'frontend', h.frontend, 'sage'),
+        row('pip_ml', h.pipMl, 'sage', vi ? 'chạy và lưu ngay trong trình duyệt' : 'IndexedDB · client-side'),
+        // One row per implemented room, so new rooms appear here without editing this command.
+        ...rooms.filter(room => room.implemented).map(room => {
+          const online = isRoomAvailable(room)
+          return row(room.slug, online ? 'online' : 'offline', online ? 'sage' : 'amber', online && h.database !== 'online' ? (vi ? 'chạy tại máy' : 'local') : '')
+        }),
+        service('api', h.api),
+        service('database', h.database),
+        service('supabase', h.supabase),
+        service('analytics', h.analytics),
         {
-          text: `  admin       ${h.adminAvailable ? 'available' : h.database === 'unconfigured' ? 'unavailable (configure Supabase Cloud)' : 'unavailable (cloud offline)'}`,
+          text: `  ${(vi ? 'quản trị' : 'admin').padEnd(13)}${h.adminAvailable
+            ? (vi ? 'dùng được' : 'available')
+            : h.database === 'unconfigured'
+              ? (vi ? 'chưa dùng được (chưa cài Supabase Cloud)' : 'unavailable (configure Supabase Cloud)')
+              : (vi ? 'chưa dùng được (máy chủ ngoại tuyến)' : 'unavailable (cloud offline)')}`,
           tone: h.adminAvailable ? 'sage' : 'muted',
         },
       ]
@@ -328,8 +336,8 @@ export function runTerminalCommand(
         statusLines.push({
           text:
             lang === 'vi'
-              ? `  backoff     thử lại sau ${Math.round(h.nextRetryMs / 1000)}s (lỗi liên tiếp: ${h.consecutiveFailures}, nguyên nhân: ${h.lastErrorKind})`
-              : `  backoff     next retry in ${Math.round(h.nextRetryMs / 1000)}s (failures: ${h.consecutiveFailures}, kind: ${h.lastErrorKind})`,
+              ? `  kết nối lại  thử sau ${Math.round(h.nextRetryMs / 1000)}s (lỗi liên tiếp: ${h.consecutiveFailures}, nguyên nhân: ${stateWord(h.lastErrorKind, lang)})`
+              : `  backoff      next retry in ${Math.round(h.nextRetryMs / 1000)}s (failures: ${h.consecutiveFailures}, kind: ${h.lastErrorKind})`,
           tone: 'muted',
         })
       }

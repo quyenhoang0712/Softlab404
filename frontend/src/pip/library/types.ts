@@ -44,7 +44,7 @@ export interface LibrarySearchHit {
 }
 
 export interface LibrarySearchResult {
-  /** Best matching lesson passage when confidence >= threshold, otherwise null. */
+  /** Best matching lesson passage when confidence >= threshold and the question names something taught, otherwise null. */
   hit: LibrarySearchHit | null
   /** A second distinct lesson nearly as strong as the winner, or null. */
   secondary: LibrarySearchHit | null

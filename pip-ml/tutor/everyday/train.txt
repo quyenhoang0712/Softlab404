@@ -2781,3 +2781,47 @@ you talk too much, be quiet
 t thành thạo tới đâu rồi
 coi độ thành thạo của t
 t rành lệnh cỡ nào rồi
+
+# Small questions about the world outside, in the shape "có … không": none of them asks what the lab has.
+[unknown_unsupported] -
+trời nay nắng hay mưa
+trời đang nắng hay mưa z
+chiều nay có giông không
+ngoài kia có gió không
+đêm nay có sao băng không
+sáng sớm có lạnh không
+trời có mây không
+có tuyết không
+có động đất không
+có lụt không
+ngoài đường có ngập không
+đường có đông không
+đường về quê có tắc không
+có kẹt cầu không
+trời sáng chưa
+trời hết mưa chưa
+nắng lên chưa
+bao giờ trời tạnh
+chừng nào hết nóng
+trời sao mà âm u vậy
+bầu trời hôm nay đẹp không
+trên đời có người ngoài hành tinh không
+có ma trong nhà không
+thế giới có bao nhiêu người
+trứng có trước hay gà có trước
+cá có ngủ không
+mèo có biết bơi không
+chó ăn socola được không
+trăng cách mình bao xa
+biển sâu bao nhiêu
+núi nào cao nhất
+chỗ nào chụp hình đẹp
+đi đà lạt mùa nào đẹp
+ở đâu bán giày rẻ
+làm sao cho dễ ngủ
+đau bụng uống gì
+is it windy outside
+is there a storm coming
+is the road busy today
+do ghosts exist
+which came first the chicken or the egg

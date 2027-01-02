@@ -173,7 +173,7 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
     model.recordFeedback(-1.0, 'explicit_negative', 'rest_nap', baseNow + 7200 + i * 500)
   }
 
-  const pred = model.predict(baseNow + 12_000)
+  const pred = model.getSnapshot(baseNow + 12_000, 'memory')
   const cheer = pred.armScores.find(a => a.arm === 'playful_cheer')
   const nap = pred.armScores.find(a => a.arm === 'rest_nap')
   assert.ok(cheer.expectedReward > 0.3, `expected positive learned reward for playful_cheer, got ${cheer.expectedReward}`)
@@ -197,6 +197,14 @@ test('Disjoint LinUCB ML engine learns online from real feedback, predicts comma
   const restoredSnap = restored.getSnapshot(baseNow + 20_000, 'memory')
   assert.equal(restoredSnap.sampleCount, 13)
   assert.equal(restoredSnap.parameterL2Norm, snap.parameterL2Norm)
+
+  // What arms learned while rewards went to the wrong one is dropped; the rest of what PIP knows is kept.
+  const older = new PipBanditModel(baseNow + 20_000)
+  assert.equal(older.importState({ ...model.exportState(), modelVersion: 'linucb-v1.0' }), true)
+  const olderSnap = older.getSnapshot(baseNow + 20_000, 'memory')
+  assert.equal(olderSnap.parameterL2Norm, 0)
+  assert.equal(olderSnap.sampleCount, 13)
+  assert.equal(older.predictCommand().command, 'join lab')
 
   // Reset clears parameters cleanly
   restored.reset(baseNow + 25_000)
@@ -293,7 +301,7 @@ test('PIP terminal commands, bilingual help, and autocomplete work cleanly', () 
     for (const kept of ['pip help', 'pip mute', 'pip read python 4', 'pip suggest', 'help', 'join lab']) assert.equal(atTerminal(kept), kept)
   }
   assert.ok(executePipCommand(['status'], 'en', mockPip, 'lab').some(l => l.text.includes('visible')))
-  assert.ok(executePipCommand(['model'], 'en', mockPip, 'lab').some(l => l.text.includes('linucb-v1.0')))
+  assert.ok(executePipCommand(['model'], 'en', mockPip, 'lab').some(l => l.text.includes('linucb-v1.1')))
   assert.ok(executePipCommand(['stats'], 'en', mockPip, 'lab').some(l => l.text.includes('samples')))
   assert.ok(executePipCommand(['play', 'dance'], 'en', mockPip, 'lab').some(l => l.text.includes('dance')))
   assert.equal(currentAnimation, 'dance')

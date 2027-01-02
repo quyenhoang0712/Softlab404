@@ -400,7 +400,7 @@ test('about, status and the room selector content come from the room registry', 
       const text = runTerminalCommand(input, lang).lines.map(l => l.text).join('\n')
       // ('personal computing environment' describes Softlab itself, not room 02.)
       assert.ok(!/02 ?\/ ?personal|node_02|\bpersonal room|phòng cá nhân/i.test(text), `${lang} ${input}`)
-      assert.ok(!/ngoại tuyến/.test(text), `${lang} ${input}`)
+      if (input !== 'status') assert.ok(!/ngoại tuyến/.test(text), `${lang} ${input}`)
     }
   }
 })
@@ -447,7 +447,7 @@ test("'join lab' and every earlier spelling enter 01 / lab directly, without a t
 
 test("bare 'sound' tells how it stands, in the Terminal's language; a bad argument is a localized usage error", () => {
   assert.match(runTerminalCommand('sound', 'en', false, [], undefined, true).lines[0].text, /^sound: on · type 'sound on' or 'sound off'$/)
-  assert.match(runTerminalCommand('sound', 'vi', false, [], undefined, false).lines[0].text, /^âm thanh: off/)
+  assert.match(runTerminalCommand('sound', 'vi', false, [], undefined, false).lines[0].text, /^âm thanh: tắt/)
   assert.equal(runTerminalCommand('sound', 'en').lines[0].tone, 'sand')
   const bad = runTerminalCommand('sound loud', 'vi').lines[0]
   assert.equal(bad.tone, 'error')
@@ -459,4 +459,14 @@ test('the boot has one step per line, in both languages', () => {
   for (const lang of ['en', 'vi']) {
     assert.equal(getDictionary(lang).terminal.bootLines.length, BOOT_STEP_DELAYS_MS.length, lang)
   }
+})
+
+test('in Vietnamese no command answers with a state or a line in English', () => {
+  for (const input of ['help', 'about', 'status', 'sound', 'config', 'rooms', 'room status', 'api status', 'lang', 'pip help', 'nope']) {
+    const text = runTerminalCommand(input, 'vi').lines.map(l => l.text).join('\n')
+    assert.doesNotMatch(text, /\b(online|offline|unavailable|available|disabled|unconfigured|unknown|crafted by|environment|client-side)\b/i, input)
+  }
+  const status = runTerminalCommand('status', 'vi').lines.map(l => l.text)
+  assert.ok(status.some(t => /^ {2}lab +trực tuyến/.test(t)))
+  assert.match(runTerminalCommand('about', 'vi').lines.at(-1).text, /^làm bởi casablanca\.$/)
 })

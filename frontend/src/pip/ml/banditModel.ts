@@ -2,7 +2,6 @@ import {
   PIP_ACTION_ARMS,
   PIP_FEATURE_NAMES,
   type PipActionArmId,
-  type PipAnimationId,
   type PipArmScore,
   type PipCommandPrediction,
   type PipLearningEvent,
@@ -30,7 +29,9 @@ import {
 import { computeBoundedReward } from './reward'
 import type { PipStorageBackend } from './storage'
 
-const PIP_MODEL_VERSION = 'linucb-v1.0'
+const PIP_MODEL_VERSION = 'linucb-v1.1'
+/** Up to here a reward went to whichever action was rewarded before it, so what its arms learned says nothing. */
+const MISCREDITED_VERSION = 'linucb-v1.0'
 const PIP_ARCHITECTURE = 'Disjoint LinUCB Contextual Bandit (d=8, K=6) + Online Markov Command Predictor'
 const FEATURE_DIM = PIP_FEATURE_NAMES.length
 const DEFAULT_ALPHA = 0.65
@@ -38,15 +39,8 @@ const DEFAULT_LAMBDA = 1.0
 const MAX_REWARD_HISTORY = 60
 const MAX_LEARNING_HISTORY = 40
 
-/** Candidate animations for each contextual bandit arm. */
-const ARM_ANIMATIONS: Record<PipActionArmId, readonly PipAnimationId[]> = {
-  quiet_observe: ['idle', 'breathing', 'cursor_tracking', 'blinking'],
-  curious_react: ['curious', 'head_tilt', 'peek', 'double_blink'],
-  playful_cheer: ['happy', 'bounce', 'dance', 'celebration', 'jump'],
-  assist_suggest: ['prediction', 'thinking', 'greeting'],
-  scan_focus: ['scanning', 'processing', 'learning'],
-  rest_nap: ['yawn', 'sleep', 'breathing'],
-}
+/** A reaction later than this is no longer about what PIP did. */
+const CREDIT_WINDOW_MS = 60_000
 
 // What PIP may propose on the front Terminal: only commands shown there (see FRONT_COMMANDS).
 // Kept at 8 entries so the Laplace smoothing below gives the same probabilities as before.
@@ -76,6 +70,14 @@ const VERB_TO_SUGGESTION: Partial<Record<SafeCommandVerb, string>> = {
   lang: 'lang',
   language: 'lang',
   pip: 'pip help',
+}
+
+/** What PIP did last, and the context it chose it in. */
+interface PendingAction {
+  arm: PipActionArmId
+  context: number[]
+  at: number
+  rewarded: boolean
 }
 
 interface ArmMatrices {
@@ -122,6 +124,8 @@ function createInitialArms(lambda: number): Record<PipActionArmId, ArmMatrices> 
  * Real on-device Contextual Multi-Armed Bandit (Disjoint LinUCB) +
  * Online First-Order Markov Command Predictor.
  *
+ * - Scores every action arm for the moment; decisionEngine.ts does the best one, and the visitor's
+ *   reaction to it comes back here (recordAction, then recordFeedback).
  * - Learns online from real user feedback, suggestion accept/dismiss,
  *   interaction frequency, session duration, idle time, and command groups.
  * - Never fabricates accuracy or synthetic training samples.
@@ -155,7 +159,7 @@ export class PipBanditModel {
   private lastFeatureVector: number[] = new Array<number>(FEATURE_DIM).fill(0)
   private lastChosenArm: PipActionArmId | null = null
   private lastPrediction: PipPredictionResult | null = null
-  private animationCursor = 0
+  private pending: PendingAction | null = null
 
   constructor(nowMs = Date.now()) {
     this.sessionStartMs = nowMs
@@ -244,36 +248,28 @@ export class PipBanditModel {
     }
   }
 
-  predict(nowMs = Date.now()): PipPredictionResult {
-    const contextVector = this.computeContextVector(nowMs)
-    const armScores = this.scoreArms(contextVector)
-
-    // Pick argmax UCB score (deterministic tie-break via arm index)
-    let best = armScores[0]
-    for (let i = 1; i < armScores.length; i++) {
-      if (armScores[i].ucbScore > best.ucbScore + 1e-9) {
-        best = armScores[i]
-      }
+  /**
+   * PIP has just done `arm`: what the visitor does next is about that. The action before it is settled first. Nothing
+   * came of it though the visitor was there to react, so it is worth nothing (0), which is not a dislike; with nobody
+   * there it teaches nothing.
+   */
+  recordAction(arm: PipActionArmId, nowMs = Date.now()): void {
+    const before = this.pending
+    if (before && !before.rewarded && this.lastInteractionMs > before.at) {
+      addOuterProductInPlace(this.arms[before.arm].A, before.context)
+      this.arms[before.arm].pulls += 1
     }
-
-    const pool = ARM_ANIMATIONS[best.arm]
-    const recommendedAnimation = pool[this.animationCursor % pool.length]
-    this.animationCursor = (this.animationCursor + 1) % 1000
-
-    const suggestedCommand = best.arm === 'assist_suggest' ? this.predictCommand() : null
-
-    const result: PipPredictionResult = {
-      chosenArm: best.arm,
-      armScores,
-      recommendedAnimation,
-      suggestedCommand,
-      contextVector,
-      timestamp: nowMs,
+    const context = this.computeContextVector(nowMs)
+    this.pending = { arm, context, at: nowMs, rewarded: false }
+    this.lastChosenArm = arm
+    this.lastPrediction = {
+      chosenArm: arm, armScores: this.scoreArms(context), suggestedCommand: this.predictCommand(), contextVector: context, timestamp: nowMs,
     }
+  }
 
-    this.lastChosenArm = best.arm
-    this.lastPrediction = result
-    return result
+  /** The visitor is there: a moved pointer or a key, which is no command and no touch of PIP. */
+  noteVisitor(atMs: number): void {
+    this.lastInteractionMs = Math.max(this.lastInteractionMs, atMs)
   }
 
   recordInteraction(nowMs = Date.now()): void {
@@ -343,19 +339,26 @@ export class PipBanditModel {
     nowMs = Date.now(),
   ): PipRewardEntry {
     const reward = Math.max(-1, Math.min(1, rawReward))
-    const context = this.computeContextVector(nowMs)
-    const arm = armOverride ?? this.lastChosenArm ?? 'quiet_observe'
-    const m = this.arms[arm]
+    const now = this.computeContextVector(nowMs)
+    const done = this.pending && nowMs - this.pending.at <= CREDIT_WINDOW_MS ? this.pending : null
+    const arm = armOverride ?? done?.arm ?? null
+    // The reward belongs to the context PIP chose in, not to the one after the visitor's reaction.
+    const context = done && done.arm === arm ? done.context : now
+    if (done && done.arm === arm) done.rewarded = true
 
     // Real Disjoint LinUCB ridge update: A_a <- A_a + x x^T, b_a <- b_a + r * x
-    addOuterProductInPlace(m.A, context)
-    addScaledVectorInPlace(m.b, context, reward)
-    m.pulls += 1
-    m.rewardSum += reward
+    // A pat out of the blue (in the lab, say, where other rules move PIP) is counted and teaches no arm.
+    if (arm) {
+      const m = this.arms[arm]
+      addOuterProductInPlace(m.A, context)
+      addScaledVectorInPlace(m.b, context, reward)
+      m.pulls += 1
+      m.rewardSum += reward
+    }
 
     this.sampleCount += 1
     this.cumulativeReward += reward
-    this.lastChosenArm = arm
+    if (arm) this.lastChosenArm = arm
 
     const entry: PipRewardEntry = {
       timestamp: nowMs,
@@ -371,20 +374,10 @@ export class PipBanditModel {
     this.pushLearningEvent({
       timestamp: nowMs,
       type: 'feedback',
-      detail: `LinUCB update on ${arm} (${source})`,
+      detail: arm ? `LinUCB update on ${arm} (${source})` : `Reward without a recent action (${source})`,
       rewardDelta: entry.reward,
       sampleCount: this.sampleCount,
     })
-
-    // Refresh last prediction scores so dashboard reflects updated weights immediately
-    this.lastPrediction = {
-      chosenArm: arm,
-      armScores: this.scoreArms(context),
-      recommendedAnimation: ARM_ANIMATIONS[arm][0],
-      suggestedCommand: this.predictCommand(),
-      contextVector: context,
-      timestamp: nowMs,
-    }
 
     return entry
   }
@@ -411,6 +404,7 @@ export class PipBanditModel {
     ]
     this.lastChosenArm = null
     this.lastPrediction = null
+    this.pending = null
     this.recentInteractionTimestamps = []
     this.sessionStartMs = nowMs
     this.lastInteractionMs = nowMs
@@ -496,7 +490,8 @@ export class PipBanditModel {
   importState(raw: unknown): boolean {
     if (!raw || typeof raw !== 'object') return false
     const data = raw as Partial<SerializedPipModelState>
-    if (data.modelVersion !== PIP_MODEL_VERSION || !data.arms) return false
+    const miscredited = data.modelVersion === MISCREDITED_VERSION
+    if ((data.modelVersion !== PIP_MODEL_VERSION && !miscredited) || !data.arms) return false
 
     // Validate all arm matrices have exact FEATURE_DIM x FEATURE_DIM dimensions
     for (const arm of PIP_ACTION_ARMS) {
@@ -514,7 +509,7 @@ export class PipBanditModel {
 
     this.alpha = typeof data.alpha === 'number' ? data.alpha : DEFAULT_ALPHA
     this.lambda = typeof data.lambda === 'number' ? data.lambda : DEFAULT_LAMBDA
-    this.arms = structuredClone(data.arms)
+    this.arms = miscredited ? createInitialArms(this.lambda) : structuredClone(data.arms)
     this.sampleCount = typeof data.sampleCount === 'number' ? data.sampleCount : 0
     this.cumulativeReward = typeof data.cumulativeReward === 'number' ? data.cumulativeReward : 0
     this.suggestionsShown = typeof data.suggestionsShown === 'number' ? data.suggestionsShown : 0

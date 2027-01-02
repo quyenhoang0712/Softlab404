@@ -30,9 +30,9 @@ const GAP = 6
 
 /**
  * Places PIP's speech bubble right next to PIP: above it, then beside it (outer side first),
- * then below. A spot that leaves the viewport is never used. The first spot that covers
- * nothing wins; otherwise one that keeps the input, chips and title bar clear (it may cover
- * Terminal text for a moment); otherwise the first spot that fits on screen.
+ * then below, and last above the controls that are over its head. A spot that leaves the viewport
+ * is never used. The first spot that covers nothing wins; otherwise one that keeps the input, buttons,
+ * links and title bar clear (it may cover Terminal text for a moment); otherwise the first that fits.
  */
 export function placeSpeechBubble(input: SpeechBubblePlacementInput): SpeechBubblePlacement {
   const { pipX, pipY, bubbleWidth: w, bubbleHeight: h, stageWidth, noGoZones = [] } = input
@@ -49,12 +49,18 @@ export function placeSpeechBubble(input: SpeechBubblePlacementInput): SpeechBubb
   const right: SpeechBubblePlacement = { side: 'right', x: pipX + half + GAP, y: sideY }
   const left: SpeechBubblePlacement = { side: 'left', x: pipX - half - GAP - w, y: sideY }
   const outerFirst = pipX >= stageWidth / 2 ? [right, left] : [left, right]
-  const candidates = [above, ...outerFirst, below]
 
   const box = (c: SpeechBubblePlacement) => ({ x: c.x, y: c.y, width: w, height: h })
   const fits = (c: SpeechBubblePlacement) => c.x >= minX && c.x + w <= maxX && c.y >= minY && c.y + h <= maxY
   const covers = (c: SpeechBubblePlacement, zones: readonly RectBox[]) => zones.some(z => rectOverlapsZone(box(c), z))
   const controls = noGoZones.filter(z => z.label !== 'terminal_reading_area')
+
+  // PIP at the foot of the Terminal: the bubble goes up past the buttons and the privacy link, one after the other.
+  const raised = { ...above }
+  for (const zone of [...controls].sort((a, b) => b.y - a.y)) {
+    if (covers(raised, [zone])) raised.y = zone.y - GAP - h
+  }
+  const candidates = [above, ...outerFirst, below, raised]
 
   const onScreen = candidates.filter(fits)
   return (

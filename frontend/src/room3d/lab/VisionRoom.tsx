@@ -4,7 +4,6 @@ import type { PublicControls } from '../../shared/config/controlTypes'
 import { track } from '../../shared/analyticsEvents'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, Copy, Maximize, Maximize2, Minimize, Minus, MousePointerClick, Plus, RotateCcw, Volume2, VolumeX, Smartphone } from 'lucide-react'
-import { SYSTEM_CONFIG } from '../../shared/config/system'
 import { getRoomState } from './roomState'
 import { SEEK_HIDEOUTS } from './seekHideouts'
 import { getPhoneGuard, switchPhoneGuard, watchPhoneGuard } from './phoneGuard'
@@ -1788,7 +1787,7 @@ function VisionRoomShell({
       />
 
       <footer className="control-bar" ref={controlBarRef}>
-        <span className="credit-mark room-credit">{SYSTEM_CONFIG.creditText}</span>
+        <span className="credit-mark room-credit">{t.terminal.credit}</span>
 
         <div className="tools" role="group" aria-label={lang === 'vi' ? 'Điều khiển góc nhìn 3D' : '3D Camera controls'}>
           <div className="zoom-control" role="group" aria-label="Camera zoom">

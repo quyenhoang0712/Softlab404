@@ -41,11 +41,11 @@ export function statusText(phase: TransitionPhase, terminal: TerminalText, confi
   if (phase === 'wireframe') return terminal.reconstructing
   if (phase === 'materials') return terminal.mapping
   if (phase === 'lighting') return terminal.calibrating
-  if (phase === 'failed') return 'error'
+  if (phase === 'failed') return lang === 'vi' ? 'lỗi' : 'error'
   if (config.state === 'local' || config.state === 'lite') return lang === 'vi' ? `${runtimeEnv} · sẵn sàng` : `${runtimeEnv} · ready`
   if (config.state === 'loading') return lang === 'vi' ? `${runtimeEnv} · đang kiểm tra api` : `${runtimeEnv} · checking api`
   if (config.state === 'error') {
-    if (config.health.api === 'timeout') return lang === 'vi' ? `${runtimeEnv} · api timeout` : `${runtimeEnv} · degraded`
+    if (config.health.api === 'timeout') return lang === 'vi' ? `${runtimeEnv} · api quá giờ chờ` : `${runtimeEnv} · degraded`
     if (config.health.api === 'degraded') return lang === 'vi' ? `${runtimeEnv} · gián đoạn` : `${runtimeEnv} · degraded`
     return lang === 'vi' ? `${runtimeEnv} · api ngoại tuyến` : `${runtimeEnv} · api offline`
   }

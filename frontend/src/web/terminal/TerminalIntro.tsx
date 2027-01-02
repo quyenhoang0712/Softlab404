@@ -25,7 +25,7 @@ export function TerminalIntro({ onErrors, onDone }: { onErrors: () => void; onDo
   return (
     <>
       <main className="terminal-intro" aria-label="softlab intro" onClick={advance}>
-        <div className="lang-switch" role="group" aria-label="Language" onClick={e => e.stopPropagation()}>
+        <div className="lang-switch" role="group" aria-label={t.terminal.languageLabel} onClick={e => e.stopPropagation()}>
           {(['en', 'vi'] as const).map(code => (
             <button
               key={code}

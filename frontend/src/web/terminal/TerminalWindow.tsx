@@ -10,12 +10,12 @@ import {
   type FormEvent,
 } from 'react'
 import { CornerDownLeft, ArrowLeft, ArrowRight, Volume2, VolumeX } from 'lucide-react'
-import { getSessionIdentity, SYSTEM_CONFIG } from '../../shared/config/system'
+import { getSessionIdentity } from '../../shared/config/system'
 import { detectRuntimeEnvironment } from './runtimeEnv'
 import { useI18n } from '../../shared/i18n'
 import { PipLoader, usePip } from '../../pip'
 import { applyRoomOverrides, isRoomAvailable, type RoomId } from '../../room3d/registry'
-import { QUICK_TERMINAL_COMMANDS, type TerminalLine } from './commands'
+import { QUICK_TERMINAL_COMMANDS, stateWord, type TerminalLine } from './commands'
 import { SOFTLAB_ASCII_LOGO } from './TerminalBoot'
 import { handlePromptKey } from './promptKeys'
 import { bootLine, renderLineTokens, statusClass as statusClassFor, statusText as statusTextFor } from './terminalStatus'
@@ -77,8 +77,8 @@ export function TerminalWindow({
   // The selector only offers rooms a visitor can enter; 'room status' still reports every room.
   const openRooms = useMemo(() => rooms.filter(isRoomAvailable), [rooms])
   const sessionRooms = useMemo(
-    () => rooms.filter(room => room.implemented).map(room => `${room.id}: ${isRoomAvailable(room) ? 'online' : 'offline'}`).join(' · '),
-    [rooms],
+    () => rooms.filter(room => room.implemented).map(room => `${room.id}: ${stateWord(isRoomAvailable(room) ? 'online' : 'offline', lang)}`).join(' · '),
+    [rooms, lang],
   )
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -190,7 +190,7 @@ export function TerminalWindow({
       <div className="terminal-shell">
         <section
           className={`terminal-window ${isDissolving ? 'is-dissolving' : ''}`}
-          aria-label="softlab interactive terminal"
+          aria-label={t.terminal.windowLabel}
           aria-hidden={isDissolving}
           onClick={() => {
             if (admin) return
@@ -237,7 +237,7 @@ export function TerminalWindow({
                 {soundEnabled ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
               </button>
 
-              <div className="lang-switch" role="group" aria-label="Language">
+              <div className="lang-switch" role="group" aria-label={t.terminal.languageLabel}>
                 <button
                   type="button"
                   className="lang-btn"
@@ -427,7 +427,7 @@ export function TerminalWindow({
                     autoCorrect="off"
                     spellCheck={false}
                     enterKeyHint="send"
-                    aria-label="Terminal command input"
+                    aria-label={t.terminal.inputLabel}
                   />
                 </span>
                 <button
@@ -441,7 +441,7 @@ export function TerminalWindow({
                   <span>{lang === 'vi' ? 'Chạy' : 'Run'}</span>
                 </button>
               </form>
-              <div id="terminal-suggestions" role="listbox" aria-label={searchHistory ? t.terminal.historyHeader : 'Autocomplete'} hidden={!options.length} className="terminal-options">
+              <div id="terminal-suggestions" role="listbox" aria-label={searchHistory ? t.terminal.historyHeader : t.terminal.suggestionsLabel} hidden={!options.length} className="terminal-options">
                 {options.map((command, i) => <div key={command} id={'terminal-option-' + i} role="option"
                   aria-selected={activeOption === i} onMouseDown={e => e.preventDefault()}
                   onClick={() => { setInput(command); closeOptions(); inputRef.current?.focus() }}>
@@ -460,7 +460,7 @@ export function TerminalWindow({
             </Suspense>
           ) : <>
           <div className="terminal-footer" onClick={e => e.stopPropagation()}>
-            <div className="quick-commands" role="region" aria-label="Quick commands">
+            <div className="quick-commands" role="region" aria-label={t.terminal.quickCommandsLabel}>
               {QUICK_TERMINAL_COMMANDS.map(cmd => (
                 <button
                   key={cmd}
@@ -505,11 +505,11 @@ export function TerminalWindow({
           </div>
 
           <div className="terminal-session-bar">
-            <a href="/privacy" className="session-info">Privacy</a>
+            <a href="/privacy" className="session-info">{t.terminal.privacy}</a>
             <span className="session-info">
-              session: {getSessionIdentity()} · {sessionRooms}
+              {t.terminal.session}: {getSessionIdentity()} · {sessionRooms}
             </span>
-            <span className="credit-mark">{SYSTEM_CONFIG.creditText}</span>
+            <span className="credit-mark">{t.terminal.credit}</span>
           </div>
           </>}
         </section>

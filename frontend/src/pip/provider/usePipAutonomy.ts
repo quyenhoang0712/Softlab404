@@ -81,7 +81,7 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
       internal,
     )
 
-    const snap = model.getSnapshot(now, engines.storage.backend)
+    model.noteVisitor(refs.lastActivityMs.current)
     const bkt = engines.tutor.getBktSnapshot()
     const decision = engines.decision.decide(
       {
@@ -98,9 +98,11 @@ export function usePipAutonomy(engines: PipEngines, refs: PipRefs, deps: Autonom
         bktOverallMastery: bkt.overallMastery,
       },
       internal,
-      snap.armScores,
+      model.scoreArms(model.computeContextVector(now)),
       moodState,
     )
+    // In the lab nobody sees this one: the room moves PIP there, so a pat is not for it.
+    if (map) model.recordAction(decision.plan.linkedBanditArm, now)
 
     softlabCore.events.emit(
       'pip.action.selected',

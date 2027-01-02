@@ -75,6 +75,18 @@ export interface Dictionary {
     langUsage: string
     loadErrorTitle: string
     loadErrorHint: string
+    inputLabel: string
+    windowLabel: string
+    languageLabel: string
+    quickCommandsLabel: string
+    suggestionsLabel: string
+    privacy: string
+    /** Before who is signed in, in the bar at the bottom. */
+    session: string
+    /** Who made the site, here and in the room. */
+    credit: string
+    /** The states of the services; a word not here is shown as it is. */
+    states: Readonly<Record<string, string>>
   }
   room: {
     description: string
@@ -204,6 +216,15 @@ const en: Dictionary = {
     langUsage: "usage: 'lang en' or 'lang vi'",
     loadErrorTitle: 'failed to initialize 3D environment.',
     loadErrorHint: 'a required scene asset could not be loaded. check your connection and retry.',
+    inputLabel: 'Terminal command input',
+    windowLabel: 'softlab interactive terminal',
+    languageLabel: 'Language',
+    quickCommandsLabel: 'Quick commands',
+    suggestionsLabel: 'Autocomplete',
+    privacy: 'Privacy',
+    session: 'session',
+    credit: 'crafted by casablanca.',
+    states: {},
   },
   room: {
     description: 'Listen · focus · explore',
@@ -282,21 +303,21 @@ const vi: Dictionary = {
     joinPrimaryBtn: 'join lab',
     backBtn: 'quay lại',
     retryBtn: 'thử lại',
-    availableRoomsTitle: 'các node hiện có:',
+    availableRoomsTitle: 'các phòng đang mở:',
     availableBadge: 'TRỰC TUYẾN',
     offlineBadge: 'NGOẠI TUYẾN',
-    selectRoomPrompt: "chọn node đang hoạt động, hoặc nhập 'back':",
+    selectRoomPrompt: "chọn một phòng đang mở, hoặc nhập 'back':",
     bootLines: [
       { text: '[ API ] đang kiểm tra máy chủ điều khiển...', tone: 'default', kind: 'api' },
       { text: "gõ 'join lab' để vào phòng lab, hoặc 'help' để xem các lệnh.", tone: 'muted' },
     ],
     aboutLines: [
-      '>_ softlab — personal computing environment',
-      'một căn phòng 3D ấm áp ngay trên trình duyệt: vào ngồi làm việc, nghe nhạc, đổi ánh sáng và tò mò khám phá các món đồ thí nghiệm — Computer Vision, vi mạch, AI cục bộ.',
-      'crafted by casablanca.',
+      '>_ softlab — góc máy tính cá nhân',
+      'một căn phòng 3D ấm áp ngay trên trình duyệt: vào ngồi làm việc, nghe nhạc, đổi ánh sáng và tò mò khám phá các món đồ thí nghiệm — thị giác máy tính, vi mạch, AI cục bộ.',
+      'làm bởi casablanca.',
     ],
     aboutRooms: open => (open ? "gõ 'join lab' để bước vào." : 'phòng lab đang tạm đóng.'),
-    lsHeader: 'các node hiện có:',
+    lsHeader: 'các phòng đang mở:',
     roomsHeader: 'danh sách phòng:',
     roomStatusHeader: 'trạng thái phòng:',
     helpHeader: 'các lệnh:',
@@ -332,7 +353,30 @@ const vi: Dictionary = {
     langListHeader: 'ngôn ngữ hỗ trợ:',
     langUsage: "cú pháp: 'lang en' hoặc 'lang vi'",
     loadErrorTitle: 'không thể khởi tạo không gian 3D.',
-    loadErrorHint: 'tài nguyên scene không thể tải. hãy kiểm tra kết nối và thử lại.',
+    loadErrorHint: 'không tải được một phần của phòng. hãy kiểm tra kết nối và thử lại.',
+    inputLabel: 'Ô nhập lệnh Terminal',
+    windowLabel: 'Terminal của softlab',
+    languageLabel: 'Ngôn ngữ',
+    quickCommandsLabel: 'Lệnh nhanh',
+    suggestionsLabel: 'Gợi ý lệnh',
+    privacy: 'Quyền riêng tư',
+    session: 'phiên',
+    credit: 'làm bởi casablanca.',
+    states: {
+      on: 'bật',
+      off: 'tắt',
+      online: 'trực tuyến',
+      offline: 'ngoại tuyến',
+      disabled: 'đang tắt',
+      unconfigured: 'chưa cài đặt',
+      unknown: 'chưa rõ',
+      checking: 'đang kiểm tra',
+      degraded: 'gián đoạn',
+      timeout: 'quá giờ chờ',
+      connection_refused: 'không kết nối được',
+      server_error: 'máy chủ lỗi',
+      invalid_payload: 'dữ liệu trả về sai',
+    },
   },
   room: {
     description: 'Nghe nhạc · làm việc · khám phá',

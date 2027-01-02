@@ -20,7 +20,6 @@ export interface SystemConfig {
   sessionUser: string
   sessionHost: string
   author: string
-  creditText: string
   routes: {
     root: string
     admin: string
@@ -39,7 +38,6 @@ export const SYSTEM_CONFIG: SystemConfig = {
   sessionUser: 'guest',
   sessionHost: 'softlab',
   author: 'casablanca',
-  creditText: 'crafted by casablanca.',
   routes: {
     root: '/',
     admin: '/admin',

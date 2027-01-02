@@ -81,6 +81,7 @@ export function usePipSpeech(engines: PipEngines, refs: PipRefs, deps: SpeechDep
                 const entry = engines.model.recordFeedback(
                   helpful ? 1.0 : -1.0,
                   helpful ? 'explicit_positive' : 'explicit_negative',
+                  'assist_suggest',
                 )
                 engines.tutor.teaching.recordOutcome(helpful ? 1.0 : -1.0)
                 engines.memory.recordVoluntaryFeedback(helpful, opts.command ?? anchor)

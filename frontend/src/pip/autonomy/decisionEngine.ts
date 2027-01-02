@@ -9,6 +9,15 @@ import { pickFeelingMove, type BuddyMoveId, type BuddyMoveSpec } from '../body/b
 /** How many recently chosen autonomous 2D movements are excluded so idle variety never feels repetitive. */
 export const RECENT_2D_MOVES_LIMIT = 4
 
+/** Goals the moment itself calls for: nothing is tried out while the visitor works or is stuck. */
+const RULE_LED_GOALS: ReadonlySet<AutonomousGoalId> = new Set(['avoid_interruption', 'assist_user'])
+/** How far below the most useful goal another may be and still be worth trying. */
+const SENSIBLE_GAP = 0.45
+/** Away for longer than this, the visitor sees nothing of what PIP tries. */
+const AWAY_SEC = 60
+/** Scores this close say nothing yet: the more useful goal goes first. */
+const SCORE_TIE = 0.01
+
 /** Number of calm observe_user cycles between autonomous 2D idle movements so they stay unobtrusive. */
 const IDLE_MOVE_CADENCE = 4
 
@@ -117,7 +126,8 @@ export interface GoalCandidateEvaluation {
   eligible: boolean
   blockedReason?: string
   baseUtility: number
-  mlBonus: number
+  /** LinUCB's score for its kind of action at this moment. */
+  ucb: number
   cost: number
   finalUtility: number
   priority: number
@@ -145,6 +155,8 @@ export interface AutonomousDecisionRecord {
   chosenGoal: AutonomousGoalId
   plan: ActiveActionPlan
   reason: string
+  /** Whether the moment left no choice, or LinUCB chose among the sensible goals. */
+  chosenBy: 'rules' | 'linucb'
   actualReward?: number
 }
 
@@ -254,7 +266,9 @@ const GOAL_DEFINITIONS: Record<AutonomousGoalId, GoalDefinition> = {
 /**
  * Phase 2: Autonomous Cognitive Decision Engine.
  *
- * Cycle: Perception -> Memory -> Goal Selection (Utility AI + LinUCB) -> Planning -> Action -> Feedback -> Learning.
+ * Cycle: Perception -> Memory -> Goal Selection -> Planning -> Action -> Feedback -> Learning.
+ * - The rules say which goals are allowed and sensible now; LinUCB chooses among those, by what this visitor
+ *   has liked in moments like this one and what it has hardly tried (chooseGoal).
  * - Every goal has preconditions, priority, cost, cooldown, completion condition, and interruptibility.
  * - Produces an explicit human-readable `reason` for every decision (zero random animation spam).
  */
@@ -265,6 +279,7 @@ export class PipAutonomousDecisionEngine {
   private history: AutonomousDecisionRecord[] = []
   private cycleCursor = 0
   private recentMoves: BuddyMoveId[] = []
+  private recentArms: PipActionArmId[] = []
   private idleCyclesSinceMove = 0
   private readonly rand: () => number
   private readonly config: Required<Omit<DecisionEngineAblationConfig, 'rand'>>
@@ -307,18 +322,14 @@ export class PipAutonomousDecisionEngine {
         ? this.computeBaseUtility(goalId, perception, internal, userState, moodState)
         : 0.5
       const armScore = scoreByArm.get(def.linkedArm)
-      const mlBonus =
-        this.config.useLinUCB && armScore
-          ? Number((0.26 * armScore.ucbScore).toFixed(4))
-          : 0
-      const finalUtility = eligible ? Number((baseUtility + mlBonus - def.cost).toFixed(4)) : -1
+      const finalUtility = eligible ? Number((baseUtility - def.cost).toFixed(4)) : -1
 
       candidates.push({
         goal: goalId,
         eligible,
         blockedReason,
         baseUtility: Number(baseUtility.toFixed(4)),
-        mlBonus,
+        ucb: armScore?.ucbScore ?? 0,
         cost: def.cost,
         finalUtility,
         priority: def.priority,
@@ -329,10 +340,12 @@ export class PipAutonomousDecisionEngine {
 
     const eligibleList = candidates.filter(c => c.eligible)
     eligibleList.sort((a, b) => b.finalUtility - a.finalUtility || b.priority - a.priority)
-    const winner = eligibleList[0] ?? candidates.find(c => c.goal === 'observe_user')!
+    const { winner, chosenBy } = this.chooseGoal(eligibleList, scoreByArm, perception.idleSec > AWAY_SEC) ?? { winner: candidates.find(c => c.goal === 'observe_user')!, chosenBy: 'rules' as const }
 
     const plan = this.buildPlan(winner.goal, perception, internal, moodState)
-    const reason = this.explainDecision(winner, perception, internal, userState, moodState)
+    const why = this.explainDecision(winner, perception, internal, userState, moodState)
+    const reason = chosenBy === 'linucb' ? `${why} LinUCB chose ${plan.linkedBanditArm} (ucb=${winner.ucb.toFixed(2)}).` : why
+    this.recentArms = [...this.recentArms, plan.linkedBanditArm].slice(-2)
 
     this.currentGoal = winner.goal
     this.lastGoalAt[winner.goal] = perception.nowMs
@@ -348,6 +361,7 @@ export class PipAutonomousDecisionEngine {
       chosenGoal: winner.goal,
       plan,
       reason,
+      chosenBy,
     }
 
     this.lastDecision = record
@@ -356,6 +370,27 @@ export class PipAutonomousDecisionEngine {
       this.history.shift()
     }
     return record
+  }
+
+  /** `ranked`: the goals allowed now, the most useful first. Null when there are none. */
+  private chooseGoal(
+    ranked: readonly GoalCandidateEvaluation[],
+    scores: ReadonlyMap<PipActionArmId, PipArmScore>,
+    away: boolean,
+  ): { winner: GoalCandidateEvaluation; chosenBy: 'rules' | 'linucb' } | null {
+    const top = ranked[0]
+    if (!top) return null
+    if (!this.config.useLinUCB || away || RULE_LED_GOALS.has(top.goal) || scores.size === 0) return { winner: top, chosenBy: 'rules' }
+    const armOf = (c: GoalCandidateEvaluation) => GOAL_DEFINITIONS[c.goal].linkedArm
+    let open = ranked.filter(c => !RULE_LED_GOALS.has(c.goal) && c.finalUtility >= top.finalUtility - SENSIBLE_GAP)
+    // The same kind of thing twice running makes way for another, unless the visitor has shown that they dislike all others.
+    const [first, second] = this.recentArms
+    const others = first && first === second
+      ? open.filter(c => armOf(c) !== first && (scores.get(armOf(c))?.expectedReward ?? 0) > -0.05)
+      : []
+    if (others.length > 0) open = others
+    const best = Math.max(...open.map(c => c.ucb))
+    return { winner: open.find(c => c.ucb >= best - SCORE_TIE)!, chosenBy: 'linucb' }
   }
 
   attachActualReward(reward: number): void {
@@ -382,6 +417,7 @@ export class PipAutonomousDecisionEngine {
     this.lastDecision = null
     this.history = []
     this.recentMoves = []
+    this.recentArms = []
     this.idleCyclesSinceMove = 0
   }
 

@@ -379,3 +379,20 @@ test('readingProgress validates untrusted data, survives missing/full storage, k
     mod.configureReadingStorage(undefined)
   }
 })
+
+test('everyday talk is never answered by a lesson that happens to share its words', () => {
+  const tutor = new mod.PipTutorEngine()
+  const everyday = [
+    'trời mưa hay nắng', 'troi mua hay nang', 'hom nay troi mua hay nang', 'có sương mù không', 'bao giờ hết mưa', 'thời tiết thế nào', 'dự báo thời tiết',
+    'quán cà phê nào gần đây', 'ai là tổng thống mỹ', 'người yêu cũ nhắn tin thì sao', 'mặt trời cách trái đất bao xa', 'mua điện thoại nào',
+    'học tiếng anh bao lâu thì giỏi', 'gửi tin nhắn cho bạn t', '5 nhân 7 bằng mấy', 'what is the weather today', 'is it raining or sunny',
+  ]
+  for (const q of everyday) {
+    assert.equal(runtime.search(q).hit, null, q)
+    for (const lang of ['vi', 'en']) assert.ok(!tutor.ask(q, lang).suggestedCommand?.startsWith('pip read '), q)
+  }
+  // The same words about what the books teach still find their lesson.
+  for (const q of ['lidar trời mưa có chạy không', 'sương mù ảnh hưởng lidar sao', 'mô phỏng trời mưa để làm gì', 'enumerate và zip dùng để làm gì', 'ngưỡng otsu là gì', 'overfiting la gi']) {
+    assert.ok(runtime.search(q).hit, q)
+  }
+})

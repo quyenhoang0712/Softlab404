@@ -2,24 +2,24 @@
   "dataset_version": "pip-tutor-dataset-v1.2",
   "random_seed": 42,
   "validation": {
-    "raw_count": 9961,
+    "raw_count": 10121,
     "exact_duplicates_removed": 70,
     "invalid_commands_rejected": 0,
     "cross_intent_near_duplicate_conflicts": 0,
-    "final_count": 9891
+    "final_count": 10051
   },
   "splits": {
-    "train": 8071,
-    "val": 1433,
+    "train": 8214,
+    "val": 1450,
     "test": 387
   },
   "sources": {
     "synthetic_template_v1": 2554,
-    "everyday_v1": 7337
+    "everyday_v1": 7497
   },
   "languages": {
-    "en": 3064,
-    "vi": 6827
+    "en": 3071,
+    "vi": 6980
   },
   "intents": {
     "advanced_usage": 338,
@@ -34,6 +34,6 @@
     "room_navigation": 405,
     "small_talk": 1313,
     "typo_correction": 416,
-    "unknown_unsupported": 881
+    "unknown_unsupported": 1041
   }
 }

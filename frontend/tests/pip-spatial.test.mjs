@@ -218,3 +218,27 @@ test('Speech bubble stays next to PIP on the right edge instead of jumping to th
   assert.equal(roof.side, 'above')
   assert.ok(roof.y + 90 <= -22 && roof.y + 90 >= -22 - 40)
 })
+
+test('at the foot of the Terminal the bubble leaves the privacy link, the buttons and the prompt free', () => {
+  const zones = [
+    { x: 16, y: 48, width: 728, height: 300, label: 'terminal_reading_area' },
+    { x: 20, y: 300, width: 600, height: 30, label: 'command_input_text' },
+    { x: 16, y: 360, width: 260, height: 36, label: 'quick_controls' },
+    { x: 620, y: 360, width: 120, height: 36, label: 'join_btn' },
+    { x: 16, y: 412, width: 728, height: 20, label: 'session_bar' },
+  ]
+  for (const viewportHeight of [560, 620, 900]) {
+    for (const stageLeft of [20, 340]) {
+      for (const pipX of [46, 62, 380, 700, 714]) {
+        const size = { w: 252, h: 96 }
+        const at = placeSpeechBubble({
+          pipX, pipY: 452, bubbleWidth: size.w, bubbleHeight: size.h, stageWidth: 760, stageLeft, stageTop: 60,
+          viewportWidth: 760 + stageLeft * 2, viewportHeight, spriteSize: 56, noGoZones: zones,
+        })
+        for (const z of zones.slice(1)) {
+          assert.ok(!(at.x < z.x + z.width && at.x + size.w > z.x && at.y < z.y + z.height && at.y + size.h > z.y), `${z.label} covered from x=${pipX}, ${viewportHeight}px high, side ${at.side}`)
+        }
+      }
+    }
+  }
+})

@@ -2,6 +2,7 @@ import type { ShelfBook } from '../host'
 import type { Lesson } from '../host/books'
 import { damerauLevenshteinDistance } from '../commands/commandDistance'
 import { splitLessonIntoPassages } from './passages'
+import { collectTaughtTerms, namesTaughtTerm } from './subject'
 import {
   CONCEPT_SYNONYMS,
   STOPWORDS,
@@ -187,7 +188,7 @@ function findSynonymExpansions(foldedQuery: string): SynonymExpansion[] {
   }))
 }
 
-/** Pure in-memory BM25F search index over all passages of the two shelf books. */
+/** Pure in-memory BM25F search index over all passages of the books on the shelf. */
 export class BookLibraryIndex {
   readonly passages: readonly BookPassage[]
   private readonly docs: readonly IndexedPassage[]
@@ -197,6 +198,7 @@ export class BookLibraryIndex {
   /** Folded unigram vocabulary (length >= 5) for bounded typo correction. */
   private readonly longVocab: readonly string[]
   private readonly vocabSet: ReadonlySet<string>
+  private readonly taughtTerms: ReadonlySet<string>
 
   constructor(books: readonly { book: ShelfBook; lessons: readonly Lesson[] }[]) {
     const allPassages: BookPassage[] = []
@@ -206,6 +208,7 @@ export class BookLibraryIndex {
       }
     }
     this.passages = allPassages
+    this.taughtTerms = collectTaughtTerms(allPassages)
 
     const foldedDf = new Map<string, number>()
     const exactDf = new Map<string, number>()
@@ -737,7 +740,7 @@ export class BookLibraryIndex {
     rankedHits.sort((a, b) => b.confidence - a.confidence || b.rawScore - a.rawScore)
     const topLessons = rankedHits.slice(0, 3)
     const best = topLessons[0]
-    if (!best || best.confidence < LIBRARY_CONFIDENCE_THRESHOLD) {
+    if (!best || best.confidence < LIBRARY_CONFIDENCE_THRESHOLD || !namesTaughtTerm(rawQuery, best.matchedTerms, this.taughtTerms)) {
       return { hit: null, secondary: null, topLessons, confidence: best?.confidence ?? 0, queryKind }
     }
 

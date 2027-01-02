@@ -197,3 +197,74 @@ test('PIP names Room 01 tools as TOOL_REGISTRY titles them, and the Mac Studio, 
     }
   }
 })
+
+/** A visitor at the Terminal for `turns` of PIP's own actions, who reacts as `react(arm)` says; returns how often each arm was taken in the second half. */
+function live(react, { turns = 200, idleSec = 3, model = new PipBanditModel(1_760_000_000_000) } = {}) {
+  const engine = new PipAutonomousDecisionEngine({ rand: () => 0.5 })
+  const internal = new PipInternalStateController({ energy: 0.7 }).getState()
+  const taken = {}
+  let now = 1_760_000_000_000
+  let anchor = 'top_right'
+  const decisions = []
+  for (let turn = 0; turn < turns; turn++) {
+    now += 15_000
+    model.noteVisitor(now - idleSec * 1000)
+    const decision = engine.decide({
+      nowMs: now, pointerNearPip: false, isUserTyping: false, isUserReading: false, idleSec, recentErrorCount: 0, recentSuccessCount: 1,
+      roomOnline: true, isCompactViewport: false, currentAnchor: anchor, bktOverallMastery: 0.4,
+    }, internal, model.scoreArms(model.computeContextVector(now)))
+    decisions.push(decision)
+    anchor = decision.plan.targetAnchor
+    const arm = decision.plan.linkedBanditArm
+    model.recordAction(arm, now)
+    const reward = react(arm)
+    if (reward) model.recordFeedback(reward, 'interaction_click', undefined, now + 4000)
+    if (turn >= turns / 2) taken[arm] = (taken[arm] ?? 0) + 1
+  }
+  return { share: arm => (taken[arm] ?? 0) / (turns / 2), decisions, model }
+}
+
+test('LinUCB chooses what PIP does: it does more of what the visitor likes and leaves what they dislike', () => {
+  const unmoved = live(() => 0)
+  const likesPlay = live(arm => (arm === 'playful_cheer' ? 0.55 : 0))
+  const likesWalks = live(arm => (arm === 'scan_focus' ? 0.55 : 0))
+  const hatesPlay = live(arm => (arm === 'playful_cheer' ? -0.45 : 0))
+  assert.ok(unmoved.decisions.every(d => d.chosenBy === 'linucb'))
+  for (const arm of ['quiet_observe', 'playful_cheer', 'scan_focus', 'curious_react']) assert.ok(unmoved.share(arm) > 0.08, `${arm} gets its turn`)
+  assert.ok(likesPlay.share('playful_cheer') > unmoved.share('playful_cheer') + 0.2, `${likesPlay.share('playful_cheer')}`)
+  assert.ok(likesWalks.share('scan_focus') > unmoved.share('scan_focus') + 0.2, `${likesWalks.share('scan_focus')}`)
+  assert.ok(hatesPlay.share('playful_cheer') < 0.05, `${hatesPlay.share('playful_cheer')}`)
+})
+
+test('the rules keep the last word: typing and mistakes come first, and an empty chair teaches nothing', () => {
+  const { model } = live(arm => (arm === 'playful_cheer' ? 1 : 0))
+  const internal = new PipInternalStateController({ energy: 0.7 }).getState()
+  const base = {
+    nowMs: 1_770_000_000_000, pointerNearPip: false, isUserTyping: false, isUserReading: false, idleSec: 3, recentErrorCount: 0, recentSuccessCount: 1,
+    roomOnline: true, isCompactViewport: false, currentAnchor: 'top_right', bktOverallMastery: 0.4,
+  }
+  const decide = over => new PipAutonomousDecisionEngine().decide({ ...base, ...over }, internal, model.scoreArms(model.computeContextVector(base.nowMs)))
+  assert.equal(decide({}).chosenGoal, 'play')
+  for (const [over, goal] of [[{ isUserTyping: true }, 'avoid_interruption'], [{ recentErrorCount: 2, idleSec: 7 }, 'assist_user']]) {
+    assert.equal(decide(over).chosenGoal, goal)
+    assert.equal(decide(over).chosenBy, 'rules')
+  }
+  assert.equal(decide({ idleSec: 300 }).chosenBy, 'rules')
+  const away = live(() => 0, { idleSec: 600, turns: 20 })
+  assert.ok(away.model.getSnapshot(1_760_000_400_000, 'memory').armScores.every(a => a.pulls === 0))
+})
+
+test('a reaction counts for the action before it, in the moment PIP chose it, and for no action when there was none', () => {
+  const at = 1_760_000_000_000
+  const model = new PipBanditModel(at)
+  const pulls = () => Object.fromEntries(model.getSnapshot(at + 10_000, 'memory').armScores.filter(a => a.pulls > 0).map(a => [a.arm, a.meanReward]))
+  assert.equal(model.recordFeedback(0.55, 'interaction_click', undefined, at).arm, null)
+  assert.deepEqual(pulls(), {})
+  model.recordAction('scan_focus', at + 1000)
+  assert.equal(model.recordFeedback(0.5, 'interaction_click', undefined, at + 3000).arm, 'scan_focus')
+  model.recordAction('playful_cheer', at + 20_000)
+  assert.equal(model.recordFeedback(-0.4, 'hidden_penalty', undefined, at + 22_000).arm, 'playful_cheer')
+  assert.deepEqual(pulls(), { scan_focus: 0.5, playful_cheer: -0.4 })
+  // A minute and more later it is about something else.
+  assert.equal(model.recordFeedback(0.5, 'interaction_click', undefined, at + 100_000).arm, null)
+})

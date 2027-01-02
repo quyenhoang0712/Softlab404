@@ -12,7 +12,7 @@ import { needsBookLibrary, needsIntentModel } from '../../pip/tutor/errorCorrect
 import { isIntentModelReady, loadIntentModel } from '../../pip/tutor/intentClassifier'
 import { isRoomAvailable, resolveRoomTarget, type RoomId, type RoomNode } from '../../room3d/registry'
 import { switchTerminalMode } from './adminMode'
-import { runTerminalCommand, suggestCommands, TOP_LEVEL_COMMANDS, type TerminalLine } from './commands'
+import { runTerminalCommand, stateWord, suggestCommands, TOP_LEVEL_COMMANDS, type TerminalLine } from './commands'
 
 /** Longest we hold a sentence's PIP reply while the intent model downloads; past this we fall back as if unloaded. */
 const INTENT_MODEL_WAIT_MS = 2500
@@ -152,7 +152,7 @@ export function useTerminalExecute({
       if (result.kind === 'sound') {
         if (soundEnabled !== result.enabled) onToggleSound()
         const tutorFeedback = pip.observeTerminalResult(trimmed, false, lang)
-        setLines(prev => [...prev, ...makeLines([promptEcho, { text: 'sound ' + (result.enabled ? 'on' : 'off'), tone: 'sage' }, ...tutorFeedback])])
+        setLines(prev => [...prev, ...makeLines([promptEcho, { text: (lang === 'vi' ? 'âm thanh: ' : 'sound ') + stateWord(result.enabled ? 'on' : 'off', lang), tone: 'sage' }, ...tutorFeedback])])
         setInput('')
         return
       }
@@ -170,8 +170,8 @@ export function useTerminalExecute({
           const health = getServiceHealth()
           const ok = !lite && health.api === 'online'
           const latency = result.probe === 'api ping' ? ' · ' + Math.round(performance.now() - started) + ' ms' : ''
-          const detail = lite ? 'Lite Mode' : health.api + latency
-          const hint = !ok && !lite ? (lang === 'vi' ? ' · kiểm tra kết nối rồi dùng api retry' : ' · check connection, then use api retry') : ''
+          const detail = lite ? 'Lite Mode' : stateWord(health.api, lang) + latency
+          const hint = !ok && !lite ? (lang === 'vi' ? " · kiểm tra kết nối rồi gõ 'api retry'" : ' · check connection, then use api retry') : ''
           const feedback = pip.observeTerminalResult(trimmed, !ok && !lite, lang, { kind: 'api_unreachable' })
           setLines(prev => [...prev, ...makeLines([{ text: 'API · ' + detail + hint, tone: ok ? 'sage' : 'amber' }, ...feedback])])
         })

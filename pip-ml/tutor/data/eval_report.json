@@ -1,8 +1,8 @@
 {
   "modelVersion": "pip-intent-v1.2",
   "selectedModel": "logistic_regression",
-  "modelSizeKB": 358.49,
-  "exportedInferenceLatencyMs": 39.6271,
+  "modelSizeKB": 358.71,
+  "exportedInferenceLatencyMs": 41.033,
   "labels": [
     "advanced_usage",
     "beginner_tutorial",
@@ -21,12 +21,12 @@
   "metadata": {
     "randomSeed": 42,
     "datasetVersion": "pip-tutor-dataset-v1.2",
-    "trainSize": 8071,
-    "valSize": 1433,
+    "trainSize": 8214,
+    "valSize": 1450,
     "testSize": 387,
     "featureCount": 12000,
     "selectedBy": "validation_macro_f1",
-    "validationMacroF1": 0.8377,
+    "validationMacroF1": 0.8374,
     "testMacroF1": 0.9905,
     "testAccuracy": 0.9922,
     "dependencies": {
@@ -34,14 +34,14 @@
       "numpy": "2.3.5",
       "scipy": "1.16.3"
     },
-    "everydayAccuracy": 0.9114
+    "everydayAccuracy": 0.9051
   },
   "baselines": {
     "frequency_val": {
-      "accuracy": 0.3433,
-      "precision_macro": 0.0264,
+      "accuracy": 0.3393,
+      "precision_macro": 0.0261,
       "recall_macro": 0.0769,
-      "macro_f1": 0.0393,
+      "macro_f1": 0.039,
       "unknown_rejection_recall": 0.0,
       "per_class_f1": {
         "advanced_usage": 0.0,
@@ -52,7 +52,7 @@
         "contextual_recommendation": 0.0,
         "error_recognition": 0.0,
         "feature_discovery": 0.0,
-        "natural_language_request": 0.5112,
+        "natural_language_request": 0.5067,
         "room_navigation": 0.0,
         "small_talk": 0.0,
         "typo_correction": 0.0,
@@ -248,7 +248,7 @@
           0,
           0,
           0,
-          140,
+          157,
           0,
           0,
           0,
@@ -476,11 +476,11 @@
       ]
     },
     "rule_based_val": {
-      "accuracy": 0.4585,
-      "precision_macro": 0.7013,
-      "recall_macro": 0.3268,
-      "macro_f1": 0.3812,
-      "unknown_rejection_recall": 0.1286,
+      "accuracy": 0.4531,
+      "precision_macro": 0.7008,
+      "recall_macro": 0.3257,
+      "macro_f1": 0.379,
+      "unknown_rejection_recall": 0.1146,
       "per_class_f1": {
         "advanced_usage": 0.2188,
         "beginner_tutorial": 0.3939,
@@ -490,11 +490,11 @@
         "contextual_recommendation": 0.6769,
         "error_recognition": 0.5094,
         "feature_discovery": 0.3636,
-        "natural_language_request": 0.5721,
+        "natural_language_request": 0.5661,
         "room_navigation": 0.2395,
         "small_talk": 0.0,
         "typo_correction": 0.3944,
-        "unknown_unsupported": 0.2278
+        "unknown_unsupported": 0.2057
       },
       "confusion_matrix": [
         [
@@ -686,7 +686,7 @@
           0,
           0,
           0,
-          121,
+          138,
           0,
           0,
           0,
@@ -916,25 +916,25 @@
   },
   "validation": {
     "multinomial_nb": {
-      "accuracy": 0.8011,
-      "precision_macro": 0.823,
-      "recall_macro": 0.8136,
-      "macro_f1": 0.8087,
-      "unknown_rejection_recall": 0.6143,
+      "accuracy": 0.7972,
+      "precision_macro": 0.819,
+      "recall_macro": 0.8142,
+      "macro_f1": 0.8081,
+      "unknown_rejection_recall": 0.6306,
       "per_class_f1": {
         "advanced_usage": 0.7209,
-        "beginner_tutorial": 0.7818,
-        "command_explanation": 0.8851,
+        "beginner_tutorial": 0.8113,
+        "command_explanation": 0.88,
         "command_identification": 0.8036,
-        "command_syntax": 0.9808,
+        "command_syntax": 0.9714,
         "contextual_recommendation": 0.8409,
-        "error_recognition": 0.9344,
-        "feature_discovery": 0.6667,
-        "natural_language_request": 0.8263,
-        "room_navigation": 0.7339,
-        "small_talk": 0.6779,
-        "typo_correction": 0.9444,
-        "unknown_unsupported": 0.7167
+        "error_recognition": 0.918,
+        "feature_discovery": 0.6729,
+        "natural_language_request": 0.8206,
+        "room_navigation": 0.7273,
+        "small_talk": 0.6798,
+        "typo_correction": 0.9541,
+        "unknown_unsupported": 0.7046
       },
       "confusion_matrix": [
         [
@@ -1034,13 +1034,13 @@
           0,
           0,
           0,
-          57,
+          56,
           1,
           1,
           0,
           2,
           0,
-          0
+          1
         ],
         [
           0,
@@ -1051,11 +1051,11 @@
           0,
           0,
           36,
-          8,
+          7,
           0,
           7,
           0,
-          0
+          1
         ],
         [
           1,
@@ -1066,11 +1066,11 @@
           3,
           2,
           0,
-          428,
+          423,
           5,
           13,
           0,
-          9
+          14
         ],
         [
           0,
@@ -1089,18 +1089,18 @@
         ],
         [
           0,
-          3,
+          0,
           2,
           1,
           0,
           1,
           0,
           7,
-          56,
-          5,
+          54,
+          6,
           121,
           0,
-          3
+          7
         ],
         [
           0,
@@ -1110,54 +1110,54 @@
           0,
           0,
           0,
-          1,
+          0,
           1,
           0,
           1,
-          51,
+          52,
           0
         ],
         [
           0,
-          3,
-          10,
+          2,
+          11,
           0,
-          0,
-          3,
           1,
+          3,
+          2,
           0,
-          26,
+          29,
           1,
-          10,
+          9,
           0,
-          86
+          99
         ]
       ]
     },
     "logistic_regression": {
-      "accuracy": 0.8346,
-      "precision_macro": 0.8292,
-      "recall_macro": 0.8608,
-      "macro_f1": 0.8377,
-      "unknown_rejection_recall": 0.6643,
+      "accuracy": 0.831,
+      "precision_macro": 0.8293,
+      "recall_macro": 0.8599,
+      "macro_f1": 0.8374,
+      "unknown_rejection_recall": 0.6688,
       "per_class_f1": {
-        "advanced_usage": 0.7292,
-        "beginner_tutorial": 0.7719,
+        "advanced_usage": 0.75,
+        "beginner_tutorial": 0.7788,
         "command_explanation": 1.0,
-        "command_identification": 0.8867,
+        "command_identification": 0.8812,
         "command_syntax": 0.9808,
         "contextual_recommendation": 0.8916,
-        "error_recognition": 0.8633,
-        "feature_discovery": 0.7176,
-        "natural_language_request": 0.8713,
-        "room_navigation": 0.7627,
-        "small_talk": 0.7268,
+        "error_recognition": 0.8696,
+        "feature_discovery": 0.6917,
+        "natural_language_request": 0.8684,
+        "room_navigation": 0.7692,
+        "small_talk": 0.7253,
         "typo_correction": 0.973,
-        "unknown_unsupported": 0.7154
+        "unknown_unsupported": 0.7071
       },
       "confusion_matrix": [
         [
-          35,
+          36,
           3,
           0,
           0,
@@ -1165,7 +1165,7 @@
           0,
           0,
           5,
-          8,
+          7,
           0,
           3,
           0,
@@ -1205,10 +1205,10 @@
           0,
           0,
           0,
-          90,
+          89,
           0,
           0,
-          2,
+          3,
           5,
           0,
           10,
@@ -1269,12 +1269,12 @@
           0,
           0,
           0,
-          47,
+          46,
           2,
           0,
-          4,
+          3,
           0,
-          0
+          2
         ],
         [
           4,
@@ -1285,11 +1285,11 @@
           2,
           2,
           2,
-          430,
-          7,
-          17,
+          429,
+          6,
+          15,
           0,
-          16
+          20
         ],
         [
           0,
@@ -1307,19 +1307,19 @@
           0
         ],
         [
-          3,
-          3,
+          2,
+          2,
           0,
           1,
           0,
           0,
-          8,
-          12,
-          27,
           6,
-          133,
+          13,
+          29,
+          6,
+          132,
           0,
-          6
+          8
         ],
         [
           0,
@@ -1344,39 +1344,39 @@
           0,
           3,
           5,
-          2,
-          27,
+          4,
+          28,
           0,
-          8,
+          10,
           0,
-          93
+          105
         ]
       ]
     },
     "linear_svm": {
-      "accuracy": 0.7676,
-      "precision_macro": 0.886,
-      "recall_macro": 0.7739,
-      "macro_f1": 0.8087,
-      "unknown_rejection_recall": 0.8286,
+      "accuracy": 0.7655,
+      "precision_macro": 0.8855,
+      "recall_macro": 0.7723,
+      "macro_f1": 0.8091,
+      "unknown_rejection_recall": 0.8153,
       "per_class_f1": {
-        "advanced_usage": 0.7209,
+        "advanced_usage": 0.7356,
         "beginner_tutorial": 0.8764,
         "command_explanation": 0.9801,
         "command_identification": 0.8796,
         "command_syntax": 0.9608,
         "contextual_recommendation": 0.8493,
-        "error_recognition": 0.9217,
-        "feature_discovery": 0.6042,
-        "natural_language_request": 0.8715,
+        "error_recognition": 0.9123,
+        "feature_discovery": 0.5979,
+        "natural_language_request": 0.8678,
         "room_navigation": 0.8333,
-        "small_talk": 0.6214,
+        "small_talk": 0.6124,
         "typo_correction": 0.9444,
-        "unknown_unsupported": 0.4496
+        "unknown_unsupported": 0.468
       },
       "confusion_matrix": [
         [
-          31,
+          32,
           1,
           0,
           0,
@@ -1388,7 +1388,7 @@
           0,
           0,
           0,
-          12
+          11
         ],
         [
           0,
@@ -1472,13 +1472,13 @@
           0,
           0,
           0,
-          53,
+          52,
           0,
           0,
           0,
           0,
           0,
-          9
+          10
         ],
         [
           0,
@@ -1503,12 +1503,12 @@
           0,
           0,
           0,
-          0,
+          1,
           407,
           0,
           4,
           0,
-          80
+          79
         ],
         [
           0,
@@ -1534,11 +1534,11 @@
           0,
           0,
           3,
-          13,
+          12,
           0,
-          96,
+          94,
           0,
-          87
+          90
         ],
         [
           0,
@@ -1564,11 +1564,11 @@
           3,
           0,
           0,
-          14,
+          19,
           0,
           7,
           0,
-          116
+          128
         ]
       ]
     }
@@ -2452,7 +2452,7 @@
     ]
   },
   "everydayTest": {
-    "accuracy": 0.9114,
+    "accuracy": 0.9051,
     "size": 158,
     "per_intent": {
       "advanced_usage": "5/6",
@@ -2467,12 +2467,12 @@
       "room_navigation": "16/16",
       "small_talk": "21/22",
       "typo_correction": "6/8",
-      "unknown_unsupported": "15/18"
+      "unknown_unsupported": "14/18"
     }
   },
   "pythonInferenceLatencyMs": {
-    "multinomial_nb": 0.001,
-    "logistic_regression": 0.001,
+    "multinomial_nb": 0.0009,
+    "logistic_regression": 0.0014,
     "linear_svm": 0.0009
   }
 }

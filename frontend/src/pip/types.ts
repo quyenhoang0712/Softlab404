@@ -162,7 +162,6 @@ export interface PipCommandPrediction {
 export interface PipPredictionResult {
   chosenArm: PipActionArmId
   armScores: PipArmScore[]
-  recommendedAnimation: PipAnimationId
   suggestedCommand: PipCommandPrediction | null
   contextVector: number[]
   timestamp: number
@@ -170,7 +169,8 @@ export interface PipPredictionResult {
 
 export interface PipRewardEntry {
   timestamp: number
-  arm: PipActionArmId
+  /** The action it was for; null when PIP had done nothing of its own just before. */
+  arm: PipActionArmId | null
   reward: number
   source:
     | 'explicit_positive'

@@ -235,3 +235,35 @@ test('the two speakers come out side by side, turn as one, and go back to where 
   room.updateMatrixWorld(true)
   pair.forEach((s, i) => s.matrixWorld.elements.forEach((v, k) => assert.ok(Math.abs(v - home[i].elements[k]) < 1e-9)))
 })
+
+test("the Porsche's headlights and wheel arches sit on its bodywork, with no gap", () => {
+  const car = buildPorscheGT3RS(1)
+  const part = name => car.children.find(mesh => mesh.name === name)
+  const body = part('body')
+  body.material.side = T.DoubleSide
+  const points = (mesh, keep) => {
+    const at = mesh.geometry.attributes.position
+    return Array.from({ length: at.count }, (_, i) => new T.Vector3().fromBufferAttribute(at, i)).filter(keep)
+  }
+  const ray = new T.Raycaster()
+  const topAt = (x, z) => {
+    ray.set(new T.Vector3(x, 1, z), new T.Vector3(0, -1, 0))
+    return ray.intersectObject(body)[0]?.point.y ?? -Infinity
+  }
+  for (const side of [-1, 1]) {
+    const lamp = points(part('headlight'), p => Math.sign(p.x) === side)
+    const over = lamp.map(p => p.y - topAt(p.x, p.z))
+    assert.ok(Math.min(...over) < -0.002, 'its edge goes into the bodywork')
+    assert.ok(Math.max(...over) > 0.002 && Math.max(...over) < 0.008, `its glass stands out a little: ${Math.max(...over)}`)
+
+    // Looking at the side of the car, just outside the tyre: bodywork or the lip all the way over the wheel, never through it.
+    for (const [z, y, tyre] of [[0.184, 0.0495, 0.0495], [-0.17, 0.0515, 0.0515]]) {
+      for (let a = 0.05; a < Math.PI; a += 0.1) {
+        const r = tyre + 0.009
+        ray.set(new T.Vector3(side, y + Math.sin(a) * r, z + Math.cos(a) * r), new T.Vector3(-side, 0, 0))
+        const hit = ray.intersectObject(body)[0]
+        assert.ok(hit && hit.point.x * side > 0.12, `a gap over the wheel at ${a.toFixed(2)} rad: ${hit?.point.x}`)
+      }
+    }
+  }
+})
