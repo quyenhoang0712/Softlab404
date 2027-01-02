@@ -6,12 +6,13 @@ export type RobotSlot = (typeof ROBOT_SLOTS)[number]
 
 type Words = Readonly<Record<Lang, string>>
 
+/** What every part is made of, as it comes from its drawer: bare silver, not painted yet. */
+export const BARE_METAL = '#c0c7cf'
+
 /** One of the three things to choose from in a drawer. */
 export interface RobotPartChoice {
   /** What is saved: never renamed. */
   id: string
-  /** Its enamel, `#rrggbb`. */
-  colour: string
   name: Words
 }
 
@@ -25,24 +26,24 @@ export const ROBOT_SLOT_NAMES: Readonly<Record<RobotSlot, Words>> = {
 /** What lies in the four drawers, left to right. */
 export const ROBOT_PARTS: Readonly<Record<RobotSlot, readonly [RobotPartChoice, RobotPartChoice, RobotPartChoice]>> = {
   head: [
-    { id: 'dome', colour: '#d8563f', name: { en: 'Red dome', vi: 'Vòm đỏ' } },
-    { id: 'goggles', colour: '#e3a72f', name: { en: 'Yellow goggles', vi: 'Ống nhòm vàng' } },
-    { id: 'bell', colour: '#2f8f95', name: { en: 'Teal bell', vi: 'Chuông xanh ngọc' } },
+    { id: 'dome', name: { en: 'Slit visor', vi: 'Vòm khe sáng' } },
+    { id: 'goggles', name: { en: 'Twin cameras', vi: 'Hai ống kính' } },
+    { id: 'bell', name: { en: 'Single eye', vi: 'Mắt đơn' } },
   ],
   body: [
-    { id: 'barrel', colour: '#3f6fb5', name: { en: 'Blue barrel', vi: 'Thùng xanh dương' } },
-    { id: 'crate', colour: '#e07b2c', name: { en: 'Orange crate', vi: 'Hộp cam' } },
-    { id: 'pear', colour: '#6f9b4a', name: { en: 'Green pear', vi: 'Quả lê xanh lá' } },
+    { id: 'barrel', name: { en: 'Round hull', vi: 'Thân trụ' } },
+    { id: 'crate', name: { en: 'Armoured box', vi: 'Thân giáp' } },
+    { id: 'pear', name: { en: 'V torso', vi: 'Thân chữ V' } },
   ],
   wheels: [
-    { id: 'duo', colour: '#c8433a', name: { en: 'Two red wheels', vi: 'Hai bánh đỏ' } },
-    { id: 'tracks', colour: '#d9a92e', name: { en: 'Yellow tracks', vi: 'Bánh xích vàng' } },
-    { id: 'quad', colour: '#7a5bb0', name: { en: 'Four purple wheels', vi: 'Bốn bánh tím' } },
+    { id: 'duo', name: { en: 'Two big wheels', vi: 'Hai bánh lớn' } },
+    { id: 'tracks', name: { en: 'Steel tracks', vi: 'Bánh xích thép' } },
+    { id: 'quad', name: { en: 'Rover wheels', vi: 'Bốn bánh địa hình' } },
   ],
   arms: [
-    { id: 'claw', colour: '#2f8f95', name: { en: 'Teal claws', vi: 'Càng xanh ngọc' } },
-    { id: 'mitten', colour: '#d96a8b', name: { en: 'Pink mittens', vi: 'Găng hồng' } },
-    { id: 'magnet', colour: '#3f6fb5', name: { en: 'Blue magnets', vi: 'Nam châm xanh dương' } },
+    { id: 'claw', name: { en: 'Grippers', vi: 'Tay kẹp' } },
+    { id: 'mitten', name: { en: 'Fingered hands', vi: 'Bàn tay ngón' } },
+    { id: 'magnet', name: { en: 'Magnets', vi: 'Nam châm' } },
   ],
 }
 

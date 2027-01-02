@@ -539,8 +539,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-head-drawer': {
     what: [
-      'Ngăn đựng đầu robot: vòm đỏ, ống nhòm vàng với chuông xanh ngọc.',
-      'The drawer of robot heads: a red dome, yellow goggles and a teal bell.',
+      'Ngăn đựng đầu robot: vòm khe sáng, hai ống kính với mắt đơn.',
+      'The drawer of robot heads: a slit visor, twin cameras and a single eye.',
     ],
     steps: [
       [
@@ -556,8 +556,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-body-drawer': {
     what: [
-      'Ngăn đựng thân robot: thùng xanh dương, hộp cam với quả lê xanh lá.',
-      'The drawer of robot bodies: a blue barrel, an orange crate and a green pear.',
+      'Ngăn đựng thân robot: thân trụ, thân giáp với thân chữ V.',
+      'The drawer of robot bodies: a round hull, an armoured box and a V torso.',
     ],
     steps: [
       [
@@ -565,16 +565,16 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Click the body you fancy; it pops up once it is chosen.',
       ],
       [
-        'Đầu nào cũng gắn vừa thân nào, nên cứ trộn màu thoải mái.',
-        'Every head fits every body, so mix the colours as you please.',
+        'Đầu nào cũng gắn vừa thân nào, nên cứ trộn thoải mái.',
+        'Every head fits every body, so mix them as you please.',
       ],
     ],
   },
 
   'robot-wheels-drawer': {
     what: [
-      'Ngăn đựng bánh xe robot: hai bánh đỏ, bánh xích vàng với bốn bánh tím.',
-      'The drawer of wheels: two red ones, yellow tracks and four purple ones.',
+      'Ngăn đựng bánh xe robot: hai bánh lớn, bánh xích thép với bốn bánh địa hình.',
+      'The drawer of wheels: two big ones, steel tracks and a rover’s four.',
     ],
     steps: [
       [
@@ -590,8 +590,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-arms-drawer': {
     what: [
-      'Ngăn đựng tay robot: càng xanh ngọc, găng hồng với nam châm xanh dương.',
-      'The drawer of arms: teal claws, pink mittens and blue magnets.',
+      'Ngăn đựng tay robot: tay kẹp, bàn tay ngón với nam châm.',
+      'The drawer of arms: grippers, fingered hands and magnets.',
     ],
     steps: [
       [

@@ -24,12 +24,12 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: var(--dot, transparent);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
-  color: #fff;
+  background: #c0c7cf;
+  color: #1c1f23;
 }
 
 .robot-dot.is-empty {
+  background: none;
   box-shadow: inset 0 0 0 1.5px var(--text-secondary);
 }
 
@@ -103,8 +103,14 @@
 
 .robot-parts li {
   display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.robot-parts span {
+  color: var(--text-secondary);
+  font: 500 var(--text-xs) var(--font-sans);
 }
 
 .robot-tool {
@@ -115,8 +121,6 @@
 
 @media (max-width: 560px) {
   .robot-choice {
-    flex-direction: column;
-    gap: 5px;
     padding: 7px 4px;
   }
 

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { RobotData } from '../../../shared/robot/robotData'
+import { emptyRobotData, type RobotData } from '../../../shared/robot/robotData'
 import { ROBOT_PARTS, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
 import { ASSEMBLY_ORDER, ROBOT_DRAWERS, type AssemblyPart } from '../../lab/robot/workshop'
 import { labBenchMat, labBenchSize, labBenchYaw, ROBOT_BENCH_SPOT } from '../architecture'
@@ -124,7 +124,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
   const touch = addHitbox(robot, new T.Box3(new T.Vector3(-ROBOT_RADIUS, 0, -0.055), new T.Vector3(ROBOT_RADIUS, ROBOT_HEIGHT, 0.06)), { pad: 0.012 })
   bench.add(robot)
 
-  let data: RobotData = { version: 1, chosen: {}, robot: null }
+  let data: RobotData = emptyRobotData()
   let openSlot: RobotSlot | null = null
   const openness: Record<RobotSlot, number> = { head: 0, body: 0, wheels: 0, arms: 0 }
   let aside = 0
@@ -144,6 +144,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
 
   const lights = (level: number) => {
     own.head?.model.light?.(level)
+    own.body?.model.light?.(level)
     brain.light?.(level)
   }
 

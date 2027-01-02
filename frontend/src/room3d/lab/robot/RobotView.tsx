@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowRight, Check, Pencil, RotateCcw, Wrench } from 'lucide-react'
 import { PopupPip } from '../../../pip/ui/CornerPip'
 import { allChosen, ROBOT_NAME_MAX, type Robot } from '../../../shared/robot/robotData'
@@ -12,7 +12,6 @@ import './robot.css'
 
 const BRAIN = { en: 'PCB brain', vi: 'Bo mạch não' } as const
 const partName = (part: AssemblyPart) => (part === 'brain' ? BRAIN : ROBOT_SLOT_NAMES[part])
-const dot = (colour: string) => ({ '--dot': colour }) as CSSProperties
 
 /**
  * The visitor's own robot: one panel for its four drawers, for the arm at work, and for the robot once it stands. What
@@ -71,8 +70,7 @@ export function RobotView({ object, bottom, onGo, onClose }: {
               {slot && (
                 <div className="robot-choices" role="group" aria-label={ROBOT_SLOT_NAMES[slot][lang]}>
                   {ROBOT_PARTS[slot].map(choice => (
-                    <button key={choice.id} type="button" className="popup-btn robot-choice" style={dot(choice.colour)} aria-pressed={chosen[slot] === choice.id} onClick={() => chooseRobotPart(slot, choice.id)}>
-                      <i className="robot-dot" aria-hidden="true" />
+                    <button key={choice.id} type="button" className="popup-btn robot-choice" aria-pressed={chosen[slot] === choice.id} onClick={() => chooseRobotPart(slot, choice.id)}>
                       {choice.name[lang]}
                     </button>
                   ))}
@@ -97,7 +95,7 @@ function Step({ slot, choice, here, vi, onGo }: { slot: RobotSlot; choice: strin
   const taken = findRobotPart(slot, choice)
   const name = ROBOT_SLOT_NAMES[slot][vi ? 'vi' : 'en']
   return (
-    <button type="button" className={`robot-step${here ? ' is-here' : ''}`} aria-current={here ? 'step' : undefined} style={taken ? dot(taken.colour) : undefined} onClick={() => onGo(ROBOT_DRAWERS[slot])}
+    <button type="button" className={`robot-step${here ? ' is-here' : ''}`} aria-current={here ? 'step' : undefined} onClick={() => onGo(ROBOT_DRAWERS[slot])}
       aria-label={taken ? `${name}: ${taken.name[vi ? 'vi' : 'en']}` : `${name}: ${vi ? 'chưa chọn' : 'not chosen yet'}`}>
       <i className={`robot-dot${taken ? '' : ' is-empty'}`} aria-hidden="true">{taken && <Check size={9} strokeWidth={3.5} />}</i>
       {name}
@@ -185,8 +183,8 @@ function Standing({ robot, vi, onRebuild }: { robot: Robot; vi: boolean; onRebui
     <>
       <ul className="robot-parts">
         {ROBOT_SLOTS.map(slot => (
-          <li key={slot} style={dot(robot.parts[slot].colour)}>
-            <i className="robot-dot" aria-hidden="true" />
+          <li key={slot}>
+            <span>{ROBOT_SLOT_NAMES[slot][lang]}</span>
             {findRobotPart(slot, robot.parts[slot].id)?.name[lang]}
           </li>
         ))}

@@ -1,4 +1,4 @@
-import { findRobotPart, ROBOT_SLOTS, type RobotSlot } from './robotParts'
+import { BARE_METAL, findRobotPart, ROBOT_SLOTS, type RobotSlot } from './robotParts'
 
 /*
  * The visitor's own robot, in one record for everything done with it: building it, teaching it, playing with it and
@@ -6,12 +6,15 @@ import { findRobotPart, ROBOT_SLOTS, type RobotSlot } from './robotParts'
  * `learned`, `personality` and `faults` are there, and keep what they are given, for what comes after.
  */
 
-/** Goes up when the record changes shape: then `readRobotData` learns to read the older one. */
-export const ROBOT_DATA_VERSION = 1
+/**
+ * Goes up when the record changes shape or meaning: then `readRobotData` learns to read the older one.
+ * 2: parts are bare metal until they are painted. In 1 each came in an enamel of its own, which nobody had chosen.
+ */
+export const ROBOT_DATA_VERSION = 2
 export const ROBOT_KEY = 'softlab.robot'
 export const ROBOT_NAME_MAX = 16
 
-/** A part that is on the robot: which one, and its colour (a later phase may paint it another). */
+/** A part that is on the robot: which one, and its colour (bare metal; a later phase may paint it). */
 export interface RobotPart { id: string; colour: string }
 
 /** Something it was taught, and how well it knows it: 0 … 1. */
@@ -58,7 +61,7 @@ export function cleanRobotName(name: string): string {
   return [...name.replace(/\s+/g, ' ').trim().normalize('NFC')].slice(0, ROBOT_NAME_MAX).join('').trim()
 }
 
-function readRobot(saved: unknown): Robot | null {
+function readRobot(saved: unknown, painted: boolean): Robot | null {
   if (!isObject(saved) || !isObject(saved.parts)) return null
   const parts = {} as Record<RobotSlot, RobotPart>
   for (const slot of ROBOT_SLOTS) {
@@ -66,7 +69,7 @@ function readRobot(saved: unknown): Robot | null {
     const choice = isObject(part) ? findRobotPart(slot, part.id) : null
     // Without one of its parts it is no robot.
     if (!choice || !isObject(part)) return null
-    parts[slot] = { id: choice.id, colour: typeof part.colour === 'string' && COLOUR.test(part.colour) ? part.colour : choice.colour }
+    parts[slot] = { id: choice.id, colour: painted && typeof part.colour === 'string' && COLOUR.test(part.colour) ? part.colour : BARE_METAL }
   }
   const list = (value: unknown) => (Array.isArray(value) ? value.filter(isObject).filter(entry => typeof entry.id === 'string') : [])
   const nature = isObject(saved.personality) ? saved.personality : {}
@@ -86,8 +89,8 @@ function readRobot(saved: unknown): Robot | null {
 export function readRobotData(saved: unknown): RobotData {
   const data = emptyRobotData()
   // No version, or one from a later softlab: its parts may mean something else.
-  if (!isObject(saved) || saved.version !== ROBOT_DATA_VERSION) return data
-  data.robot = readRobot(saved.robot)
+  if (!isObject(saved) || (saved.version !== 1 && saved.version !== ROBOT_DATA_VERSION)) return data
+  data.robot = readRobot(saved.robot, saved.version !== 1)
   const chosen = isObject(saved.chosen) ? saved.chosen : {}
   for (const slot of ROBOT_SLOTS) {
     const choice = findRobotPart(slot, chosen[slot])
@@ -105,10 +108,7 @@ export function allChosen(chosen: RobotData['chosen']): ChosenParts | null {
 export function newRobot(chosen: ChosenParts, now: number): Robot {
   return {
     name: '',
-    parts: Object.fromEntries(ROBOT_SLOTS.map(slot => {
-      const { id, colour } = findRobotPart(slot, chosen[slot])!
-      return [slot, { id, colour }]
-    })) as Record<RobotSlot, RobotPart>,
+    parts: Object.fromEntries(ROBOT_SLOTS.map(slot => [slot, { id: chosen[slot], colour: BARE_METAL }])) as Record<RobotSlot, RobotPart>,
     builtAt: now,
     learned: [],
     personality: Object.fromEntries(ROBOT_TRAITS.map(trait => [trait, 0.5])) as Record<RobotTrait, number>,

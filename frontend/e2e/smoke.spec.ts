@@ -254,7 +254,7 @@ test('the visitor’s own robot: one part out of each drawer, the arm builds it,
   // With nothing built yet, the robot's place leads to the first drawer.
   await press(page, 'Your Robot')
   const panel = page.locator('.object-view.is-robot')
-  for (const [slot, part] of [['Head', 'Teal bell'], ['Body', 'Green pear'], ['Wheels', 'Two red wheels'], ['Arms', 'Blue magnets']]) {
+  for (const [slot, part] of [['Head', 'Single eye'], ['Body', 'V torso'], ['Wheels', 'Two big wheels'], ['Arms', 'Magnets']]) {
     await expect(panel.getByRole('heading')).toHaveText(`Build a robot · ${slot}`)
     await panel.getByRole('button', { name: part, exact: true }).click()
     await expect(panel.getByRole('button', { name: part, exact: true })).toHaveAttribute('aria-pressed', 'true')

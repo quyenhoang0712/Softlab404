@@ -43,12 +43,12 @@ const choose = () => Object.entries(CHOSEN).forEach(([slot, id]) => store.choose
 beforeEach(() => store.takeRobotApart())
 afterEach(() => workshop.dropAssembly())
 
-test('four drawers, three parts in each, every part in a colour of its own there and named in both languages', () => {
+test('four drawers, three parts in each, each named in both languages', () => {
   assert.deepEqual([...m.ROBOT_SLOTS], ['head', 'body', 'wheels', 'arms'])
   for (const slot of m.ROBOT_SLOTS) {
     const parts = m.ROBOT_PARTS[slot]
     assert.equal(parts.length, 3)
-    for (const key of ['id', 'colour']) assert.equal(new Set(parts.map(part => part[key])).size, 3, slot)
+    for (const key of [part => part.id, part => part.name.vi, part => part.name.en]) assert.equal(new Set(parts.map(key)).size, 3, slot)
     for (const { name } of parts) assert.ok(name.vi && name.en && name.vi !== name.en)
     assert.ok(m.ZOOM_TO.has(workshop.ROBOT_DRAWERS[slot]) && m.INTERACTIVE_REGISTRY[workshop.ROBOT_DRAWERS[slot]])
   }
@@ -78,7 +78,7 @@ test('the robot is one record: parts with colours, name, what it learned, its na
   assert.equal(version, m.ROBOT_DATA_VERSION)
   assert.deepEqual(chosen, {})
   assert.equal(robot.name, 'Bu Lông')
-  assert.deepEqual(robot.parts.body, { id: 'pear', colour: m.findRobotPart('body', 'pear').colour })
+  assert.deepEqual(robot.parts.body, { id: 'pear', colour: m.BARE_METAL })
   assert.deepEqual(Object.keys(robot).sort(), ['builtAt', 'faults', 'learned', 'name', 'parts', 'personality'])
   assert.deepEqual(Object.keys(robot.personality), [...m.ROBOT_TRAITS])
   // A fresh page reads the same.
@@ -88,7 +88,7 @@ test('the robot is one record: parts with colours, name, what it learned, its na
   store.chooseRobotPart('head', 'dome')
   assert.deepEqual(store.getRobotData().chosen, {})
   store.takeRobotApart()
-  assert.deepEqual(JSON.parse(storage.get(m.ROBOT_KEY)), { version: 1, chosen: {}, robot: null })
+  assert.deepEqual(JSON.parse(storage.get(m.ROBOT_KEY)), m.emptyRobotData())
 })
 
 test('a record that is broken, half there or from a later softlab is read for what it is, and a later one is not written over', async () => {
@@ -98,12 +98,19 @@ test('a record that is broken, half there or from a later softlab is read for wh
   const parts = Object.fromEntries(Object.entries(CHOSEN).map(([slot, id]) => [slot, { id, colour: 'url(evil)' }]))
   const { robot } = m.readRobotData({ version: 1, robot: { parts, name: 'x'.repeat(99), personality: { energy: 7 }, learned: [{ id: 1 }, { id: 'hop', level: -3 }], faults: [{ id: 'a', part: 'tail' }] } })
   assert.equal(robot.name.length, m.ROBOT_NAME_MAX)
-  assert.match(robot.parts.head.colour, /^#/)
+  assert.equal(robot.parts.head.colour, m.BARE_METAL)
   assert.equal(robot.personality.energy, 1)
   assert.deepEqual(robot.learned, [{ id: 'hop', level: 0, at: 0 }])
   assert.deepEqual(robot.faults, [])
 
-  const later = JSON.stringify({ version: 2, robot: { from: 'the future' } })
+  // The first robots were saved in factory enamels: those are bare metal now. A colour saved since is a choice, and stays.
+  const red = Object.fromEntries(Object.entries(CHOSEN).map(([slot, id]) => [slot, { id, colour: '#d8563f' }]))
+  for (const [version, colour] of [[1, m.BARE_METAL], [m.ROBOT_DATA_VERSION, '#d8563f']]) {
+    const read = m.readRobotData({ version, robot: { parts: red, name: 'Bolt' } })
+    assert.deepEqual([read.version, read.robot.name, read.robot.parts.head.colour], [m.ROBOT_DATA_VERSION, 'Bolt', colour])
+  }
+
+  const later = JSON.stringify({ version: m.ROBOT_DATA_VERSION + 1, robot: { from: 'the future' } })
   storage.set(m.ROBOT_KEY, later)
   store.chooseRobotPart('head', 'bell')
   assert.equal(storage.get(m.ROBOT_KEY), later)
@@ -163,6 +170,19 @@ test('any head, body, wheels and arms make a robot: no gaps between them, its fe
     model.object.traverse(o => { if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 })
   }
   assert.ok(triangles < 120_000, `${triangles} triangles in the twelve parts`)
+})
+
+test('nothing is painted yet: every part is silver, and only gaps and lenses are dark', () => {
+  const hsl = {}
+  for (const model of [...m.ROBOT_SLOTS.flatMap(slot => m.ROBOT_PARTS[slot].map(({ id }) => m.robotPartModel(slot, id))), m.robotBrainModel()]) {
+    model.object.traverse(o => {
+      const colours = o.geometry?.attributes.color
+      for (let i = 0; i < (colours?.count ?? 0); i += 3) {
+        new T.Color().fromBufferAttribute(colours, i).getHSL(hsl, T.SRGBColorSpace)
+        assert.ok(hsl.s < 0.32 && (hsl.l > 0.6 || hsl.l < 0.18), `${model.object.name}: ${JSON.stringify(hsl)}`)
+      }
+    })
+  }
 })
 
 test('the arm is over each part when it closes, over the robot when it opens, and high in between', () => {

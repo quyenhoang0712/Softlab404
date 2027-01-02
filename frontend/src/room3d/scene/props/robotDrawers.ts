@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { Lang } from '../../../shared/i18n'
-import { ROBOT_PARTS, ROBOT_SLOT_NAMES, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
+import { ROBOT_SLOT_NAMES, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
 import { ROBOT_DRAWERS } from '../../lab/robot/workshop'
 import type { V3 } from '../geometry'
 import { iron, type Interior } from '../interior'
@@ -62,7 +62,7 @@ export function robotDrawerRig(scene: Interior, frame: T.Matrix4, pedestal: (k: 
     group.userData.movable = true
     const at = frame.clone().multiply(base)
     const y = rowY(row), front = d / 2
-    const paint = (ctx: CanvasRenderingContext2D) => paintLabel(ctx, ROBOT_SLOT_NAMES[slot][lang], ROBOT_PARTS[slot].map(choice => choice.colour))
+    const paint = (ctx: CanvasRenderingContext2D) => paintLabel(ctx, ROBOT_SLOT_NAMES[slot][lang])
     const map = texture(LABEL.w, LABEL.h, paint)
     map.anisotropy = 8
     labels.push({ map, paint: () => paint((map.image as HTMLCanvasElement).getContext('2d')!) })
@@ -104,8 +104,8 @@ export function robotDrawerRig(scene: Interior, frame: T.Matrix4, pedestal: (k: 
 const LABEL = { w: 408, h: 132 } as const
 const LABEL_FONT = '700 70px "Playpen Sans Variable", "Itim", system-ui, sans-serif'
 
-/** A card in a brass frame: the word, large enough to read across the room, and the three colours inside. */
-function paintLabel(ctx: CanvasRenderingContext2D, word: string, colours: readonly string[]) {
+/** A card in a brass frame: the word, large enough to read across the room. */
+function paintLabel(ctx: CanvasRenderingContext2D, word: string) {
   const { w, h } = LABEL
   ctx.fillStyle = '#f4ead4'
   ctx.fillRect(0, 0, w, h)
@@ -113,11 +113,5 @@ function paintLabel(ctx: CanvasRenderingContext2D, word: string, colours: readon
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font = LABEL_FONT
-  ctx.fillText(word.toLocaleUpperCase(), w / 2, 52, w - 24)
-  colours.forEach((colour, i) => {
-    ctx.fillStyle = colour
-    ctx.beginPath()
-    ctx.arc(w / 2 + (i - 1) * 40, 109, 12, 0, Math.PI * 2)
-    ctx.fill()
-  })
+  ctx.fillText(word.toLocaleUpperCase(), w / 2, h / 2 + 4, w - 24)
 }
