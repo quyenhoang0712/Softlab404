@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { CornerDownLeft, ArrowLeft, ArrowRight, Volume2, VolumeX } from 'lucide-react'
 import { getSessionIdentity } from '../../shared/config/system'
-import { detectRuntimeEnvironment } from './runtimeEnv'
+import { detectRuntimeEnvironment, environmentName } from './runtimeEnv'
 import { useI18n } from '../../shared/i18n'
 import { PipLoader, usePip } from '../../pip'
 import { applyRoomOverrides, isRoomAvailable, type RoomId } from '../../room3d/registry'
@@ -160,8 +160,8 @@ export function TerminalWindow({
   })
 
   const runtimeEnv = useMemo(
-    () => detectRuntimeEnvironment(typeof window !== 'undefined' ? window.location.hostname : undefined),
-    [],
+    () => environmentName(detectRuntimeEnvironment(typeof window !== 'undefined' ? window.location.hostname : undefined), lang),
+    [lang],
   )
 
   const renderedBoot = t.terminal.bootLines.slice(0, visibleBootCount).map(line => bootLine(line, config, runtimeEnv, lang))

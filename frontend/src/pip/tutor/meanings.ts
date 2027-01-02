@@ -94,8 +94,9 @@ export function guessMeanings(question: string, not: string | null, taught: read
   const weigh = (words: readonly string[]) => words.reduce((sum, word) => sum + (rarity.get(word) ?? Math.log(1 + all.length)), 0)
   const whole = weigh(asked)
   if (whole > 0) for (const { meaning, words } of all) offer(meaning, weigh(asked.filter(word => words.has(word))) / whole)
-  // The books are long: something in them has to do with nearly anything.
-  for (const { passage, confidence } of searchLoadedBooks(question)?.topLessons ?? []) {
+  // The books are long: something in them has to do with nearly anything, so the question has to name what they teach.
+  const books = searchLoadedBooks(question)
+  if (books?.named) for (const { passage, confidence } of books.topLessons) {
     if (confidence >= LESSON_FROM) offer(lessonMeaning(passage.bookId, passage.day), confidence)
   }
   for (const one of taught) if (one.meaning) offer(one.meaning, likeness(question, one.question))

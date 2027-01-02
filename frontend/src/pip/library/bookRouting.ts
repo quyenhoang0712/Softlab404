@@ -25,6 +25,12 @@ export function isPythonQuestion(rawQuery: string): boolean {
   return false
 }
 
+/** From here on the model is sure that a question is about nothing PIP knows. */
+const SURELY_OFF_TOPIC = 0.75
+
+export const isSurelyOffTopic = (pred: IntentPrediction) =>
+  pred.intent === 'unknown_unsupported' && !pred.rejected && pred.confidence >= SURELY_OFF_TOPIC
+
 /**
  * Decides whether a calibrated book hit should answer `query` instead of the Terminal intent model.
  * Keeps Terminal commands, room navigation, small talk, PIP movements, and command typos intact,
@@ -48,6 +54,9 @@ export function shouldAnswerFromBooks(
     // Small talk stays small talk unless the model is uncertain while the books match very strongly.
     if (pred.confidence >= 0.6 || bookResult.confidence < 0.78) return false
   }
+
+  // Surely about something else, and only a stray foreign word in common with the books: 'ai vo dich world cup'.
+  if (isSurelyOffTopic(pred) && bookResult.named === 'word') return false
 
   // Model rejected or marked out-of-domain: books are the primary knowledge source.
   if (pred.intent === 'unknown_unsupported' || pred.rejected) return true

@@ -348,7 +348,7 @@ const vi: Dictionary = {
     ],
     commandNotFound: cmd => `không tìm thấy lệnh: ${cmd}. nhập 'help' để xem danh sách.`,
     nodeNotFound: target => `không tìm thấy phòng: ${target}. gõ 'join lab' để vào phòng lab.`,
-    nodeOffline: path => `[ OFFLINE ] ${path} hiện đang trong quá trình phát triển.`,
+    nodeOffline: path => `[ NGOẠI TUYẾN ] ${path} hiện đang trong quá trình phát triển.`,
     langSwitched: lang => (lang === 'vi' ? 'đã chuyển giao diện sang Tiếng Việt (vi).' : 'đã chuyển giao diện sang Tiếng Anh (en).'),
     langListHeader: 'ngôn ngữ hỗ trợ:',
     langUsage: "cú pháp: 'lang en' hoặc 'lang vi'",
@@ -376,6 +376,9 @@ const vi: Dictionary = {
       connection_refused: 'không kết nối được',
       server_error: 'máy chủ lỗi',
       invalid_payload: 'dữ liệu trả về sai',
+      production: 'bản chính',
+      full_local: 'chạy tại máy',
+      lite: 'bản gọn nhẹ',
     },
   },
   room: {

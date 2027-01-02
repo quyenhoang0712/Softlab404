@@ -391,6 +391,13 @@ test('everyday talk is never answered by a lesson that happens to share its word
     assert.equal(runtime.search(q).hit, null, q)
     for (const lang of ['vi', 'en']) assert.ok(!tutor.ask(q, lang).suggestedCommand?.startsWith('pip read '), q)
   }
+  // One word in common with a term is chance too ('world model'), and PIP says so without guessing at a lesson instead.
+  for (const q of ['hom nay troi mua hay nang vay', 'ai vo dich world cup', 'ai la tong thong my', 'quan an ngon gan day', 'will it rain today']) {
+    const answer = tutor.ask(q, 'vi')
+    assert.equal(answer.suggestedCommand, null, q)
+    assert.equal(tutor.asked, null, q)
+  }
+  assert.equal(tutor.ask('world model là gì', 'vi').meaning, 'lesson:ai20k:17')
   // The same words about what the books teach still find their lesson.
   for (const q of ['lidar trời mưa có chạy không', 'sương mù ảnh hưởng lidar sao', 'mô phỏng trời mưa để làm gì', 'enumerate và zip dùng để làm gì', 'ngưỡng otsu là gì', 'overfiting la gi']) {
     assert.ok(runtime.search(q).hit, q)

@@ -1,3 +1,5 @@
+import type { Lang } from '../../shared/i18n'
+
 export type RuntimeEnvironment = 'local' | 'preview' | 'production'
 
 /**
@@ -14,3 +16,8 @@ export function detectRuntimeEnvironment(hostname: string | undefined): RuntimeE
   }
   return 'production'
 }
+
+const NAMES_VI: Record<RuntimeEnvironment, string> = { local: 'máy này', preview: 'bản xem thử', production: 'bản chính' }
+
+/** The environment as the Terminal names it. */
+export const environmentName = (env: RuntimeEnvironment, lang: Lang) => (lang === 'vi' ? NAMES_VI[env] : env)

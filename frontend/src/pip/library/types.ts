@@ -1,3 +1,5 @@
+import type { NamedSubject } from './subject'
+
 export type BookId = 'ai20k' | 'python' | 'cv'
 
 /** A lesson in one of the books. */
@@ -46,6 +48,8 @@ export interface LibrarySearchHit {
 export interface LibrarySearchResult {
   /** Best matching lesson passage when confidence >= threshold and the question names something taught, otherwise null. */
   hit: LibrarySearchHit | null
+  /** What the question names of what the books teach; null when it only shares everyday words with them. */
+  named: NamedSubject | null
   /** A second distinct lesson nearly as strong as the winner, or null. */
   secondary: LibrarySearchHit | null
   /** Top distinct lessons (up to 3) regardless of threshold, for calibration and evaluation. */

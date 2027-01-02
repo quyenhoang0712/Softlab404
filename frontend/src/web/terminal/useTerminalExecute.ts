@@ -111,7 +111,7 @@ export function useTerminalExecute({
               {
                 text:
                   lang === 'vi'
-                    ? `[ WARN ] /admin tạm tắt vì Backend API/Auth đang ${config.health.api} (mode: ${config.health.mode}). Terminal và PIP vẫn hoạt động bình thường.`
+                    ? `[ CHÚ Ý ] /admin tạm tắt vì máy chủ ${stateWord(config.health.api, lang)}. Terminal và PIP vẫn hoạt động bình thường.`
                     : `[ WARN ] /admin unavailable because Backend API/Auth is ${config.health.api} (mode: ${config.health.mode}). Terminal and PIP remain operational.`,
                 tone: 'amber',
               },
@@ -170,7 +170,7 @@ export function useTerminalExecute({
           const health = getServiceHealth()
           const ok = !lite && health.api === 'online'
           const latency = result.probe === 'api ping' ? ' · ' + Math.round(performance.now() - started) + ' ms' : ''
-          const detail = lite ? 'Lite Mode' : stateWord(health.api, lang) + latency
+          const detail = lite ? (lang === 'vi' ? stateWord('lite', lang) : 'Lite Mode') : stateWord(health.api, lang) + latency
           const hint = !ok && !lite ? (lang === 'vi' ? " · kiểm tra kết nối rồi gõ 'api retry'" : ' · check connection, then use api retry') : ''
           const feedback = pip.observeTerminalResult(trimmed, !ok && !lite, lang, { kind: 'api_unreachable' })
           setLines(prev => [...prev, ...makeLines([{ text: 'API · ' + detail + hint, tone: ok ? 'sage' : 'amber' }, ...feedback])])

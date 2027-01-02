@@ -2,7 +2,7 @@ import type { ShelfBook } from '../host'
 import type { Lesson } from '../host/books'
 import { damerauLevenshteinDistance } from '../commands/commandDistance'
 import { splitLessonIntoPassages } from './passages'
-import { collectTaughtTerms, namesTaughtTerm } from './subject'
+import { collectTaughtTerms, namesTaughtTerm, type TaughtTerms } from './subject'
 import {
   CONCEPT_SYNONYMS,
   STOPWORDS,
@@ -198,7 +198,7 @@ export class BookLibraryIndex {
   /** Folded unigram vocabulary (length >= 5) for bounded typo correction. */
   private readonly longVocab: readonly string[]
   private readonly vocabSet: ReadonlySet<string>
-  private readonly taughtTerms: ReadonlySet<string>
+  private readonly taughtTerms: TaughtTerms
 
   constructor(books: readonly { book: ShelfBook; lessons: readonly Lesson[] }[]) {
     const allPassages: BookPassage[] = []
@@ -626,7 +626,7 @@ export class BookLibraryIndex {
     const hit: LibrarySearchHit = {
       passage: doc.passage, confidence: 1, rawScore: score, lessonScore: score, excerpt: this.pickExcerpt(doc, terms, queryKind), matchedTerms: [],
     }
-    return { hit, secondary: null, topLessons: [hit], confidence: 1, queryKind }
+    return { hit, named: 'term', secondary: null, topLessons: [hit], confidence: 1, queryKind }
   }
 
   /**
@@ -637,7 +637,7 @@ export class BookLibraryIndex {
     const queryKind = detectQueryKind(rawQuery)
     const { terms, originalConceptCount, hasConceptTerms } = this.buildQueryTerms(rawQuery)
     if (!hasConceptTerms || terms.length === 0) {
-      return { hit: null, secondary: null, topLessons: [], confidence: 0, queryKind }
+      return { hit: null, named: null, secondary: null, topLessons: [], confidence: 0, queryKind }
     }
 
     // Group scored passages by distinct lesson (bookId:day).
@@ -690,7 +690,7 @@ export class BookLibraryIndex {
     }
 
     if (byLesson.size === 0) {
-      return { hit: null, secondary: null, topLessons: [], confidence: 0, queryKind }
+      return { hit: null, named: null, secondary: null, topLessons: [], confidence: 0, queryKind }
     }
 
     // Compute calibrated confidence per distinct lesson.
@@ -740,8 +740,9 @@ export class BookLibraryIndex {
     rankedHits.sort((a, b) => b.confidence - a.confidence || b.rawScore - a.rawScore)
     const topLessons = rankedHits.slice(0, 3)
     const best = topLessons[0]
-    if (!best || best.confidence < LIBRARY_CONFIDENCE_THRESHOLD || !namesTaughtTerm(rawQuery, best.matchedTerms, this.taughtTerms)) {
-      return { hit: null, secondary: null, topLessons, confidence: best?.confidence ?? 0, queryKind }
+    const named = best ? namesTaughtTerm(rawQuery, best.matchedTerms, this.taughtTerms) : null
+    if (!best || best.confidence < LIBRARY_CONFIDENCE_THRESHOLD || !named) {
+      return { hit: null, named, secondary: null, topLessons, confidence: best?.confidence ?? 0, queryKind }
     }
 
     const runnerUp = topLessons[1]
@@ -754,6 +755,7 @@ export class BookLibraryIndex {
 
     return {
       hit: best,
+      named,
       secondary,
       topLessons,
       confidence: best.confidence,

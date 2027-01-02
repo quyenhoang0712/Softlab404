@@ -306,8 +306,10 @@ export function runTerminalCommand(
     case 'status': {
       const h = getServiceHealth()
       const vi = lang === 'vi'
+      /** The names' column; 'cơ sở dữ liệu' is the longest. */
+      const NAME = vi ? 15 : 13
       const row = (name: string, state: string, tone: TerminalTone, note = '') =>
-        ({ text: `  ${name.padEnd(13)}${stateWord(state, lang)}${note && ` (${note})`}`, tone })
+        ({ text: `  ${name.padEnd(NAME)}${stateWord(state, lang)}${note && ` (${note})`}`, tone })
       const service = (name: string, state: string) => row(name, state, state === 'online' ? 'sage' : 'muted')
       const statusLines: Omit<TerminalLine, 'id'>[] = [
         { text: vi ? 'trạng thái dịch vụ softlab:' : 'softlab service status:', tone: 'sand' },
@@ -320,11 +322,11 @@ export function runTerminalCommand(
           return row(room.slug, online ? 'online' : 'offline', online ? 'sage' : 'amber', online && h.database !== 'online' ? (vi ? 'chạy tại máy' : 'local') : '')
         }),
         service('api', h.api),
-        service('database', h.database),
+        service(vi ? 'cơ sở dữ liệu' : 'database', h.database),
         service('supabase', h.supabase),
-        service('analytics', h.analytics),
+        service(vi ? 'thống kê' : 'analytics', h.analytics),
         {
-          text: `  ${(vi ? 'quản trị' : 'admin').padEnd(13)}${h.adminAvailable
+          text: `  ${(vi ? 'quản trị' : 'admin').padEnd(NAME)}${h.adminAvailable
             ? (vi ? 'dùng được' : 'available')
             : h.database === 'unconfigured'
               ? (vi ? 'chưa dùng được (chưa cài Supabase Cloud)' : 'unavailable (configure Supabase Cloud)')
@@ -336,7 +338,7 @@ export function runTerminalCommand(
         statusLines.push({
           text:
             lang === 'vi'
-              ? `  kết nối lại  thử sau ${Math.round(h.nextRetryMs / 1000)}s (lỗi liên tiếp: ${h.consecutiveFailures}, nguyên nhân: ${stateWord(h.lastErrorKind, lang)})`
+              ? `  ${'kết nối lại'.padEnd(NAME)}thử sau ${Math.round(h.nextRetryMs / 1000)}s (lỗi liên tiếp: ${h.consecutiveFailures}, nguyên nhân: ${stateWord(h.lastErrorKind, lang)})`
               : `  backoff      next retry in ${Math.round(h.nextRetryMs / 1000)}s (failures: ${h.consecutiveFailures}, kind: ${h.lastErrorKind})`,
           tone: 'muted',
         })

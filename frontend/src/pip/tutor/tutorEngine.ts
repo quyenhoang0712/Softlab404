@@ -8,7 +8,7 @@ import { DIRECT_ANSWER_TONE_TAIL, isPositiveTone, toneFor } from '../feelings/vo
 import { AdaptiveTeachingEngine, type TeachingActionId } from './adaptiveTutor'
 import { foldVietnamese } from '../library/textFold'
 import { formatBookAnswer } from '../library/bookReplies'
-import { isPythonQuestion, shouldAnswerFromBooks } from '../library/bookRouting'
+import { isPythonQuestion, isSurelyOffTopic, shouldAnswerFromBooks } from '../library/bookRouting'
 import { findLoadedLesson, searchLoadedBooks } from '../library/libraryLoader'
 import {
   analyzeAndCorrectCommand,
@@ -582,8 +582,11 @@ export class PipTutorEngine {
     }
 
     if (pred.intent === 'unknown_unsupported' && !misspelled) {
+      const why = isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic'
       return {
-        ...this.miss(isOutsideCommand(query) ? 'miss:other_shell' : pred.rejected ? 'miss:unsure' : 'miss:off_topic', lang),
+        ...this.miss(why, lang),
+        // The weather and the like: PIP does not know, and has nothing of its own to offer instead.
+        ...(why === 'miss:off_topic' && isSurelyOffTopic(pred) && { meaning: undefined }),
         intentPrediction: pred,
         teachingAction: decision.action,
       }
