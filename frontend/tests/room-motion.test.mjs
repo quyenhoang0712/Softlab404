@@ -518,11 +518,15 @@ test('the soldering station switches on (red LED, hot orange tip, a thread of sm
   run(motion, 4.01, 1.5)
   assert.ok(!tip.visible && smoke.every(w => !w.visible))
 
-  // The board's Power Test.
+  // The board's status LEDs, driven by setPcb (on while the bench is open or once power is passed).
   const leds = []
   room.room.traverse(o => { if (o.name === 'pcb-led') leds.push(o.material) })
   assert.equal(leds.length, 3)
-  assert.equal(motion.togglePcb(), true)
+  assert.equal('togglePcb' in motion, false)
+  assert.equal(motion.state().pcb, false)
+  assert.equal(motion.setPcb(true), true)
+  assert.equal(motion.setPcb(true), true)
+  assert.equal(motion.state().pcb, true)
   const tx = new Set(), rx = new Set()
   run(motion, 6, 2, { live: true }, () => {
     assert.ok(leds[0].emissiveIntensity > 2, 'the power LED is not steady')
@@ -530,7 +534,8 @@ test('the soldering station switches on (red LED, hot orange tip, a thread of sm
     rx.add(leds[2].emissiveIntensity.toFixed(2))
   })
   assert.ok(tx.size >= 2 && rx.size >= 2, 'TX/RX do not blink')
-  assert.equal(motion.togglePcb(), false)
+  assert.equal(motion.setPcb(false), false)
+  assert.equal(motion.state().pcb, false)
   motion.update(8.1, { live: true })
   assert.ok(leds.every(m => m.emissiveIntensity === 0))
 })
@@ -832,7 +837,7 @@ test('PIP strolls on through clicks on the room’s objects, freezes in place wh
     () => motion.flashCar(t, false),
     () => motion.armSequence(t, false),
     () => motion.toggleSolder(t, false),
-    () => motion.togglePcb(),
+    () => motion.setPcb(true),
     () => motion.setLamps({ lamp: 1, bar: 1, bench: 1 }, false),
   ]
   for (const click of clicks) {

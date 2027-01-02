@@ -229,8 +229,8 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
     return solderOn
   }
 
-  function togglePcb() {
-    pcbOn = !pcbOn
+  function setPcb(on: boolean) {
+    pcbOn = on
     return pcbOn
   }
 
@@ -459,7 +459,7 @@ export function createRoomMotion(rig: RoomRig, start = 0) {
   }
 
   return {
-    cycleBlind, cycleChair, toggleDrawer, water, flashCar, armSequence, toggleSolder, togglePcb,
+    cycleBlind, cycleChair, toggleDrawer, water, flashCar, armSequence, toggleSolder, setPcb,
     hoverDoor, openDoor, setLamps, setAsleep, update, state, lightLevels,
     /** The last update moved something that throws a shadow: the sun's baked shadows are out of date. */
     shadowsMoved: () => shadowsMoved,

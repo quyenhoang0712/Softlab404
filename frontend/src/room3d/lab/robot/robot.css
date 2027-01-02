@@ -119,12 +119,19 @@
   gap: 6px;
 }
 
+.robot-brain {
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--popup-line);
+}
+
 @media (max-width: 560px) {
   .robot-choice {
     padding: 7px 4px;
   }
 
   .robot-steps,
+  .robot-brain,
   .robot-naming {
     flex-wrap: wrap;
   }

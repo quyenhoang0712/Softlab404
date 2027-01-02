@@ -290,6 +290,14 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'robot-arm', step: null }
   }
 
+  if (/\b(?:pcb|breadboard|bo mach|mach thu|ban mach|ban lap mach|circuit bench|mach nao|noi mach nao)\b/.test(q) && (HAS_HOW_OR_WHERE.test(q) || (HAS_WHAT_IS.test(q) && ROOM_CONTEXT.test(q)))) {
+    if (/\b(?:que do|do ap|thong mach|probes?|measure|continuity|volts?)\b/.test(q)) return { object: 'pcb-bench', step: 2 }
+    if (/\b(?:goi y|hints?|mo khoa|unlock)\b/.test(q)) return { object: 'pcb-bench', step: 3 }
+    if (/\b(?:bat nguon|nhat ky|power on|bench log|log|burn\w*|swap|thay)\b/.test(q)) return { object: 'pcb-bench', step: 1 }
+    if (/\b(?:cam day|noi day|linh kien|tat nguon|power off|wire|place|plug)\b/.test(q)) return { object: 'pcb-bench', step: 0 }
+    return { object: 'pcb-bench', step: null }
+  }
+
   if (/\b(?:bang kinh|bang trang|bang tren tuong|bang nghien cuu|whiteboard|glass board|research board)\b/.test(q) && isActionOrQuestion(q)) {
     return { object: 'whiteboard', step: null }
   }
@@ -327,11 +335,6 @@ export function findHowTo(question: string): HowToHit | null {
   if (/\b(?:man hinh chinh|man hinh bu|man hinh lon|main display|main computer|main monitor|big screen|big display)\b/.test(q) && isActionOrQuestion(q)) {
     if (/\b(?:bat sang|bat man hinh|mac studio|light\b.*\bup|turn on)\b/.test(q)) return { object: 'main_computer', step: 0 }
     return { object: 'main_computer', step: null }
-  }
-
-  if (/\b(?:pcb|breadboard|bo mach|mach thu|ban mach)\b/.test(q) && (HAS_HOW_OR_WHERE.test(q) || (HAS_WHAT_IS.test(q) && ROOM_CONTEXT.test(q)))) {
-    if (/\b(?:power test|tx\/rx|nhay den|blink)\b/.test(q)) return { object: 'pcb-bench', step: 0 }
-    return { object: 'pcb-bench', step: null }
   }
 
   if (/\b(?:tram han|mo han|soldering station|soldering iron|han linh kien)\b/.test(q) && (HAS_HOW_OR_WHERE.test(q) || (HAS_WHAT_IS.test(q) && ROOM_CONTEXT.test(q)))) {

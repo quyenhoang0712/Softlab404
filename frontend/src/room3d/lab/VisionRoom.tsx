@@ -1775,7 +1775,7 @@ function VisionRoomShell({
         ) : viewedObject === 'keyboard' ? (
           <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
         ) : viewedObject === 'pcb-bench' ? (
-          <CircuitView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
+          <CircuitView bottom={hudInsets.bottom} onGo={showObject} onClose={unfocusMonitor} />
         ) : viewedObject && isNotebook(viewedObject) ? (
           <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} atToday={writeToday} onClose={() => { setWriteToday(false); unfocusMonitor() }} />
         ) : viewedObject && isRobotThing(viewedObject) ? (
@@ -1935,8 +1935,6 @@ function reactionToast(reaction: Exclude<SceneReaction, { kind: 'pip' }>, vi: bo
       return vi ? 'Tay robot · Đang kiểm tra bo mạch' : 'Robot arm · Checking the board'
     case 'solder':
       return vi ? (reaction.on ? 'Trạm hàn: Bật · mỏ hàn đang nóng' : 'Trạm hàn: Tắt · mỏ hàn đang nguội') : (reaction.on ? 'Soldering station: On · tip heating' : 'Soldering station: Off · tip cooling')
-    case 'pcb':
-      return vi ? (reaction.on ? 'Bo mạch: Power Test bật · TX/RX nhấp nháy' : 'Bo mạch: Power Test tắt') : (reaction.on ? 'PCB: Power test on · TX/RX blinking' : 'PCB: Power test off')
     case 'door':
       return vi ? 'Rời phòng lab' : 'Leaving the lab'
   }

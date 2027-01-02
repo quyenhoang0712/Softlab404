@@ -103,7 +103,7 @@ test('the board is written whole in the language chosen, and again only when tha
   change('vi')
   const vi = written()
   nothingMissing(vi, 'vi')
-  assert.ok(vi.includes('223') && vi.includes('16/22'))
+  assert.ok(vi.includes('223') && vi.includes('17/22'))
   assert.ok(!vi.includes(data.TEXT.doing.en))
   change('vi')
   assert.equal(written(), '')

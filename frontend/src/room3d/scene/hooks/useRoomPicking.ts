@@ -277,7 +277,6 @@ export function useRoomPicking({
       case 'porsche-911': motion.flashCar(nowSec, still); reaction = { kind: 'car' }; break
       case 'robot-arm': motion.armSequence(nowSec, still); reaction = { kind: 'arm' }; break
       case 'soldering-station': reaction = { kind: 'solder', on: motion.toggleSolder(nowSec, still) }; break
-      case 'pcb-bench': reaction = { kind: 'pcb', on: motion.togglePcb() }; break
       case 'lab-door': reaction = { kind: 'door', delayMs: motion.openDoor(nowSec, still) }; break
     }
     if (reaction) invalidate()

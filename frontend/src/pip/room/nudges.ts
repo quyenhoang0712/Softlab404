@@ -195,6 +195,17 @@ export const NUDGES: readonly Nudge[] = [
     ],
   },
   {
+    id: 'pcb-bench',
+    dare: [
+      say('Bấm bàn lắp mạch nối não cho robot coi! Hay sợ làm cháy LED đỏ?', 'Click the circuit bench to wire your robot’s brain! Scared to fry an LED?'),
+      say('Breadboard trên bàn lab trống trơn kìa. Bấm vô nối năm mạch cho robot đi!', 'That breadboard sits empty. Click it and wire all five robot circuits!'),
+    ],
+    more: [
+      say('Nối xong mạch nào thì ghé ngắm robot liền nha, nó khoe trò mới cho coi!', 'Passed a circuit? Go look at your robot on the bench to see its new trick!'),
+      say('Mạch đứng im thì đừng đoán mò: kẹp hai que đo vô coi áp tới đâu rồi!', 'Circuit playing dead? Stop guessing and put the two probes on the board!'),
+    ],
+  },
+  {
     id: 'robot-head-drawer',
     dare: [
       say('Chế robot thì bắt đầu từ cái đầu. Bấm ngăn Đầu bên bàn máy tính coi!', 'A robot starts with a head. Click the Head drawer in the work desk!'),

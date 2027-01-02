@@ -803,6 +803,13 @@
   color: var(--text-primary);
 }
 
+.cb-robot-btn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
 .cb-next-btn {
   flex: none;
   min-height: 30px;
@@ -910,4 +917,18 @@
   .cb-servo-horn {
     transition: none;
   }
+}
+
+/* PIP stands under the bench at the bottom left, clear of the log and of the zoom tools on the right. */
+.lab:has(.circuit) .room-credit {
+  visibility: hidden;
+}
+
+.lab:has(.circuit) .corner-pip {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  width: min(740px, calc(100vw - 260px));
+}
+
+.lab:has(.circuit) .corner-pip-says {
+  margin: 0 0 10px;
 }

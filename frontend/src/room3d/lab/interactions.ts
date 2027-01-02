@@ -289,10 +289,10 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     priority: 37,
     name: { en: 'PCB & Breadboard', vi: 'Mạch PCB & Breadboard' },
     description: {
-      en: 'MCU board and breadboard prototypes',
-      vi: 'Bo vi điều khiển và mạch thử trên breadboard',
+      en: 'Wire your robot’s brain on a breadboard: five circuits, one meter',
+      vi: 'Nối mạch não cho robot trên breadboard: năm mạch và đồng hồ đo',
     },
-    tooltip: { en: 'Circuit prototyping', vi: 'Lắp mạch thử nghiệm' },
+    tooltip: { en: 'Wire the robot’s brain', vi: 'Nối mạch não robot' },
   },
   'soldering-station': {
     id: 'soldering-station',

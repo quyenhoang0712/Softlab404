@@ -17,6 +17,7 @@ import { MonitorOS } from '../lab/MonitorOS'
 import type { VisionContextValue } from '../lab/VisionContext'
 import { INTERACTIVE_REGISTRY, ZOOM_TO, type InteractiveId } from '../lab/interactions'
 import { dropAssembly, endAssembly, getWorkshop, isRobotThing, reportAssembly, robotSlotOf, watchWorkshop } from '../lab/robot/workshop'
+import { getBenchSave, watchBenchSave } from '../lab/circuit/benchStore'
 import { getRobotData, watchRobotData } from '../../shared/robot/robotStore'
 import { SEEK_HIDEOUTS } from '../lab/seekHideouts'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
@@ -196,8 +197,10 @@ function SceneContent({
   const beatClock = useMemo(createBeatClock, [])
   // The visitor's robot: the drawer that is looked into, and the arm at work.
   const assembly = useSyncExternalStore(watchWorkshop, getWorkshop)
+  const { passed: wiredCircuits } = useSyncExternalStore(watchBenchSave, getBenchSave)
   const lookedAt = view === 'focusing' || view === 'focused' ? lookAt : null
   const openDrawer = robotSlotOf(lookedAt)
+  const benchOpen = lookedAt === 'pcb-bench'
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
   const currentTrack = useSyncExternalStore(musicEngine.subscribe, () => {
     const snap = musicEngine.getSnapshot()
@@ -257,6 +260,14 @@ function SceneContent({
       dropAssembly()
     }
   }, [workshop, invalidate])
+  useEffect(() => {
+    workshop.setWired(wiredCircuits)
+    invalidate()
+  }, [workshop, wiredCircuits, invalidate])
+  useEffect(() => {
+    motion.setPcb(benchOpen || wiredCircuits.includes('power'))
+    invalidate()
+  }, [motion, benchOpen, wiredCircuits, invalidate])
   useEffect(() => {
     workshop.open(openDrawer)
     invalidate()

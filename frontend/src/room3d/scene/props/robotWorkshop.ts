@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { CircuitId } from '../../../shared/circuit/circuits'
 import { emptyRobotData, type RobotData } from '../../../shared/robot/robotData'
 import { ROBOT_PARTS, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
 import { ASSEMBLY_ORDER, ROBOT_DRAWERS, type AssemblyPart } from '../../lab/robot/workshop'
@@ -44,9 +45,28 @@ const AT = { over: 0.35, down: 0.55, grip: 0.62, up: 0.85, across: 1.2, fitted: 
 const DRAWER_S = 0.45
 const TRAY_S = 0.7
 const LIFT_S = 0.22
-const GREET_S = 1.7
 /** How far a chosen part stands out of its foam. */
 const LIFT = 0.034
+
+type ShowStep = 'hop' | 'eyes' | 'wheels' | 'arms' | 'sense'
+const SHOW_ORDER = ['eyes', 'wheels', 'arms', 'sense'] as const satisfies readonly CircuitId[]
+const SHOW_S: Readonly<Record<ShowStep, number>> = {
+  hop: 0.5,
+  eyes: 0.56,
+  wheels: 0.8,
+  arms: 1.2,
+  sense: 1.4,
+}
+/** Distance the robot rolls forwards and back when its wheels circuit is wired, metres. */
+const ROLL_M = 0.02
+
+function buildShow(wired: ReadonlySet<CircuitId>): ShowStep[] {
+  const steps: ShowStep[] = ['hop']
+  for (const id of SHOW_ORDER) if (wired.has(id)) steps.push(id)
+  return steps
+}
+
+const showDuration = (steps: readonly ShowStep[]) => steps.reduce((sum, step) => sum + SHOW_S[step], 0)
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (x: number) => { const k = clamp01(x); return k * k * (3 - 2 * k) }
@@ -125,12 +145,15 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
   bench.add(robot)
 
   let data: RobotData = emptyRobotData()
+  let wired: ReadonlySet<CircuitId> = new Set()
   let openSlot: RobotSlot | null = null
   const openness: Record<RobotSlot, number> = { head: 0, body: 0, wheels: 0, arms: 0 }
   let aside = 0
   /** Seconds into the work, or -1. */
   let work = -1
   let greet = -1
+  let greetFresh = false
+  let showSteps: ShowStep[] = []
   let last = -1
   let still = false
   let wasCasting = false
@@ -147,6 +170,12 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     own.body?.model.light?.(level)
     brain.light?.(level)
   }
+  // Until its eyes circuit is wired, the eyes sit at half light.
+  const restLights = () => {
+    own.head?.model.light?.(wired.has('eyes') ? 1 : 0.5)
+    own.body?.model.light?.(1)
+    brain.light?.(1)
+  }
 
   /** The gripper's place, bench-local. */
   const gripper = (turn: number, height: number, out: T.Vector3) => {
@@ -159,6 +188,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
   function toDrawer(part: DrawerPart) {
     part.model.spread?.(0)
     part.model.wave?.(0)
+    part.model.roll?.(0)
     part.model.light?.(0)
     drawers[part.slot].group.add(part.model.object)
     part.model.object.visible = openness[part.slot] > 0
@@ -197,8 +227,9 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       part.object.visible = true
       part.spread?.(1)
       part.wave?.(0)
+      part.roll?.(0)
     }
-    lights(1)
+    restLights()
   }
 
   /** What `t` seconds of work look like. */
@@ -244,14 +275,67 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     const roll = along(wake, 1.05, 1.6)
     robot.position.x = mix(spot.x, ROBOT_BENCH_SPOT.x, roll)
     robot.position.z = mix(spot.z, ROBOT_BENCH_SPOT.z, roll)
-    hello(clamp01((wake - 1.5) / (WAKE_S - 1.5)))
+    wakeHello(clamp01((wake - 1.5) / (WAKE_S - 1.5)))
   }
 
-  /** One small hop, and a wave of the right hand: 0 … 1. */
-  function hello(k: number) {
+  /** One small hop, and a wave of the right hand at the end of assembly: 0 … 1. */
+  function wakeHello(k: number) {
     robot.position.y = MAT + 0.018 * Math.max(0, Math.sin(clamp01(k / 0.3) * Math.PI))
     const up = smooth(clamp01((k - 0.15) / 0.25)) * (1 - smooth(clamp01((k - 0.8) / 0.2)))
     own.arms?.model.wave?.(up * (1 + 0.09 * Math.sin(k * 30)))
+  }
+
+  /** Plays the active beat of the wired show at `elapsed` seconds, holding every other part still at rest. */
+  function playShow(steps: readonly ShowStep[], elapsed: number) {
+    robot.position.set(ROBOT_BENCH_SPOT.x, MAT, ROBOT_BENCH_SPOT.z)
+    own.wheels?.model.roll?.(0)
+    own.arms?.model.wave?.(0)
+    if (own.head) own.head.model.object.rotation.y = 0
+    brain.object.quaternion.identity()
+    restLights()
+
+    let left = elapsed
+    for (const step of steps) {
+      const span = SHOW_S[step]
+      if (left >= span) {
+        left -= span
+        continue
+      }
+      const k = clamp01(left / span)
+      if (step === 'hop') {
+        robot.position.y = MAT + 0.018 * Math.sin(k * Math.PI)
+      } else if (step === 'eyes') {
+        const blink = (from: number, to: number) => (k > from && k < to ? Math.sin(((k - from) / (to - from)) * Math.PI) ** 2 : 0)
+        const close = Math.max(blink(0.06, 0.44), blink(0.56, 0.94))
+        own.head?.model.light?.(1 - 0.95 * close)
+      } else if (step === 'wheels') {
+        const dist = ROLL_M * (k < 0.5 ? smooth(k / 0.5) : 1 - smooth((k - 0.5) / 0.5))
+        robot.position.x = ROBOT_BENCH_SPOT.x + Math.sin(YAW) * dist
+        robot.position.z = ROBOT_BENCH_SPOT.z + Math.cos(YAW) * dist
+        own.wheels?.model.roll?.(dist)
+      } else if (step === 'arms') {
+        const up = smooth(k / 0.22) * (1 - smooth((k - 0.78) / 0.22))
+        own.arms?.model.wave?.(up * (1 + 0.09 * Math.sin(k * 24)))
+      } else if (step === 'sense') {
+        const yaw = k < 0.2
+          ? 0.48 * smooth(k / 0.2)
+          : k < 0.36
+            ? 0.48
+            : k < 0.64
+              ? mix(0.48, -0.48, smooth((k - 0.36) / 0.28))
+              : k < 0.8
+                ? -0.48
+                : mix(-0.48, 0, smooth((k - 0.8) / 0.2))
+        const pulse = (from: number, to: number) => (k > from && k < to ? Math.sin(((k - from) / (to - from)) * Math.PI) ** 2 : 0)
+        const beat = Math.max(pulse(0.2, 0.36), pulse(0.64, 0.8))
+        if (own.head) {
+          own.head.model.object.rotation.y = yaw
+          brain.object.quaternion.copy(own.head.model.object.quaternion)
+        }
+        own.body?.model.light?.(1 + 1.2 * beat)
+      }
+      return
+    }
   }
 
   function approach(now: number, target: number, dt: number, seconds: number) {
@@ -273,7 +357,15 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       take(ids)
       robot.visible = touch.visible = next.robot !== null
       if (next.robot) stand()
-      else greet = -1
+      else {
+        greet = -1
+        greetFresh = false
+      }
+    },
+    /** Which circuits have passed on the bench: what it shows when looked at, and how bright its eyes stand. */
+    setWired(passed: readonly CircuitId[]) {
+      wired = new Set(passed)
+      if (data.robot && work < 0 && greet < 0) restLights()
     },
     /** Slides that drawer out, and any other in. */
     open(slot: RobotSlot | null) { openSlot = slot },
@@ -286,6 +378,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       spot.z = z
       work = 0
       greet = -1
+      greetFresh = false
       robot.visible = true
       touch.visible = false
       return true
@@ -293,8 +386,13 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     /** Straight to the end of it. */
     hurry() { if (work >= 0) work = ASSEMBLY_S },
     working: () => work >= 0,
-    /** It is looked at: it says hello. */
-    hello() { if (data.robot && work < 0 && !still) greet = 0 },
+    /** It is looked at: it plays one show of what is wired. */
+    hello() {
+      if (!data.robot || work >= 0 || still) return
+      showSteps = buildShow(wired)
+      greet = 0
+      greetFresh = true
+    },
     /** Everything where it is at `nowSec`. After the room's own motion, which puts the arm in its idle pose. */
     step(nowSec: number, calm = false): WorkshopStep {
       const dt = last < 0 ? 0 : Math.min(Math.max(nowSec - last, 0), 0.2)
@@ -339,16 +437,26 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
         } else build(work)
         busy = casting = true
       } else if (greet >= 0) {
-        greet += dt
-        hello(greet >= GREET_S ? 0 : greet / GREET_S)
-        if (greet >= GREET_S) {
+        if (still) {
           greet = -1
+          greetFresh = false
           stand()
+        } else {
+          // Skip the first frame's dt so a long idle gap before hello() does not jump past the hop.
+          if (greetFresh) greetFresh = false
+          else greet += dt
+          const total = showDuration(showSteps)
+          if (greet >= total) {
+            greet = -1
+            stand()
+          } else {
+            playShow(showSteps, greet)
+            busy = casting = true
+          }
         }
-        busy = casting = true
       }
       // Awake for as long as it stands: the room's reconstruction, as a page opens, dims whatever glows.
-      if (data.robot && work < 0) lights(1)
+      if (data.robot && work < 0 && greet < 0) restLights()
       const baked = casting || wasCasting
       wasCasting = casting
       return { busy, casting: baked, part, finished }

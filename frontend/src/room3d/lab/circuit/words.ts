@@ -236,6 +236,11 @@ export function describeDeadSwap(item: DeadThing, lang: Lang): string {
   return vi ? 'Thay tụ bị xì' : 'Swap vented capacitor'
 }
 
+export function seeOnRobotLabel(name: string, lang: Lang): string {
+  const who = name || (lang === 'vi' ? 'robot của bạn' : 'your robot')
+  return lang === 'vi' ? `Xem trên ${who}` : `See it on ${who}`
+}
+
 export function describeCursorStatus(
   point: Point,
   owner: PointOwner | null,

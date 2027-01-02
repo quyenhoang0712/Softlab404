@@ -205,3 +205,229 @@ test('with reduced motion, and when hurried, the robot is there at once', () => 
     assert.equal(lab.workshop.robot.position.y, MAT)
   }
 })
+
+/** The glowing glass material on a robot head or body. */
+const lampOf = part => part.children.find(o => o.isMesh && !o.material.vertexColors).material
+
+/** Runs one hello() show and records every part's motion, order, and final pose. */
+function watchShow(lab, from, seconds, calm = false) {
+  const { robot } = lab.workshop
+  const head = robot.getObjectByName(`robot-head-${CHOSEN.head}`)
+  const body = robot.getObjectByName(`robot-body-${CHOSEN.body}`)
+  const arms = robot.getObjectByName(`robot-arms-${CHOSEN.arms}`)
+  const wheels = robot.getObjectByName(`robot-wheels-${CHOSEN.wheels}`)
+  const brain = robot.getObjectByName('robot-brain')
+  const rightArm = arms.children[1]
+  const wheelGroups = wheels.children.filter(o => o.name === 'robot-wheel')
+  const eyeLamp = lampOf(head)
+  const chestLamp = lampOf(body)
+
+  lab.workshop.step(from, calm)
+  const start = {
+    x: robot.position.x,
+    y: robot.position.y,
+    z: robot.position.z,
+    headYaw: head.rotation.y,
+    rightArmX: rightArm.rotation.x,
+    wheels: wheelGroups.map(w => w.rotation.x),
+    eye: eyeLamp.emissiveIntensity,
+    chest: chestLamp.emissiveIntensity,
+  }
+
+  lab.workshop.hello()
+  let maxHop = 0, maxRoll = 0, maxWheel = 0, maxWave = 0, maxHeadYaw = 0, minHeadYaw = 0
+  let maxBrainDrift = 0, eyeMin = Infinity, eyeMax = -Infinity, chestMin = Infinity, chestMax = -Infinity
+  let blinks = 0, eyeWasDark = false, beats = 0, chestWasHigh = false
+  const beatSides = []
+  let busyFrames = 0, lastBusy = false, busyAfterStop = false, stopped = false
+  const first = { hop: null, eyes: null, wheels: null, arms: null, sense: null }
+
+  run(lab, from + 1 / 60, seconds, (step, t) => {
+    if (step.busy) {
+      busyFrames += 1
+      if (stopped) busyAfterStop = true
+    } else if (busyFrames > 0) {
+      stopped = true
+    }
+    lastBusy = step.busy
+
+    const hop = robot.position.y - MAT
+    const roll = Math.hypot(robot.position.x - arch.ROBOT_BENCH_SPOT.x, robot.position.z - arch.ROBOT_BENCH_SPOT.z)
+    const wheel = Math.max(0, ...wheelGroups.map(w => Math.abs(w.rotation.x)))
+    const wave = Math.abs(rightArm.rotation.x)
+    const yaw = head.rotation.y
+    const eye = eyeLamp.emissiveIntensity
+    const chest = chestLamp.emissiveIntensity
+
+    maxHop = Math.max(maxHop, hop)
+    maxRoll = Math.max(maxRoll, roll)
+    maxWheel = Math.max(maxWheel, wheel)
+    maxWave = Math.max(maxWave, wave)
+    maxHeadYaw = Math.max(maxHeadYaw, yaw)
+    minHeadYaw = Math.min(minHeadYaw, yaw)
+    maxBrainDrift = Math.max(maxBrainDrift, brain.quaternion.angleTo(head.quaternion))
+    eyeMin = Math.min(eyeMin, eye)
+    eyeMax = Math.max(eyeMax, eye)
+    chestMin = Math.min(chestMin, chest)
+    chestMax = Math.max(chestMax, chest)
+
+    const dark = eye < 0.5
+    if (dark && !eyeWasDark) blinks += 1
+    eyeWasDark = dark
+
+    const high = chest > 2.5
+    if (high && !chestWasHigh) {
+      beats += 1
+      beatSides.push(Math.sign(yaw))
+    }
+    chestWasHigh = high
+
+    if (first.hop === null && hop > 0.005) first.hop = t
+    if (first.eyes === null && eye < start.eye - 0.3) first.eyes = t
+    if (first.wheels === null && roll > 0.002) first.wheels = t
+    if (first.arms === null && wave > 0.2) first.arms = t
+    if (first.sense === null && Math.abs(yaw) > 0.05) first.sense = t
+  }, calm)
+
+  const end = {
+    x: robot.position.x,
+    y: robot.position.y,
+    z: robot.position.z,
+    headYaw: head.rotation.y,
+    rightArmX: rightArm.rotation.x,
+    wheels: wheelGroups.map(w => w.rotation.x),
+    eye: eyeLamp.emissiveIntensity,
+    chest: chestLamp.emissiveIntensity,
+    brainAngle: brain.quaternion.angleTo(new T.Quaternion()),
+  }
+
+  return {
+    start, end, maxHop, maxRoll, maxWheel, maxWave, maxHeadYaw, minHeadYaw,
+    maxBrainDrift, eyeMin, eyeMax, chestMin, chestMax, blinks, beats, beatSides,
+    busyFrames, lastBusy, busyAfterStop, first,
+  }
+}
+
+test('the robot’s hello show moves only what is wired, plays in order, dims eyes until wired, ends in the same pose, and stops asking for frames', () => {
+  const lab = makeLab()
+  lab.workshop.show({ ...nothing, robot: m.newRobot(CHOSEN, 1) })
+  const head = lab.workshop.robot.getObjectByName(`robot-head-${CHOSEN.head}`)
+  const eyeLamp = lampOf(head)
+
+  // Nothing passed: eyes stand at half light, only the small hop plays.
+  lab.workshop.setWired([])
+  assert.ok(Math.abs(eyeLamp.emissiveIntensity - 0.75) < 1e-6, 'eyes should be at half light before eyes circuit passes')
+  const bare = watchShow(lab, 1, 2)
+  assert.ok(bare.maxHop > 0.015, 'bare robot should still hop')
+  assert.equal(bare.blinks, 0)
+  assert.ok(Math.abs(bare.eyeMin - 0.75) < 1e-6 && Math.abs(bare.eyeMax - 0.75) < 1e-6)
+  assert.equal(bare.maxRoll, 0)
+  assert.equal(bare.maxWheel, 0)
+  assert.equal(bare.maxWave, 0)
+  assert.equal(bare.maxHeadYaw, 0)
+  assert.equal(bare.minHeadYaw, 0)
+  assert.equal(bare.beats, 0)
+  assert.ok(bare.busyFrames > 10 && !bare.lastBusy && !bare.busyAfterStop)
+  assert.deepEqual(bare.end, { ...bare.start, brainAngle: 0 })
+
+  // Passing a circuit while the robot stands there counts at once: eyes brighten immediately and blink twice.
+  lab.workshop.setWired(['eyes'])
+  assert.ok(Math.abs(eyeLamp.emissiveIntensity - 1.5) < 1e-6)
+  const eyesOnly = watchShow(lab, 5, 2.5)
+  assert.ok(eyesOnly.maxHop > 0.015)
+  assert.equal(eyesOnly.blinks, 2)
+  assert.equal(eyesOnly.maxRoll, 0)
+  assert.equal(eyesOnly.maxWheel, 0)
+  assert.equal(eyesOnly.maxWave, 0)
+  assert.equal(eyesOnly.maxHeadYaw, 0)
+  assert.equal(eyesOnly.beats, 0)
+  assert.ok(!eyesOnly.lastBusy && !eyesOnly.busyAfterStop)
+  assert.deepEqual(eyesOnly.end, { ...eyesOnly.start, brainAngle: 0 })
+
+  // Wheels only: rolls about 2 cm forwards and back with wheels turning; nothing else moves.
+  lab.workshop.setWired(['wheels'])
+  const wheelsOnly = watchShow(lab, 10, 2.5)
+  assert.ok(wheelsOnly.maxHop > 0.015)
+  assert.ok(wheelsOnly.maxRoll > 0.019 && wheelsOnly.maxRoll < 0.021, `rolled ${wheelsOnly.maxRoll}`)
+  assert.ok(wheelsOnly.maxWheel > 0.4, `wheel turned ${wheelsOnly.maxWheel}`)
+  assert.equal(wheelsOnly.blinks, 0)
+  assert.equal(wheelsOnly.maxWave, 0)
+  assert.equal(wheelsOnly.maxHeadYaw, 0)
+  assert.equal(wheelsOnly.beats, 0)
+  assert.ok(!wheelsOnly.lastBusy && !wheelsOnly.busyAfterStop)
+  assert.deepEqual(wheelsOnly.end, { ...wheelsOnly.start, brainAngle: 0 })
+
+  // Arms only: waves; nothing else moves.
+  lab.workshop.setWired(['arms'])
+  const armsOnly = watchShow(lab, 15, 3)
+  assert.ok(armsOnly.maxHop > 0.015)
+  assert.ok(armsOnly.maxWave > 2.0)
+  assert.equal(armsOnly.blinks, 0)
+  assert.equal(armsOnly.maxRoll, 0)
+  assert.equal(armsOnly.maxWheel, 0)
+  assert.equal(armsOnly.maxHeadYaw, 0)
+  assert.equal(armsOnly.beats, 0)
+  assert.ok(!armsOnly.lastBusy && !armsOnly.busyAfterStop)
+  assert.deepEqual(armsOnly.end, { ...armsOnly.start, brainAngle: 0 })
+
+  // Sense only: head turns both ways with brain following, chest lamp beats once at each side.
+  lab.workshop.setWired(['sense'])
+  const senseOnly = watchShow(lab, 20, 3)
+  assert.ok(senseOnly.maxHop > 0.015)
+  assert.ok(senseOnly.maxHeadYaw > 0.45 && senseOnly.minHeadYaw < -0.45)
+  assert.ok(senseOnly.maxBrainDrift < 1e-6)
+  assert.equal(senseOnly.beats, 2)
+  assert.deepEqual(senseOnly.beatSides, [1, -1])
+  assert.equal(senseOnly.blinks, 0)
+  assert.equal(senseOnly.maxRoll, 0)
+  assert.equal(senseOnly.maxWheel, 0)
+  assert.equal(senseOnly.maxWave, 0)
+  assert.ok(!senseOnly.lastBusy && !senseOnly.busyAfterStop)
+  assert.deepEqual(senseOnly.end, { ...senseOnly.start, brainAngle: 0 })
+
+  // All five wired: plays in strict order hop -> eyes -> wheels -> arms -> sense, ends in exact pose and stops asking.
+  lab.workshop.setWired(['power', 'eyes', 'wheels', 'arms', 'sense'])
+  const full = watchShow(lab, 25, 6)
+  assert.ok(full.maxHop > 0.015 && full.blinks === 2 && full.maxRoll > 0.019 && full.maxWave > 2.0 && full.beats === 2)
+  assert.ok(full.first.hop < full.first.eyes && full.first.eyes < full.first.wheels && full.first.wheels < full.first.arms && full.first.arms < full.first.sense, JSON.stringify(full.first))
+  assert.ok(!full.lastBusy && !full.busyAfterStop)
+  assert.deepEqual(full.end, { ...full.start, brainAngle: 0 })
+
+  // Reduced motion: nothing moves at all and no frames are requested.
+  const calm = watchShow(lab, 35, 3, true)
+  assert.equal(calm.busyFrames, 0)
+  assert.equal(calm.maxHop, 0)
+  assert.equal(calm.blinks, 0)
+  assert.equal(calm.maxRoll, 0)
+  assert.equal(calm.maxWheel, 0)
+  assert.equal(calm.maxWave, 0)
+  assert.equal(calm.maxHeadYaw, 0)
+  assert.equal(calm.minHeadYaw, 0)
+  assert.equal(calm.beats, 0)
+})
+
+test('tracks and quad undercarriages turn with the wheels show and return to rest', () => {
+  for (const kind of ['tracks', 'quad']) {
+    const lab = makeLab()
+    lab.workshop.show({ ...nothing, robot: m.newRobot({ ...CHOSEN, wheels: kind }, 1) })
+    lab.workshop.setWired(['wheels'])
+    lab.workshop.step(1, false)
+    const wheels = lab.workshop.robot.getObjectByName(`robot-wheels-${kind}`)
+    const initial = kind === 'tracks'
+      ? [...wheels.getObjectByName('robot-track-links').instanceMatrix.array]
+      : wheels.children.filter(o => o.name === 'robot-wheel').map(w => w.rotation.x)
+    lab.workshop.hello()
+    let maxChange = 0
+    run(lab, 1 + 1 / 60, 2.5, () => {
+      const now = kind === 'tracks'
+        ? wheels.getObjectByName('robot-track-links').instanceMatrix.array
+        : wheels.children.filter(o => o.name === 'robot-wheel').map(w => w.rotation.x)
+      for (let i = 0; i < initial.length; i++) maxChange = Math.max(maxChange, Math.abs(now[i] - initial[i]))
+    })
+    assert.ok(maxChange > (kind === 'tracks' ? 0.01 : 0.7), `${kind}: maxChange=${maxChange}`)
+    const final = kind === 'tracks'
+      ? wheels.getObjectByName('robot-track-links').instanceMatrix.array
+      : wheels.children.filter(o => o.name === 'robot-wheel').map(w => w.rotation.x)
+    for (let i = 0; i < initial.length; i++) assert.ok(Math.abs(final[i] - initial[i]) < 1e-9, `${kind} did not return at index ${i}`)
+  }
+})

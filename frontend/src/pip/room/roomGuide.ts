@@ -61,8 +61,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'robot-arm',
     covers: ['robot-arm', 'pcb-bench', 'soldering-station', 'multimeter', 'oscilloscope', 'whiteboard', 'pegboard', 'bench-notebook'],
-    vi: 'Bàn lab: tháo tay máy, đọc bảng kính, ký lưu bút. Mấy món mạch còn đang làm.',
-    en: 'Lab bench: take the arm apart, read the board, sign the book. More is coming.',
+    vi: 'Bàn lab: nối mạch não robot, tháo tay máy, đọc bảng kính, ký lưu bút nha.',
+    en: 'Lab bench: wire the robot’s brain, strip the arm, read the board, sign in.',
   },
   {
     focus: 'my-robot',
@@ -131,7 +131,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'lab-door', near: ['door'], vi: 'Cửa này bấm vô là ra khỏi lab, về Terminal. Mà chưa quậy đủ thì đừng về!', en: 'Click this door and you’re out, back at the Terminal. Too soon, though!' },
   { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè. Bấm vô rồi Tách rời, coi bạn gan tới đâu!', en: 'A robot arm. Click it, then Take apart. Let’s see how brave you are!' },
   { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng chưa đo được đâu, casablanca. đang làm. Chọt tay máy kìa!', en: 'The multimeter can’t measure yet, it’s in the works. Poke the robot arm!' },
-  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Mạch này còn đang làm, mà bấm vô là đèn TX/RX nháy đó. Bấm cho vui đi!', en: 'The circuit isn’t done, but a click makes its TX/RX lights blink. Go on!' },
+  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Bàn lắp mạch đó! Bấm vô nối não cho robot đi, nhớ đừng làm cháy LED nha!', en: 'The circuit bench! Click to wire your robot’s brain. Try not to fry an LED!' },
   { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab nè: bấm vô chỉnh sáng, rồi soi tay máy robot cho rõ mà tháo!', en: 'The bench lamp: click to set it, then take a good look at the robot arm!' },
   { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn còn đang làm, bấm chỉ bật tắt mỏ hàn thôi. Đừng có sờ thử nha!', en: 'The soldering station isn’t done: a click just heats the iron. Don’t touch!' },
   { id: 'bench-notebook', near: ['aisle-east'], vi: 'Ghé lab mà chưa ký sổ lưu bút là tui dỗi đó. Bấm vô ký một câu đi!', en: 'Visiting without signing the guestbook? I’ll sulk. Click it and leave a line!' },

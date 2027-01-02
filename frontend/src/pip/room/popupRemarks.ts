@@ -61,6 +61,11 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Nhìn cũng được đó, mà đẹp trai thì vẫn thua tui.', 'Not bad. Still not as handsome as me, though.'],
     ['Con này gọi tui bằng sư phụ nha.', 'This one is to call me master.'],
   ],
+  'pcb-bench': [
+    ['Tắt nguồn trước khi rút dây nha, tui ngửi mùi khét là tui chạy đó.', 'Power off before pulling wires. If I smell smoke, I am running.'],
+    ['Tui hổng chỉ lỗ đâu, tự đo đồng hồ đi, kỹ sư ai đi hỏi bài.', 'I am not telling you which hole. Use the meter, real engineers measure.'],
+    ['Đèn CC đỏ lên là có mùi chập mạch rồi đó, khoan đổ thừa cái nguồn!', 'Red CC lamp means something is shorted. Do not blame the power supply!'],
+  ],
   'robot-head-drawer': [
     ['Cái nào cũng nhìn tui chằm chằm, ghê quá.', 'They are all staring at me. Creepy.'],
   ],

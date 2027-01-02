@@ -77,6 +77,8 @@ export interface RobotPartModel {
   spread?: (open: number) => void
   /** Arms: how far the right one is raised, 0 … 1. */
   wave?: (up: number) => void
+  /** Wheels and tracks: distance rolled forwards in metres, 0 at rest. */
+  roll?: (distance: number) => void
 }
 
 type Profile = readonly (readonly [number, number])[]
@@ -283,23 +285,86 @@ function turntable(m: Model) {
   coupling(m, 0.066, 0.03)
 }
 
-/** A wheel cut from one billet, on the x axle: a ribbed tread, and spokes set back in its rim. `s` is its outer side. */
-function wheel(m: Model, [x, z]: readonly [number, number], r: number, width: number, spokes: number) {
+interface Spinner { object: T.Group; radius: number }
+
+/** A wheel cut from one billet, on the x axle: its own group at `(x, r, z)` so it turns about x when the robot rolls. */
+function wheelGroup([x, z]: readonly [number, number], r: number, width: number, spokes: number): Spinner {
+  const m = new Model()
   const s = Math.sign(x), half = width / 2
-  const on = (from: number, a = 0): V3 => [x + s * from, r + Math.cos(a), z + Math.sin(a)]
   const tread = r - 0.0016
-  turned(m, [[r * 0.72, -half], [tread * 0.95, -half], [tread, -half + 0.0016], [tread, half - 0.0016], [tread * 0.95, half], [r * 0.76, half], [r * 0.7, half - 0.0035], [r * 0.7, -half]], SHELL, [x, r, z], { rotation: sideways(s) })
+  turned(m, [[r * 0.72, -half], [tread * 0.95, -half], [tread, -half + 0.0016], [tread, half - 0.0016], [tread * 0.95, half], [r * 0.76, half], [r * 0.7, half - 0.0035], [r * 0.7, -half]], SHELL, [0, 0, 0], { rotation: sideways(s) })
   const ribs = Math.round(r * 900)
   for (let i = 0; i < ribs; i++) {
     const a = i / ribs * Math.PI * 2
-    m.box([x, r + Math.cos(a) * (r - 0.0015), z + Math.sin(a) * (r - 0.0015)], [width * 0.86, 0.003, 0.0036], JOINT, 0, [a, 0, 0], 'metal')
+    m.box([0, Math.cos(a) * (r - 0.0015), Math.sin(a) * (r - 0.0015)], [width * 0.86, 0.003, 0.0036], JOINT, 0, [a, 0, 0], 'metal')
   }
-  m.cylinder([x - s * half * 0.5, r, z], r * 0.71, r * 0.71, half, GAP, 'soft', sideways(s))
+  m.cylinder([-s * half * 0.5, 0, 0], r * 0.71, r * 0.71, half, GAP, 'soft', sideways(s))
   for (let i = 0; i < spokes; i++) {
     const a = i / spokes * Math.PI * 2, mid = r * 0.45
-    m.box([x + s * half * 0.35, r + Math.cos(a) * mid, z + Math.sin(a) * mid], [half * 0.9, r * 0.56, r * 0.15], EDGE, 0.0012, [a, 0, 0], 'metal')
+    m.box([s * half * 0.35, Math.cos(a) * mid, Math.sin(a) * mid], [half * 0.9, r * 0.56, r * 0.15], EDGE, 0.0012, [a, 0, 0], 'metal')
   }
-  turned(m, [[r * 0.3, 0], [r * 0.3, half * 0.9], [r * 0.24, half * 1.25], [r * 0.1, half * 1.25], [r * 0.08, half], [0.0001, half]], JOINT, [on(0)[0], r, z], { rotation: sideways(s), surface: 'metal' })
+  turned(m, [[r * 0.3, 0], [r * 0.3, half * 0.9], [r * 0.24, half * 1.25], [r * 0.1, half * 1.25], [r * 0.08, half], [0.0001, half]], JOINT, [0, 0, 0], { rotation: sideways(s), surface: 'metal' })
+  const object = metal(m)
+  object.name = 'robot-wheel'
+  object.position.set(x, r, z)
+  return { object, radius: r }
+}
+
+const TRACK_STRAIGHT = 0.06
+const TRACK_RADIUS = 0.0202
+const TRACK_ARC = Math.PI * TRACK_RADIUS
+const TRACK_PERIMETER = 2 * TRACK_STRAIGHT + 2 * TRACK_ARC
+const TRACK_LINKS = 30
+
+/** One instanced set of steel links around both tracks; `roll(distance)` advances them along the belt. */
+function trackLinks() {
+  const geometry = new T.BoxGeometry(0.0186, 0.0018, 0.0046)
+  const material = new T.MeshStandardMaterial({ ...bareMetal.metal, color: EDGE, envMap: studio() })
+  const mesh = new T.InstancedMesh(geometry, material, TRACK_LINKS * 2)
+  mesh.name = 'robot-track-links'
+  mesh.onBeforeRender = (_renderer, scene) => { material.envMapIntensity = STUDIO * scene.environmentIntensity }
+  const dummy = new T.Object3D()
+  const roll = (distance: number) => {
+    let index = 0
+    for (const s of [-1, 1]) {
+      const x = s * 0.0395
+      for (let i = 0; i < TRACK_LINKS; i++) {
+        const raw = (i / TRACK_LINKS) * TRACK_PERIMETER + distance
+        const u = ((raw % TRACK_PERIMETER) + TRACK_PERIMETER) % TRACK_PERIMETER
+        let y: number
+        let z: number
+        let rx: number
+        if (u < TRACK_STRAIGHT) {
+          y = 0.021 + TRACK_RADIUS
+          z = -0.03 + u
+          rx = 0
+        } else if (u < TRACK_STRAIGHT + TRACK_ARC) {
+          const phi = (u - TRACK_STRAIGHT) / TRACK_RADIUS
+          y = 0.021 + Math.cos(phi) * TRACK_RADIUS
+          z = 0.03 + Math.sin(phi) * TRACK_RADIUS
+          rx = phi
+        } else if (u < 2 * TRACK_STRAIGHT + TRACK_ARC) {
+          y = 0.021 - TRACK_RADIUS
+          z = 0.03 - (u - TRACK_STRAIGHT - TRACK_ARC)
+          rx = Math.PI
+        } else {
+          const phi = Math.PI + (u - 2 * TRACK_STRAIGHT - TRACK_ARC) / TRACK_RADIUS
+          y = 0.021 + Math.cos(phi) * TRACK_RADIUS
+          z = -0.03 + Math.sin(phi) * TRACK_RADIUS
+          rx = phi
+        }
+        dummy.position.set(x, y, z)
+        dummy.rotation.set(rx, 0, 0)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(index++, dummy.matrix)
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true
+  }
+  roll(0)
+  mesh.computeBoundingBox()
+  mesh.computeBoundingSphere()
+  return { object: mesh, roll }
 }
 
 /** Along z, the outline of a belt round two rollers `reach` from the middle. */
@@ -310,12 +375,13 @@ function belt(reach: number, r: number, steps = 14): [number, number][] {
   }))
 }
 
-const undercarriages: Record<string, (m: Model) => void> = {
+const undercarriages: Record<string, (m: Model) => { extras: T.Object3D[]; roll: (distance: number) => void }> = {
   // Two large wheels, and a ball behind to keep it upright.
   duo(m) {
+    const spinners: Spinner[] = []
     plate(m, mirrored([[0.019, 0.026], [0.0285, 0.035], [0.0285, 0.0505], [0.022, 0.056]]), 0.052, SHELL, undefined, { chamfer: 0.003 })
     for (const s of [-1, 1]) {
-      wheel(m, [s * 0.0415, 0], 0.036, 0.015, 5)
+      spinners.push(wheelGroup([s * 0.0415, 0], 0.036, 0.015, 5))
       m.cylinder([s * 0.03, 0.036, 0], 0.014, 0.014, 0.01, JOINT, 'metal', sideways(s))
       screw(m, [s * 0.021, 0.046, 0.0262])
     }
@@ -323,6 +389,10 @@ const undercarriages: Record<string, (m: Model) => void> = {
     plate(m, [[-0.006, 0.014], [0.006, 0.014], [0.009, 0.034], [-0.009, 0.034]], 0.014, JOINT, [0, 0, -0.027], { surface: 'metal' })
     m.ball([0, 0.009, -0.027], [0.009, 0.009, 0.009], EDGE, undefined, 'metal')
     turntable(m)
+    return {
+      extras: spinners.map(spinner => spinner.object),
+      roll: distance => { for (const spinner of spinners) spinner.object.rotation.x = distance / spinner.radius },
+    }
   },
   // Steel belts under angular guards.
   tracks(m) {
@@ -336,12 +406,6 @@ const undercarriages: Record<string, (m: Model) => void> = {
       // Drawn in z and y: turned so that its depth lies along x.
       m.add(band, JOINT, [x, 0, 0], [0, -quarter, 0], undefined, 'metal')
       m.box([x - s * 0.003, 0.021, 0], [0.01, 0.03, 0.084], GAP, 0, undefined, 'soft')
-      // Its links.
-      for (const y of [0.0008, 0.0412]) for (let i = 0; i < 9; i++) m.box([x, y, -0.0285 + i * 0.0071], [0.0186, 0.0018, 0.0046], EDGE, 0, undefined, 'metal')
-      for (const end of [-1, 1]) for (let i = 1; i < 7; i++) {
-        const a = -quarter + i / 7 * Math.PI
-        m.box([x, 0.021 + Math.sin(a) * 0.0206, end * (0.03 + Math.cos(a) * 0.0206)], [0.0186, 0.0046, 0.0018], EDGE, 0, [-end * a, 0, 0], 'metal')
-      }
       for (const [z, r] of [[-0.03, 0.0145], [0.03, 0.0145], [0, 0.0085]] as const) {
         turned(m, [[r, -0.004], [r, 0.0045], [r * 0.82, 0.0062], [r * 0.5, 0.0062], [r * 0.42, 0.0042], [0.0001, 0.0042]], SHELL, [x + s * 0.0035, z ? 0.021 : 0.0135, z], { rotation: sideways(s) })
         m.cylinder([x + s * 0.0082, z ? 0.021 : 0.0135, z], r * 0.26, r * 0.26, 0.003, EDGE, 'metal', sideways(s))
@@ -350,13 +414,16 @@ const undercarriages: Record<string, (m: Model) => void> = {
     }
     for (let i = 0; i < 3; i++) m.box([0, 0.031 + i * 0.006, 0.0352], [0.036, 0.0026, 0.0012], GAP, 0, undefined, 'soft')
     turntable(m)
+    const links = trackLinks()
+    return { extras: [links.object], roll: links.roll }
   },
   // A rover: each wheel on an arm of its own.
   quad(m) {
+    const spinners: Spinner[] = []
     plate(m, [[-0.041, 0.039], [-0.03, 0.031], [0.03, 0.031], [0.043, 0.04], [0.039, 0.049], [0.024, 0.0555], [-0.026, 0.0555], [-0.039, 0.05]], 0.05, SHELL, undefined, { rotation: [0, -quarter, 0], chamfer: 0.003 })
     for (const s of [-1, 1]) {
       for (const z of [-0.0335, 0.0335]) {
-        wheel(m, [s * 0.0415, z], 0.023, 0.0145, 6)
+        spinners.push(wheelGroup([s * 0.0415, z], 0.023, 0.0145, 6))
         // From the pivot amidships out to the hub.
         m.rod([s * 0.0285, 0.041, z * 0.18], [s * 0.0285, 0.0235, z], 0.0036, JOINT)
         m.rod([s * 0.0285, 0.0465, z * 0.62], [s * 0.0285, 0.027, z * 0.93], 0.002, EDGE)
@@ -367,6 +434,10 @@ const undercarriages: Record<string, (m: Model) => void> = {
     block(m, [0, 0.04, 0.0445], [0.044, 0.007, 0.005], JOINT, 0.002, undefined, 'metal')
     m.box([0, 0.0478, 0.0398], [0.03, 0.002, 0.0016], GAP, 0, [-0.35, 0, 0], 'soft')
     turntable(m)
+    return {
+      extras: spinners.map(spinner => spinner.object),
+      roll: distance => { for (const spinner of spinners) spinner.object.rotation.x = distance / spinner.radius },
+    }
   },
 }
 
@@ -446,7 +517,7 @@ function lamp(off: string, on: string, brightness: number) {
     material,
     set(level: number) {
       material.emissiveIntensity = brightness * level
-      material.color.lerpColors(dark, lit, level * 0.6)
+      material.color.lerpColors(dark, lit, Math.min(1, Math.max(0, level * 0.6)))
     },
   }
 }
@@ -488,14 +559,16 @@ export function robotPartModel(slotName: RobotSlot, id: string): RobotPartModel 
     return {
       part: slotName, object: tidy(object, name), spread,
       wave: up => {
-        right.rotation.x = -2.5 * up
+        right.rotation.x = up ? -2.5 * up : 0
       },
     }
   }
   const m = new Model()
   if (slotName === 'wheels') {
-    undercarriages[id](m)
-    return { part: slotName, object: tidy(metal(m), name) }
+    const { extras, roll } = undercarriages[id](m)
+    const object = metal(m)
+    object.add(...extras)
+    return { part: slotName, object: tidy(object, name), roll }
   }
   // What shines is a mesh of its own, all of it in one glass: a part lights up by itself.
   const glass = lamp(...LIGHT)

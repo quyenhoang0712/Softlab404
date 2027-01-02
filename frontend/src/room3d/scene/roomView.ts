@@ -25,7 +25,6 @@ export type SceneReaction =
   | { kind: 'car' }
   | { kind: 'arm' }
   | { kind: 'solder'; on: boolean }
-  | { kind: 'pcb'; on: boolean }
   /** The door swings open: leave after `delayMs`. */
   | { kind: 'door'; delayMs: number }
 

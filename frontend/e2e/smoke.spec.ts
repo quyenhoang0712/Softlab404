@@ -248,6 +248,55 @@ test('join lab opens the room, and objects drawn by their models take hover and 
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
 })
 
+test('the circuit bench: wired by mouse, switched on, passed, and there again after a reload', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  await press(page, 'PCB & Breadboard')
+  const bench = page.locator('.circuit')
+  await expect(bench.getByRole('heading', { name: 'Circuit Bench' })).toBeVisible()
+  // Places on the drawing (lab/circuit/layout.ts), as a hand would find them.
+  const at = (x: number, y: number) => bench.locator('.cb-svg').evaluate((svg, [px, py]) => {
+    const { x: left, y: top } = new DOMPoint(px, py).matrixTransform((svg as SVGSVGElement).getScreenCTM()!)
+    return [left, top] as const
+  }, [x, y])
+  const top = 104, topMinus = 132, bottom = 508, bottomMinus = 536, header = 216
+  const column = (n: number) => 296 + (n - 1) * 20
+  const wire = async (from: readonly [number, number], to: readonly [number, number]) => {
+    await page.mouse.move(...await at(...from))
+    await page.mouse.down()
+    await page.mouse.move(...await at(...to), { steps: 5 })
+    await page.mouse.up()
+  }
+  await wire([header, 134], [column(1), top])
+  await wire([header, 166], [column(1), topMinus])
+  await wire([column(2), top], [header, 250])
+  await wire([column(2), topMinus], [header, 310])
+  await bench.getByRole('button', { name: 'Power OFF' }).click()
+  await expect(bench.locator('.cb-log')).toContainText('The bottom rail reads 0.0 V.')
+  await bench.getByRole('button', { name: 'Power ON' }).click()
+  await wire([column(30), top], [column(30), bottom])
+  await wire([column(30), topMinus], [column(30), bottomMinus])
+  await bench.getByRole('button', { name: 'Power OFF' }).click()
+  await expect(bench.locator('.cb-log')).toContainText('Circuit passed')
+  await bench.getByRole('button', { name: 'Next circuit' }).click()
+  await expect(bench.locator('.cb-circuit-tab.is-current')).toContainText('Light the eyes')
+  // The first Esc puts down what is in hand; the next one closes the bench.
+  await bench.getByRole('button', { name: 'LED' }).click()
+  await page.keyboard.press('Escape')
+  await expect(bench).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(bench).toHaveCount(0)
+
+  await reloadTerminal(page)
+  await run(page, 'join lab')
+  await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 60_000 })
+  await press(page, 'PCB & Breadboard')
+  await expect(bench.locator('.cb-circuit-tab.is-passed')).toHaveCount(1)
+
+  expect(problems.console).toEqual([])
+  expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
 test('the visitor’s own robot: one part out of each drawer, the arm builds it, it gets a name and is there after a reload', async ({ page }) => {
   const problems = await watch(page)
   await joinLab(page)

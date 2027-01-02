@@ -24,7 +24,7 @@ const mod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[
 const { HOW_TO, findHowTo, createPopupEventLines, INTERACTIVE_LIST, isUnfinished, PIP_VOICE_TONES } = mod
 
 const EMOJI = /\p{Extended_Pictographic}/u
-const DEEP_OBJECTS = new Set(['compute_node', 'keyboard', 'macbook', 'bookshelf', 'clock', 'turntable', 'notebook'])
+const DEEP_OBJECTS = new Set(['compute_node', 'keyboard', 'macbook', 'bookshelf', 'clock', 'turntable', 'notebook', 'pcb-bench'])
 
 test('HOW_TO covers every interactive object except hidden_archive with proper step counts and bubble limits', () => {
   const expectedIds = INTERACTIVE_LIST.map(meta => meta.id).filter(id => id !== 'hidden_archive').sort()
@@ -137,6 +137,8 @@ const POSITIVES = [
   ['man hinh chinh dung dc ko', 'main_computer', null],
   ['tram han tren ban lab dung sao', 'soldering-station', null],
   ['bo mach pcb tren ban lab dung sao', 'pcb-bench', null],
+  ['ban lap mach dung sao', 'pcb-bench', null],
+  ['goi y tren breadboard o dau', 'pcb-bench', 3],
   ['dong ho van nang trong lab dung sao', 'multimeter', null],
   ['may hien song trong lab dung sao', 'oscilloscope', null],
   ['bang dung cu tren tuong dung lam gi', 'pegboard', null],
@@ -179,6 +181,8 @@ const POSITIVES = [
   ['ra ngoài terminal lại bằng cách nào', 'lab-door', null],
   ['what is the whiteboard for', 'whiteboard', null],
   ['can I take apart the robotic arm', 'robot-arm', 1],
+  ['how do I use the circuit bench', 'pcb-bench', null],
+  ['how do I use the probes on the breadboard', 'pcb-bench', 2],
 ]
 
 // Not for this: small talk, book lessons, Terminal commands, room sleep/wake, casual mentions, hidden archive.

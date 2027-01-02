@@ -21,6 +21,9 @@ import {
 } from '../../../shared/circuit/board'
 import { WIRE_COLOURS, type Bench } from '../../../shared/circuit/bench'
 import { CIRCUITS, describeSymptom, getCircuit, type CircuitId } from '../../../shared/circuit/circuits'
+import { getRobotData, watchRobotData } from '../../../shared/robot/robotStore'
+import { PopupPip } from '../../../pip/ui/CornerPip'
+import type { InteractiveId } from '../interactions'
 import { PopupClose } from '../popup/PopupClose'
 import { useVision } from '../VisionContext'
 import {
@@ -59,6 +62,7 @@ import {
   PART_META,
   printedTerminal,
   RESISTOR_BANDS,
+  seeOnRobotLabel,
   UI_WORDS,
   WIRE_STYLES,
 } from './words'
@@ -180,12 +184,14 @@ const ARROW_DIRECTIONS: Readonly<Record<string, Direction>> = {
  * Interactive top-down circuit bench over the blurred room: wire the robot's five circuits
  * on a 30-column breadboard, measure with the multimeter, and diagnose live faults.
  */
-export function CircuitView({ bottom, onClose }: {
+export function CircuitView({ bottom, onGo, onClose }: {
   /** Pixels the HUD takes at the bottom. */
   bottom: number
+  onGo: (id: InteractiveId) => void
   onClose: () => void
 }) {
   const { lang } = useVision()
+  const { robot } = useSyncExternalStore(watchRobotData, getRobotData)
   const reducedMotion = useSyncExternalStore(watchReducedMotion, getReducedMotion)
   const [state, dispatch] = useReducer(play, undefined, () => start(getBenchSave()))
   const [pointer, setPointer] = useState<Coord | null>(null)
@@ -458,11 +464,12 @@ export function CircuitView({ bottom, onClose }: {
 
   return (
     <>
+      <PopupPip object="pcb-bench" lang={lang} />
       <PopupClose onClose={onClose} />
       <section
         ref={pageRef}
         className="circuit"
-        style={{ bottom: bottom + 8 }}
+        style={{ bottom: Math.max(bottom + 8, 86) }}
         tabIndex={-1}
         aria-labelledby="circuit-view-title"
       >
@@ -768,6 +775,15 @@ export function CircuitView({ bottom, onClose }: {
                   {nextId ? circuit.lesson[lang] : `${circuit.lesson[lang]} ${UI_WORDS.allPassed[lang]}`}
                 </p>
                 {swapButtons}
+                {robot && (
+                  <button
+                    type="button"
+                    className="popup-btn cb-robot-btn"
+                    onClick={() => onGo('my-robot')}
+                  >
+                    <span>{seeOnRobotLabel(robot.name, lang)}</span>
+                  </button>
+                )}
                 {nextId && (
                   <button
                     type="button"

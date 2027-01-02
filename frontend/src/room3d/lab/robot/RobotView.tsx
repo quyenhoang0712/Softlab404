@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowRight, Check, Pencil, RotateCcw, Wrench } from 'lucide-react'
+import { ArrowRight, Check, CircuitBoard, Pencil, RotateCcw, Wrench } from 'lucide-react'
 import { PopupPip } from '../../../pip/ui/CornerPip'
+import { CIRCUIT_IDS } from '../../../shared/circuit/circuits'
 import { allChosen, ROBOT_NAME_MAX, type Robot } from '../../../shared/robot/robotData'
 import { findRobotPart, ROBOT_PARTS, ROBOT_SLOT_NAMES, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
 import { chooseRobotPart, getRobotData, nameRobot, takeRobotApart, watchRobotData } from '../../../shared/robot/robotStore'
+import { getBenchSave, watchBenchSave } from '../circuit/benchStore'
 import type { InteractiveId } from '../interactions'
 import { PopupClose } from '../popup/PopupClose'
 import { useVision } from '../VisionContext'
@@ -64,7 +66,7 @@ export function RobotView({ object, bottom, onGo, onClose }: {
           {assembling ? (
             <Building part={part} vi={vi} />
           ) : robot ? (
-            slot ? <InUse vi={vi} robot={robot} onSee={() => onGo('my-robot')} /> : <Standing key={robot.builtAt} robot={robot} vi={vi} onRebuild={() => { takeRobotApart(); onGo(ROBOT_DRAWERS.head) }} />
+            slot ? <InUse vi={vi} robot={robot} onSee={() => onGo('my-robot')} /> : <Standing key={robot.builtAt} robot={robot} vi={vi} onWire={() => onGo('pcb-bench')} onRebuild={() => { takeRobotApart(); onGo(ROBOT_DRAWERS.head) }} />
           ) : (
             <>
               {slot && (
@@ -142,8 +144,9 @@ function InUse({ robot, vi, onSee }: { robot: Robot; vi: boolean; onSee: () => v
   )
 }
 
-/** The robot, whole: it is given a name, and may be built anew. */
-function Standing({ robot, vi, onRebuild }: { robot: Robot; vi: boolean; onRebuild: () => void }) {
+/** The robot, whole: it is given a name, links to its brain bench, and may be built anew. */
+function Standing({ robot, vi, onWire, onRebuild }: { robot: Robot; vi: boolean; onWire: () => void; onRebuild: () => void }) {
+  const { passed } = useSyncExternalStore(watchBenchSave, getBenchSave)
   const [naming, setNaming] = useState(!robot.name)
   const [draft, setDraft] = useState(robot.name)
   const [asking, setAsking] = useState(false)
@@ -152,6 +155,9 @@ function Standing({ robot, vi, onRebuild }: { robot: Robot; vi: boolean; onRebui
     if (naming) inputRef.current?.focus({ preventScroll: true })
   }, [naming])
   const lang = vi ? 'vi' : 'en'
+  const wired = passed.length
+  const total = CIRCUIT_IDS.length
+  const allWired = wired >= total
 
   if (asking) {
     return (
@@ -189,6 +195,17 @@ function Standing({ robot, vi, onRebuild }: { robot: Robot; vi: boolean; onRebui
           </li>
         ))}
       </ul>
+      <div className="popup-row is-spread robot-brain">
+        <p className="robot-status">
+          {vi ? `Mạch não: ${wired}/${total}` : `Brain wired: ${wired} of ${total}`}
+        </p>
+        <button type="button" className="object-view-action" onClick={onWire}>
+          <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
+          {allWired
+            ? (vi ? 'Bàn lắp mạch' : 'The circuit bench')
+            : (vi ? 'Nối mạch não' : 'Wire its brain')}
+        </button>
+      </div>
       <div className="popup-row">
         <button type="button" className="popup-btn robot-tool" onClick={() => { setDraft(robot.name); setNaming(true) }}><Pencil size={13} aria-hidden="true" />{vi ? 'Đổi tên' : 'Rename'}</button>
         <button type="button" className="popup-btn robot-tool" onClick={() => setAsking(true)}><RotateCcw size={13} aria-hidden="true" />{vi ? 'Chế lại' : 'Rebuild'}</button>

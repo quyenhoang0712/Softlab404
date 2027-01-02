@@ -537,6 +537,35 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
     ],
   },
 
+  'pcb-bench': {
+    what: [
+      'Bàn lắp mạch để nối não cho robot của bạn: năm mạch thật trên breadboard.',
+      'The circuit bench wires your robot’s brain: five circuits on a breadboard.',
+    ],
+    steps: [
+      [
+        'Tắt nguồn rồi chọn linh kiện, bấm hai điểm để nối dây hoặc cắm vào lỗ nha.',
+        'With power off, pick parts below and click two points to place or wire.',
+      ],
+      [
+        'Bật nguồn để chạy thử rồi đọc nhật ký ở dưới; linh kiện cháy thì bấm thay.',
+        'Flip Power ON to test and read the log below; swap any part that burns.',
+      ],
+      [
+        'Chọn Que đỏ và Que đen để đo áp lúc bật nguồn, hoặc đo thông mạch lúc tắt.',
+        'Use the Red and Black probes for volts when live, or continuity when off.',
+      ],
+      [
+        'Bí thì bấm Gợi ý bên phải từng nấc một; qua mỗi mạch sẽ mở khoá mạch kế.',
+        'Stuck? Ask for a Hint on the right one by one; circuits unlock in order.',
+      ],
+      [
+        'Mỗi mạch qua sẽ mở thêm trò mới cho robot của bạn ngay trên bàn lab đó.',
+        'Every circuit you pass wakes a new move on your robot on the lab bench.',
+      ],
+    ],
+  },
+
   'robot-head-drawer': {
     what: [
       'Ngăn đựng đầu robot: vòm khe sáng, hai ống kính với mắt đơn.',
@@ -632,19 +661,6 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
       [
         'Muốn bật sáng màn hình thử thì cắm nguồn rồi bấm nút Bật máy sau Mac Studio.',
         'You can still light the screen up using Power on the back of the Mac Studio.',
-      ],
-    ],
-  },
-
-  'pcb-bench': {
-    what: [
-      'Mạch PCB & Breadboard vẫn đang được casablanca. làm tiếp, chưa xong hẳn.',
-      'The PCB & Breadboard station is still being built by casablanca. right now.',
-    ],
-    steps: [
-      [
-        'Bấm vô thì bật tắt được chế độ Power Test nháy đèn TX/RX trên bo mạch nha.',
-        'Clicking toggles Power test so the TX/RX lights blink on the board.',
       ],
     ],
   },
