@@ -25,7 +25,9 @@ import { getRobotData, watchRobotData } from '../../../shared/robot/robotStore'
 import { PopupPip } from '../../../pip/ui/CornerPip'
 import type { InteractiveId } from '../interactions'
 import { PopupClose } from '../popup/PopupClose'
+import { nextRobotStop } from '../robot/workshop'
 import { useVision } from '../VisionContext'
+import { BrainBoard } from './BrainBoard'
 import {
   displaySolution,
   hasInHand,
@@ -41,9 +43,18 @@ import {
   validSecondHoles,
   type BenchGameState,
 } from './benchGame'
-import { getBenchSave, saveBenchSave, watchBenchSave } from './benchStore'
+import { getBenchSave, saveBenchSave, watchBenchSave, type BenchMode } from './benchStore'
 import { Breadboard } from './Breadboard'
 import { Devices } from './Devices'
+import { FirstTimeIntro } from './FirstTimeIntro'
+import {
+  CIRCUIT_PARTS,
+  currentStep,
+  describeDeadGuide,
+  findWrongPart,
+  findWrongWire,
+  guideSteps,
+} from './guide'
 import {
   bareNodePoints,
   BENCH_HEIGHT,
@@ -60,6 +71,8 @@ import {
   fitBrainOnRobotLabel,
   leadPrompt,
   MESSAGES,
+  MODULE_META,
+  modulesCountLabel,
   PART_META,
   printedTerminal,
   RESISTOR_BANDS,
@@ -202,8 +215,9 @@ export function CircuitView({ bottom, onGo, onClose }: {
 
   const pageRef = useRef<HTMLElement>(null)
   const stateRef = useRef<BenchGameState>(state)
-  const savedRef = useRef<{ bench: Bench; passed: readonly CircuitId[] } | null>(null)
+  const savedRef = useRef<{ bench: Bench; passed: readonly CircuitId[]; mode: BenchMode; introSeen: boolean } | null>(null)
   const dragRef = useRef<{ point: Point; startedWire: boolean } | null>(null)
+  const lastGuideHandRef = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     stateRef.current = state
@@ -218,21 +232,36 @@ export function CircuitView({ bottom, onGo, onClose }: {
     }
   }, [])
 
-  // Persist bench edits and passed circuits, and follow changes from other tabs.
+  // Persist bench edits, passed circuits, mode, and intro flag, and follow changes from other tabs.
   useEffect(() => {
     if (savedRef.current === null) {
-      savedRef.current = { bench: state.bench, passed: state.passed }
+      savedRef.current = { bench: state.bench, passed: state.passed, mode: state.mode, introSeen: state.introSeen }
       return
     }
-    if (savedRef.current.bench === state.bench && savedRef.current.passed === state.passed) return
-    savedRef.current = { bench: state.bench, passed: state.passed }
-    saveBenchSave({ bench: state.bench, passed: state.passed })
-  }, [state.bench, state.passed])
+    if (
+      savedRef.current.bench === state.bench
+      && savedRef.current.passed === state.passed
+      && savedRef.current.mode === state.mode
+      && savedRef.current.introSeen === state.introSeen
+    ) {
+      return
+    }
+    savedRef.current = { bench: state.bench, passed: state.passed, mode: state.mode, introSeen: state.introSeen }
+    saveBenchSave({ bench: state.bench, passed: state.passed, mode: state.mode, introSeen: state.introSeen })
+  }, [state.bench, state.passed, state.mode, state.introSeen])
 
   useEffect(() => watchBenchSave(() => {
     const next = getBenchSave()
-    if (savedRef.current && savedRef.current.bench === next.bench && savedRef.current.passed === next.passed) return
-    savedRef.current = { bench: next.bench, passed: next.passed }
+    if (
+      savedRef.current
+      && savedRef.current.bench === next.bench
+      && savedRef.current.passed === next.passed
+      && savedRef.current.mode === next.mode
+      && savedRef.current.introSeen === next.introSeen
+    ) {
+      return
+    }
+    savedRef.current = { bench: next.bench, passed: next.passed, mode: next.mode, introSeen: next.introSeen }
     dispatch({ type: 'sync-saved', saved: next })
   }), [])
 
@@ -248,6 +277,18 @@ export function CircuitView({ bottom, onGo, onClose }: {
     const onKeyDown = (event: KeyboardEvent) => {
       const cur = stateRef.current
       if (event.key === 'Escape') {
+        if (!cur.introSeen) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          dispatch({ type: 'dismiss-intro' })
+          return
+        }
+        if (cur.brainReady && !cur.playing) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          dispatch({ type: 'dismiss-brain-ready' })
+          return
+        }
         if (hasInHand(cur)) {
           event.preventDefault()
           event.stopImmediatePropagation()
@@ -255,6 +296,8 @@ export function CircuitView({ bottom, onGo, onClose }: {
         }
         return
       }
+
+      if (!cur.introSeen || (cur.brainReady && !cur.playing)) return
 
       if ((event.ctrlKey || event.metaKey) && !event.altKey) {
         const lower = event.key.toLowerCase()
@@ -303,6 +346,77 @@ export function CircuitView({ bottom, onGo, onClose }: {
   const nextId = nextCircuitId(state.circuitId)
   const allPassed = CIRCUIT_IDS.every(id => state.passed.includes(id))
   const hintsRevealed = state.hintsShown[state.circuitId]
+
+  const isGuide = state.mode === 'guide'
+  const allSteps = useMemo(
+    () => (isGuide ? guideSteps(state.bench, state.circuitId) : []),
+    [isGuide, state.bench, state.circuitId],
+  )
+  const deadGuide = useMemo(
+    () => (isGuide && state.bench.dead.length > 0 ? describeDeadGuide(state.bench.dead[0]) : null),
+    [isGuide, state.bench.dead],
+  )
+  const wrongWire = useMemo(
+    () => (isGuide && !deadGuide ? findWrongWire(state.bench, state.circuitId) : null),
+    [isGuide, deadGuide, state.bench, state.circuitId],
+  )
+  const wrongPart = useMemo(
+    () => (isGuide && !deadGuide && !wrongWire ? findWrongPart(state.bench, state.circuitId) : null),
+    [isGuide, deadGuide, wrongWire, state.bench, state.circuitId],
+  )
+  const guideStep = useMemo(
+    () => (isGuide
+      ? currentStep(state.bench, state.circuitId, { power: state.power, passed: Boolean(state.run?.passed) })
+      : null),
+    [isGuide, state.bench, state.circuitId, state.power, state.run],
+  )
+
+  const hasGuideIssue = Boolean(deadGuide || wrongWire || wrongPart)
+  const guideBuildStep = isGuide && !state.power && !hasGuideIssue && guideStep
+    && (guideStep.hand?.kind === 'wire' || guideStep.hand?.kind === 'part')
+    ? guideStep
+    : null
+  const guidePowerReady = isGuide && !state.power && !hasGuideIssue && guideStep?.hand?.kind === 'power'
+  const guideStepIndex = guideStep ? Math.max(0, allSteps.findIndex(s => s.id === guideStep.id)) : 0
+
+  const guidePoints = useMemo<ReadonlySet<Point> | null>(() => {
+    if (!guideBuildStep) return null
+    const pts = new Set<Point>()
+    if (guideBuildStep.from) pts.add(guideBuildStep.from)
+    if (guideBuildStep.to) pts.add(guideBuildStep.to)
+    return pts.size > 0 ? pts : null
+  }, [guideBuildStep])
+
+  const guideDriverAnchor: Hole | null = guideBuildStep?.hand?.kind === 'part'
+    && guideBuildStep.hand.part === 'driver'
+    && guideBuildStep.from
+    && isHole(guideBuildStep.from)
+    ? guideBuildStep.from
+    : null
+
+  const autoStepId = guideStep?.id ?? ''
+  const autoHandKind = guideStep?.hand?.kind ?? ''
+  const autoHandPart = guideStep?.hand?.kind === 'part' ? guideStep.hand.part : null
+  const autoHandColour = guideStep?.hand?.kind === 'wire' ? guideStep.hand.colour : null
+  const autoHandTurned = guideStep?.hand?.kind === 'part' ? Boolean(guideStep.hand.turned) : false
+
+  // Pre-select the part or wire colour whenever "Show me how" enters a new build step.
+  useEffect(() => {
+    if (!isGuide || state.power || hasGuideIssue) {
+      lastGuideHandRef.current = null
+      return
+    }
+    const key = `${state.circuitId}:${autoStepId}:${autoHandKind}:${autoHandPart ?? autoHandColour ?? ''}`
+    if (lastGuideHandRef.current === key) return
+    lastGuideHandRef.current = key
+    if (autoHandKind === 'wire' && autoHandColour) {
+      dispatch({ type: 'apply-guide-hand', tool: 'hand', wireColour: autoHandColour })
+    } else if (autoHandKind === 'part' && autoHandPart) {
+      dispatch({ type: 'apply-guide-hand', tool: autoHandPart, turned: autoHandTurned })
+    } else if (autoHandKind === 'power') {
+      dispatch({ type: 'apply-guide-hand', tool: 'hand' })
+    }
+  }, [isGuide, state.power, state.circuitId, hasGuideIssue, autoStepId, autoHandKind, autoHandPart, autoHandColour, autoHandTurned])
 
   // Keyboard cursor acts as the driver ghost anchor when focused on row e.
   const kbdDriverAnchor = useMemo<Hole | null>(() => {
@@ -444,6 +558,9 @@ export function CircuitView({ bottom, onGo, onClose }: {
 
   const canRotate = !state.power && (state.tool === 'driver' || state.tool === 'led' || state.tool === 'cap470')
   const showSteps = state.power && state.heldSteps.length > 0
+  const visibleParts = isGuide ? CIRCUIT_PARTS[state.circuitId] : PART_KINDS
+  const dimPartsTray = Boolean(guideBuildStep && guideBuildStep.hand?.kind === 'wire')
+  const dimWiresTray = Boolean(guideBuildStep && guideBuildStep.hand?.kind === 'part')
 
   const swapButtons = state.bench.dead.length > 0 ? (
     <div className="cb-swaps">
@@ -476,80 +593,194 @@ export function CircuitView({ bottom, onGo, onClose }: {
         aria-labelledby="circuit-view-title"
       >
         <div className="cb-main">
-          {/* ── Top-down bench mat and SVG workbench ─────────────────────────── */}
+          {/* ── Top-down bench mat, guide bar, and SVG workbench ─────────────── */}
           <div className="cb-stage">
-            <svg
-              viewBox={`0 0 ${BENCH_WIDTH} ${BENCH_HEIGHT}`}
-              preserveAspectRatio="xMidYMid meet"
-              className={`cb-svg${state.tool === 'probe-red' || state.tool === 'probe-black' ? ' is-probing' : ''}`}
-              role="application"
-              tabIndex={0}
-              aria-label={UI_WORDS.benchAria[lang]}
-              aria-describedby="cb-live-point"
-              onFocus={() => setSvgFocused(true)}
-              onBlur={() => setSvgFocused(false)}
-              onPointerMove={handleSvgPointerMove}
-              onPointerLeave={handleSvgPointerLeave}
-              onPointerDown={handleSvgPointerDown}
-              onPointerUp={handleSvgPointerUp}
-              onPointerCancel={() => { dragRef.current = null }}
-              onKeyDown={handleSvgKeyDown}
-            >
-              {/* Subtle ESD bench mat grid and perimeter ruler */}
-              <defs>
-                <pattern id="cb-mat-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgb(180 198 186 / 0.055)" strokeWidth="1" />
-                </pattern>
-              </defs>
-              <rect x="0" y="0" width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="#161b18" />
-              <rect x="0" y="0" width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="url(#cb-mat-grid)" />
-              <rect x="8" y="8" width={BENCH_WIDTH - 16} height={BENCH_HEIGHT - 16} rx="8" fill="none" stroke="rgb(180 198 186 / 0.1)" strokeWidth="1" />
+            {isGuide && (
+              <div
+                className={`cb-guide-bar${deadGuide || wrongWire || wrongPart ? ' is-issue' : guideStep?.hand?.kind === 'watch' ? ' is-watch' : ''}`}
+                role="status"
+                aria-live="polite"
+              >
+                {deadGuide ? (
+                  <>
+                    <span className="cb-guide-badge is-warn">{UI_WORDS.guidePartDead[lang]}</span>
+                    <p className="cb-guide-text"><strong>{deadGuide.say[lang]}</strong></p>
+                    <button
+                      type="button"
+                      className="popup-btn cb-guide-action is-warn"
+                      onClick={() => dispatch({ type: 'guide-swap', target: deadGuide.target })}
+                    >
+                      <Wrench size={12} strokeWidth={2} aria-hidden="true" />
+                      <span>{UI_WORDS.swapIt[lang]}</span>
+                    </button>
+                  </>
+                ) : wrongWire ? (
+                  <>
+                    <span className="cb-guide-badge is-warn">{UI_WORDS.guideCheckWire[lang]}</span>
+                    <p className="cb-guide-text"><strong>{wrongWire.say[lang]}</strong></p>
+                    <button
+                      type="button"
+                      className="popup-btn cb-guide-action is-warn"
+                      onClick={() => dispatch({ type: 'guide-remove', id: wrongWire.wire.id })}
+                    >
+                      <TrashIcon />
+                      <span>{UI_WORDS.takeItOff[lang]}</span>
+                    </button>
+                  </>
+                ) : wrongPart ? (
+                  <>
+                    <span className="cb-guide-badge is-warn">{UI_WORDS.guideCheckPart[lang]}</span>
+                    <p className="cb-guide-text"><strong>{wrongPart.say[lang]}</strong></p>
+                    <button
+                      type="button"
+                      className="popup-btn cb-guide-action is-warn"
+                      onClick={() => dispatch({ type: 'guide-remove', id: wrongPart.part.id })}
+                    >
+                      <TrashIcon />
+                      <span>{UI_WORDS.takeItOff[lang]}</span>
+                    </button>
+                  </>
+                ) : state.power && !state.run?.passed ? (
+                  <>
+                    <span className="cb-guide-badge">{`${guideStepIndex + 1}/${allSteps.length}`}</span>
+                    <p className="cb-guide-text"><strong>{UI_WORDS.guidePowerOffFirst[lang]}</strong></p>
+                    <button
+                      type="button"
+                      className="popup-btn cb-guide-action"
+                      onClick={() => dispatch({ type: 'power-off' })}
+                    >
+                      <PowerIcon />
+                      <span>{UI_WORDS.turnPowerOff[lang]}</span>
+                    </button>
+                  </>
+                ) : guideStep ? (
+                  <>
+                    <span className={`cb-guide-badge${guideStep.hand?.kind === 'watch' ? ' is-ok' : ''}`}>
+                      {guideStep.hand?.kind === 'watch' ? UI_WORDS.guideWatch[lang] : `${guideStepIndex + 1}/${allSteps.length}`}
+                    </span>
+                    <p className="cb-guide-text">
+                      <strong>{guideStep.say[lang]}</strong>{' '}
+                      <span className="cb-guide-why">{guideStep.why[lang]}</span>
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            )}
 
-              <Devices
-                lang={lang}
-                bench={state.bench}
-                power={state.power}
-                solution={solution}
-                litPoints={litPoints}
-                hoveredPoint={hoveredPoint}
-                pendingFrom={state.pendingFrom}
-                reducedMotion={reducedMotion}
-              />
+            <div className="cb-svg-wrap">
+              <svg
+                viewBox={`0 0 ${BENCH_WIDTH} ${BENCH_HEIGHT}`}
+                preserveAspectRatio="xMidYMid meet"
+                className={`cb-svg${state.tool === 'probe-red' || state.tool === 'probe-black' ? ' is-probing' : ''}`}
+                role="application"
+                tabIndex={0}
+                aria-label={UI_WORDS.benchAria[lang]}
+                aria-describedby="cb-live-point"
+                onFocus={() => setSvgFocused(true)}
+                onBlur={() => setSvgFocused(false)}
+                onPointerMove={handleSvgPointerMove}
+                onPointerLeave={handleSvgPointerLeave}
+                onPointerDown={handleSvgPointerDown}
+                onPointerUp={handleSvgPointerUp}
+                onPointerCancel={() => { dragRef.current = null }}
+                onKeyDown={handleSvgKeyDown}
+              >
+                {/* Subtle ESD bench mat grid and perimeter ruler */}
+                <defs>
+                  <pattern id="cb-mat-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                    <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgb(180 198 186 / 0.055)" strokeWidth="1" />
+                  </pattern>
+                </defs>
+                <rect x="0" y="0" width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="#161b18" />
+                <rect x="0" y="0" width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="url(#cb-mat-grid)" />
+                <rect x="8" y="8" width={BENCH_WIDTH - 16} height={BENCH_HEIGHT - 16} rx="8" fill="none" stroke="rgb(180 198 186 / 0.1)" strokeWidth="1" />
 
-              <Breadboard
-                lang={lang}
-                bench={state.bench}
-                power={state.power}
-                playing={state.playing}
-                solution={solution}
-                run={state.run}
-                tool={state.tool}
-                wireColour={state.wireColour}
-                turned={state.turned}
-                pendingFrom={state.pendingFrom}
-                selectedId={state.selectedId}
-                cursor={state.cursor}
-                svgFocused={svgFocused}
-                hoveredPoint={hoveredPoint}
-                pointer={pointer}
-                driverGhostAnchor={activeDriverGhost}
-                litPoints={litPoints}
-                secondHoles={secondHoles}
-                probes={state.probes}
-                reducedMotion={reducedMotion}
-              />
-            </svg>
+                <Devices
+                  lang={lang}
+                  robot={robot}
+                  bench={state.bench}
+                  circuitId={state.circuitId}
+                  passed={state.passed}
+                  power={state.power}
+                  solution={solution}
+                  litPoints={litPoints}
+                  hoveredPoint={hoveredPoint}
+                  pendingFrom={state.pendingFrom}
+                  reducedMotion={reducedMotion}
+                  guidePoints={guidePoints}
+                />
+
+                <Breadboard
+                  lang={lang}
+                  bench={state.bench}
+                  power={state.power}
+                  playing={state.playing}
+                  solution={solution}
+                  run={state.run}
+                  tool={state.tool}
+                  wireColour={state.wireColour}
+                  turned={state.turned}
+                  pendingFrom={state.pendingFrom}
+                  selectedId={state.selectedId}
+                  cursor={state.cursor}
+                  svgFocused={svgFocused}
+                  hoveredPoint={hoveredPoint}
+                  pointer={pointer}
+                  driverGhostAnchor={activeDriverGhost}
+                  litPoints={litPoints}
+                  secondHoles={secondHoles}
+                  probes={state.probes}
+                  reducedMotion={reducedMotion}
+                  guideFrom={guideBuildStep?.from ?? null}
+                  guideTo={guideBuildStep?.to ?? null}
+                  guideDriverAnchor={guideDriverAnchor}
+                  guideDimming={guideBuildStep !== null}
+                  wrongWireId={wrongWire?.wire.id ?? null}
+                  wrongPartId={wrongPart?.part.id ?? null}
+                />
+              </svg>
+            </div>
 
             <p id="cb-live-point" className="sr-only" aria-live="polite">
               {cursorAnnouncement}
             </p>
           </div>
 
-          {/* ── Narrow side column: 5 circuits and active circuit card ────────── */}
+          {/* ── Narrow side column: robot brain board, 5 circuits, active card ── */}
           <aside className="cb-side">
             <header className="cb-side-head">
               <h2 id="circuit-view-title">{UI_WORDS.benchTitle[lang]}</h2>
+              <span className="cb-module-count">{modulesCountLabel(state.passed.length, CIRCUIT_IDS.length, lang)}</span>
             </header>
+
+            <div className="cb-brain-box">
+              <BrainBoard
+                lang={lang}
+                passed={state.passed}
+                currentId={state.circuitId}
+                justPassedId={state.lastPassed}
+                reducedMotion={reducedMotion}
+              />
+            </div>
+
+            <div className="cb-mode-switch" role="group" aria-label={UI_WORDS.playMode[lang]}>
+              <button
+                type="button"
+                className={`cb-mode-btn${state.mode === 'guide' ? ' is-active' : ''}`}
+                aria-pressed={state.mode === 'guide'}
+                onClick={() => dispatch({ type: 'set-mode', mode: 'guide' })}
+              >
+                {UI_WORDS.modeGuide[lang]}
+              </button>
+              <button
+                type="button"
+                className={`cb-mode-btn${state.mode === 'free' ? ' is-active' : ''}`}
+                aria-pressed={state.mode === 'free'}
+                onClick={() => dispatch({ type: 'set-mode', mode: 'free' })}
+              >
+                {UI_WORDS.modeFree[lang]}
+              </button>
+            </div>
 
             <nav className="cb-circuits" aria-label={UI_WORDS.circuitsLabel[lang]}>
               {CIRCUITS.map((spec, idx) => {
@@ -582,79 +813,96 @@ export function CircuitView({ bottom, onGo, onClose }: {
 
             <div className="cb-card">
               <div className="cb-section">
-                <h3>{UI_WORDS.goal[lang]}</h3>
-                <p className="cb-goal">{circuit.goal[lang]}</p>
+                <h3>{MODULE_META[state.circuitId].module[lang]}</h3>
+                <p className="cb-goal">{MODULE_META[state.circuitId].plainGoal[lang]}</p>
               </div>
 
-              <div className="cb-section">
-                <h3>{UI_WORDS.pinMap[lang]}</h3>
-                <dl className="cb-pinmap">
-                  {circuit.pinMap.map(entry => (
-                    <div key={entry.pin}>
-                      <dt>{printedTerminal(entry.pin)}</dt>
-                      <dd>{entry.role[lang]}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
+              <details className="cb-details">
+                <summary>{UI_WORDS.technicalDetails[lang]}</summary>
+                <div className="cb-details-body">
+                  <p className="cb-tech-goal">{circuit.goal[lang]}</p>
+                  <dl className="cb-pinmap">
+                    {circuit.pinMap.map(entry => (
+                      <div key={entry.pin}>
+                        <dt>{printedTerminal(entry.pin)}</dt>
+                        <dd>{entry.role[lang]}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              </details>
 
-              <div className="cb-section cb-hints">
-                <div className="cb-hints-head">
-                  <h3>{UI_WORDS.hints[lang]}</h3>
-                  {hintsRevealed < 3 && (
-                    <button
-                      type="button"
-                      className="popup-btn cb-hint-btn"
-                      onClick={() => dispatch({ type: 'reveal-hint' })}
-                    >
-                      {UI_WORDS.askHint[lang]} ({hintsRevealed + 1}/3)
-                    </button>
+              {!isGuide && (
+                <div className="cb-section cb-hints">
+                  <div className="cb-hints-head">
+                    <h3>{UI_WORDS.hints[lang]}</h3>
+                    {hintsRevealed < 3 && (
+                      <button
+                        type="button"
+                        className="popup-btn cb-hint-btn"
+                        onClick={() => dispatch({ type: 'reveal-hint' })}
+                      >
+                        {UI_WORDS.askHint[lang]} ({hintsRevealed + 1}/3)
+                      </button>
+                    )}
+                  </div>
+                  {hintsRevealed > 0 && (
+                    <ol className="cb-hint-list">
+                      {circuit.hints.slice(0, hintsRevealed).map((hint, i) => (
+                        <li key={i}>{hint[lang]}</li>
+                      ))}
+                    </ol>
                   )}
                 </div>
-                {hintsRevealed > 0 && (
-                  <ol className="cb-hint-list">
-                    {circuit.hints.slice(0, hintsRevealed).map((hint, i) => (
-                      <li key={i}>{hint[lang]}</li>
-                    ))}
-                  </ol>
-                )}
-              </div>
+              )}
             </div>
           </aside>
         </div>
 
         {/* ── Bottom control row: parts tray, wires, meter, edit, power ──────── */}
         <div className="cb-dock">
-          <div className="cb-group cb-parts" role="group" aria-label={UI_WORDS.parts[lang]}>
-            {PART_KINDS.map(kind => (
-              <button
-                key={kind}
-                type="button"
-                className="popup-btn cb-part-btn"
-                aria-pressed={state.tool === kind}
-                title={PART_META[kind].name[lang]}
-                onClick={() => dispatch({ type: 'pick-tool', tool: kind })}
+          {visibleParts.length > 0 && (
+            <>
+              <div
+                className={`cb-group cb-parts${dimPartsTray ? ' is-dimmed' : ''}`}
+                role="group"
+                aria-label={UI_WORDS.parts[lang]}
               >
-                <PartTrayIcon kind={kind} />
-                <span>{PART_META[kind].short[lang]}</span>
-              </button>
-            ))}
-            {canRotate && (
-              <button
-                type="button"
-                className="popup-btn cb-flip-btn"
-                title="R"
-                onClick={() => dispatch({ type: 'turn' })}
-              >
-                <FlipIcon />
-                <span>{UI_WORDS.rotate[lang]}</span>
-              </button>
-            )}
-          </div>
+                {visibleParts.map(kind => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="popup-btn cb-part-btn"
+                    aria-pressed={state.tool === kind}
+                    title={PART_META[kind].name[lang]}
+                    onClick={() => dispatch({ type: 'pick-tool', tool: kind })}
+                  >
+                    <PartTrayIcon kind={kind} />
+                    <span>{PART_META[kind].short[lang]}</span>
+                  </button>
+                ))}
+                {canRotate && (
+                  <button
+                    type="button"
+                    className="popup-btn cb-flip-btn"
+                    title="R"
+                    onClick={() => dispatch({ type: 'turn' })}
+                  >
+                    <FlipIcon />
+                    <span>{UI_WORDS.rotate[lang]}</span>
+                  </button>
+                )}
+              </div>
 
-          <span className="cb-divider" aria-hidden="true" />
+              <span className="cb-divider" aria-hidden="true" />
+            </>
+          )}
 
-          <div className="cb-group cb-colours" role="group" aria-label={UI_WORDS.wires[lang]}>
+          <div
+            className={`cb-group cb-colours${dimWiresTray ? ' is-dimmed' : ''}`}
+            role="group"
+            aria-label={UI_WORDS.wires[lang]}
+          >
             {WIRE_COLOURS.map(colour => {
               const info = WIRE_STYLES[colour]
               const active = state.wireColour === colour
@@ -750,7 +998,7 @@ export function CircuitView({ bottom, onGo, onClose }: {
 
             <button
               type="button"
-              className={`cb-power-btn${state.power ? ' is-on' : ''}`}
+              className={`cb-power-btn${state.power ? ' is-on' : ''}${guidePowerReady ? ' is-guide-pulse' : ''}`}
               aria-pressed={state.power}
               onClick={() => dispatch({ type: 'toggle-power' })}
             >
@@ -819,6 +1067,67 @@ export function CircuitView({ bottom, onGo, onClose }: {
             </div>
           ) : null}
         </div>
+
+        {/* ── First time only: three pictures before wiring ────────────────── */}
+        {!state.introSeen && (
+          <FirstTimeIntro
+            lang={lang}
+            reducedMotion={reducedMotion}
+            onDone={() => dispatch({ type: 'dismiss-intro' })}
+          />
+        )}
+
+        {/* ── Fifth module completed: full-view brain ready moment ───────────── */}
+        {state.brainReady && !state.playing && (
+          <div
+            className="cb-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cb-brain-ready-title"
+          >
+            <div className="cb-ready-card">
+              <BrainBoard
+                lang={lang}
+                passed={state.passed}
+                currentId={state.circuitId}
+                justPassedId={null}
+                reducedMotion={reducedMotion}
+                large
+              />
+              <h3 id="cb-brain-ready-title">{UI_WORDS.brainReadyTitle[lang]}</h3>
+              <p className="cb-ready-body">
+                {robot
+                  ? (robot.brain ? UI_WORDS.brainReadyBodyAwake[lang] : UI_WORDS.brainReadyBodyRobot[lang])
+                  : UI_WORDS.brainReadyBodyNone[lang]}
+              </p>
+              <div className="cb-ready-actions">
+                <button
+                  type="button"
+                  className="object-view-action"
+                  autoFocus
+                  onClick={() => {
+                    dispatch({ type: 'dismiss-brain-ready' })
+                    onGo(robot ? 'my-robot' : nextRobotStop())
+                  }}
+                >
+                  <span>
+                    {robot
+                      ? (robot.brain ? seeOnRobotLabel(robot.name, lang) : fitBrainOnRobotLabel(robot.name, lang))
+                      : UI_WORDS.buildRobotForBrain[lang]}
+                  </span>
+                  <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="popup-btn"
+                  onClick={() => dispatch({ type: 'dismiss-brain-ready' })}
+                >
+                  {UI_WORDS.backToBench[lang]}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
     </>
   )

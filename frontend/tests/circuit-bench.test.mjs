@@ -402,6 +402,27 @@ test('a broken save opens an empty bench, a later schema version is left alone, 
   assert.equal(m.getBenchSave().bench.wires.length, 6)
   unwatch()
   assert.equal(storageListeners.has('storage'), false)
+
+  // Switching play mode keeps every wire and is remembered across saves, while old v1 saves stay readable.
+  let modeState = wirePowerByPlay(m.start())
+  assert.equal(modeState.mode, 'guide')
+  assert.equal(modeState.introSeen, false)
+  modeState = m.play(modeState, { type: 'dismiss-intro' })
+  modeState = m.play(modeState, { type: 'set-mode', mode: 'free' })
+  assert.equal(modeState.mode, 'free')
+  assert.equal(modeState.introSeen, true)
+  assert.equal(modeState.bench.wires.length, 6)
+  m.saveBenchSave(m.toSave(modeState, 3000))
+  const reloadedMode = m.start(m.readBenchSave(JSON.parse(storage.get(m.BENCH_STORAGE_KEY))))
+  assert.equal(reloadedMode.mode, 'free')
+  assert.equal(reloadedMode.introSeen, true)
+  assert.equal(reloadedMode.bench.wires.length, 6)
+
+  // Live v1 save without mode or introSeen reads cleanly and skips the first-time intro when progress exists.
+  const legacy = m.readBenchSave({ version: 1, passed: ['power', 'eyes'], at: 500 })
+  assert.deepEqual(legacy.passed, ['power', 'eyes'])
+  assert.equal(legacy.mode, 'guide')
+  assert.equal(legacy.introSeen, true)
 })
 
 test('printed names replace internal ids in all circuit wording, both languages are complete, and pure modules stay pure', () => {
@@ -425,7 +446,7 @@ test('printed names replace internal ids in all circuit wording, both languages 
     assert.doesNotMatch(src, /from '[^']*(?:react|three|\/web\/)/, `${file}.ts must stay pure`)
     assert.doesNotMatch(src, /\b(window|document|HTMLElement)\b/, `${file}.ts must not touch DOM`)
   }
-  for (const file of ['layout.ts', 'benchGame.ts', 'benchStore.ts', 'words.ts', 'Breadboard.tsx', 'Devices.tsx', 'Meter.tsx', 'CircuitView.tsx']) {
+  for (const file of ['layout.ts', 'benchGame.ts', 'benchStore.ts', 'guide.ts', 'words.ts', 'BrainBoard.tsx', 'Breadboard.tsx', 'Devices.tsx', 'FirstTimeIntro.tsx', 'Meter.tsx', 'RobotDevice.tsx', 'CircuitView.tsx']) {
     const src = readFileSync(`src/room3d/lab/circuit/${file}`, 'utf8')
     assert.doesNotMatch(src, /from '[^']*\/web\//, `${file} must not import from web/`)
     assert.doesNotMatch(src, /(?::\s*any\b|\bas\s+any\b|<any>)/, `${file} must not use any`)

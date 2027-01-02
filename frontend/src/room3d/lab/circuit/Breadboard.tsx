@@ -17,6 +17,7 @@ import type { PartReading, Solution } from '../../../shared/circuit/solve'
 import type { RunResult } from '../../../shared/circuit/run'
 import { isProbeTool, isTwoLeadTool, type Tool } from './benchGame'
 import {
+  bareNodePoints,
   BOARD_RECT,
   COL_START,
   COL_STEP,
@@ -58,6 +59,12 @@ export interface BreadboardProps {
   secondHoles: ReadonlySet<Hole> | null
   probes: { red: Point | null; black: Point | null }
   reducedMotion: boolean
+  guideFrom?: Point | null
+  guideTo?: Point | null
+  guideDriverAnchor?: Hole | null
+  guideDimming?: boolean
+  wrongWireId?: string | null
+  wrongPartId?: string | null
 }
 
 function internalStrips(litPoints: ReadonlySet<Point>): { x: number; y: number; w: number; h: number; key: string }[] {
@@ -444,6 +451,90 @@ function ProbeGraphic({
   )
 }
 
+function GuideArrow({ from, to, reducedMotion }: { from: Coord; to: Coord; reducedMotion: boolean }) {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const dist = Math.hypot(dx, dy)
+  if (dist < 4) return null
+
+  const mx = (from.x + to.x) / 2
+  const my = (from.y + to.y) / 2
+  let nx = -dy / dist
+  let ny = dx / dist
+  if (Math.abs(dx) < 12) {
+    if (nx * (mx >= BOARD_RECT.x + BOARD_RECT.width / 2 ? 1 : -1) < 0) {
+      nx = -nx
+      ny = -ny
+    }
+  } else if (ny > 0) {
+    nx = -nx
+    ny = -ny
+  }
+  const lift = Math.min(46, Math.max(16, dist * 0.2))
+  const cx = Math.min(1184, Math.max(16, mx + nx * lift))
+  const cy = Math.min(624, Math.max(16, my + ny * lift))
+
+  const pad = Math.min(11, dist * 0.34)
+  const headLen = Math.min(7, dist * 0.25)
+
+  const sdx = cx - from.x
+  const sdy = cy - from.y
+  const sLen = Math.hypot(sdx, sdy) || 1
+  const sx = from.x + (sdx / sLen) * pad
+  const sy = from.y + (sdy / sLen) * pad
+
+  const edx = to.x - cx
+  const edy = to.y - cy
+  const eLen = Math.hypot(edx, edy) || 1
+  const ux = edx / eLen
+  const uy = edy / eLen
+  const tipX = to.x - ux * pad
+  const tipY = to.y - uy * pad
+  const endX = tipX - ux * headLen
+  const endY = tipY - uy * headLen
+
+  const px = -uy
+  const py = ux
+  const wing = Math.min(5.5, headLen * 0.85)
+  const w1x = endX + px * wing
+  const w1y = endY + py * wing
+  const w2x = endX - px * wing
+  const w2y = endY - py * wing
+
+  const d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`
+  const head = `${tipX.toFixed(1)},${tipY.toFixed(1)} ${w1x.toFixed(1)},${w1y.toFixed(1)} ${w2x.toFixed(1)},${w2y.toFixed(1)}`
+
+  return (
+    <g className="cb-guide-arrow" pointerEvents="none">
+      <path d={d} fill="none" stroke="rgb(18 16 12 / 0.78)" strokeWidth="6" strokeLinecap="round" />
+      <path
+        d={d}
+        fill="none"
+        stroke="#f5cb5c"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeDasharray="7 5"
+        className={reducedMotion ? 'cb-guide-dash is-still' : 'cb-guide-dash'}
+      />
+      <polygon points={head} fill="#f5cb5c" stroke="rgb(18 16 12 / 0.85)" strokeWidth="1.2" strokeLinejoin="round" />
+    </g>
+  )
+}
+
+function GuidePointPulse({ at, reducedMotion }: { at: Coord; reducedMotion: boolean }) {
+  return (
+    <g className="cb-guide-point" pointerEvents="none">
+      <circle
+        cx={at.x}
+        cy={at.y}
+        r="12.5"
+        className={reducedMotion ? 'cb-guide-pulse is-still' : 'cb-guide-pulse'}
+      />
+      <circle cx={at.x} cy={at.y} r="8.2" fill="none" stroke="#f5cb5c" strokeWidth="2.2" />
+    </g>
+  )
+}
+
 export function Breadboard({
   lang,
   bench,
@@ -465,6 +556,12 @@ export function Breadboard({
   secondHoles,
   probes,
   reducedMotion,
+  guideFrom = null,
+  guideTo = null,
+  guideDriverAnchor = null,
+  guideDimming = false,
+  wrongWireId = null,
+  wrongPartId = null,
 }: BreadboardProps) {
   const strips = internalStrips(litPoints)
   const taken = occupiedPoints(bench)
@@ -475,8 +572,24 @@ export function Breadboard({
       : [],
   )
 
+  const guideTargets = new Set<Point>()
+  const guidePeers = new Set<Point>()
+  if (guideFrom) {
+    guideTargets.add(guideFrom)
+    for (const peer of bareNodePoints(guideFrom)) guidePeers.add(peer)
+  }
+  if (guideTo) {
+    guideTargets.add(guideTo)
+    for (const peer of bareNodePoints(guideTo)) guidePeers.add(peer)
+  }
+  const driverTargetLegs = guideDriverAnchor ? legsOf('driver', guideDriverAnchor, false) : null
+  if (driverTargetLegs) {
+    for (const hole of Object.values(driverTargetLegs)) guideTargets.add(hole)
+  }
+
   const renderPlacedPart = (part: Placed) => {
     const selected = selectedId === part.id
+    const isWrong = wrongPartId === part.id
     const dead = isPartDead(bench, part.id)
     const justDied = freshlyDiedParts.has(part.id)
     const reading = power && solution ? solution.parts[part.id] : undefined
@@ -485,14 +598,26 @@ export function Breadboard({
     const maxX = Math.max(...coords.map(c => c.x)) + 12
     const minY = Math.min(...coords.map(c => c.y)) - 12
     const maxY = Math.max(...coords.map(c => c.y)) + 12
+    const dim = guideDimming && !selected && !isWrong && !dead
 
     return (
       <g
         key={part.id}
         className={canSelectItems ? 'cb-placed is-selectable' : 'cb-placed'}
         pointerEvents={canSelectItems ? 'auto' : 'none'}
+        opacity={dim ? 0.42 : 1}
         data-item={part.id}
       >
+        {isWrong && (
+          <rect
+            x={minX}
+            y={minY}
+            width={maxX - minX}
+            height={maxY - minY}
+            rx="6"
+            className={reducedMotion ? 'cb-wrong-box is-still' : 'cb-wrong-box'}
+          />
+        )}
         {selected && (
           <rect
             x={minX}
@@ -542,15 +667,25 @@ export function Breadboard({
     const d = wirePath(wire.from, wire.to)
     const style = WIRE_STYLES[wire.colour]
     const selected = selectedId === wire.id
+    const isWrong = wrongWireId === wire.id
     const p1 = pointAt(wire.from)
     const p2 = pointAt(wire.to)
+    const dim = guideDimming && !selected && !isWrong
 
     return (
       <g
         key={wire.id}
         className={canSelectItems ? 'cb-wire is-selectable' : 'cb-wire'}
         pointerEvents={canSelectItems ? 'stroke' : 'none'}
+        opacity={dim ? 0.38 : 1}
       >
+        {isWrong && (
+          <path
+            d={d}
+            fill="none"
+            className={reducedMotion ? 'cb-wrong-wire is-still' : 'cb-wrong-wire'}
+          />
+        )}
         {selected && (
           <path d={d} fill="none" stroke="#f0be59" strokeWidth="8.5" strokeLinecap="round" strokeDasharray="6 4" opacity="0.92" />
         )}
@@ -715,12 +850,17 @@ export function Breadboard({
           const isPending = pendingFrom === hole
           const isHovered = hoveredPoint === hole
           const isLit = litPoints.has(hole)
-          const isDimmed = secondHoles !== null && !isPending && !secondHoles.has(hole)
+          const isSecondDimmed = secondHoles !== null && !isPending && !secondHoles.has(hole)
           const isValidTarget = secondHoles !== null && secondHoles.has(hole)
           const isOccupied = taken.has(hole)
+          const holeOpacity = isSecondDimmed
+            ? 0.25
+            : guideDimming
+              ? (guideTargets.has(hole) || isPending || isHovered ? 1 : guidePeers.has(hole) ? 0.65 : 0.24)
+              : 1
 
           return (
-            <g key={hole} opacity={isDimmed ? 0.25 : 1}>
+            <g key={hole} opacity={holeOpacity}>
               {isValidTarget && (
                 <circle cx={p.x} cy={p.y} r="7.5" fill="none" stroke="#857452" strokeWidth="1.2" opacity="0.85" />
               )}
@@ -760,6 +900,34 @@ export function Breadboard({
 
       {/* Live pointer-following wire or ghost part */}
       {renderPreview()}
+
+      {/* Guided step overlay: two pulsing points and arrow (or driver slot outline) */}
+      {(guideFrom || guideTo || driverTargetLegs) && (
+        <g className="cb-guide-overlay" pointerEvents="none">
+          {driverTargetLegs && (() => {
+            const pts = Object.values(driverTargetLegs).map(pointAt)
+            const minX = Math.min(...pts.map(p => p.x)) - 10
+            const maxX = Math.max(...pts.map(p => p.x)) + 10
+            const minY = Math.min(...pts.map(p => p.y)) - 8
+            const maxY = Math.max(...pts.map(p => p.y)) + 8
+            return (
+              <rect
+                x={minX}
+                y={minY}
+                width={maxX - minX}
+                height={maxY - minY}
+                rx="6"
+                className={reducedMotion ? 'cb-guide-slot is-still' : 'cb-guide-slot'}
+              />
+            )
+          })()}
+          {guideFrom && guideTo && (
+            <GuideArrow from={pointAt(guideFrom)} to={pointAt(guideTo)} reducedMotion={reducedMotion} />
+          )}
+          {guideFrom && <GuidePointPulse at={pointAt(guideFrom)} reducedMotion={reducedMotion} />}
+          {guideTo && <GuidePointPulse at={pointAt(guideTo)} reducedMotion={reducedMotion} />}
+        </g>
+      )}
 
       {/* Placed & active multimeter probes */}
       <g className="cb-probes-layer">

@@ -502,126 +502,130 @@ export function getCircuit(id: CircuitId): CircuitSpec {
   return found
 }
 
-/** Turns a structured symptom into a plain bench observation in English or Vietnamese. */
+/** Turns a structured symptom into a plain bench observation followed by what it means in English or Vietnamese. */
 export function describeSymptom(symptom: Symptom, lang: Lang): string {
   const en = lang === 'en'
   switch (symptom.id) {
     case 'supply-cc':
       return en
-        ? `The supply drops to ${symptom.volts.toFixed(1)} V at ${symptom.amps.toFixed(2)} A and its CC lamp is on.`
-        : `Nguồn tụt xuống ${symptom.volts.toFixed(1)} V ở ${symptom.amps.toFixed(2)} A, đèn CC đang sáng.`
+        ? `The supply drops to ${symptom.volts.toFixed(1)} V at ${symptom.amps.toFixed(2)} A and its CC lamp is on. Too much current is rushing out: are + and - touching directly?`
+        : `Nguồn tụt xuống ${symptom.volts.toFixed(1)} V ở ${symptom.amps.toFixed(2)} A, đèn CC đang sáng. Dòng chạy quá lớn: có chỗ nào nối thẳng + sang - không?`
     case 'mcu-unpowered':
       return en
-        ? `The controller reads ${symptom.volts.toFixed(1)} V and does not start (needs 4.5 V).`
-        : `Mạch điều khiển chỉ có ${symptom.volts.toFixed(1)} V nên chưa chạy (cần ít nhất 4.5 V).`
+        ? `The controller reads ${symptom.volts.toFixed(1)} V and does not start (needs 4.5 V). The brain is not getting enough power: are its 5V and GND wired to the rails?`
+        : `Mạch điều khiển chỉ có ${symptom.volts.toFixed(1)} V nên chưa chạy (cần ít nhất 4.5 V). Não chưa nhận đủ điện: chân 5V và GND đã nối ra thanh nguồn chưa?`
     case 'mcu-brownout':
       return en
-        ? `The rail sags to ${symptom.volts.toFixed(2)} V as the servo starts and the controller resets (brownout below 4.35 V).`
-        : `Nguồn sụt xuống ${symptom.volts.toFixed(2)} V lúc servo khởi động nên mạch điều khiển bị reset (brownout dưới 4.35 V).`
+        ? `The rail sags to ${symptom.volts.toFixed(2)} V as the servo starts and the controller resets (brownout below 4.35 V). The arm pulls a sudden gulp of power: is a 470 uF capacitor holding the rail steady?`
+        : `Nguồn sụt xuống ${symptom.volts.toFixed(2)} V lúc servo khởi động nên mạch điều khiển bị reset (tụt dưới 4.35 V). Tay robot giật dòng quá mạnh: đã có tụ 470 uF giữ áp trên thanh nguồn chưa?`
     case 'rail-unpowered':
       return en
-        ? `The ${symptom.rail} rail reads ${symptom.volts.toFixed(1)} V.`
-        : `Thanh nguồn ${symptom.rail === 'top' ? 'trên' : 'dưới'} đo được ${symptom.volts.toFixed(1)} V.`
+        ? `The ${symptom.rail} rail reads ${symptom.volts.toFixed(1)} V. No power reaches it yet: are the top and bottom rails joined?`
+        : `Thanh nguồn ${symptom.rail === 'top' ? 'trên' : 'dưới'} đo được ${symptom.volts.toFixed(1)} V. Điện chưa tới hàng này: hai thanh nguồn trên và dưới đã nối cầu với nhau chưa?`
     case 'rail-reversed':
       return en
-        ? `The ${symptom.rail} rail reads ${symptom.volts.toFixed(1)} V (polarity is reversed).`
-        : `Thanh nguồn ${symptom.rail === 'top' ? 'trên' : 'dưới'} đo được ${symptom.volts.toFixed(1)} V (đang bị đảo cực).`
+        ? `The ${symptom.rail} rail reads ${symptom.volts.toFixed(1)} V (polarity is reversed). Plus and minus are swapped here: did the red and black wires trade places?`
+        : `Thanh nguồn ${symptom.rail === 'top' ? 'trên' : 'dưới'} đo được ${symptom.volts.toFixed(1)} V (đang bị đảo cực). Hai cực + và - bị ngược nhau ở đây: dây đỏ và dây đen có bị nối chéo không?`
     case 'pin-overload':
       return en
-        ? `Pin ${shortPin(symptom.pin)} carries ${symptom.milliamps.toFixed(1)} mA (over its 12 mA rating).`
-        : `Chân ${shortPin(symptom.pin)} đang gánh ${symptom.milliamps.toFixed(1)} mA (quá mức khuyến nghị 12 mA).`
+        ? `Pin ${shortPin(symptom.pin)} carries ${symptom.milliamps.toFixed(1)} mA (over its 12 mA rating). That pin is working too hard: does it need a resistor or the motor driver in between?`
+        : `Chân ${shortPin(symptom.pin)} đang gánh ${symptom.milliamps.toFixed(1)} mA (quá mức khuyến nghị 12 mA). Chân này đang gồng quá sức: có cần thêm điện trở hay chạy qua driver không?`
     case 'pin-dead':
       if (symptom.reason === 'overcurrent') {
         return en
-          ? `Pin ${shortPin(symptom.pin)} failed at ${symptom.value.toFixed(1)} mA (over 40 mA).`
-          : `Chân ${shortPin(symptom.pin)} bị cháy ở ${symptom.value.toFixed(1)} mA (vượt quá 40 mA).`
+          ? `Pin ${shortPin(symptom.pin)} failed at ${symptom.value.toFixed(1)} mA (over 40 mA). Too much current went through this pin: swap it, then protect it with a resistor or the motor driver.`
+          : `Chân ${shortPin(symptom.pin)} bị cháy ở ${symptom.value.toFixed(1)} mA (vượt quá 40 mA). Dòng quá lớn làm hỏng chân này: thay mới rồi thêm điện trở hoặc driver bảo vệ nhé.`
       }
       return en
-        ? `Pin ${shortPin(symptom.pin)} failed at ${symptom.value.toFixed(1)} V (over 3.6 V).`
-        : `Chân ${shortPin(symptom.pin)} bị hỏng ở ${symptom.value.toFixed(1)} V (vượt quá 3.6 V).`
+        ? `Pin ${shortPin(symptom.pin)} failed at ${symptom.value.toFixed(1)} V (over 3.6 V). A 5 V signal is too high for a 3.3 V pin: swap it, then step the voltage down with two resistors.`
+        : `Chân ${shortPin(symptom.pin)} bị hỏng ở ${symptom.value.toFixed(1)} V (vượt quá 3.6 V). Tín hiệu 5 V quá cao so với chân 3.3 V: thay mới rồi hạ áp bằng hai điện trở nhé.`
     case 'pin-already-dead':
       return en
-        ? `Pin ${shortPin(symptom.pin)} is dead and needs replacing.`
-        : `Chân ${shortPin(symptom.pin)} đã hỏng từ trước, cần thay mới.`
+        ? `Pin ${shortPin(symptom.pin)} is dead and needs replacing. It cannot send or read signals until you swap it.`
+        : `Chân ${shortPin(symptom.pin)} đã hỏng từ trước, cần thay mới. Nó sẽ không phát hay đọc tín hiệu được cho tới khi bạn bấm thay.`
     case 'led-missing':
       return en
-        ? 'There is no LED on the breadboard.'
-        : 'Chưa có LED nào trên breadboard.'
+        ? 'There is no LED on the breadboard. Place a red LED on the board so the brain has eyes to switch on.'
+        : 'Chưa có LED nào trên breadboard. Hãy cắm một con LED đỏ lên bảng để mạch não có đèn mắt mà bật.'
     case 'led-dark':
       return en
-        ? `The LED is dark, ${symptom.milliamps.toFixed(1)} mA.`
-        : `LED tối, dòng qua nó là ${symptom.milliamps.toFixed(1)} mA.`
+        ? `The LED is dark, ${symptom.milliamps.toFixed(1)} mA. No electricity gets through it: is it the wrong way round, or is the path open?`
+        : `LED tối, dòng qua nó là ${symptom.milliamps.toFixed(1)} mA. Không có điện chạy qua: có phải LED bị cắm ngược chiều hay mạch còn hở không?`
     case 'led-dim':
       return en
-        ? `The LED is very dim at ${symptom.milliamps.toFixed(1)} mA (needs 2 to 20 mA).`
-        : `LED sáng yếu, chỉ được ${symptom.milliamps.toFixed(1)} mA (cần 2 đến 20 mA).`
+        ? `The LED is very dim at ${symptom.milliamps.toFixed(1)} mA (needs 2 to 20 mA). Almost no current gets through: is the resistor value too large?`
+        : `LED sáng yếu, chỉ được ${symptom.milliamps.toFixed(1)} mA (cần 2 đến 20 mA). Dòng qua nó quá nhỏ: có phải bạn đang dùng điện trở lớn quá không?`
     case 'led-too-bright':
       return en
-        ? `The LED draws ${symptom.milliamps.toFixed(1)} mA (over the 20 mA target).`
-        : `LED ăn dòng ${symptom.milliamps.toFixed(1)} mA (vượt quá mức 20 mA).`
+        ? `The LED draws ${symptom.milliamps.toFixed(1)} mA (over the 20 mA target). Too much current is pushing through it: does it need a larger resistor?`
+        : `LED ăn dòng ${symptom.milliamps.toFixed(1)} mA (vượt quá mức 20 mA). Dòng chạy qua nó hơi mạnh: có cần điện trở lớn hơn để hãm bớt không?`
     case 'led-stays-on':
       return en
-        ? `The LED stays lit at ${symptom.milliamps.toFixed(1)} mA even when D2 is low.`
-        : `LED vẫn sáng ở ${symptom.milliamps.toFixed(1)} mA dù D2 đã xuống mức thấp.`
+        ? `The LED stays lit at ${symptom.milliamps.toFixed(1)} mA even when D2 is low. The brain cannot switch it off: is it wired to the 5 V rail instead of D2?`
+        : `LED vẫn sáng ở ${symptom.milliamps.toFixed(1)} mA dù D2 đã xuống mức thấp. Não không tắt được đèn: có phải nó nối vào thanh 5 V thay vì chân D2 không?`
     case 'led-burnt':
       return en
-        ? `The LED burnt out at ${symptom.milliamps.toFixed(1)} mA (over 30 mA).`
-        : `LED bị cháy ở ${symptom.milliamps.toFixed(1)} mA (vượt quá 30 mA).`
+        ? `The LED burnt out at ${symptom.milliamps.toFixed(1)} mA (over 30 mA). Without a resistor to hold the current back, it overheated and broke.`
+        : `LED bị cháy ở ${symptom.milliamps.toFixed(1)} mA (vượt quá 30 mA). Không có điện trở hãm dòng nên nó quá tải và cháy luôn.`
     case 'part-already-dead':
       return symptom.kind === 'led'
-        ? (en ? 'A burnt LED is still on the board; swap it for a fresh one.' : 'LED bị cháy vẫn còn trên breadboard, thay con mới đi nhé.')
-        : (en ? 'A vented capacitor is still shorting the board; swap it for a fresh one.' : 'Tụ bị phồng chập vẫn còn trên breadboard, thay con mới đi nhé.')
+        ? (en
+            ? 'A burnt LED is still on the board; swap it for a fresh one. Electricity cannot pass through a burnt LED.'
+            : 'LED bị cháy vẫn còn trên breadboard, thay con mới đi nhé. LED đã cháy không cho điện đi qua nữa.')
+        : (en
+            ? 'A vented capacitor is still shorting the board; swap it for a fresh one. A popped capacitor ties + straight to -.'
+            : 'Tụ bị phồng chập vẫn còn trên breadboard, thay con mới đi nhé. Tụ đã hỏng đang nối thẳng + với -.')
     case 'cap-vented':
       return en
-        ? `The 470 uF capacitor saw ${symptom.volts.toFixed(1)} V backwards, vented, and shorted.`
-        : `Tụ 470 uF chịu ${symptom.volts.toFixed(1)} V ngược cực nên bị xì và chập thẳng.`
+        ? `The 470 uF capacitor saw ${symptom.volts.toFixed(1)} V backwards, vented, and shorted. Polarised capacitors need their + leg on the red + side.`
+        : `Tụ 470 uF chịu ${symptom.volts.toFixed(1)} V ngược cực nên bị xì và chập thẳng. Tụ có cực cần cắm đúng chân + vào phía hàng đỏ.`
     case 'driver-unpowered':
       return en
-        ? `The motor driver sees ${symptom.volts.toFixed(1)} V across VM–GND (GND sits at ${symptom.gndVolts.toFixed(1)} V) and stays off.`
-        : `Motor driver đo được ${symptom.volts.toFixed(1)} V giữa VM–GND (chân GND đang ở ${symptom.gndVolts.toFixed(1)} V) nên không chạy.`
+        ? `The motor driver sees ${symptom.volts.toFixed(1)} V across VM and GND (GND sits at ${symptom.gndVolts.toFixed(1)} V) and stays off. It needs 5 V on VM and a solid path from GND to the blue - line.`
+        : `Motor driver đo được ${symptom.volts.toFixed(1)} V giữa VM và GND (chân GND đang ở ${symptom.gndVolts.toFixed(1)} V) nên không chạy. Nó cần 5 V ở VM và chân GND nối về hàng - xanh.`
     case 'motor-stalled':
       return en
-        ? `The motor does not turn, ${Math.abs(symptom.milliamps).toFixed(1)} mA.`
-        : `Motor đứng yên, dòng là ${Math.abs(symptom.milliamps).toFixed(1)} mA.`
+        ? `The motor does not turn, ${Math.abs(symptom.milliamps).toFixed(1)} mA. No power reaches the wheels: are the driver inputs, outputs, VM and GND all connected?`
+        : `Motor đứng yên, dòng là ${Math.abs(symptom.milliamps).toFixed(1)} mA. Điện chưa tới bánh xe: các chân vào, ra, VM và GND của driver đã nối đủ chưa?`
     case 'motor-reversed':
       return en
-        ? `The motor turns the wrong way (${symptom.milliamps.toFixed(1)} mA when told to go forwards).`
-        : `Motor quay ngược chiều (${symptom.milliamps.toFixed(1)} mA khi lệnh quay tới).`
+        ? `The motor turns the wrong way (${symptom.milliamps.toFixed(1)} mA when told to go forwards). Forwards and backwards are swapped: try trading the two motor wires or the two driver inputs.`
+        : `Motor quay ngược chiều (${symptom.milliamps.toFixed(1)} mA khi lệnh quay tới). Hai chiều tới lui bị đảo: thử đổi chỗ hai dây motor hoặc hai ngõ vào driver xem sao.`
     case 'motor-one-way':
       return en
-        ? `The motor does not turn in ${symptom.direction} (${Math.abs(symptom.milliamps).toFixed(1)} mA).`
-        : `Motor không quay chiều ${symptom.direction === 'forward' ? 'tới' : 'lui'} (${Math.abs(symptom.milliamps).toFixed(1)} mA).`
+        ? `The motor does not turn in ${symptom.direction} (${Math.abs(symptom.milliamps).toFixed(1)} mA). Only one side is switching: are both D3 and D4 reaching the driver?`
+        : `Motor không quay chiều ${symptom.direction === 'forward' ? 'tới' : 'lui'} (${Math.abs(symptom.milliamps).toFixed(1)} mA). Chỉ có một chiều chạy được: cả hai chân D3 và D4 đã tới driver chưa?`
     case 'servo-unpowered':
       return en
-        ? `The servo sees ${symptom.volts.toFixed(1)} V across 5V–GND (needs 4.5 V) and stays still.`
-        : `Servo chỉ có ${symptom.volts.toFixed(1)} V giữa 5V–GND (cần 4.5 V) nên đứng yên.`
+        ? `The servo sees ${symptom.volts.toFixed(1)} V across 5V and GND (needs 4.5 V) and stays still. The arm has no power: are its 5V and GND wired to the rails?`
+        : `Servo chỉ có ${symptom.volts.toFixed(1)} V giữa 5V và GND (cần 4.5 V) nên đứng yên. Cánh tay chưa có điện: dây 5V và GND đã nối ra thanh nguồn chưa?`
     case 'servo-no-signal':
       return en
-        ? `The servo signal reads ${symptom.sigVolts.toFixed(1)} V against its GND (needs over 2.0 V).`
-        : `Tín hiệu SIG của servo chỉ được ${symptom.sigVolts.toFixed(1)} V so với GND của nó (cần trên 2.0 V).`
+        ? `The servo signal reads ${symptom.sigVolts.toFixed(1)} V against its GND (needs over 2.0 V). The arm is not hearing the brain: is SIG wired to D5?`
+        : `Tín hiệu SIG của servo chỉ được ${symptom.sigVolts.toFixed(1)} V so với GND của nó (cần trên 2.0 V). Tay chưa nhận lệnh từ não: chân SIG đã nối với D5 chưa?`
     case 'servo-stays-on':
       return en
-        ? `The servo is already driven (${symptom.sigVolts.toFixed(1)} V on SIG) while D5 is low.`
-        : `Servo đã chạy (${symptom.sigVolts.toFixed(1)} V ở SIG) ngay cả khi D5 đang ở mức thấp.`
+        ? `The servo is already driven (${symptom.sigVolts.toFixed(1)} V on SIG) while D5 is low. The arm stays raised all the time: is SIG tied to a rail instead of D5?`
+        : `Servo đã chạy (${symptom.sigVolts.toFixed(1)} V ở SIG) ngay cả khi D5 đang ở mức thấp. Tay lúc nào cũng giơ lên: có phải SIG nối nhầm vào thanh nguồn thay vì D5 không?`
     case 'sensor-unpowered':
       return en
-        ? `The distance sensor sees ${symptom.volts.toFixed(1)} V across VCC–GND (needs 4.5 V).`
-        : `Cảm biến khoảng cách chỉ có ${symptom.volts.toFixed(1)} V giữa VCC–GND (cần 4.5 V).`
+        ? `The distance sensor sees ${symptom.volts.toFixed(1)} V across VCC and GND (needs 4.5 V). The sensor is off: are VCC and GND wired to the + and - rails?`
+        : `Cảm biến khoảng cách chỉ có ${symptom.volts.toFixed(1)} V giữa VCC và GND (cần 4.5 V). Cảm biến chưa có điện: chân VCC và GND đã nối vào thanh + và - chưa?`
     case 'sensor-no-trigger':
       return en
-        ? `The sensor TRIG reads ${symptom.trigVolts.toFixed(1)} V against its GND (needs over 2.0 V).`
-        : `Chân TRIG của cảm biến chỉ có ${symptom.trigVolts.toFixed(1)} V so với GND của nó (cần trên 2.0 V).`
+        ? `The sensor TRIG reads ${symptom.trigVolts.toFixed(1)} V against its GND (needs over 2.0 V). Nothing tells it to measure: is TRIG wired to D6?`
+        : `Chân TRIG của cảm biến chỉ có ${symptom.trigVolts.toFixed(1)} V so với GND của nó (cần trên 2.0 V). Chưa có lệnh kích đo: chân TRIG đã nối với D6 chưa?`
     case 'echo-low':
       return en
-        ? `Pin D7 reads ${symptom.volts.toFixed(2)} V on the echo (needs 2.0 to 3.6 V).`
-        : `Chân D7 chỉ đọc được ${symptom.volts.toFixed(2)} V từ echo (cần 2.0 đến 3.6 V).`
+        ? `Pin D7 reads ${symptom.volts.toFixed(2)} V on the echo (needs 2.0 to 3.6 V). The signal is too weak for the brain to hear: are the divider resistors upside down, or is D7 not connected?`
+        : `Chân D7 chỉ đọc được ${symptom.volts.toFixed(2)} V từ echo (cần 2.0 đến 3.6 V). Tín hiệu quá yếu để não nhận ra: hai điện trở hạ áp có bị đảo ngược hay D7 chưa nối không?`
     case 'echo-high':
       return en
-        ? `Pin D7 reads ${symptom.volts.toFixed(2)} V on the echo (over 3.6 V).`
-        : `Chân D7 đọc tới ${symptom.volts.toFixed(2)} V từ echo (vượt quá 3.6 V).`
+        ? `Pin D7 reads ${symptom.volts.toFixed(2)} V on the echo (over 3.6 V). The voltage is too high for a 3.3 V pin: step it down further with two resistors.`
+        : `Chân D7 đọc tới ${symptom.volts.toFixed(2)} V từ echo (vượt quá 3.6 V). Điện áp quá cao cho chân 3.3 V: cần hạ áp thấp hơn nữa bằng hai điện trở.`
     case 'echo-stays-high':
       return en
-        ? `Pin D7 already reads ${symptom.volts.toFixed(2)} V while D6 is low.`
-        : `Chân D7 đã ở mức ${symptom.volts.toFixed(2)} V ngay cả khi D6 đang mức thấp.`
+        ? `Pin D7 already reads ${symptom.volts.toFixed(2)} V while D6 is low. The brain thinks something is always there: is D7 wired to a power line instead of the divider?`
+        : `Chân D7 đã ở mức ${symptom.volts.toFixed(2)} V ngay cả khi D6 đang mức thấp. Não tưởng lúc nào cũng có vật cản: có phải D7 nối nhầm vào đường nguồn thay vì cầu phân áp không?`
   }
 }
