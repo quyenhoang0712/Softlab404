@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowRight, Check, CircuitBoard, Pencil, RotateCcw, Wrench } from 'lucide-react'
+import { ArrowRight, Check, CircuitBoard, Pencil, RotateCcw, SprayCan, Wrench } from 'lucide-react'
 import { PopupPip } from '../../../pip/ui/CornerPip'
 import { CIRCUIT_IDS } from '../../../shared/circuit/circuits'
 import { allChosen, ROBOT_NAME_MAX, type Robot } from '../../../shared/robot/robotData'
@@ -17,13 +17,14 @@ import './robot.css'
 
 /**
  * The visitor's own robot: one panel for its four drawers, for the arm at work, and for the robot once it stands. What
- * it says follows the robot's record, so it is the same wherever one comes from. `onGo` takes the camera along.
+ * it says follows the robot's record, so it is the same wherever one comes from. `onGo` takes the camera along, `onPaint` opens the spray booth.
  */
-export function RobotView({ object, bottom, onGo, onClose }: {
+export function RobotView({ object, bottom, onGo, onPaint, onClose }: {
   object: InteractiveId
   /** Pixels the HUD takes at the bottom. */
   bottom: number
   onGo: (id: InteractiveId) => void
+  onPaint: () => void
   onClose: () => void
 }) {
   const { lang } = useVision()
@@ -73,6 +74,7 @@ export function RobotView({ object, bottom, onGo, onClose }: {
                 key={robot.builtAt}
                 robot={robot}
                 vi={vi}
+                onPaint={onPaint}
                 onWire={() => onGo('pcb-bench')}
                 onFitBrain={() => { startBrain() }}
                 onRebuild={() => { takeRobotApart(); onGo(ROBOT_DRAWERS.head) }}
@@ -159,10 +161,11 @@ function InUse({ robot, vi, onSee }: { robot: Robot; vi: boolean; onSee: () => v
   )
 }
 
-/** The robot, whole: it is given a name, links to its brain bench or fits its brain, and may be built anew. */
-function Standing({ robot, vi, onWire, onFitBrain, onRebuild }: {
+/** The robot, whole: it is given a name, painted, links to its brain bench or fits its brain, and may be built anew. */
+function Standing({ robot, vi, onPaint, onWire, onFitBrain, onRebuild }: {
   robot: Robot
   vi: boolean
+  onPaint: () => void
   onWire: () => void
   onFitBrain: () => void
   onRebuild: () => void
@@ -233,9 +236,16 @@ function Standing({ robot, vi, onWire, onFitBrain, onRebuild }: {
         ) : (
           <>
             <p className="robot-status">
-              {vi ? `Chưa có não. Mạch của nó: ${wired}/${total}.` : `No brain yet. Its circuits: ${wired} of ${total}.`}
+              {waits === 'paint'
+                ? (vi ? 'Lắp xong rồi, còn màu kim loại trần. Sơn nó trước, gắn não sau.' : 'Built, but still bare metal. Paint it first, the brain goes in after.')
+                : (vi ? `Chưa có não. Mạch của nó: ${wired}/${total}.` : `No brain yet. Its circuits: ${wired} of ${total}.`)}
             </p>
-            {waits === null ? (
+            {waits === 'paint' ? (
+              <button type="button" className="object-view-action" onClick={onPaint}>
+                <SprayCan size={15} strokeWidth={1.75} aria-hidden="true" />
+                {vi ? 'Vào buồng sơn' : 'To the spray booth'}
+              </button>
+            ) : waits === null ? (
               <button type="button" className="object-view-action" onClick={onFitBrain}>
                 <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
                 {vi ? 'Gắn não cho nó' : 'Fit the brain'}
@@ -250,6 +260,7 @@ function Standing({ robot, vi, onWire, onFitBrain, onRebuild }: {
         )}
       </div>
       <div className="popup-row">
+        {(robot.painted || robot.brain) && <button type="button" className="popup-btn robot-tool" onClick={onPaint}><SprayCan size={13} aria-hidden="true" />{robot.painted ? (vi ? 'Sơn lại' : 'Repaint') : (vi ? 'Sơn nó' : 'Paint it')}</button>}
         <button type="button" className="popup-btn robot-tool" onClick={() => { setDraft(robot.name); setNaming(true) }}><Pencil size={13} aria-hidden="true" />{vi ? 'Đổi tên' : 'Rename'}</button>
         <button type="button" className="popup-btn robot-tool" onClick={() => setAsking(true)}><RotateCcw size={13} aria-hidden="true" />{vi ? 'Chế lại' : 'Rebuild'}</button>
       </div>

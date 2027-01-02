@@ -1,0 +1,212 @@
+/* The spray booth over the room: the booth itself on the left, tins and tools in a column on the right. */
+.paint {
+  --popup-screen: #3a3128;
+  --popup-tile: #1c1915;
+  --popup-line: #3d372e;
+  --popup-lit: #d6c6a8;
+  position: absolute;
+  z-index: 29;
+  top: calc(var(--hud-top, 60px) + 6px);
+  right: max(14px, env(safe-area-inset-right, 0px));
+  left: max(14px, env(safe-area-inset-left, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 320px);
+  border: 1px solid var(--popup-line);
+  border-radius: 12px;
+  background: var(--popup-tile);
+  color: var(--text-primary);
+  font: 400 var(--text-sm)/1.45 var(--font-sans);
+  outline: none;
+  overflow: hidden;
+}
+
+.paint-booth {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.paint-stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.paint-stage.is-spray {
+  cursor: crosshair;
+}
+
+.paint-stage.is-peel {
+  cursor: pointer;
+}
+
+.paint-stage:focus-visible::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--success);
+  content: '';
+  pointer-events: none;
+}
+
+.paint-stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.paint-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.paint-piece {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgb(20 17 13 / 82%);
+  pointer-events: none;
+}
+
+.paint-piece b {
+  font-variant-numeric: tabular-nums;
+}
+
+.paint-turn {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.paint .popup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+}
+
+.paint .popup-btn:disabled,
+.paint .object-view-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.paint-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px;
+  border-left: 1px solid var(--popup-line);
+  overflow-y: auto;
+}
+
+.paint-side h2 {
+  min-height: 32px;
+  margin: 0;
+  padding-right: 84px;
+  font: 600 var(--text-base)/1.3 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.paint .popup-close {
+  top: 10px;
+  right: 12px;
+}
+
+.paint-side p {
+  margin: 0;
+}
+
+.paint-side fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.paint-side legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.paint-tins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.paint-tin {
+  height: 34px;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+  cursor: pointer;
+}
+
+.paint-tin[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--popup-tile), 0 0 0 4px var(--popup-lit);
+}
+
+.paint-own {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  cursor: pointer;
+}
+
+.paint-own input {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.paint-own.is-on input {
+  box-shadow: 0 0 0 2px var(--popup-lit);
+}
+
+.paint-choice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.paint-onward {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+
+@media (max-height: 760px) {
+  .paint-side {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .paint-tin {
+    height: 28px;
+  }
+}

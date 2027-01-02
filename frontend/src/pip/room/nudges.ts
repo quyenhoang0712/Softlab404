@@ -190,7 +190,7 @@ export const NUDGES: readonly Nudge[] = [
       say('Bấm chế robot đi: bạn chọn đồ, tay máy lắp, còn tui đứng chỉ tay năm ngón!', 'Click to build a robot: you choose, the arm works, I stand and boss around!'),
     ],
     more: [
-      say('Lắp vỏ xong nó còn tối thui à: qua bàn mạch nối đủ năm mạch rồi gắn não nha!', 'The shell stays dark until you wire all five circuits and fit its brain!'),
+      say('Bấm vô robot rồi vào buồng sơn đi: xịt màu xong xuôi mới tới lượt gắn não!', 'Click the robot and take it to the spray booth! Its brain goes in after that.'),
       say('Chán con này rồi hả? Bấm nó rồi Chế lại là được con khác liền!', 'Bored of this one? Click it, then Rebuild, and there’s another!'),
     ],
   },

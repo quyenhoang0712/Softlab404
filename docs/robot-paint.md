@@ -1,7 +1,7 @@
 # The robot: shell, paint, and its brain last of all
 
 What the visitor wants, in the order it happens: the robot is put together **without a brain**; it is **painted**, by hand,
-with a spray gun, every part of it; it can be **taken apart** as the robot arm can, into many small pieces; not a drop of
+with a spray gun, every part of it; it can be **taken apart** as the robot arm can, into some two dozen pieces; not a drop of
 paint may land in the room; and **the brain goes in last**, when everything else is done. That is when it wakes.
 
 Claude designs and reviews; Antigravity writes the code. Three tasks, one at a time.
@@ -75,14 +75,23 @@ slot on top of the head, and its edge shows. Any head goes on any body:
   awake, versions 1 and 2 are read with a brain, startBrain refuses in each wrong case. The browser test for the robot in
   `e2e/smoke.spec.ts` follows the new order ("The arm is fitting: wheels (1/4)").
 
-## Task B: many small pieces, and taking it apart
+## Task B: pieces, and taking it apart (built)
 
-The models of `robotModels.ts` become named pieces with finer detail (bearings, bolts, cables, tyres, fingers, lenses, boards),
-spread apart and named under the pointer as the robot arm is (`props/explode.ts`). To be detailed once A is reviewed.
+- `props/robotModels.ts` draws each part from some hundred named shapes (`Sketch.piece`). `props/robotPieces.ts` sorts them into
+  **22 to 25 pieces** a robot, each with a name in both languages: a hundred were far too many to sort through. A small
+  shape stays on the piece it is screwed to and still takes a colour of its own, because paint lands where the gun points.
+- `robotInPieces(ids)` gives every piece where it belongs, and how far it goes when the robot is apart. The room keeps its merged
+  meshes: `robotPartModel`. Both lay out their paint in the same way (`paint/charts.ts`), and a test holds them to it.
 
-## Task C: the booth
+## Task C: the booth (built)
 
-To be detailed once B is reviewed.
+- `paint/sprayer.ts`: where paint goes. Numbers only, no scene: cone, shade, coats, runs, sanding, undo, filling in.
+- `paint/coat.ts`: how it looks on the metal. `paint/picture.ts`: a layer as a small picture to keep.
+- `paint/booth.ts`: the booth, a scene of its own on a canvas of its own, loaded when it is first opened. The room is paused meanwhile.
+- `lab/robot/PaintView.tsx`: the panel. Keyboard: arrows aim, Space sprays, Q and E turn.
+- `shared/robot/paintStore.ts` keeps one picture a part, for the robot that was built at that time. `robot.painted` is true once it
+  is dry and the tape is off, or when the visitor keeps it as it is; `brainWaitsFor` says `'paint'` until then.
+- Not built: the sheet of paper as a keepsake on the wall.
 
 ## Rules of this repository
 

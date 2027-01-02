@@ -40,6 +40,7 @@ import { useRoomLighting } from './hooks/useRoomLighting'
 import { useRoomPicking } from './hooks/useRoomPicking'
 import { useRoomReconstruction } from './hooks/useRoomReconstruction'
 import { useRoomResources } from './hooks/useRoomResources'
+import { useRobotPaint } from './hooks/useRobotPaint'
 import { useRoomWarmup } from './hooks/useRoomWarmup'
 import { useLabMischief, type FallenItem } from './hooks/useLabMischief'
 
@@ -260,6 +261,7 @@ function SceneContent({
       dropAssembly()
     }
   }, [workshop, invalidate])
+  useRobotPaint(workshop, invalidate)
   useEffect(() => {
     workshop.setWired(wiredCircuits)
     invalidate()

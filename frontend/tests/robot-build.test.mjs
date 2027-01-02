@@ -79,7 +79,7 @@ test('the robot is one record: parts with colours, name, what it learned, its na
   assert.deepEqual(chosen, {})
   assert.equal(robot.name, 'Bu Lông')
   assert.deepEqual(robot.parts.body, { id: 'toolbox', colour: m.BARE_METAL })
-  assert.deepEqual(Object.keys(robot).sort(), ['brain', 'builtAt', 'faults', 'learned', 'name', 'parts', 'personality'])
+  assert.deepEqual(Object.keys(robot).sort(), ['brain', 'builtAt', 'faults', 'finish', 'learned', 'name', 'painted', 'parts', 'personality'])
   assert.deepEqual(Object.keys(robot.personality), [...m.ROBOT_TRAITS])
   // A fresh page reads the same.
   const again = await load('reload')
@@ -160,13 +160,16 @@ test('the work starts only with all four, and a robot comes of it at its end', (
   assert.equal(store.getRobotData().robot.brain, false, 'it came with a brain')
 })
 
-test('the brain goes in last: only into a robot that stands without one, and only once all five circuits are passed', () => {
+test('the brain goes in last: only into a robot that stands without one, and only once it is painted and all five circuits are passed', () => {
   const five = ['power', 'eyes', 'wheels', 'arms', 'sense']
   assert.equal(workshop.startBrain(five), false, 'into nothing')
   choose()
   workshop.startAssembly()
   assert.equal(workshop.startBrain(five), false, 'while the arm is at the shell')
   workshop.endAssembly()
+  assert.equal(workshop.brainWaitsFor(store.getRobotData().robot, five), 'paint')
+  assert.equal(workshop.startBrain(five), false, 'into bare metal')
+  store.updateRobot({ painted: true })
   const { robot } = store.getRobotData()
   for (const left of five) {
     const passed = five.filter(id => id !== left)
@@ -234,13 +237,15 @@ test('any head, body, wheels and arms make a robot: no gaps between them, its fe
   assert.ok(triangles < 160_000, `${triangles} triangles in the twelve parts`)
 })
 
-test('nothing is painted yet: every part is silver, and only rubber, gaps and screens are dark', () => {
-  const hsl = {}
+test('nothing is painted yet: every part is silver, only rubber, gaps and screens are dark, and the boards inside are green and gold', () => {
+  const hsl = {}, boards = ['1f6b47', 'e0b650']
   for (const model of m.ROBOT_SLOTS.flatMap(slot => m.ROBOT_PARTS[slot].map(({ id }) => m.robotPartModel(slot, id)))) {
     model.object.traverse(o => {
       const colours = o.geometry?.attributes.color
       for (let i = 0; i < (colours?.count ?? 0); i += 3) {
-        new T.Color().fromBufferAttribute(colours, i).getHSL(hsl, T.SRGBColorSpace)
+        const colour = new T.Color().fromBufferAttribute(colours, i)
+        if (boards.includes(colour.getHexString())) continue
+        colour.getHSL(hsl, T.SRGBColorSpace)
         assert.ok(hsl.s < 0.32 && (hsl.l > 0.6 || hsl.l < 0.18), `${model.object.name}: ${JSON.stringify(hsl)}`)
       }
     })

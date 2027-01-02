@@ -47,6 +47,7 @@ import { isNotebook } from './notebook/book'
 import { NotebookView } from './notebook/NotebookView'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
+import { PaintView } from './robot/PaintView'
 import { RobotView } from './robot/RobotView'
 import { getWorkshop, isRobotThing, nextRobotStop } from './robot/workshop'
 import { getRobotData } from '../../shared/robot/robotStore'
@@ -232,6 +233,8 @@ function VisionRoomShell({
   const [fallen, setFallen] = useState<FallenItem[]>([])
   const [pipBattery, setPipBattery] = useState<PipBatterySnapshot>(() => getPipBattery())
   const [pipBatteryPeek, setPipBatteryPeek] = useState(false)
+  /** The spray booth is open, over the view of the robot. */
+  const [painting, setPainting] = useState(false)
   const pipPresence = useSyncExternalStore(watchPipPresence, getPipPresence)
   const pipTalks = pipMayTalk(pipPresence)
   const showPipBattery = pipPresence.visible && (pipBatteryPeek || pipBattery.charging || pipBattery.low)
@@ -317,6 +320,7 @@ function VisionRoomShell({
     setNearBook(null)
     setTakenBook(null)
     setShelfAside(null)
+    setPainting(false)
   }, [viewedObject])
   const showObject = useCallback((asked: InteractiveId) => {
     // No robot yet: to where there is something to do for it.
@@ -404,13 +408,17 @@ function VisionRoomShell({
         stopSeekRef.current(seekSnapRef.current.phase === 'countdown' || seekSnapRef.current.phase === 'seeking')
         return
       }
+      if (painting) {
+        setPainting(false)
+        return
+      }
       if (!vision.expanded && !vision.activeWorkspace && !takenBook && (view === 'focusing' || view === 'focused')) {
         unfocusMonitor()
       }
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [vision.expanded, vision.activeWorkspace, takenBook, view, unfocusMonitor])
+  }, [vision.expanded, vision.activeWorkspace, takenBook, painting, view, unfocusMonitor])
 
   const controlsRef = useRef<PublicControls>(controls)
   controlsRef.current = controls
@@ -1662,7 +1670,7 @@ function VisionRoomShell({
               <Suspense fallback={null}>
                 <RoomScene
                   visible={visible || revealStage !== 'hidden'}
-                  paused={vision.expanded || Boolean(vision.activeWorkspace)}
+                  paused={vision.expanded || painting || Boolean(vision.activeWorkspace)}
                   revealStage={revealStage}
                   reconstructionRef={reconstructionRef}
                   view={view}
@@ -1779,7 +1787,11 @@ function VisionRoomShell({
         ) : viewedObject && isNotebook(viewedObject) ? (
           <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} atToday={writeToday} onClose={() => { setWriteToday(false); unfocusMonitor() }} />
         ) : viewedObject && isRobotThing(viewedObject) ? (
-          <RobotView object={viewedObject} bottom={hudInsets.bottom} onGo={showObject} onClose={unfocusMonitor} />
+          painting ? (
+            <PaintView bottom={hudInsets.bottom} onClose={() => setPainting(false)} />
+          ) : (
+            <RobotView object={viewedObject} bottom={hudInsets.bottom} onGo={showObject} onPaint={() => setPainting(true)} onClose={unfocusMonitor} />
+          )
         ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}

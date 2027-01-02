@@ -67,8 +67,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'my-robot',
     covers: ['my-robot', 'robot-head-drawer', 'robot-body-drawer', 'robot-wheels-drawer', 'robot-arms-drawer'],
-    vi: 'Chế robot: chọn đồ ở bốn ngăn lắp vỏ, nối năm mạch rồi gắn não sau cùng.',
-    en: 'Build a robot: pick parts for the shell, wire five circuits, fit brain last.',
+    vi: 'Chế robot: chọn đồ ở bốn ngăn, lắp vỏ, xịt sơn rồi gắn não sau cùng.',
+    en: 'Build a robot: pick parts, fit the shell, spray it, and add the brain last.',
   },
   {
     focus: 'pip-dock',
@@ -117,7 +117,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'robot-body-drawer', near: ['aisle-south', 'aisle-desk'], vi: 'Thân robot nằm ngăn này nè. Bấm chọn một cái đi, cái nào cũng ngầu hơn bụng tui!', en: 'Robot bodies live here. Click and choose one. All cooler than my belly!' },
   { id: 'robot-wheels-drawer', near: ['aisle-north', 'aisle-middle'], vi: 'Ngăn bánh xe đó. Bấm chọn cho robot của bạn lăn, chứ đi bộ như tui mỏi lắm!', en: 'The wheel drawer. Click and let your robot roll. Walking like me is tiring!' },
   { id: 'robot-arms-drawer', near: ['aisle-north', 'aisle-middle'], vi: 'Ngăn dưới này đựng tay robot. Bấm chọn một cặp đi, tay tui thì hông cho mượn!', en: 'Robot arms, bottom drawer. Click and choose a pair. Mine aren’t for loan!' },
-  { id: 'my-robot', near: ['bench-east', 'bench-middle'], vi: 'Chỗ robot của bạn nè: lắp vỏ trước, nối đủ năm mạch rồi gắn não sau cùng!', en: 'Your robot’s spot: build the shell, pass five circuits, fit the brain last!' },
+  { id: 'my-robot', near: ['bench-east', 'bench-middle'], vi: 'Chỗ robot của bạn nè: lắp vỏ, xịt sơn, nối năm mạch rồi gắn não sau cùng!', en: 'Your robot’s spot: shell, paint, five circuits, and the brain last!' },
   { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Hôm nay học được gì rồi? Bấm sổ học ghi ra đi, tui đâu có nhớ giùm bạn!', en: 'Learned something? Write it in the notebook. I won’t remember it for you!' },
   { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Bấm đèn bàn là chỉnh được cả ba đèn trong lab. Ngồi tối chi vậy bạn?', en: 'Click the desk lamp to set all three lamps. Why sit in the dark?' },
   { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ có AI20K, Python, Computer Vision. Bấm rút một cuốn, đừng ngắm gáy không!', en: 'AI20K, Python, Computer Vision. Click, pull one out, don’t just look!' },

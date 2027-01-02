@@ -60,6 +60,7 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
   'my-robot': [
     ['Nhìn cũng được đó, mà đẹp trai thì vẫn thua tui.', 'Not bad. Still not as handsome as me, though.'],
     ['Chưa gắn não nó đứng im re à. Nối đủ năm mạch rồi thả não vô nha.', 'No brain yet, so it stands still. Pass all five circuits, then fit it in.'],
+    ['Buồng sơn có kính kín mít, xịt tẹt ga, không dính ra phòng đâu!', 'The booth is shut tight: spray away, not a drop gets in the room!'],
     ['Gắn não xong nhớ dạy nó gọi tui bằng sư phụ nha.', 'Once its brain is in, teach it to call me master.'],
   ],
   'pcb-bench': [

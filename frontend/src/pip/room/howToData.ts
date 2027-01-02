@@ -514,8 +514,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'my-robot': {
     what: [
-      'Chế robot của riêng bạn: lắp vỏ, nối năm mạch rồi gắn não sau cùng nha.',
-      'Build your own robot: fit the shell, wire five circuits, add the brain last.',
+      'Chế robot của riêng bạn: lắp vỏ, xịt sơn, làm não rồi gắn não sau cùng nha.',
+      'Build your own robot: fit the shell, spray it, make its brain, fit that last.',
     ],
     steps: [
       [
@@ -523,12 +523,12 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Open the four labelled drawers in the work desk and click one part in each.',
       ],
       [
-        'Bấm Lắp robot để dựng vỏ trước; xong năm mạch trên bàn mạch rồi mới gắn não.',
-        'Press Build it for the shell; pass all five circuits, then fit its brain.',
+        'Bấm Lắp robot để dựng vỏ, rồi vào buồng sơn: tách rời ra xịt mảnh nào cũng được.',
+        'Press Build it, then the spray booth: take it apart and paint any piece.',
       ],
       [
-        'Đặt tên rồi gắn não sau cùng: lúc đó mắt nó mới sáng và tỉnh dậy nha.',
-        'Name it, then fit its brain last: that is when it wakes and lights up.',
+        'Xong năm mạch thì gắn não sau cùng: lúc đó mắt nó mới sáng, tỉnh dậy nha.',
+        'Pass five circuits, then fit its brain last: that is when it wakes up.',
       ],
       [
         'Muốn con khác thì bấm vô robot rồi Chế lại, mà con cũ sẽ bị tháo ra nha.',

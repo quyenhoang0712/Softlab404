@@ -31,12 +31,19 @@ export type RobotTrait = (typeof ROBOT_TRAITS)[number]
 /** Something wrong with it now. */
 export interface RobotFault { id: string; part: RobotSlot | 'brain'; at: number }
 
+/** How its paint shines once it is dry. */
+export const PAINT_FINISHES = ['satin', 'gloss', 'metallic'] as const
+export type PaintFinish = (typeof PAINT_FINISHES)[number]
+
 export interface Robot {
   /** Empty until it is given one. */
   name: string
   parts: Record<RobotSlot, RobotPart>
   /** Fitted last, after its circuits pass; dark and still until then. */
   brain: boolean
+  /** It has been through the spray booth, and came out painted or silver, as its owner wished. */
+  painted: boolean
+  finish: PaintFinish
   builtAt: number
   learned: RobotSkill[]
   personality: Record<RobotTrait, number>
@@ -89,6 +96,8 @@ function readRobot(saved: unknown, version: number): Robot | null {
     name: typeof saved.name === 'string' ? cleanRobotName(saved.name) : '',
     parts,
     brain: version < 3 ? true : saved.brain === true,
+    painted: saved.painted === true,
+    finish: PAINT_FINISHES.find(finish => finish === saved.finish) ?? 'satin',
     builtAt: time(saved.builtAt),
     learned: list(saved.learned).map(skill => ({ id: String(skill.id), level: unit(skill.level, 0), at: time(skill.at) })),
     personality: Object.fromEntries(ROBOT_TRAITS.map(trait => [trait, unit(nature[trait], 0.5)])) as Record<RobotTrait, number>,
@@ -123,6 +132,8 @@ export function newRobot(chosen: ChosenParts, now: number): Robot {
     name: '',
     parts: Object.fromEntries(ROBOT_SLOTS.map(slot => [slot, { id: chosen[slot], colour: BARE_METAL }])) as Record<RobotSlot, RobotPart>,
     brain: false,
+    painted: false,
+    finish: 'satin',
     builtAt: now,
     learned: [],
     personality: Object.fromEntries(ROBOT_TRAITS.map(trait => [trait, 0.5])) as Record<RobotTrait, number>,

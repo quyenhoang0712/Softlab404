@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { CircuitId } from '../../../shared/circuit/circuits'
-import { emptyRobotData, type RobotData } from '../../../shared/robot/robotData'
+import { emptyRobotData, type PaintFinish, type RobotData } from '../../../shared/robot/robotData'
 import { ROBOT_PARTS, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
 import { ASSEMBLY_ORDER, ROBOT_DRAWERS, type AssemblyPart, type WorkshopJob, type WorkshopPart } from '../../lab/robot/workshop'
 import { labBenchMat, labBenchSize, labBenchYaw, ROBOT_BENCH_SPOT } from '../architecture'
@@ -175,6 +175,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     return { model, slot, id, bed, lift: 0, hitbox }
   }))
   const brain = robotBrainModel()
+  let coats: Partial<Record<RobotSlot, T.Texture>> = {}, finish: PaintFinish = 'satin'
   brain.object.visible = false
 
   const robot = new T.Group()
@@ -234,6 +235,8 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     part.model.wave?.(0)
     part.model.roll?.(0)
     part.model.light?.(0)
+    // In its drawer it is bare metal again.
+    part.model.paint?.(null)
     drawers[part.slot].group.add(part.model.object)
     part.model.object.visible = openness[part.slot] > 0
     part.lift = 0
@@ -256,6 +259,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       wanted.model.object.quaternion.identity()
       wanted.model.object.scale.setScalar(1)
       robot.add(wanted.model.object)
+      wanted.model.paint?.(coats[slot] ?? null, finish)
     }
     if (!ROBOT_SLOTS.some(slot => own[slot])) own = {}
   }
@@ -562,6 +566,12 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       const baked = casting || wasCasting
       wasCasting = casting
       return { busy, casting: baked, part, finished }
+    },
+    /** The paint on the robot, a picture for each part that has any. The pictures stay the caller's. */
+    paint(next: Partial<Record<RobotSlot, T.Texture>>, how: PaintFinish) {
+      coats = next
+      finish = how
+      for (const slot of ROBOT_SLOTS) own[slot]?.model.paint?.(coats[slot] ?? null, finish)
     },
     /** The part a ray hit first, in a drawer that is open. */
     partHit(hits: readonly { object: T.Object3D }[]): { slot: RobotSlot; id: string } | null {

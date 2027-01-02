@@ -1,3 +1,4 @@
+import { saveRobotPaint } from './paintStore'
 import { allChosen, cleanRobotName, emptyRobotData, newRobot, readRobotData, ROBOT_DATA_VERSION, ROBOT_KEY, type Robot, type RobotData } from './robotData'
 import { findRobotPart, type RobotSlot } from './robotParts'
 
@@ -95,5 +96,6 @@ export function nameRobot(name: string): boolean {
 
 /** Takes the robot apart: its parts are back in their drawers, and what it was is gone. */
 export function takeRobotApart(): void {
+  saveRobotPaint(null)
   save(emptyRobotData())
 }

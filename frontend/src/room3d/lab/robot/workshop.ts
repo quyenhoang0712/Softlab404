@@ -16,7 +16,7 @@ export type AssemblyPart = (typeof ASSEMBLY_ORDER)[number]
 /** Everything the arm fits onto the robot: the four shell parts, and the brain last. */
 export type WorkshopPart = AssemblyPart | 'brain'
 export type WorkshopJob = 'assembly' | 'brain'
-export type BrainWait = 'circuits'
+export type BrainWait = 'paint' | 'circuits'
 
 export const ROBOT_DRAWERS = {
   head: 'robot-head-drawer',
@@ -42,6 +42,7 @@ export function nextRobotStop(): InteractiveId {
 /** What still stands between this robot and its brain, or null once nothing does. */
 export function brainWaitsFor(robot: Robot, passed: readonly CircuitId[]): BrainWait | null {
   if (robot.brain) return null
+  if (!robot.painted) return 'paint'
   return CIRCUIT_IDS.every(id => passed.includes(id)) ? null : 'circuits'
 }
 
