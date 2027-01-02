@@ -16,6 +16,8 @@ import type { GlbProgress } from './props/hybridProps'
 import { MonitorOS } from '../lab/MonitorOS'
 import type { VisionContextValue } from '../lab/VisionContext'
 import { INTERACTIVE_REGISTRY, ZOOM_TO, type InteractiveId } from '../lab/interactions'
+import { dropAssembly, endAssembly, getWorkshop, isRobotThing, reportAssembly, robotSlotOf, watchWorkshop } from '../lab/robot/workshop'
+import { getRobotData, watchRobotData } from '../../shared/robot/robotStore'
 import { SEEK_HIDEOUTS } from '../lab/seekHideouts'
 import type { SpatialReconstructionController } from './SpatialReconstruction'
 import type { HoverHighlightController } from './HoverHighlight'
@@ -192,6 +194,10 @@ function SceneContent({
   // The blind, the chair, the drawer, the door, the lamps' fades and the rest of what moves.
   const motion = useMemo(() => createRoomMotion(rig, performance.now() / 1000), [rig])
   const beatClock = useMemo(createBeatClock, [])
+  // The visitor's robot: the drawer that is looked into, and the arm at work.
+  const assembly = useSyncExternalStore(watchWorkshop, getWorkshop)
+  const lookedAt = view === 'focusing' || view === 'focused' ? lookAt : null
+  const openDrawer = robotSlotOf(lookedAt)
   const musicPlaying = useSyncExternalStore(musicEngine.subscribe, () => musicEngine.getSnapshot().playing)
   const currentTrack = useSyncExternalStore(musicEngine.subscribe, () => {
     const snap = musicEngine.getSnapshot()
@@ -234,7 +240,39 @@ function SceneContent({
     visible, paused, revealStage, view: view !== 'room' && lookAt !== 'main_computer' ? 'returning' : view, activeHotspotId, parts, motion, reducedMotion, hoverHighlightRef, buddyLiveRef,
     controls, camera, size, gl, events, invalidate, drawSoon, domHoverSetterRef, pointerMissedRef, reactRef,
     onMonitorHover, onHoverInteractive, onSelectInteractive, onPetPip, onHoverAnchor, trackPipBubble, onPipScreenPos,
+    inDrawer: openDrawer !== null && !assembly.assembling, robotWork: assembly.assembling || isRobotThing(lookedAt),
   })
+  const { workshop } = parts
+  useEffect(() => {
+    const show = () => {
+      workshop.show(getRobotData())
+      // Another robot, another outline.
+      hoverHighlightRef.current?.reset()
+      invalidate()
+    }
+    show()
+    const unwatch = watchRobotData(show)
+    return () => {
+      unwatch()
+      dropAssembly()
+    }
+  }, [workshop, invalidate])
+  useEffect(() => {
+    workshop.open(openDrawer)
+    invalidate()
+  }, [workshop, openDrawer, invalidate])
+  useEffect(() => {
+    if (!assembly.assembling) return
+    if (!workshop.working() && !workshop.assemble()) dropAssembly()
+    if (assembly.hurry) workshop.hurry()
+    invalidate()
+  }, [workshop, assembly.assembling, assembly.hurry, invalidate])
+  useEffect(() => {
+    if (view !== 'focused' || lookAt !== 'my-robot') return
+    workshop.hello()
+    invalidate()
+  }, [workshop, view, lookAt, invalidate])
+  useEffect(() => parts.robotLabels(vision.lang, invalidate), [parts, vision.lang, invalidate])
   useEffect(() => {
     parts.buddy.setFeelings(pipFeelings)
     invalidate()
@@ -405,7 +443,7 @@ function SceneContent({
     if (revealStage === 'active') {
       const beat = musicPlaying ? musicEngine.beat() : 0
       if (musicPlaying && !reducedMotion) parts.buddy.setBeat(beat === null ? null : beatClock.hear(beat, now / 1000))
-      const busy = motion.update(now / 1000, {
+      const moving = motion.update(now / 1000, {
         live: buddyLiveRef.current && !document.hidden,
         still: reducedMotion,
         music: musicPlaying,
@@ -414,6 +452,14 @@ function SceneContent({
         played: played(),
         armHeld: picking.hoveredId() === 'robot-arm',
       })
+      // After the room's own motion: at work, the arm is the workshop's.
+      const made = workshop.step(now / 1000, reducedMotion)
+      if (made.part) reportAssembly(made.part)
+      if (made.finished) {
+        endAssembly()
+        workshop.show(getRobotData())
+      }
+      const busy = moving || made.busy
       applyLights(1, true)
       // Held up close, the record turns on every frame: on the ambient tick it would jump 13° at a time. So do the speakers, to keep the beat.
       if (holding && (lookAt === 'turntable' || lookAt === 'speakers') && musicPlaying && !reducedMotion) invalidate()
@@ -422,7 +468,7 @@ function SceneContent({
       // door or a knocked mug moves, and only then: it draws the room a second time.
       // Every third frame or so is enough for a soft shadow to follow, and the last pose is always baked.
       const bake = bakeRef.current
-      bake.due ||= motion.shadowsMoved() || knocking
+      bake.due ||= motion.shadowsMoved() || knocking || made.casting
       if (bake.due && keyLightRef.current && (now - bake.at > 45 || !(busy || knocking))) {
         keyLightRef.current.shadow.needsUpdate = true
         bakeRef.current = { due: false, at: now }

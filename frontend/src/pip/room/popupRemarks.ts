@@ -57,6 +57,22 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Ở giữa có ngày tui ra đời đó, thấy chưa?', 'My birthday is in the middle. Found it yet?'],
     ['Mười huy hiệu, mở hết rồi đó. Có phần của tui nha!', 'Ten badges, all of them won. Some of that was me!'],
   ],
+  'my-robot': [
+    ['Nhìn cũng được đó, mà đẹp trai thì vẫn thua tui.', 'Not bad. Still not as handsome as me, though.'],
+    ['Con này gọi tui bằng sư phụ nha.', 'This one is to call me master.'],
+  ],
+  'robot-head-drawer': [
+    ['Cái nào cũng nhìn tui chằm chằm, ghê quá.', 'They are all staring at me. Creepy.'],
+  ],
+  'robot-body-drawer': [
+    ['Đừng hỏi bụng tui thuộc loại nào trong đây.', 'Do not ask which of these my tummy is.'],
+  ],
+  'robot-wheels-drawer': [
+    ['Có bánh xe là nó chạy nhanh hơn tui rồi, ganh tị ghê.', 'With wheels it will outrun me. I am jealous.'],
+  ],
+  'robot-arms-drawer': [
+    ['Lấy cặp nam châm là nó hút hết ốc của tui á.', 'Those magnets would pull out all my screws.'],
+  ],
   'electric-guitar': [
     ['Gảy đi, tui làm khán giả cho.', 'Go on, strum it. I will be the crowd.'],
     ['Đàn này tui chỉnh dây rồi đó, chơi thử đi.', 'I tuned that one myself. Give it a try.'],

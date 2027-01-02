@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { seeded, texture } from './artwork'
 import { Model, picture, type Surface, type V3 } from '../geometry'
 import { halfPi } from '../interior'
-import { benchToWorld, labBenchPosition, labBenchSize, labBenchSurface, labBenchYaw } from '../architecture'
+import { benchToWorld, labBenchPosition, labBenchSize, labBenchSurface, labBenchYaw, TRAY_ASIDE } from '../architecture'
 import type { PropSlot } from './hybridProps'
 import { addHitbox, makeInteractive } from '../hitbox'
 import { createNotebook } from './notebook'
@@ -378,9 +378,10 @@ function benchAccessories() {
   }
 
   // The magnetic tray: a shallow stainless dish with rounded corners, and a handful of screws (steel
-  // heads), brass standoffs and nuts in it.
+  // heads), brass standoffs and nuts in it. A model of its own: it slides aside for the robot.
+  const dish = new Model()
   {
-    const d = placedOn(m, 'partsTray')
+    const d = placedOn(dish, 'partsTray')
     const w = 0.11, l = 0.075, h = 0.013, wall = 0.0025
     d.box([0, 0.0015, 0], [w, 0.003, l], steel, 0.0014, undefined, 'metal')
     for (const z of [-1, 1]) d.box([0, h / 2, z * (l / 2 - wall / 2)], [w, h, wall], steel, 0.0012, undefined, 'metal')
@@ -471,7 +472,10 @@ function benchAccessories() {
     extra.push(strip)
   }
 
-  const group = m.finish({ metal: { roughness: 0.34, metalness: 0.62 } })
+  const steelFinish = { metal: { roughness: 0.34, metalness: 0.62 } }
+  const tray = dish.finish(steelFinish)
+  tray.name = 'bench-parts-tray'
+  const group = m.finish(steelFinish)
   for (const mesh of extra) {
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)
@@ -483,8 +487,14 @@ function benchAccessories() {
   if (strip) strip.castShadow = false
   group.name = 'bench-accessories'
   // Decoration: the stations around them keep their clicks.
-  group.traverse(o => { (o as T.Mesh).raycast = () => {} })
-  return group
+  for (const g of [group, tray]) g.traverse(o => { (o as T.Mesh).raycast = () => {} })
+  return { accessories: group, tray }
+}
+
+/** Slides the parts tray from its place (0) to the one beside it (1). */
+export function slideTray(tray: T.Object3D, aside: number) {
+  const [x, z] = BENCH_ACCESSORIES.partsTray.at
+  tray.position.set((TRAY_ASIDE.x - x) * aside, 0, (TRAY_ASIDE.z - z) * aside)
 }
 
 /** What visitors sign (lab/notebook/GuestBook), shut, half the size it is drawn at. */
@@ -676,13 +686,14 @@ export function labGear(root: T.Group) {
   const board = item(layout.board, Math.PI - 0.15, pcb([0.17, 0.11], '#1f6b3a', 'SOFTLAB · MCU v2', 43, [[0.0, 0.0, 0.028], [0.05, 0.02, 0.012], [-0.05, -0.02, 0.01]]))
   const { book, holder } = guestBook()
   const notebook = item(layout.notebook, Math.PI, holder)
-  const accessories = benchAccessories()
+  const { accessories, tray } = benchAccessories()
   const cart = toolCart()
   // At the bench's left end, beside the iron, square to it.
   cart.position.set(-labBenchSize.length / 2 - 0.06 - 0.18, 0, 0)
   cart.rotation.y = -halfPi
   bench.add(
     accessories,
+    tray,
     breadboard,
     board,
     notebook,
@@ -725,5 +736,5 @@ export function labGear(root: T.Group) {
     // It has no built-in stand-in: it is clickable (and switchable) once the model is in.
     benchLamp: { id: 'benchLamp', parent: root, at: on(layout.lamp), yaw: labBenchYaw + benchLampAim.yaw, fallback: [], within: top, interactiveId: 'bench-lamp' },
   } satisfies Record<string, PropSlot>
-  return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, guestBook: book, accessories }
+  return { bench, slots, stations: { arm, breadboard, board, iron, meter, notebook }, guestBook: book, accessories, tray }
 }

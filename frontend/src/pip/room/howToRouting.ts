@@ -275,6 +275,14 @@ export function findHowTo(question: string): HowToHit | null {
     return { object: 'porsche-911', step: null }
   }
 
+  // The visitor's own robot, before the arm that builds it ("robot" alone may well be PIP).
+  if (/\b(?:che(?: lai)? (?:mot )?(?:con )?robot|lap (?:mot )?(?:con )?robot|robot cua (?:toi|minh|tui|ban)|ngan (?:keo )?(?:dung )?(?:robot|dau robot|than robot|banh xe|tay robot)|build (?:a |my )?(?:own )?robot|my (?:own )?robot|your robot|robot parts)\b/.test(q) && isActionOrQuestion(q)) {
+    if (/\b(?:che lai|con khac|rebuild|another)\b/.test(q)) return { object: 'my-robot', step: 3 }
+    if (/\b(?:dat ten|ten|name)\b/.test(q)) return { object: 'my-robot', step: 2 }
+    if (/\b(?:ngan|ngan keo|drawers?|parts)\b/.test(q)) return { object: 'my-robot', step: 0 }
+    return { object: 'my-robot', step: null }
+  }
+
   if (/\b(?:tay may|tay robot|canh tay robot|robot(?:ic)? arm)\b/.test(q) && isActionOrQuestion(q)) {
     if (/\b(?:rap lai|ghep lai|put together|reassemble)\b/.test(q)) return { object: 'robot-arm', step: 2 }
     if (/\b(?:tach roi|thao|bung|take apart|explode|khop|servo|pieces)\b/.test(q)) return { object: 'robot-arm', step: 1 }

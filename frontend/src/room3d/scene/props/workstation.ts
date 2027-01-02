@@ -2,13 +2,14 @@ import * as T from 'three'
 import { Interior, deskWalnut, iron, placement, walnut } from '../interior'
 import { Model, picture, type V3 } from '../geometry'
 import type { PropSlot } from './hybridProps'
+import { robotDrawer, robotDrawerLayer, robotDrawerRig, robotSlotAt } from './robotDrawers'
 import { buildCoffeeMug, buildDeskLamp, buildLaptopSetup, buildStudyBook, buildRetroClock, buildSpeakers } from './deskObjects'
 
 import {
   deskHeight, deskLeft, deskRight, deskFront, deskBack, monitorPosition, monitorYaw, monitorScale,
   lampPosition, lampYaw, laptopFoot, laptopRise, laptopYaw, miniPosition, clockPosition, notebookPosition, notebookYaw, coffeePosition,
   speakerLeft, speakerRight, offset, deskFrameElements, monitorWorldPosition, monitorWorldYaw,
-  riserTop, riserLeft, riserRight, clockYaw, clockScale, keyboardPosition, deskPieceScale, CV_DESK,
+  riserTop, riserLeft, riserRight, clockYaw, clockScale, keyboardPosition, deskPieceScale, CV_DESK, PEDESTAL, pedestalX,
 } from '../workstationLayout'
 
 /** The desk frame as a matrix: it stands the whole workstation along the window wall. */
@@ -71,14 +72,15 @@ export function workstation(scene: Interior) {
   const { top } = CV_DESK
   part('board', 'wood', deskWalnut, [deskX, deskHeight - top / 2, (deskFront + deskBack) / 2], [deskLength, top, deskFront - deskBack])
   part('board', 'metal', iron, [deskX, deskHeight - top - 0.05, deskBack + 0.1], [deskLength - 0.14, 0.1, 0.1])
-  const pedestalWidth = 0.42, pedestalDepth = deskFront - deskBack - 0.08, body = deskHeight - top
-  for (const [k, x] of [deskLeft + pedestalWidth / 2 + 0.03, deskRight - pedestalWidth / 2 - 0.03].entries()) {
+  const pedestalWidth = PEDESTAL.width, pedestalDepth = deskFront - deskBack - 0.08, body = deskHeight - top
+  const pedestalBase = (k: number) => placement([pedestalX[k], 0, deskFront - 0.05 - pedestalDepth / 2])
+  for (const k of [0, 1]) {
     const w = pedestalWidth, d = pedestalDepth
-    const base = placement([x, 0, deskFront - 0.05 - d / 2])
+    const base = pedestalBase(k)
     part('board', 'wood', '#574435', [0, 0.04, 0], [w - 0.06, 0.08, d - 0.06], undefined, base)
     part('board', 'wood', walnut, [0, (0.06 + body) / 2, 0], [w, body - 0.06, d], undefined, base)
     for (let i = 0; i < 3; i++) {
-      const y = 0.17 + i * 0.2
+      const y = PEDESTAL.rows[i], wood = i === 2 ? '#a58563' : '#967556', slot = robotSlotAt(k, i)
       // The left pedestal's top drawer opens (the desk-drawer): it is built on its own below.
       if (k === 0 && i === 2) {
         // The dark opening it leaves when it slides out; hidden behind its front while shut.
@@ -86,7 +88,12 @@ export function workstation(scene: Interior) {
         scene.layer('deskDrawer', () => deskDrawer(part, rod, base, w, d, y))
         continue
       }
-      part('board', 'wood', i === 2 ? '#a58563' : '#967556', [0, y, d / 2], [w - 0.035, 0.185, 0.03], undefined, base)
+      if (slot) {
+        part('board', 'matte', '#17120e', [0, y, d / 2 + 0.0005], [w - 0.06, 0.165, 0.001], undefined, base)
+        scene.layer(robotDrawerLayer(slot), () => robotDrawer(part, slot, base, w, d, y, wood))
+        continue
+      }
+      part('board', 'wood', wood, [0, y, d / 2], [w - 0.035, 0.185, 0.03], undefined, base)
       part('board', 'metal', iron, [0, y + 0.048, d / 2 + 0.017], [w * 0.41, 0.013, 0.02], undefined, base)
     }
   }
@@ -177,7 +184,10 @@ export function workstation(scene: Interior) {
   const { cupGroup, mugGroup, steamGroup, steamHolder, spill } = buildCoffeeMug(offset(coffeePosition, 0, 0.018 * K, 0), -0.35)
   for (const piece of [laptop, lampGroup, studyBook.group, cupGroup, ...speakers.children]) piece.scale.setScalar(K)
   desk.add(cupGroup, laptop, lampGroup, clockGroup, speakers, studyBook.group)
+  const robotDrawers = robotDrawerRig(scene, frame, k => ({ base: pedestalBase(k), d: pedestalDepth, rowY: i => PEDESTAL.rows[i] }))
   return {
+    /** The four drawers with the robot's parts, and their labels. */
+    robotDrawers,
     steamGroup,
     /** The mug on its coaster (in the coaster's frame) and the steam's holder: PIP can knock it over. */
     mug: { cup: cupGroup, mug: mugGroup, steam: steamHolder, spill },

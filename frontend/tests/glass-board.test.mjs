@@ -87,7 +87,9 @@ test('every figure is counted, and one that cannot be is left out', () => {
 })
 
 test('the bar for the objects says what the room has: done is what opens on something', () => {
-  const objects = room.INTERACTIVE_LIST.filter(({ id }) => !room.NO_POPUP.has(id) && id !== 'lab-door' && id !== 'hidden_archive')
+  const objects = room.INTERACTIVE_LIST.filter(({ id }) => !room.NO_POPUP.has(id) && id !== 'lab-door' && id !== 'hidden_archive'
+    // The four drawers of robot parts and the robot made of them are one thing to do.
+    && !/^robot-.*-drawer$/.test(id))
   const { parts } = data.PROJECTS.find(p => p.name.en === 'Something in every object')
   assert.equal(parts.length, objects.length)
   assert.equal(parts.filter(part => !part.done).length, objects.filter(({ id }) => room.isUnfinished(id)).length)
@@ -101,7 +103,7 @@ test('the board is written whole in the language chosen, and again only when tha
   change('vi')
   const vi = written()
   nothingMissing(vi, 'vi')
-  assert.ok(vi.includes('223') && vi.includes('15/21'))
+  assert.ok(vi.includes('223') && vi.includes('16/22'))
   assert.ok(!vi.includes(data.TEXT.doing.en))
   change('vi')
   assert.equal(written(), '')

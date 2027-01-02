@@ -18,11 +18,11 @@ test('interactive registry contains the active studio’s bilingual objects with
   const activeIds = INTERACTIVE_LIST.map(item => item.id).sort()
   assert.deepEqual(activeIds, [
     'bench-lamp', 'bench-notebook', 'bookshelf', 'clock', 'coffee', 'compute_node', 'desk-drawer', 'electric-guitar', 'hidden_archive', 'keyboard', 'lab-door',
-    'lighting_bar', 'lighting_lamp', 'macbook', 'main_computer', 'multimeter', 'notebook', 'office-chair', 'oscilloscope',
-    'pcb-bench', 'pegboard', 'pip-dock', 'porsche-911', 'robot-arm', 'snake-plant', 'soldering-station', 'speakers',
+    'lighting_bar', 'lighting_lamp', 'macbook', 'main_computer', 'multimeter', 'my-robot', 'notebook', 'office-chair', 'oscilloscope',
+    'pcb-bench', 'pegboard', 'pip-dock', 'porsche-911', 'robot-arm', 'robot-arms-drawer', 'robot-body-drawer', 'robot-head-drawer', 'robot-wheels-drawer', 'snake-plant', 'soldering-station', 'speakers',
     'turntable', 'whiteboard', 'window-blind',
   ])
-  assert.equal(activeIds.length, 30)
+  assert.equal(activeIds.length, 35)
   for (const item of INTERACTIVE_LIST) {
     assert.equal(INTERACTIVE_REGISTRY[item.id], item)
     assert.ok(item.name.en.length > 0 && item.name.vi.length > 0)

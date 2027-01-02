@@ -1,7 +1,7 @@
 import type { BuddyMoveId } from '../../pip/body/buddyMoves'
 import type { V3 } from './geometry'
 import {
-  BOOKCASE, FLOOR_Y, WALL_H, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize,
+  BOOKCASE, FLOOR_Y, WALL_H, backBookcaseX, backBookcaseZ, benchToWorld, bookcaseScale, floorPlantPosition, guitarPosition, labBenchMat, labBenchSize, ROBOT_BENCH_SPOT, TRAY_ASIDE,
   doorCenterX, glassBoardCenterY, glassBoardX, roomFloor, roomFloorCenter, rugPosition, rugSize, sideBookcasePosition, wallRack,
 } from './architecture'
 import { shelfLevels } from './props/library'
@@ -189,6 +189,9 @@ export const topObstacles: readonly Footprint[] = [
     // the mat; the power supply and the Kapton tape on the walnut at the left end.
     ['solder-spool', [-0.575, -0.035], 0.08],
     ['parts-tray', [0.44, 0.05], 0.115],
+    // The visitor's robot stands where the tray was, and the tray is pushed aside for it.
+    ['my-robot', [ROBOT_BENCH_SPOT.x, ROBOT_BENCH_SPOT.z], 0.1],
+    ['parts-tray-aside', [TRAY_ASIDE.x, TRAY_ASIDE.z], 0.115],
     ['power-supply', [-0.86, -0.2], 0.1],
     ['kapton-tape', [-0.79, 0.0], 0.04],
   ] as const).map(([name, [x, z], r]): Footprint => {

@@ -28,6 +28,11 @@ export type InteractiveId =
   | 'window-blind'
   | 'snake-plant'
   | 'desk-drawer'
+  | 'robot-head-drawer'
+  | 'robot-body-drawer'
+  | 'robot-wheels-drawer'
+  | 'robot-arms-drawer'
+  | 'my-robot'
   | 'office-chair'
   | 'electric-guitar'
   | 'keyboard'
@@ -458,6 +463,71 @@ export const INTERACTIVE_REGISTRY: Record<InteractiveId, InteractiveMeta> = {
     },
     tooltip: { en: 'Open or close the drawer', vi: 'Mở hoặc đóng ngăn kéo' },
   },
+  'robot-head-drawer': {
+    id: 'robot-head-drawer',
+    workspace: 'room_action',
+    icon: 'drawer',
+    anchor: [-2.92, 0.57, -2.22],
+    priority: 19,
+    name: { en: 'Drawer: Heads', vi: 'Ngăn: Đầu robot' },
+    description: {
+      en: 'Three heads for a robot of your own',
+      vi: 'Ba cái đầu để chế robot của bạn',
+    },
+    tooltip: { en: 'Choose a head', vi: 'Chọn đầu' },
+  },
+  'robot-body-drawer': {
+    id: 'robot-body-drawer',
+    workspace: 'room_action',
+    icon: 'drawer',
+    anchor: [-2.92, 0.37, -2.22],
+    priority: 18,
+    name: { en: 'Drawer: Bodies', vi: 'Ngăn: Thân robot' },
+    description: {
+      en: 'Three bodies for a robot of your own',
+      vi: 'Ba cái thân để chế robot của bạn',
+    },
+    tooltip: { en: 'Choose a body', vi: 'Chọn thân' },
+  },
+  'robot-wheels-drawer': {
+    id: 'robot-wheels-drawer',
+    workspace: 'room_action',
+    icon: 'drawer',
+    anchor: [-2.92, 0.37, 0.65],
+    priority: 17,
+    name: { en: 'Drawer: Wheels', vi: 'Ngăn: Bánh xe robot' },
+    description: {
+      en: 'Three sets of wheels for a robot of your own',
+      vi: 'Ba bộ bánh xe để chế robot của bạn',
+    },
+    tooltip: { en: 'Choose wheels', vi: 'Chọn bánh xe' },
+  },
+  'robot-arms-drawer': {
+    id: 'robot-arms-drawer',
+    workspace: 'room_action',
+    icon: 'drawer',
+    anchor: [-2.92, 0.17, 0.65],
+    priority: 16,
+    name: { en: 'Drawer: Arms', vi: 'Ngăn: Tay robot' },
+    description: {
+      en: 'Three pairs of arms for a robot of your own',
+      vi: 'Ba cặp tay để chế robot của bạn',
+    },
+    tooltip: { en: 'Choose arms', vi: 'Chọn tay' },
+  },
+  'my-robot': {
+    id: 'my-robot',
+    workspace: 'room_action',
+    icon: 'robot',
+    anchor: [-1.24, 0.88, -1.06],
+    priority: 45,
+    name: { en: 'Your Robot', vi: 'Robot của bạn' },
+    description: {
+      en: 'Build it from the parts in the desk drawers; it lives on the lab bench',
+      vi: 'Chế từ đồ trong ngăn kéo bàn, chế xong thì đứng trên bàn lab',
+    },
+    tooltip: { en: 'See your robot', vi: 'Xem robot của bạn' },
+  },
   'office-chair': {
     id: 'office-chair',
     workspace: 'room_action',
@@ -509,7 +579,9 @@ export const FACES_YOU: ReadonlySet<InteractiveId> = new Set(['bookshelf', 'keyb
 export const STAYS_PUT: ReadonlySet<InteractiveId> = new Set(['bench-notebook', 'bookshelf', 'keyboard', 'notebook', 'turntable', 'whiteboard'])
 
 /** What the camera moves up to when clicked: it stays where it stands, with its name and a close button over it. */
-export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set(['electric-guitar'])
+export const ZOOM_TO: ReadonlySet<InteractiveId> = new Set([
+  'electric-guitar', 'robot-head-drawer', 'robot-body-drawer', 'robot-wheels-drawer', 'robot-arms-drawer', 'my-robot',
+])
 
 /** What can be taken apart. The plant is one mesh, and its licence allows no derivatives. */
 export const COMES_APART: ReadonlySet<InteractiveId> = new Set(['clock', 'porsche-911', 'robot-arm'])
@@ -568,6 +640,7 @@ export type DockItem =
 
 const DOCK_OBJECT_ORDER: readonly InteractiveId[] = [
   'macbook',
+  'my-robot',
   'bookshelf',
   'compute_node',
   'keyboard',

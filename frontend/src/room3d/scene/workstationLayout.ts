@@ -1,3 +1,4 @@
+import type { RobotSlot } from '../../shared/robot/robotParts'
 import type { V3 } from './geometry'
 
 // Everything below is authored in the desk's own frame: local x runs along the desk to the seated
@@ -39,6 +40,21 @@ export const deskLeft = -2.925 + 0.25
 export const deskRight = deskLeft + CV_DESK.length
 export const deskBack = -2.765
 export const deskFront = deskBack + CV_DESK.depth
+/** The desk's two pedestals, left and right of the seated user: how wide, and the heights of their three drawers. */
+export const PEDESTAL = { width: 0.42, rows: [0.17, 0.37, 0.57] } as const
+export const pedestalX = [deskLeft + PEDESTAL.width / 2 + 0.03, deskRight - PEDESTAL.width / 2 - 0.03] as const
+/** The drawers that hold the visitor's robot, in parts (the left top one is the desk drawer, the right bottom one stays shut). */
+export const ROBOT_DRAWER_AT: Readonly<Record<RobotSlot, { pedestal: 0 | 1; row: 0 | 1 | 2 }>> = {
+  head: { pedestal: 1, row: 2 },
+  body: { pedestal: 1, row: 1 },
+  wheels: { pedestal: 0, row: 1 },
+  arms: { pedestal: 0, row: 0 },
+}
+/** The middle of such a drawer's front, in the room. */
+export function robotDrawerFront(slot: RobotSlot): V3 {
+  const { pedestal, row } = ROBOT_DRAWER_AT[slot]
+  return deskToWorld([pedestalX[pedestal], PEDESTAL.rows[row], deskFront - 0.035])
+}
 // One 0.82 m display on a short walnut riser, square to the keyboard and the chair, centred on
 // the window. monitorScale turns the display's drawn units (1.71 wide) into metres.
 export const monitorScale = 0.82 / 1.71

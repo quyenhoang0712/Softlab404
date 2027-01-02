@@ -1,0 +1,145 @@
+.object-view.is-robot {
+  width: min(560px, calc(100% - 24px));
+}
+
+.robot-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.robot-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  font: 500 var(--text-sm) / 1.2 var(--font-sans);
+}
+
+.robot-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dot, transparent);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
+  color: #fff;
+}
+
+.robot-dot.is-empty {
+  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
+
+.robot-steps {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.robot-steps > .popup-row {
+  gap: 2px;
+}
+
+.robot-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font: 500 var(--text-xs) var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.robot-step:hover,
+.robot-step.is-here {
+  background: var(--popup-screen);
+  color: var(--text-primary);
+}
+
+.object-view.is-robot .object-view-action:disabled {
+  opacity: 0.45;
+  background: none;
+  color: var(--popup-lit);
+  cursor: default;
+}
+
+.robot-status {
+  flex: 1;
+  margin: 0;
+}
+
+.robot-naming label {
+  font-weight: 600;
+}
+
+.robot-naming input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--popup-line);
+  border-radius: 7px;
+  background: var(--popup-screen);
+  color: var(--text-primary);
+  font: 500 16px var(--font-sans);
+}
+
+.robot-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.robot-parts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.robot-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 560px) {
+  .robot-choice {
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 4px;
+  }
+
+  .robot-steps,
+  .robot-naming {
+    flex-wrap: wrap;
+  }
+
+  .robot-steps > .popup-row {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+
+  .robot-step {
+    padding: 0 5px;
+  }
+
+  .robot-steps > .object-view-action {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .robot-naming label {
+    flex: 1 0 100%;
+  }
+}

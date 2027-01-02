@@ -512,6 +512,99 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
     ],
   },
 
+  'my-robot': {
+    what: [
+      'Robot của riêng bạn: chọn đầu, thân, bánh xe, tay rồi để tay máy lắp cho.',
+      'A robot of your own: pick a head, body, wheels and arms; the arm builds it.',
+    ],
+    steps: [
+      [
+        'Mở bốn ngăn kéo có nhãn ở bàn máy tính, mỗi ngăn bấm chọn một món.',
+        'Open the four labelled drawers in the work desk and click one part in each.',
+      ],
+      [
+        'Đủ bốn món thì bấm Lắp robot: tay máy gắn từng món, bo mạch não gắn sau cùng.',
+        'With all four, press Build it: the arm fits each part, the PCB brain last.',
+      ],
+      [
+        'Mắt nó sáng lên thì đặt tên. Nó đứng luôn trên bàn lab, tải lại trang vẫn còn.',
+        'When its eyes light up, name it. It stays on the bench, even after a reload.',
+      ],
+      [
+        'Muốn con khác thì bấm vô robot rồi Chế lại, mà con cũ sẽ bị tháo ra nha.',
+        'For another one click the robot, then Rebuild; the old one comes apart.',
+      ],
+    ],
+  },
+
+  'robot-head-drawer': {
+    what: [
+      'Ngăn đựng đầu robot: vòm đỏ, ống nhòm vàng với chuông xanh ngọc.',
+      'The drawer of robot heads: a red dome, yellow goggles and a teal bell.',
+    ],
+    steps: [
+      [
+        'Bấm thẳng vô cái đầu trong ngăn, hay bấm tên nó ở bảng bên dưới.',
+        'Click a head right in the drawer, or its name in the panel below.',
+      ],
+      [
+        'Đổi ý thì bấm cái khác, chọn xong bấm Ngăn tiếp để lấy món kế.',
+        'Changed your mind? Click another one. Then press Next drawer to go on.',
+      ],
+    ],
+  },
+
+  'robot-body-drawer': {
+    what: [
+      'Ngăn đựng thân robot: thùng xanh dương, hộp cam với quả lê xanh lá.',
+      'The drawer of robot bodies: a blue barrel, an orange crate and a green pear.',
+    ],
+    steps: [
+      [
+        'Bấm cái thân bạn ưng, nó nhô lên là đã chọn rồi đó.',
+        'Click the body you fancy; it pops up once it is chosen.',
+      ],
+      [
+        'Đầu nào cũng gắn vừa thân nào, nên cứ trộn màu thoải mái.',
+        'Every head fits every body, so mix the colours as you please.',
+      ],
+    ],
+  },
+
+  'robot-wheels-drawer': {
+    what: [
+      'Ngăn đựng bánh xe robot: hai bánh đỏ, bánh xích vàng với bốn bánh tím.',
+      'The drawer of wheels: two red ones, yellow tracks and four purple ones.',
+    ],
+    steps: [
+      [
+        'Bấm chọn một bộ bánh, robot của bạn sẽ đứng trên bộ đó.',
+        'Click one set of wheels; your robot will stand on it.',
+      ],
+      [
+        'Bấm bộ đang chọn thêm lần nữa là trả nó về chỗ.',
+        'Click the chosen set once more to put it back.',
+      ],
+    ],
+  },
+
+  'robot-arms-drawer': {
+    what: [
+      'Ngăn đựng tay robot: càng xanh ngọc, găng hồng với nam châm xanh dương.',
+      'The drawer of arms: teal claws, pink mittens and blue magnets.',
+    ],
+    steps: [
+      [
+        'Bấm chọn một cặp tay, lắp xong robot sẽ vẫy chào bạn bằng cặp đó.',
+        'Click a pair of arms; once built, your robot waves at you with them.',
+      ],
+      [
+        'Còn thiếu món nào thì bấm tên ngăn ở hàng dưới để nhảy qua lấy.',
+        'Something missing? Click a drawer’s name in the bottom row to jump to it.',
+      ],
+    ],
+  },
+
   'office-chair': {
     what: [
       'Ghế xoay giữa phòng quay được về ba hướng khác nhau, cũng là chỗ tui ngủ ké.',

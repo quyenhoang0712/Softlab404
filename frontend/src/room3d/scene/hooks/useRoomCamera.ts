@@ -201,7 +201,7 @@ export function useRoomCamera({
     // Runs when the view changes. revealStage only seeds orbit.enabled here (the entrance glide enables it when
     // the reconstruction ends); re-running on it would cancel a camera move in flight.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, holding, zoom, closeZoom, commandRef, invalidate, camera])
+  }, [view, lookAt, holding, zoom, closeZoom, commandRef, invalidate, camera])
 
   /** One frame of a camera move, if one runs. False while the controls are not mounted: the frame stops there. */
   function stepCamera(now: number): boolean {

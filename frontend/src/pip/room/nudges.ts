@@ -184,6 +184,45 @@ export const NUDGES: readonly Nudge[] = [
     ],
   },
   {
+    id: 'my-robot',
+    dare: [
+      say('Robot của bạn đâu? Chưa có hả? Bấm vô chế một con đi, tui chờ nè!', 'Where’s your robot? None yet? Click and build one, I’m waiting!'),
+      say('Bấm chế robot đi: bạn chọn đồ, tay máy lắp, còn tui đứng chỉ tay năm ngón!', 'Click to build a robot: you choose, the arm works, I stand and boss around!'),
+    ],
+    more: [
+      say('Robot đó chưa biết gì hết trơn. Mới sinh mà, ai như tui!', 'That robot knows nothing yet. Newborns! Not everyone’s like me!'),
+      say('Chán con này rồi hả? Bấm nó rồi Chế lại là được con khác liền!', 'Bored of this one? Click it, then Rebuild, and there’s another!'),
+    ],
+  },
+  {
+    id: 'robot-head-drawer',
+    dare: [
+      say('Chế robot thì bắt đầu từ cái đầu. Bấm ngăn Đầu bên bàn máy tính coi!', 'A robot starts with a head. Click the Head drawer in the work desk!'),
+    ],
+    more: [],
+  },
+  {
+    id: 'robot-body-drawer',
+    dare: [
+      say('Ngăn Thân có ba cái bụng robot đó. Bấm chọn đi, cái nào cũng dễ thương!', 'The Body drawer has three robot tummies. Click and choose, all cute!'),
+    ],
+    more: [],
+  },
+  {
+    id: 'robot-wheels-drawer',
+    dare: [
+      say('Bánh xích hay bánh tròn? Bấm ngăn Bánh xe rồi chọn cho robot của bạn!', 'Tracks or wheels? Click the Wheels drawer and choose for your robot!'),
+    ],
+    more: [],
+  },
+  {
+    id: 'robot-arms-drawer',
+    dare: [
+      say('Càng, găng hay nam châm? Bấm ngăn Tay coi cặp nào ngầu hơn tay tui!', 'Claws, mittens or magnets? Click the Arms drawer. Cooler than mine?'),
+    ],
+    more: [],
+  },
+  {
     id: 'desk-drawer',
     dare: [
       say('Ngăn kéo bàn mở được đó. Bấm đi, ai mà không tò mò đồ người ta!', 'The desk drawer opens. Click it. You know you want to snoop!'),

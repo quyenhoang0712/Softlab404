@@ -46,6 +46,9 @@ import { isNotebook } from './notebook/book'
 import { NotebookView } from './notebook/NotebookView'
 import { ObjectPopup } from './popup/ObjectPopup'
 import { ObjectView } from './popup/ObjectView'
+import { RobotView } from './robot/RobotView'
+import { getWorkshop, isRobotThing, nextRobotStop } from './robot/workshop'
+import { getRobotData } from '../../shared/robot/robotStore'
 import { MobileInteractionDock } from './MobileInteractionDock'
 import { RoomHotspots, type CursorPoint } from './RoomHotspots'
 import { musicEngine } from './music/musicEngine'
@@ -314,7 +317,9 @@ function VisionRoomShell({
     setTakenBook(null)
     setShelfAside(null)
   }, [viewedObject])
-  const showObject = useCallback((id: InteractiveId) => {
+  const showObject = useCallback((asked: InteractiveId) => {
+    // No robot yet: to where there is something to do for it.
+    const id = asked === 'my-robot' && !getRobotData().robot && !getWorkshop().assembling ? nextRobotStop() : asked
     if (!LOOK_AT.has(id) && !ZOOM_TO.has(id)) return openObject(id)
     if (!toolAvailable(controls, INTERACTIVE_REGISTRY[id].workspace) || (failed && !NEEDS_NO_3D.has(id))) return
     setLookAt(id)
@@ -1770,6 +1775,8 @@ function VisionRoomShell({
           <TypingView bottom={hudInsets.bottom} onClose={unfocusMonitor} />
         ) : viewedObject && isNotebook(viewedObject) ? (
           <NotebookView key={viewedObject} object={viewedObject} in3d={!failed} atToday={writeToday} onClose={() => { setWriteToday(false); unfocusMonitor() }} />
+        ) : viewedObject && isRobotThing(viewedObject) ? (
+          <RobotView object={viewedObject} bottom={hudInsets.bottom} onGo={showObject} onClose={unfocusMonitor} />
         ) : viewedObject && (
           <ObjectView key={viewedObject} object={viewedObject} top={hudInsets.top} bottom={hudInsets.bottom} pipTalks={pipTalks} apart={apart} part={part} onApart={failed || ZOOM_TO.has(viewedObject) ? undefined : setApart} onClose={unfocusMonitor} onCover={setCovered} />
         )}

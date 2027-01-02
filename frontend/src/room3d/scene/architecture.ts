@@ -111,6 +111,10 @@ export function benchToWorld(x: number, z: number): [number, number] {
   const c = Math.cos(labBenchYaw), s = Math.sin(labBenchYaw)
   return [labBenchPosition[0] + x * c + z * s, labBenchPosition[2] - x * s + z * c]
 }
+/** Where the visitor's robot stands on the bench (bench-local): under the arm's gripper, where the parts tray was. */
+export const ROBOT_BENCH_SPOT = { x: 0.44, z: 0.05 } as const
+/** Where the parts tray is pushed to meanwhile: between the bench lamp and the meter. */
+export const TRAY_ASIDE = { x: 0.165, z: 0.045 } as const
 // The woven rug lies in front of the bench, on the door side where one stands to work, clear of
 // its legs. width runs along world x, depth along world z; 10 mm thick, its y the centre of that,
 // lying on the floorboards (their face at FLOOR_Y).

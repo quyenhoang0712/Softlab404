@@ -139,6 +139,7 @@ export const PROJECTS: readonly Project[] = [
       done('dock sạc PIP', 'PIP’s dock'),
       done('đèn bàn lab', 'bench lamp'),
       done('sổ lưu bút', 'guestbook'),
+      done('robot của bạn', 'your robot'),
       left('màn hình chính', 'main display'),
       left('mạch PCB', 'PCB'),
       left('trạm hàn', 'soldering station'),

@@ -253,6 +253,9 @@ test('the bench’s small accessories: two on the mat, two on the walnut at the 
   const meshes = []
   group.traverse(o => { if (o.isMesh && o.visible) meshes.push(o) })
   assert.ok(meshes.length <= 5, `${meshes.length} draw calls`)
+  // The parts tray is a model of its own: it slides aside for the visitor's robot.
+  lab.room.getObjectByName('bench-parts-tray').traverse(o => { if (o.isMesh) meshes.push(o) })
+  assert.ok(meshes.length <= 7, `${meshes.length} draw calls with the tray`)
   assert.equal(group.getObjectByName('bench-kapton-core')?.parent, group.getObjectByName('bench-kapton-tape'), 'the core does not ride in the roll')
   assert.equal(group.getObjectByName('bench-kapton-strip')?.visible, false)
   let triangles = 0

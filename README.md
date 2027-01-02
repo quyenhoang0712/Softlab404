@@ -25,6 +25,8 @@ Một căn phòng 3D chạy ngay trong trình duyệt. Bạn vào phòng, nghe n
 
 Trong phòng cứ nói thẳng với PIP trên MacBook, như “mở sách python” hay “đố tui đi”, là nó làm luôn. Nói nối tiếp cũng được: “bài sau đi”, “giải thích rõ hơn”, “ừ”.
 
+Bốn ngăn kéo có nhãn ở bàn máy tính đựng đồ **chế robot của bạn**: chọn đầu, thân, bánh xe, tay, bấm “Lắp robot” là tay robot trên bàn lab ráp lại cho bạn. Đặt tên xong nó đứng luôn ở đó, tải lại trang vẫn còn; chán thì bấm “Chế lại”.
+
 Mở đồng hồ và bật “PIP nhắc bỏ điện thoại xuống” thì lúc bạn học, PIP nhìn qua camera và nhắc khi thấy bạn cầm điện thoại.
 
 Hình từ camera được xử lý ngay trên máy bạn, không gửi đi đâu.

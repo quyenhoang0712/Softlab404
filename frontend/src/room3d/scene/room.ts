@@ -7,15 +7,16 @@ import {
 } from './architecture'
 import { glassBoard } from './props/glassboard'
 import { labBench } from './props/labBench'
-import { benchLampAim, labGear } from './props/labGear'
+import { benchLampAim, labGear, slideTray } from './props/labGear'
 import { shelfDisplays, type AccentLight } from './props/displays'
-import { benchToWorld, labBenchSize } from './architecture'
+import { benchToWorld, labBenchMat, labBenchPosition, labBenchSize, labBenchYaw } from './architecture'
 import { seeded, texture } from './props/artwork'
 import type { PropSlot } from './props/hybridProps'
 import {
   deskPadTop, keyboardPosition, mousePosition, mouseYaw,
   buddyDockReach, buddyHeight, chairWorldPosition, deskToWorld, deskYaw, lampLightWorldPosition, lampPosition, lampYaw, laptopFoot, laptopRise, laptopYaw, miniPosition, offset, speakerLeft, speakerRight,
 } from './workstationLayout'
+import { createRobotWorkshop, type WorkshopArm } from './props/robotWorkshop'
 import { bookcase } from './props/library'
 import { wallRack } from './props/wallRack'
 import { taskChair } from './props/seating'
@@ -153,6 +154,65 @@ function benchLampLight(gear: ReturnType<typeof labGear>) {
   return light
 }
 
+/** A robot arm's moving joints: its turret, as it was built (`yaw`), and the boom that tips on it. */
+interface ArmJoints {
+  turret: T.Object3D
+  boom: T.Object3D
+  yaw: number
+  /** The turn from there to the green board. */
+  look: number
+  nodAxis: T.Vector3
+  /** The way the boom reaches, in the turret's frame, and in the world as it was built. */
+  reach: T.Vector3
+  facing: T.Vector3
+}
+
+interface ArmGrip {
+  pivot: { x: number; z: number }
+  /** The turn from its built pose to straight along the bench. */
+  along: number
+  reach: (height: number) => number
+  nod: (height: number) => number
+}
+
+/**
+ * Where an arm's gripper is, measured off its boom: the boom is one stiff piece, so the gripper goes round the shoulder in
+ * a circle, and its height over the mat says all about the nod and how far out it is.
+ */
+function armGrip({ turret, boom, reach, facing }: ArmJoints, benchAlong: T.Vector3): ArmGrip {
+  turret.updateWorldMatrix(true, true)
+  const toBoom = boom.matrixWorld.clone().invert(), toMesh = new T.Matrix4(), v = new T.Vector3()
+  const points: { out: number; y: number }[] = []
+  let far = -Infinity
+  boom.traverse(o => {
+    const mesh = o as T.Mesh
+    if (!mesh.isMesh || mesh.userData.hitbox) return
+    toMesh.multiplyMatrices(toBoom, mesh.matrixWorld)
+    const at = mesh.geometry.attributes.position
+    for (let i = 0; i < at.count; i++) {
+      v.fromBufferAttribute(at, i).applyMatrix4(toMesh)
+      const out = v.dot(reach)
+      far = Math.max(far, out)
+      points.push({ out, y: v.y })
+    }
+  })
+  const tip = points.filter(point => point.out > far - 0.012)
+  const mean = (of: 'out' | 'y') => tip.reduce((sum, point) => sum + point[of], 0) / Math.max(1, tip.length)
+  const out = mean('out'), y = mean('y')
+  const radius = Math.max(0.01, Math.hypot(out, y)), rest = Math.atan2(y, out)
+  const axis = turret.getWorldPosition(new T.Vector3()), shoulder = boom.getWorldPosition(new T.Vector3())
+  const over = shoulder.y - (labBenchSize.height + labBenchMat.thickness)
+  const ahead = boom.position.dot(reach)
+  const lean = (height: number) => Math.asin(Math.max(-0.95, Math.min(0.95, (height - over) / radius)))
+  const local = axis.sub(new T.Vector3(...labBenchPosition)).applyAxisAngle(new T.Vector3(0, 1, 0), -labBenchYaw)
+  return {
+    pivot: { x: local.x, z: local.z },
+    along: Math.atan2(facing.z * benchAlong.x - facing.x * benchAlong.z, facing.x * benchAlong.x + facing.z * benchAlong.z),
+    reach: height => ahead + radius * Math.cos(lean(height)),
+    nod: height => rest - lean(height),
+  }
+}
+
 export interface RoomOptions {
   /** Warm shadowless fills in the display compartments and over the bench; off on low-power devices. */
   accentLights?: boolean
@@ -248,7 +308,6 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
   // board) and the boom tips about the shoulder (a nod); each model by its own angles.
   const board = gear.stations.board
   const up = new T.Vector3(0, 1, 0)
-  interface ArmJoints { turret: T.Object3D; boom: T.Object3D; yaw: number; look: number; nodAxis: T.Vector3 }
   const armTargets: ArmJoints[] = []
   /** Joints from a turret and its boom; `reach` is the way the arm points, in the turret's frame. */
   const armJoints = (turret: T.Object3D, boom: T.Object3D, reach: T.Vector3): ArmJoints => {
@@ -261,13 +320,36 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     turret.userData.movable = true
     boom.userData.movable = true
     // Turning about up × reach tips the reach down.
-    return { turret, boom, yaw: turret.rotation.y, look, nodAxis: up.clone().cross(reach).normalize() }
+    return { turret, boom, yaw: turret.rotation.y, look, nodAxis: up.clone().cross(reach).normalize(), reach, facing }
   }
   {
     const arm = gear.stations.arm
     const turret = arm.getObjectByName('robot-arm-turret'), boom = arm.getObjectByName('robot-arm-boom')
     if (turret && boom) armTargets.push(armJoints(turret, boom, new T.Vector3(1, 0, 0)))
   }
+  // The same arm at the robot workshop's service: its gripper put over a point of the mat.
+  const benchAlong = new T.Vector3(-1, 0, 0).applyAxisAngle(up, labBenchYaw)
+  const grips = new Map<ArmJoints, ArmGrip>()
+  const gripOf = (t: ArmJoints) => {
+    let grip = grips.get(t)
+    if (!grip) grips.set(t, grip = armGrip(t, benchAlong))
+    return grip
+  }
+  const nodAt = new T.Quaternion()
+  const workshopArm: WorkshopArm = {
+    pivot: () => gripOf(armTargets[armTargets.length - 1]).pivot,
+    reach: height => gripOf(armTargets[armTargets.length - 1]).reach(height),
+    pose: (turn, height, k) => {
+      for (const t of armTargets) {
+        const grip = gripOf(t)
+        t.turret.rotation.y += (t.yaw + grip.along + turn - t.turret.rotation.y) * k
+        t.boom.quaternion.slerp(nodAt.setFromAxisAngle(t.nodAxis, grip.nod(height)), k)
+      }
+    },
+  }
+  const workshop = createRobotWorkshop({
+    drawers: equipment.robotDrawers.drawers, bench: gear.bench, arm: workshopArm, tray: aside => slideTray(gear.tray, aside),
+  })
   // The soldering station's LED, hot tip and smoke: on the built-in station, then the bought one.
   const solder: { builtIn: SolderRig; model: SolderRig | null } = {
     builtIn: solderRig(gear.stations.iron, { led: [0.04, 0.0205, 0.06], tip: [0.02, 0.0356, 0.0217] }),
@@ -554,7 +636,10 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
         boom.attach(boomPart)
         const joints = armJoints(turret, boom, new T.Vector3(0, 0, -1))
         armTargets.push(joints)
-        return () => { armTargets.splice(armTargets.indexOf(joints), 1) }
+        return () => {
+          armTargets.splice(armTargets.indexOf(joints), 1)
+          grips.delete(joints)
+        }
       },
     },
     {
@@ -623,5 +708,9 @@ export function makeRoom({ accentLights = true }: RoomOptions = {}) {
     dock,
     blind,
     rig,
+    /** The visitor's robot: its parts in the desk's drawers, the arm at work, and itself on the bench. */
+    workshop,
+    /** Writes the drawers' labels in `lang`. */
+    robotLabels: equipment.robotDrawers.setLang,
   }
 }

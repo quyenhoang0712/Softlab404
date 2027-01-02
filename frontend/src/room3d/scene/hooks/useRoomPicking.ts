@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject, type RefObject } fro
 import type { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import type { ComponentRef } from 'react'
 import * as T from 'three'
+import { chooseRobotPart } from '../../../shared/robot/robotStore'
 import type { InteractiveId } from '../../lab/interactions'
 import type { PokeStage } from '../../../pip'
 import { reportMischief } from '../../../pip/room/labMischief'
@@ -55,6 +56,8 @@ export function useRoomPicking({
   onHoverAnchor,
   trackPipBubble = false,
   onPipScreenPos,
+  inDrawer = false,
+  robotWork = false,
 }: {
   visible: boolean
   paused: boolean
@@ -84,6 +87,10 @@ export function useRoomPicking({
   onHoverAnchor?: (point: { x: number; y: number } | null) => void
   trackPipBubble?: boolean
   onPipScreenPos?: (point: { x: number; y: number } | null) => void
+  /** The camera looks into a drawer of robot parts: they take the pointer. */
+  inDrawer?: boolean
+  /** The visitor is at their robot: PIP keeps to its dock, clear of the arm. */
+  robotWork?: boolean
 }) {
   const { room, buddy, dock } = parts
   const hover = useRef(false)
@@ -112,7 +119,7 @@ export function useRoomPicking({
     const sync = () => {
       const routine = pipRoutine(getPipPresence())
       // While the visitor works by the timer, PIP keeps to its dock and does not distract.
-      buddy.setRoutine(routine === 'free' && isStudying() ? 'stay' : routine)
+      buddy.setRoutine(routine === 'free' && (isStudying() || robotWork) ? 'stay' : routine)
       // The room put to sleep: it yawns, goes to its dock and sleeps too, whatever it was told before.
       buddy.setRoomAsleep(isRoomAsleep(), pipDriver.now(performance.now() / 1000))
       // In the corner of a popup, it is not here as well.
@@ -122,7 +129,7 @@ export function useRoomPicking({
     sync()
     const unwatch = [watchPipPresence(sync), watchStudying(sync), watchPipCorner(sync), watchMacStudio(event => { if (event.kind === 'room') sync() })]
     return () => unwatch.forEach(stop => stop())
-  }, [buddy, pipDriver, invalidate])
+  }, [buddy, pipDriver, invalidate, robotWork])
 
   // Sync subtle 3D highlight when activeHotspotId changes (hover or keyboard focus)
   useEffect(() => {
@@ -343,8 +350,18 @@ export function useRoomPicking({
     }
   }
 
+  useEffect(() => {
+    if (!inDrawer) return
+    const el = gl.domElement
+    return () => { el.style.cursor = 'grab' }
+  }, [inDrawer, gl])
+
   const roomHandlers = {
     onPointerMove: (event: RoomPointerEvent) => {
+      if (inDrawer) {
+        gl.domElement.style.cursor = parts.workshop.partHit(event.intersections) ? 'pointer' : 'default'
+        return
+      }
       if (event.pointerType === 'touch' || (view !== 'room' && view !== 'focused') || paused || revealStage !== 'active') return
       const target = targetAlong(event.intersections, room)
       if (target.id) event.stopPropagation()
@@ -365,6 +382,13 @@ export function useRoomPicking({
     },
     onClick: (event: RoomPointerEvent) => {
       const maxDelta = event.pointerType === 'touch' || coarsePointer() ? 8 : 4
+      if (inDrawer && !paused && event.delta <= maxDelta) {
+        const part = parts.workshop.partHit(event.intersections)
+        if (!part) return
+        event.stopPropagation()
+        chooseRobotPart(part.slot, part.id)
+        return
+      }
       if (event.delta > maxDelta || !canInteract()) return
       const target = targetAlong(event.intersections, room)
       // Pressed on PIP: the click is PIP's, even if PIP took a step from under the pointer.

@@ -1,10 +1,13 @@
 import * as T from 'three'
+import { ROBOT_SLOTS, type RobotSlot } from '../../shared/robot/robotParts'
 import type { InteractiveId } from '../lab/interactions'
+import { ROBOT_DRAWERS } from '../lab/robot/workshop'
 import type { ReconstructionStage } from '../../shared/transition'
 import type { InteractiveTarget } from './hitbox'
 import { monitorScale, monitorWorldPosition as monitorPosition, monitorWorldYaw as monitorYaw, roomFloorCenter } from './room'
-import { deskHeight } from './workstationLayout'
-import { guitarPosition, WALL_H } from './architecture'
+import { ROBOT_DRAWER_TRAVEL } from './props/robotDrawers'
+import { deskHeight, robotDrawerFront } from './workstationLayout'
+import { benchToWorld, guitarPosition, labBenchSize, ROBOT_BENCH_SPOT, WALL_H } from './architecture'
 
 // The room scene's shared vocabulary: its views and reactions, the camera's fixed poses, and the lamps' constants.
 
@@ -56,6 +59,19 @@ const guitarMiddle = new T.Vector3(guitarPosition[0], 0.57, guitarPosition[2])
 export const closeUps: Partial<Record<InteractiveId, CloseUp>> = {
   // From its front, a little to its left as one faces it: clear of the bookcase.
   'electric-guitar': { target: guitarMiddle, eye: guitarMiddle.clone().add(new T.Vector3(2.6, 1.2, 4.2)), width: 0.62, height: 1.24 },
+  ...Object.fromEntries(ROBOT_SLOTS.map(slot => [ROBOT_DRAWERS[slot], intoDrawer(slot)])),
+  'my-robot': onTheBench(),
+}
+/** Over the work desk, steeply down into one of its drawers, pulled out. Aimed short of it, for the panel below to stay clear. */
+function intoDrawer(slot: RobotSlot): CloseUp {
+  const target = new T.Vector3(...robotDrawerFront(slot)).add(new T.Vector3(ROBOT_DRAWER_TRAVEL - 0.05, 0, 0))
+  return { target, eye: target.clone().add(new T.Vector3(1.4, 2.1, 0)), width: 0.58, height: 0.6 }
+}
+/** At the lab bench, where the arm puts the robot together: low enough to see its face. */
+function onTheBench(): CloseUp {
+  const [x, z] = benchToWorld(ROBOT_BENCH_SPOT.x + 0.1, ROBOT_BENCH_SPOT.z + 0.04)
+  const target = new T.Vector3(x, labBenchSize.height + 0.08, z)
+  return { target, eye: target.clone().add(new T.Vector3(3.2, 1.7, 2.6)), width: 0.94, height: 0.74 }
 }
 export const coarsePointer = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
 

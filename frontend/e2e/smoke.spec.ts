@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { COMES_APART, INTERACTIVE_LIST, LOOK_AT, NO_POPUP, OBJECT_PANELS, STAYS_PUT, ZOOM_TO } from '../src/room3d/lab/interactions'
 import { MODEL_CREDITS } from '../src/room3d/scene/props/modelCredits'
 import { OWNER_LINKS } from '../src/shared/config/owner'
-import { openTerminal, run, watch } from './helpers'
+import { openTerminal, reloadTerminal, run, watch } from './helpers'
 
 // One pass through the product: the Terminal and PIP, 'join lab', the 3D room and objects whose model replaced their
 // stand-in, the popups, and Vision Studio with a camera. Positions are screen points at 1440×900 found by scanning the room once;
@@ -246,6 +246,43 @@ test('join lab opens the room, and objects drawn by their models take hover and 
 
   expect(problems.console).toEqual([])
   expect(problems.failed, 'no model or asset failed to load').toEqual([])
+})
+
+test('the visitor’s own robot: one part out of each drawer, the arm builds it, it gets a name and is there after a reload', async ({ page }) => {
+  const problems = await watch(page)
+  await joinLab(page)
+  // With nothing built yet, the robot's place leads to the first drawer.
+  await press(page, 'Your Robot')
+  const panel = page.locator('.object-view.is-robot')
+  for (const [slot, part] of [['Head', 'Teal bell'], ['Body', 'Green pear'], ['Wheels', 'Two red wheels'], ['Arms', 'Blue magnets']]) {
+    await expect(panel.getByRole('heading')).toHaveText(`Build a robot · ${slot}`)
+    await panel.getByRole('button', { name: part, exact: true }).click()
+    await expect(panel.getByRole('button', { name: part, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    if (slot !== 'Arms') await panel.getByRole('button', { name: 'Next drawer' }).click()
+  }
+  await panel.getByRole('button', { name: 'Build it' }).click()
+  await expect(panel.getByRole('status')).toContainText('The arm is fitting: wheels (1/5)')
+  await panel.getByRole('button', { name: 'Skip' }).click()
+  await panel.getByLabel('What is its name?').fill('Bolt')
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('heading')).toHaveText('Bolt')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lab.view-room')).toBeVisible()
+
+  await reloadTerminal(page)
+  await run(page, 'join lab')
+  await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 60_000 })
+  await press(page, 'Your Robot')
+  await expect(panel.getByRole('heading')).toHaveText('Bolt')
+  // Built anew only once that is said twice; then the drawers are full again.
+  await panel.getByRole('button', { name: 'Rebuild' }).click()
+  await panel.getByRole('button', { name: 'Keep it' }).click()
+  await panel.getByRole('button', { name: 'Rebuild' }).click()
+  await panel.getByRole('button', { name: 'Take it apart' }).click()
+  await expect(panel.getByRole('heading')).toHaveText('Build a robot · Head')
+  await expect(panel.locator('[aria-pressed="true"]')).toHaveCount(0)
+  expect(problems.console).toEqual([])
+  expect(problems.failed).toEqual([])
 })
 
 test('the MacBook is PIP’s app: PIP in 3D answers in its box, does what it is told, and opens books and the game', async ({ page }) => {
