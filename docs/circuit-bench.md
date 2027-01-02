@@ -179,3 +179,54 @@ their rules (only data they list may change).
 - TypeScript strict, no `any`, no new dependencies. Two spaces, no semicolons, single quotes, trailing commas.
 - Comments say why, in plain English, and only where the code cannot. Names are plain words.
 - Never push, never commit: Claude reviews and commits.
+
+## Task D: anyone can make the brain
+
+The owner opened the bench and did not know how to begin, nor what it had to do with the robot's brain. So the same bench
+gets a brain one can see growing, and a hand to hold. The physics, the free wiring and the meter stay as they are.
+
+**The brain is there to see.** The side column begins with the robot's brain itself: a drawing of the board that goes into the
+head, with five empty places on it. Each circuit is the test of one module, and a passed one drops its module into its place
+with a click and a light. The heading is "Making the robot's brain", with "2 of 5 modules". When the fifth is in, the board fills the
+view for a moment, its lamp comes on, "The brain is ready", and the one button leads to where it is fitted.
+
+| Circuit | The module | In plain words |
+|---|---|---|
+| `power` | Power (the heart) | Bring electricity to the brain |
+| `eyes` | Sight light | Let the brain switch the eyes on and off |
+| `wheels` | Motor driver | Let the brain turn the wheels both ways |
+| `arms` | Arm control | Let the brain move the arm without fainting |
+| `sense` | Distance sense | Let the brain feel what is in front of it |
+
+**Two ways to play.** "Show me how" (the default, for every circuit until it is passed) and "On my own" (what there is now). One
+switch, remembered, changed at any time without losing a wire.
+
+**Show me how.** One step at a time, in a bar right over the breadboard, not in the log:
+
+- It says what to do and why in two short sentences, with no word nobody explained: "Drag a wire from the red + of the supply to
+  the red line of the board. That line now carries electricity to every hole along it."
+- Exactly the two points of the step pulse, with an arrow from one to the other; the part or wire colour to take is chosen
+  already. Everything the step does not need is dimmed, and the parts tray shows only what this circuit uses.
+- A step is done when the circuit is **electrically** as it should be, not when that very hole was used: whoever does it another
+  way goes on just the same. What was done before is skipped.
+- The last steps are to switch on and to look at what happens ("The red light is on: the brain runs").
+- A wrong wire: the bar says which one and offers "Take it off". A dead part: what killed it, in one sentence, and "Swap it".
+
+Steps are data, `guide.ts`, pure: `{ id, say, why, hand?, from?, to?, done(bench) }` per circuit, and `currentStep(bench, circuitId)`
+finds the first one not done. Suggested points must be free on any board on which the earlier circuits were made; where a point
+is taken, the next free hole of the same node is suggested.
+
+**Plain words first.** Goals are the plain sentences of the table; numbers and pin names come under "Technical details", folded.
+Each symptom says what it means after what was measured: "The LED is dark, 0.0 mA. No electricity gets through it: is it the
+wrong way round?" In "On my own" it stays a question; only "Show me how" points at the place.
+
+**The first time**, before anything else: three pictures, one sentence each, with "Skip". The board's five holes in a column are
+one piece of metal (they light up); a wire carries electricity from one point to another; build with the power off, then switch on.
+
+Tests: for all five circuits, one after the other on the same board, a player who does just what the guide says passes each; so
+does one who starts from a board wired another way; no step is ever suggested on a taken point; the guide never says a step is
+done on an empty board; each word exists in both languages and the steps hold no id such as `mcu.D2`.
+
+**It is this robot's brain.** What stands at the right of the bench is not a motor and a servo but the visitor's own robot, drawn
+from the parts they chose: its eyes, its wheels, its arm. Each has its cable to the board, and does at once what the circuit
+makes it do. With no robot built yet, a plain one stands there.
