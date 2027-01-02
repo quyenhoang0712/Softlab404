@@ -34,6 +34,7 @@ import type { Solution } from '../../../shared/circuit/solve'
 import {
   BENCH_DATA_VERSION,
   readBenchSave,
+  type BenchMode,
   type BenchSave,
 } from './benchStore'
 import { stepFrom, type Direction } from './layout'
@@ -77,6 +78,8 @@ export interface MeterReading {
 export interface BenchGameState {
   circuitId: CircuitId
   passed: readonly CircuitId[]
+  mode: BenchMode
+  introSeen: boolean
   bench: Bench
   past: readonly Bench[]
   future: readonly Bench[]
@@ -94,6 +97,8 @@ export interface BenchGameState {
   heldSteps: readonly StepResult[]
   probes: { red: Point | null; black: Point | null }
   hintsShown: Readonly<Record<CircuitId, number>>
+  lastPassed: CircuitId | null
+  brainReady: boolean
   message: MessageId | null
 }
 
@@ -118,6 +123,12 @@ export type BenchAction =
   | { type: 'clear-probes' }
   | { type: 'move-cursor'; direction: Direction }
   | { type: 'set-cursor'; point: Point }
+  | { type: 'set-mode'; mode: BenchMode }
+  | { type: 'dismiss-intro' }
+  | { type: 'dismiss-brain-ready' }
+  | { type: 'apply-guide-hand'; tool: Tool; wireColour?: WireColour; turned?: boolean }
+  | { type: 'guide-remove'; id: string }
+  | { type: 'guide-swap'; target?: string }
   | { type: 'sync-saved'; saved: unknown }
 
 const EMPTY_HINTS: Readonly<Record<CircuitId, number>> = {
@@ -247,6 +258,8 @@ export function start(saved?: unknown): BenchGameState {
   return {
     circuitId: defaultCircuit(data.passed),
     passed: data.passed,
+    mode: data.mode,
+    introSeen: data.introSeen,
     bench: data.bench,
     past: [],
     future: [],
@@ -263,6 +276,8 @@ export function start(saved?: unknown): BenchGameState {
     heldSteps: [],
     probes: { red: null, black: null },
     hintsShown: { ...EMPTY_HINTS },
+    lastPassed: null,
+    brainReady: false,
     message: null,
   }
 }
@@ -273,6 +288,8 @@ export function toSave(state: BenchGameState, now = Date.now()): BenchSave {
     bench: state.bench,
     passed: state.passed,
     at: now,
+    mode: state.mode,
+    introSeen: state.introSeen,
   }
 }
 
@@ -297,9 +314,11 @@ function runPowerOn(state: BenchGameState): BenchGameState {
   const past = run.died.length ? state.past.map(b => markDead(b, run.died)) : state.past
   const future = run.died.length ? state.future.map(b => markDead(b, run.died)) : state.future
   const heldSteps = run.died.length ? powerOn(nextBench, state.circuitId).steps : run.steps
-  const passed = run.passed && !state.passed.includes(state.circuitId)
+  const newlyPassed = run.passed && !state.passed.includes(state.circuitId) ? state.circuitId : null
+  const passed = newlyPassed
     ? CIRCUIT_IDS.filter(id => id === state.circuitId || state.passed.includes(id))
     : state.passed
+  const brainReady = newlyPassed !== null && passed.length === CIRCUIT_IDS.length
   const keepProbe = isProbeTool(state.tool)
 
   return {
@@ -308,6 +327,8 @@ function runPowerOn(state: BenchGameState): BenchGameState {
     past,
     future,
     passed,
+    lastPassed: newlyPassed,
+    brainReady,
     power: true,
     run,
     heldSteps,
@@ -501,11 +522,11 @@ export function play(state: BenchGameState, action: BenchAction): BenchGameState
       return state.power ? state : runPowerOn(state)
 
     case 'power-off':
-      return state.power ? { ...state, power: false, playing: false, message: null } : state
+      return state.power ? { ...state, power: false, playing: false, lastPassed: null, brainReady: false, message: null } : state
 
     case 'toggle-power':
       return state.power
-        ? { ...state, power: false, playing: false, message: null }
+        ? { ...state, power: false, playing: false, lastPassed: null, brainReady: false, message: null }
         : runPowerOn(state)
 
     case 'step-tick': {
@@ -548,6 +569,8 @@ export function play(state: BenchGameState, action: BenchAction): BenchGameState
         stepIndex: 0,
         run: null,
         heldSteps: [],
+        lastPassed: null,
+        brainReady: false,
         pendingFrom: null,
         selectedId: null,
         message: null,
@@ -578,6 +601,64 @@ export function play(state: BenchGameState, action: BenchAction): BenchGameState
     case 'set-cursor':
       return { ...state, cursor: action.point }
 
+    case 'set-mode':
+      if (state.mode === action.mode) return state
+      return {
+        ...state,
+        mode: action.mode,
+        pendingFrom: null,
+        selectedId: null,
+        message: null,
+      }
+
+    case 'dismiss-intro':
+      return state.introSeen ? state : { ...state, introSeen: true }
+
+    case 'dismiss-brain-ready':
+      return state.brainReady ? { ...state, brainReady: false } : state
+
+    case 'apply-guide-hand': {
+      if (state.power) return state
+      const wireColour = action.wireColour ?? state.wireColour
+      const turned = action.turned ?? false
+      if (state.tool === action.tool && state.wireColour === wireColour && state.turned === turned) {
+        return state
+      }
+      return {
+        ...state,
+        tool: action.tool,
+        wireColour,
+        turned,
+        pendingFrom: null,
+        selectedId: null,
+        message: null,
+      }
+    }
+
+    case 'guide-remove': {
+      const offState: BenchGameState = state.power
+        ? { ...state, power: false, playing: false, message: null }
+        : state
+      const nextBench = remove(offState.bench, action.id)
+      if (nextBench === offState.bench) return offState
+      return pushBench(offState, nextBench)
+    }
+
+    case 'guide-swap': {
+      const offState: BenchGameState = state.power
+        ? { ...state, power: false, playing: false, message: null }
+        : state
+      const nextBench = replaceDead(offState.bench, action.target)
+      if (nextBench === offState.bench) return offState
+      return {
+        ...offState,
+        bench: nextBench,
+        past: offState.past.map(b => replaceDead(b, action.target)),
+        future: offState.future.map(b => replaceDead(b, action.target)),
+        message: null,
+      }
+    }
+
     case 'sync-saved': {
       const data = readBenchSave(action.saved)
       const circuitId = isCircuitUnlocked(data.passed, state.circuitId)
@@ -587,6 +668,8 @@ export function play(state: BenchGameState, action: BenchAction): BenchGameState
         ...state,
         circuitId,
         passed: data.passed,
+        mode: data.mode,
+        introSeen: data.introSeen,
         bench: data.bench,
         past: [],
         future: [],
@@ -594,6 +677,8 @@ export function play(state: BenchGameState, action: BenchAction): BenchGameState
         playing: false,
         run: null,
         heldSteps: [],
+        lastPassed: null,
+        brainReady: false,
         pendingFrom: null,
         selectedId: null,
         message: null,

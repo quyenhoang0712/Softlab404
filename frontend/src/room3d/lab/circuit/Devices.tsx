@@ -1,17 +1,18 @@
 import type { Lang } from '../../../shared/i18n'
 import { GPIO_PINS, type GpioPin, type Point, type Terminal } from '../../../shared/circuit/board'
 import { isPinDead, type Bench } from '../../../shared/circuit/bench'
+import type { CircuitId } from '../../../shared/circuit/circuits'
 import type { Solution } from '../../../shared/circuit/solve'
+import type { Robot } from '../../../shared/robot/robotData'
 import { pointAt } from './layout'
+import { RobotDevice } from './RobotDevice'
 import { printedTerminal, UI_WORDS } from './words'
 
 /*
  * Left and right bench instruments drawn inside the 1200 x 640 bench SVG:
- * power supply, 5 V / 3.3 V controller board, DC motor, arm servo, and ultrasonic sensor.
- * Every terminal carries only its printed silkscreen name, never an internal point id.
+ * power supply and 5 V / 3.3 V controller board on the left, and the visitor's own robot
+ * (with its wheels, arm, eyes, and distance sensor cables) on the right.
  */
-
-const MOTOR_TURN_AMPS = 0.06
 
 const MCU_TERMINALS: readonly Terminal[] = [
   'mcu.5V',
@@ -21,19 +22,19 @@ const MCU_TERMINALS: readonly Terminal[] = [
   'mcu.GND2',
 ]
 
-const MOTOR_TERMINALS: readonly Terminal[] = ['motor.M1', 'motor.M2']
-const SERVO_TERMINALS: readonly Terminal[] = ['servo.SIG', 'servo.5V', 'servo.GND']
-const SENSOR_TERMINALS: readonly Terminal[] = ['sensor.VCC', 'sensor.TRIG', 'sensor.ECHO', 'sensor.GND']
-
 export interface DevicesProps {
   lang: Lang
+  robot: Robot | null
   bench: Bench
+  circuitId: CircuitId
+  passed: readonly CircuitId[]
   power: boolean
   solution: Solution | null
   litPoints: ReadonlySet<Point>
   hoveredPoint: Point | null
   pendingFrom: Point | null
   reducedMotion: boolean
+  guidePoints?: ReadonlySet<Point> | null
 }
 
 function isGpio(terminal: Terminal): terminal is GpioPin {
@@ -47,29 +48,31 @@ function formatReadout(value: number): string {
 
 export function Devices({
   lang,
+  robot,
   bench,
+  circuitId,
+  passed,
   power,
   solution,
   litPoints,
   hoveredPoint,
   pendingFrom,
   reducedMotion,
+  guidePoints = null,
 }: DevicesProps) {
+  const dimActive = guidePoints !== null && guidePoints.size > 0
+  const needsPrefix = (prefix: string) => !dimActive || [...guidePoints].some(p => p.startsWith(prefix))
+  const psuDim = !needsPrefix('psu.')
+  const mcuDim = !needsPrefix('mcu.')
+  const termOpacity = (term: Terminal, deviceDim: boolean) =>
+    !dimActive || deviceDim || guidePoints.has(term) ? 1 : 0.42
+
   const psuVolts = power && solution ? formatReadout(solution.supply.volts) : '0.00'
   const psuAmps = power && solution ? formatReadout(solution.supply.amps) : '0.00'
   const psuMode = power && solution ? solution.supply.mode : null
 
   const mcuRunning = Boolean(power && solution?.mcu.running)
   const mcuBrownout = Boolean(power && solution?.mcu.brownout)
-
-  const motorAmps = power && solution ? solution.motor.amps : 0
-  const motorDir: 'fwd' | 'rev' | 'stop' = Math.abs(motorAmps) >= MOTOR_TURN_AMPS
-    ? (motorAmps > 0 ? 'fwd' : 'rev')
-    : 'stop'
-
-  const servoActive = Boolean(power && solution?.servo.active && !solution.mcu.brownout)
-  const sensorTriggered = Boolean(power && solution?.sensor.triggered)
-  const sensorPowered = Boolean(power && solution?.sensor.powered)
 
   const highlightFor = (point: Point) => {
     if (pendingFrom === point) return 'pending'
@@ -81,7 +84,7 @@ export function Devices({
   return (
     <g className="cb-devices">
       {/* ── Power supply (top left) ─────────────────────────────────────────── */}
-      <g className="cb-psu">
+      <g className={psuDim ? 'cb-psu is-dimmed' : 'cb-psu'}>
         <rect x="22" y="24" width="204" height="162" rx="8" fill="#2a2d32" stroke="#4a4f57" strokeWidth="1.5" />
         <rect x="28" y="30" width="192" height="150" rx="5" fill="#1d2024" stroke="#363a41" strokeWidth="1" />
         {/* Top bezel vents */}
@@ -158,7 +161,7 @@ export function Devices({
           const isPos = term === 'psu.+'
           const hl = highlightFor(term)
           return (
-            <g key={term} className="cb-terminal">
+            <g key={term} className="cb-terminal" opacity={termOpacity(term, psuDim)}>
               {hl && <circle cx={p.x} cy={p.y} r="13.5" className={`cb-pt-ring is-${hl}`} />}
               <text x={p.x - 19} y={p.y + 4.5} textAnchor="end" className={isPos ? 'cb-term-pos' : 'cb-term-neg'}>
                 {printedTerminal(term)}
@@ -179,7 +182,7 @@ export function Devices({
       </g>
 
       {/* ── Controller / MCU board (bottom left) ────────────────────────────── */}
-      <g className="cb-mcu">
+      <g className={mcuDim ? 'cb-mcu is-dimmed' : 'cb-mcu'}>
         <rect x="22" y="216" width="204" height="396" rx="7" fill="#1b4d33" stroke="#2c6f4b" strokeWidth="1.6" />
         {/* Mounting holes */}
         {[[34, 228], [190, 228], [34, 600], [190, 600]].map(([mx, my]) => (
@@ -266,7 +269,7 @@ export function Devices({
           const dead = gpioPin !== null && isPinDead(bench, gpioPin)
           const mode = gpioPin !== null && mcuRunning && solution ? solution.mcu.pinModes[gpioPin] : 'off'
           return (
-            <g key={term} className="cb-terminal">
+            <g key={term} className="cb-terminal" opacity={termOpacity(term, mcuDim)}>
               {hl && <circle cx={p.x} cy={p.y} r="12" className={`cb-pt-ring is-${hl}`} />}
               <text x={p.x - 18} y={p.y + 4} textAnchor="end" className={dead ? 'cb-silk-pin is-board is-dead' : 'cb-silk-pin is-board'}>
                 {printedTerminal(term)}
@@ -293,211 +296,21 @@ export function Devices({
         })}
       </g>
 
-      {/* ── DC Motor (top right) ────────────────────────────────────────────── */}
-      <g className="cb-motor">
-        <rect x="946" y="28" width="232" height="166" rx="8" fill="#24272c" stroke="#454a52" strokeWidth="1.5" />
-        <text x="1164" y="48" textAnchor="end" className="cb-engraving">{UI_WORDS.motorLabel[lang]}</text>
-        <text x="1164" y="61" textAnchor="end" className="cb-engraving-dim">33 Ω</text>
-
-        {/* Lead wires from left pads into motor housing */}
-        <path d="M 964 92 C 994 92, 1004 98, 1034 102" fill="none" stroke="#c96b2b" strokeWidth="3" strokeLinecap="round" />
-        <path d="M 964 136 C 994 136, 1004 126, 1034 122" fill="none" stroke="#b9b5aa" strokeWidth="3" strokeLinecap="round" />
-
-        {/* Brushed aluminum motor body and spinning rotor wheel */}
-        <g transform="translate(1092, 114)">
-          <circle r="50" fill="#777e86" stroke="#a6aeb7" strokeWidth="2" />
-          <circle r="44" fill="#5b626a" stroke="#41474e" strokeWidth="1.2" />
-          {/* Mounting bolts */}
-          {[-45, 45, 135, -135].map(deg => (
-            <circle
-              key={deg}
-              cx={Math.cos((deg * Math.PI) / 180) * 38}
-              cy={Math.sin((deg * Math.PI) / 180) * 38}
-              r="2.6"
-              fill="#c5cbd2"
-            />
-          ))}
-          <g
-            className={
-              motorDir === 'stop' || reducedMotion
-                ? 'cb-rotor'
-                : motorDir === 'fwd'
-                  ? 'cb-rotor is-fwd'
-                  : 'cb-rotor is-rev'
-            }
-          >
-            <circle r="29" fill="#d9c698" stroke="#8a7c5d" strokeWidth="1.6" />
-            <line x1="0" y1="-26" x2="0" y2="26" stroke="#36342e" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="-26" y1="0" x2="26" y2="0" stroke="#36342e" strokeWidth="4.5" strokeLinecap="round" />
-            <circle cx="0" cy="-16" r="4" fill="#c94438" />
-            <circle r="7.5" fill="#b4bac2" stroke="#535961" strokeWidth="1.5" />
-            <circle r="3" fill="#2a2d31" />
-          </g>
-
-          {/* Direction arc shown whenever turning (primary indicator under prefers-reduced-motion) */}
-          {motorDir !== 'stop' && (
-            <g className="cb-motion-arrow">
-              {motorDir === 'fwd' ? (
-                <>
-                  <path d="M -32 -36 A 48 48 0 0 1 32 -36" fill="none" stroke="#8fe3a1" strokeWidth="2.4" strokeLinecap="round" />
-                  <polygon points="36,-33 25,-42 29,-29" fill="#8fe3a1" />
-                </>
-              ) : (
-                <>
-                  <path d="M 32 -36 A 48 48 0 0 0 -32 -36" fill="none" stroke="#f0b65a" strokeWidth="2.4" strokeLinecap="round" />
-                  <polygon points="-36,-33 -25,-42 -29,-29" fill="#f0b65a" />
-                </>
-              )}
-            </g>
-          )}
-        </g>
-
-        {motorDir !== 'stop' && (
-          <g transform="translate(972, 160)">
-            <rect width="74" height="20" rx="4" fill="#182b1e" stroke={motorDir === 'fwd' ? '#6cc782' : '#e0a94d'} strokeWidth="1.1" />
-            <text x="37" y="13.5" textAnchor="middle" className="cb-badge-ok">
-              {motorDir === 'fwd' ? `↻ ${UI_WORDS.fwd[lang]}` : `↺ ${UI_WORDS.rev[lang]}`}
-            </text>
-          </g>
-        )}
-
-        {MOTOR_TERMINALS.map(term => {
-          const p = pointAt(term)
-          const hl = highlightFor(term)
-          return (
-            <g key={term} className="cb-terminal">
-              {hl && <circle cx={p.x} cy={p.y} r="12.5" className={`cb-pt-ring is-${hl}`} />}
-              <rect x={p.x - 7} y={p.y - 7} width="14" height="14" rx="2.5" fill="#181b1e" stroke="#59606a" strokeWidth="1.1" />
-              <circle cx={p.x} cy={p.y} r="3.6" fill="#caa44c" />
-              <text x={p.x + 16} y={p.y + 4} className="cb-silk-pin">{printedTerminal(term)}</text>
-            </g>
-          )
-        })}
-      </g>
-
-      {/* ── Arm Servo (middle right) ────────────────────────────────────────── */}
-      <g className="cb-servo">
-        <rect x="946" y="224" width="232" height="182" rx="8" fill="#232830" stroke="#454c57" strokeWidth="1.5" />
-        <text x="1164" y="244" textAnchor="end" className="cb-engraving">{UI_WORDS.servoLabel[lang]}</text>
-        <text x="1164" y="257" textAnchor="end" className="cb-engraving-dim">5V · 0.65A PEAK</text>
-
-        {/* Three-wire servo pigtail */}
-        <path d="M 964 274 C 992 274, 1002 292, 1036 296" fill="none" stroke="#e09a30" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M 964 314 L 1036 314" fill="none" stroke="#cc3f35" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M 964 354 C 992 354, 1002 336, 1036 332" fill="none" stroke="#5b4636" strokeWidth="2.8" strokeLinecap="round" />
-
-        {/* Blue-slate micro-servo housing and swing horn */}
-        <rect x="1036" y="274" width="116" height="82" rx="5" fill="#243c59" stroke="#456589" strokeWidth="1.4" />
-        {/* Mounting ears */}
-        <rect x="1028" y="294" width="8" height="42" rx="2" fill="#1d3149" stroke="#456589" strokeWidth="1" />
-        <rect x="1152" y="294" width="8" height="42" rx="2" fill="#1d3149" stroke="#456589" strokeWidth="1" />
-        <circle cx="1108" cy="315" r="24" fill="#1a2c42" stroke="#4c6f96" strokeWidth="1.4" />
-
-        {/* Servo horn pivoted around (1108, 315) */}
-        <g transform="translate(1108, 315)">
-          {servoActive && (
-            <g className="cb-motion-arrow">
-              <path d="M -26 -24 A 36 36 0 0 1 28 -22" fill="none" stroke="#8fe3a1" strokeWidth="2.2" strokeLinecap="round" />
-              <polygon points="32,-19 20,-28 24,-15" fill="#8fe3a1" />
-            </g>
-          )}
-          <g
-            className={reducedMotion ? 'cb-servo-horn is-still' : 'cb-servo-horn'}
-            style={{ transform: `rotate(${servoActive ? 42 : -36}deg)` }}
-          >
-            <path d="M -9 -6 L -6 -44 Q 0 -50 6 -44 L 9 -6 Q 10 10 0 10 Q -10 10 -9 -6 Z" fill="#eae4d5" stroke="#9e9582" strokeWidth="1.2" />
-            <circle cx="0" cy="-36" r="2.2" fill="#4f4a40" />
-            <circle cx="0" cy="-26" r="2.2" fill="#4f4a40" />
-            <circle cx="0" cy="0" r="6.5" fill="#c7a34b" stroke="#6d5929" strokeWidth="1.2" />
-          </g>
-        </g>
-
-        {servoActive && (
-          <g transform="translate(972, 374)">
-            <rect width="84" height="20" rx="4" fill="#182b1e" stroke="#6cc782" strokeWidth="1.1" />
-            <text x="42" y="13.5" textAnchor="middle" className="cb-badge-ok">
-              → {UI_WORDS.swing[lang]}
-            </text>
-          </g>
-        )}
-
-        {SERVO_TERMINALS.map(term => {
-          const p = pointAt(term)
-          const hl = highlightFor(term)
-          return (
-            <g key={term} className="cb-terminal">
-              {hl && <circle cx={p.x} cy={p.y} r="12.5" className={`cb-pt-ring is-${hl}`} />}
-              <rect x={p.x - 7} y={p.y - 7} width="14" height="14" rx="2.5" fill="#181b1e" stroke="#59606a" strokeWidth="1.1" />
-              <circle cx={p.x} cy={p.y} r="3.6" fill="#caa44c" />
-              <text x={p.x + 16} y={p.y + 4} className="cb-silk-pin">{printedTerminal(term)}</text>
-            </g>
-          )
-        })}
-      </g>
-
-      {/* ── Ultrasonic Distance Sensor (bottom right) ───────────────────────── */}
-      <g className="cb-sensor">
-        <rect x="946" y="436" width="232" height="176" rx="8" fill="#1b436e" stroke="#366aa0" strokeWidth="1.6" />
-        {/* Mounting holes */}
-        {[[958, 448], [1166, 448], [958, 600], [1166, 600]].map(([mx, my]) => (
-          <g key={`${mx}-${my}`}>
-            <circle cx={mx} cy={my} r="4.5" fill="#c9a54e" />
-            <circle cx={mx} cy={my} r="2.2" fill="#151816" />
-          </g>
-        ))}
-
-        <text x="1156" y="456" textAnchor="end" className="cb-silk-title">HC-SR04</text>
-        <text x="1156" y="470" textAnchor="end" className="cb-silk-sub">{UI_WORDS.sensorLabel[lang]} · 5V ECHO</text>
-
-        {/* Twin metallic ultrasonic transducer cans (T and R) */}
-        {[
-          { cx: 1064, cy: 526, mark: 'T' },
-          { cx: 1134, cy: 526, mark: 'R' },
-        ].map(can => (
-          <g key={can.mark} transform={`translate(${can.cx}, ${can.cy})`}>
-            <circle r="27" fill="#aeb5bd" stroke="#6c747e" strokeWidth="1.8" />
-            <circle r="21" fill="#32373d" stroke="#858d96" strokeWidth="1.4" />
-            <circle r="14" fill="#23272c" stroke="#5b626b" strokeWidth="1" strokeDasharray="3 2" />
-            <circle r="6" fill="#777f88" />
-            <text y="41" textAnchor="middle" className="cb-silk-sub">{can.mark}</text>
-          </g>
-        ))}
-
-        {/* Status lamp and sonar ping arcs */}
-        <circle
-          cx="1099"
-          cy="486"
-          r="3.8"
-          className={sensorTriggered ? 'cb-lamp is-cv' : sensorPowered ? 'cb-lamp is-dim-on' : 'cb-lamp'}
-        />
-        {sensorTriggered && (
-          <g transform="translate(1064, 526)" className={reducedMotion ? 'cb-ping is-still' : 'cb-ping'}>
-            <path d="M -14 -34 A 34 34 0 0 1 14 -34" fill="none" stroke="#8fe3a1" strokeWidth="2" strokeLinecap="round" />
-            <path d="M -22 -42 A 44 44 0 0 1 22 -42" fill="none" stroke="#8fe3a1" strokeWidth="1.6" strokeLinecap="round" opacity="0.72" />
-          </g>
-        )}
-        {sensorTriggered && (
-          <g transform="translate(1058, 578)">
-            <rect width="84" height="20" rx="4" fill="#182b1e" stroke="#6cc782" strokeWidth="1.1" />
-            <text x="42" y="13.5" textAnchor="middle" className="cb-badge-ok">{UI_WORDS.ping[lang]}</text>
-          </g>
-        )}
-
-        {/* 4-pin header */}
-        <rect x="948" y="462" width="20" height="126" rx="3" fill="#181a1d" stroke="#3b4047" strokeWidth="1" />
-        {SENSOR_TERMINALS.map(term => {
-          const p = pointAt(term)
-          const hl = highlightFor(term)
-          return (
-            <g key={term} className="cb-terminal">
-              {hl && <circle cx={p.x} cy={p.y} r="12" className={`cb-pt-ring is-${hl}`} />}
-              <rect x={p.x - 5.5} y={p.y - 5.5} width="11" height="11" rx="1.6" fill="#272b30" stroke="#4f565f" strokeWidth="0.9" />
-              <rect x={p.x - 2.8} y={p.y - 2.8} width="5.6" height="5.6" rx="0.6" fill="#c9a44c" />
-              <text x={p.x + 15} y={p.y + 4} className="cb-silk-pin is-board">{printedTerminal(term)}</text>
-            </g>
-          )
-        })}
-      </g>
+      {/* ── Visitor's own robot (right side) ────────────────────────────────── */}
+      <RobotDevice
+        lang={lang}
+        robot={robot}
+        bench={bench}
+        circuitId={circuitId}
+        passed={passed}
+        power={power}
+        solution={solution}
+        litPoints={litPoints}
+        hoveredPoint={hoveredPoint}
+        pendingFrom={pendingFrom}
+        reducedMotion={reducedMotion}
+        guidePoints={guidePoints}
+      />
     </g>
   )
 }

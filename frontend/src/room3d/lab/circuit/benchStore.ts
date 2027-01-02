@@ -9,11 +9,15 @@ import { CIRCUIT_IDS, type CircuitId } from '../../../shared/circuit/circuits'
 export const BENCH_DATA_VERSION = 1
 export const BENCH_STORAGE_KEY = 'softlab.circuit'
 
+export type BenchMode = 'guide' | 'free'
+
 export interface BenchSave {
   version: typeof BENCH_DATA_VERSION
   bench: Bench
   passed: readonly CircuitId[]
   at: number
+  mode: BenchMode
+  introSeen: boolean
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -27,6 +31,8 @@ export function emptyBenchSave(): BenchSave {
     bench: emptyBench(),
     passed: [],
     at: 0,
+    mode: 'guide',
+    introSeen: false,
   }
 }
 
@@ -42,7 +48,11 @@ export function readBenchSave(saved: unknown): BenchSave {
   }
   const passed = CIRCUIT_IDS.filter(id => seen.has(id))
   const at = typeof saved.at === 'number' && Number.isFinite(saved.at) && saved.at >= 0 ? saved.at : 0
-  return { version: BENCH_DATA_VERSION, bench, passed, at }
+  const mode: BenchMode = saved.mode === 'free' ? 'free' : 'guide'
+  // Older saves with wiring or passed circuits predate the intro, so returning visitors skip straight to their bench.
+  const hasProgress = passed.length > 0 || bench.wires.length > 0 || bench.parts.length > 0
+  const introSeen = typeof saved.introSeen === 'boolean' ? saved.introSeen : hasProgress
+  return { version: BENCH_DATA_VERSION, bench, passed, at, mode, introSeen }
 }
 
 let cached: BenchSave | null = null
@@ -76,13 +86,21 @@ export function getBenchSave(): BenchSave {
   return (cached ??= load())
 }
 
-export function saveBenchSave(next: { bench: Bench; passed: readonly CircuitId[]; at?: number }): BenchSave {
+export function saveBenchSave(next: {
+  bench: Bench
+  passed: readonly CircuitId[]
+  at?: number
+  mode?: BenchMode
+  introSeen?: boolean
+}): BenchSave {
   // The very same objects come back to the view, which tells its own saves from another tab's by that.
   const record: BenchSave = {
     version: BENCH_DATA_VERSION,
     bench: next.bench,
     passed: next.passed,
     at: next.at ?? Date.now(),
+    mode: next.mode ?? cached?.mode ?? 'guide',
+    introSeen: next.introSeen ?? cached?.introSeen ?? false,
   }
   cached = record
   if (typeof window !== 'undefined') {

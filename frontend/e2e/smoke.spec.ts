@@ -253,7 +253,9 @@ test('the circuit bench: wired by mouse, switched on, passed, and there again af
   await joinLab(page)
   await press(page, 'PCB & Breadboard')
   const bench = page.locator('.circuit')
-  await expect(bench.getByRole('heading', { name: 'Circuit Bench' })).toBeVisible()
+  await bench.getByRole('button', { name: 'Skip' }).click()
+  await expect(bench.getByRole('heading', { name: "Making the robot's brain" })).toBeVisible()
+  await bench.getByRole('button', { name: 'On my own' }).click()
   // Places on the drawing (lab/circuit/layout.ts), as a hand would find them.
   const at = (x: number, y: number) => bench.locator('.cb-svg').evaluate((svg, [px, py]) => {
     const { x: left, y: top } = new DOMPoint(px, py).matrixTransform((svg as SVGSVGElement).getScreenCTM()!)

@@ -1,6 +1,7 @@
 import type { Lang } from '../../../shared/i18n'
 import { parseHole, type PartKind, type Point, type ResistorKind, type Terminal } from '../../../shared/circuit/board'
 import { isPartDead, type Bench, type DeadThing, type WireColour } from '../../../shared/circuit/bench'
+import type { CircuitId } from '../../../shared/circuit/circuits'
 import type { MessageId, PointOwner } from './benchGame'
 
 /*
@@ -236,6 +237,33 @@ export function describeDeadSwap(item: DeadThing, lang: Lang): string {
   return vi ? 'Thay tụ bị xì' : 'Swap vented capacitor'
 }
 
+export const MODULE_META: Readonly<Record<CircuitId, { module: Bilingual; plainGoal: Bilingual }>> = {
+  power: {
+    module: { en: 'Power (the heart)', vi: 'Nguồn điện (trái tim)' },
+    plainGoal: { en: 'Bring electricity to the brain', vi: 'Đưa điện tới cho não robot' },
+  },
+  eyes: {
+    module: { en: 'Sight light', vi: 'Đèn mắt' },
+    plainGoal: { en: 'Let the brain switch the eyes on and off', vi: 'Giúp não bật và tắt đôi mắt' },
+  },
+  wheels: {
+    module: { en: 'Motor driver', vi: 'Mạch lái bánh xe' },
+    plainGoal: { en: 'Let the brain turn the wheels both ways', vi: 'Giúp não quay bánh xe cả hai chiều' },
+  },
+  arms: {
+    module: { en: 'Arm control', vi: 'Điều khiển tay' },
+    plainGoal: { en: 'Let the brain move the arm without fainting', vi: 'Giúp não vẫy tay mà không bị tụt áp' },
+  },
+  sense: {
+    module: { en: 'Distance sense', vi: 'Cảm biến khoảng cách' },
+    plainGoal: { en: 'Let the brain feel what is in front of it', vi: 'Giúp não cảm nhận vật ở phía trước' },
+  },
+}
+
+export function modulesCountLabel(done: number, total: number, lang: Lang): string {
+  return lang === 'vi' ? `${done}/${total} mô-đun` : `${done} of ${total} modules`
+}
+
 export function seeOnRobotLabel(name: string, lang: Lang): string {
   const who = name || (lang === 'vi' ? 'robot của bạn' : 'your robot')
   return lang === 'vi' ? `Xem trên ${who}` : `See it on ${who}`
@@ -275,8 +303,25 @@ export function describeCursorStatus(
 }
 
 export const UI_WORDS = {
-  benchTitle: { en: 'Circuit Bench', vi: 'Bàn lắp mạch' },
+  benchTitle: { en: "Making the robot's brain", vi: 'Làm não cho robot' },
   benchAria: { en: 'Circuit bench: breadboard, instruments and parts', vi: 'Bàn lắp mạch: breadboard, đồng hồ đo và linh kiện' },
+  brainBoardAria: { en: "Robot's brain board", vi: 'Bo mạch não robot' },
+  technicalDetails: { en: 'Technical details', vi: 'Chi tiết kỹ thuật' },
+  brainReadyTitle: { en: 'The brain is ready', vi: 'Não robot đã sẵn sàng' },
+  brainReadyBodyRobot: {
+    en: 'All five modules are in place. Head over to your robot to fit its brain in.',
+    vi: 'Cả năm mô-đun đều đã gắn đủ. Qua chỗ robot để lắp não cho nó nhé.',
+  },
+  brainReadyBodyAwake: {
+    en: 'All five modules are in place. See everything your robot can do now.',
+    vi: 'Cả năm mô-đun đều đã gắn đủ. Qua xem robot của bạn làm được những gì nhé.',
+  },
+  brainReadyBodyNone: {
+    en: 'All five modules are in place. Now build a robot from the drawers to fit this brain into.',
+    vi: 'Cả năm mô-đun đều đã gắn đủ. Giờ qua các ngăn kéo chế một chú robot để gắn não vào nhé.',
+  },
+  buildRobotForBrain: { en: 'Build a robot for it', vi: 'Chế robot để gắn não' },
+  backToBench: { en: 'Stay on the bench', vi: 'Ở lại bàn mạch' },
   circuitsLabel: { en: 'Circuits', vi: 'Năm mạch robot' },
   goal: { en: 'Goal', vi: 'Mục tiêu' },
   pinMap: { en: 'Pin map', vi: 'Sơ đồ chân' },
@@ -329,6 +374,11 @@ export const UI_WORDS = {
   motorLabel: { en: 'DC MOTOR', vi: 'MOTOR DC' },
   servoLabel: { en: 'ARM SERVO', vi: 'SERVO TAY' },
   sensorLabel: { en: 'DISTANCE', vi: 'CẢM BIẾN' },
+  yourRobotLabel: { en: 'YOUR ROBOT', vi: 'ROBOT CỦA BẠN' },
+  plainRobotLabel: { en: 'ROBOT', vi: 'ROBOT MẪU' },
+  robotWheelsCable: { en: 'WHEELS', vi: 'BÁNH XE' },
+  robotArmCable: { en: 'ARM', vi: 'CÁNH TAY' },
+  robotSenseCable: { en: 'SENSE', vi: 'CẢM BIẾN' },
   fwd: { en: 'FWD', vi: 'TỚI' },
   rev: { en: 'REV', vi: 'LUI' },
   swing: { en: 'ACTIVE', vi: 'QUAY' },
@@ -340,5 +390,34 @@ export const UI_WORDS = {
   keyboardHint: {
     en: 'Arrows move · Enter presses · R turns · Del removes · Esc drops',
     vi: 'Mũi tên di chuyển · Enter bấm · R xoay · Del gỡ · Esc đặt xuống',
+  },
+  playMode: { en: 'Play mode', vi: 'Cách chơi' },
+  modeGuide: { en: 'Show me how', vi: 'Chỉ mình làm' },
+  modeFree: { en: 'On my own', vi: 'Tự làm' },
+  takeItOff: { en: 'Take it off', vi: 'Gỡ ra' },
+  swapIt: { en: 'Swap it', vi: 'Thay mới' },
+  turnPowerOff: { en: 'Turn power off', vi: 'Tắt nguồn' },
+  guidePowerOffFirst: {
+    en: 'Switch power off so you can finish wiring the next step.',
+    vi: 'Tắt nguồn trước để tiếp tục cắm bước kế tiếp nhé.',
+  },
+  guideCheckWire: { en: 'Wrong wire', vi: 'Dây nối nhầm' },
+  guideCheckPart: { en: 'Check this part', vi: 'Xem lại linh kiện' },
+  guidePartDead: { en: 'Part damaged', vi: 'Linh kiện bị hỏng' },
+  guideWatch: { en: 'Look at the bench', vi: 'Xem kết quả' },
+  introTitle: { en: 'Three things before you start', vi: 'Ba điều nhanh trước khi bắt đầu' },
+  introSkip: { en: 'Skip', vi: 'Bỏ qua' },
+  introStart: { en: 'Start building', vi: 'Bắt đầu lắp' },
+  introStep1: {
+    en: 'Five holes in a column are one piece of metal underneath, so they light up together.',
+    vi: 'Năm lỗ trong một cột là cùng một thanh kim loại bên dưới nên sẽ sáng cùng nhau.',
+  },
+  introStep2: {
+    en: 'A wire carries electricity from one point to another.',
+    vi: 'Một sợi dây dẫn điện từ điểm này sang điểm kia.',
+  },
+  introStep3: {
+    en: 'Build with the power off, then switch Power ON to test.',
+    vi: 'Cắm dây khi nguồn đang tắt, xong rồi mới bật Nguồn để chạy thử.',
   },
 } as const
