@@ -37,7 +37,7 @@ const NOZZLES = [
 const TURN = Math.PI / 4
 const STEP = 14
 /** From here a piece may be finished by itself. */
-const NEARLY = 0.3
+const NEARLY = 0.12
 
 const START: BoothState = { phase: 'open', apart: false, canUndo: false, blank: true, painted: 0, pieces: 0, piece: null, tapes: 0 }
 

@@ -64,7 +64,7 @@ const PAPER_PX = 720
 /** How it stands at first: a little to one side. */
 const FACING = -0.35
 /** A piece counts as painted from here: some of it is hidden by its neighbours while it is on the robot. */
-const ENOUGH = 0.5
+const ENOUGH = 0.35
 const MIST = 220
 const RED_HOT = new T.Color('#ff5a1f')
 

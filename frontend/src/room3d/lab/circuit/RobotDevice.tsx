@@ -1,10 +1,11 @@
+import type { CSSProperties } from 'react'
 import type { Lang } from '../../../shared/i18n'
 import type { Point, Terminal } from '../../../shared/circuit/board'
 import type { CircuitId } from '../../../shared/circuit/circuits'
 import { isPartDead, type Bench } from '../../../shared/circuit/bench'
 import type { Solution } from '../../../shared/circuit/solve'
 import type { Robot } from '../../../shared/robot/robotData'
-import { BARE_METAL, findRobotPart } from '../../../shared/robot/robotParts'
+import { BARE_METAL, findRobotPart, type RobotSlot } from '../../../shared/robot/robotParts'
 import { pointAt } from './layout'
 import { printedTerminal, UI_WORDS } from './words'
 
@@ -19,8 +20,9 @@ const WHEEL_TERMINALS: readonly Terminal[] = ['motor.M1', 'motor.M2']
 const ARM_TERMINALS: readonly Terminal[] = ['servo.SIG', 'servo.5V', 'servo.GND']
 const SENSE_TERMINALS: readonly Terminal[] = ['sensor.VCC', 'sensor.TRIG', 'sensor.ECHO', 'sensor.GND']
 
-const METAL_SHELL = BARE_METAL
-const METAL_PANEL = '#9ea6af'
+/** The colour most of a part was painted, set by `painted`; a panel is a shade darker. */
+const METAL_SHELL = 'var(--part)'
+const METAL_PANEL = 'color-mix(in srgb, var(--part) 83%, black)'
 const METAL_JOINT = '#7b838d'
 const METAL_EDGE = '#dce2e8'
 const DARK_SCREEN = '#0d1014'
@@ -589,6 +591,7 @@ export function RobotDevice({
   const armsId = robot && findRobotPart('arms', robot.parts.arms.id) ? robot.parts.arms.id : null
   const wheelsId = robot && findRobotPart('wheels', robot.parts.wheels.id) ? robot.parts.wheels.id : null
 
+  const painted = (slot: RobotSlot) => ({ '--part': robot?.parts[slot].colour ?? BARE_METAL }) as CSSProperties
   const bayTitle = robot
     ? (robot.name ? robot.name.toUpperCase() : UI_WORDS.yourRobotLabel[lang])
     : UI_WORDS.plainRobotLabel[lang]
@@ -638,23 +641,31 @@ export function RobotDevice({
       <ellipse cx="1094" cy="454" rx="58" ry="8" fill="rgb(0 0 0 / 0.35)" />
 
       {/* Visitor's own robot parts */}
-      <RobotWheels wheelsId={wheelsId} motorDir={motorDir} reducedMotion={reducedMotion} />
-      <RobotArms armsId={armsId} servoActive={servoActive} reducedMotion={reducedMotion} />
-      <RobotBody
-        bodyId={bodyId}
-        mcuRunning={mcuRunning}
-        sensorPowered={sensorPowered}
-        sensorTriggered={sensorTriggered}
-        reducedMotion={reducedMotion}
-      />
-      <RobotHead
-        headId={headId}
-        eyeBrightness={eyeBrightness}
-        redEyes={ledLit}
-        mcuRunning={mcuRunning}
-        mcuBrownout={mcuBrownout}
-        reducedMotion={reducedMotion}
-      />
+      <g style={painted('wheels')}>
+        <RobotWheels wheelsId={wheelsId} motorDir={motorDir} reducedMotion={reducedMotion} />
+      </g>
+      <g style={painted('arms')}>
+        <RobotArms armsId={armsId} servoActive={servoActive} reducedMotion={reducedMotion} />
+      </g>
+      <g style={painted('body')}>
+        <RobotBody
+          bodyId={bodyId}
+          mcuRunning={mcuRunning}
+          sensorPowered={sensorPowered}
+          sensorTriggered={sensorTriggered}
+          reducedMotion={reducedMotion}
+        />
+      </g>
+      <g style={painted('head')}>
+        <RobotHead
+          headId={headId}
+          eyeBrightness={eyeBrightness}
+          redEyes={ledLit}
+          mcuRunning={mcuRunning}
+          mcuBrownout={mcuBrownout}
+          reducedMotion={reducedMotion}
+        />
+      </g>
 
       {/* Live status readouts below the robot (clear of all three terminal headers) */}
       <g transform="translate(1026, 498)">
