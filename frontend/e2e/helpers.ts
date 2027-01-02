@@ -55,9 +55,9 @@ export async function reloadTerminal(page: Page) {
   await passIntro(page)
 }
 
-/** Runs a command at the front Terminal's prompt. */
+/** Runs a command at the front Terminal's prompt, in either language. */
 export async function run(page: Page, command: string) {
-  const input = page.getByLabel('Terminal command input')
+  const input = page.getByLabel(/^(Terminal command input|Ô nhập lệnh Terminal)$/)
   await input.fill(command)
   await input.press('Enter')
 }
