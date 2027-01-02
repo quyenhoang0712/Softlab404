@@ -59,15 +59,18 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
   ],
   'my-robot': [
     ['Nhìn cũng được đó, mà đẹp trai thì vẫn thua tui.', 'Not bad. Still not as handsome as me, though.'],
-    ['Con này gọi tui bằng sư phụ nha.', 'This one is to call me master.'],
+    ['Chưa gắn não nó đứng im re à. Nối đủ năm mạch rồi thả não vô nha.', 'No brain yet, so it stands still. Pass all five circuits, then fit it in.'],
+    ['Gắn não xong nhớ dạy nó gọi tui bằng sư phụ nha.', 'Once its brain is in, teach it to call me master.'],
   ],
   'pcb-bench': [
     ['Tắt nguồn trước khi rút dây nha, tui ngửi mùi khét là tui chạy đó.', 'Power off before pulling wires. If I smell smoke, I am running.'],
     ['Tui hổng chỉ lỗ đâu, tự đo đồng hồ đi, kỹ sư ai đi hỏi bài.', 'I am not telling you which hole. Use the meter, real engineers measure.'],
     ['Đèn CC đỏ lên là có mùi chập mạch rồi đó, khoan đổ thừa cái nguồn!', 'Red CC lamp means something is shorted. Do not blame the power supply!'],
+    ['Nối xong đủ năm mạch là não sẵn sàng gắn vô vỏ robot rồi đó nha.', 'Five circuits passed means the brain is ready to drop into the shell.'],
   ],
   'robot-head-drawer': [
     ['Cái nào cũng nhìn tui chằm chằm, ghê quá.', 'They are all staring at me. Creepy.'],
+    ['Ủa, cái mặt màn hình đó là bà con với tui hả?', 'Wait, is that screen face a cousin of mine?'],
   ],
   'robot-body-drawer': [
     ['Đừng hỏi bụng tui thuộc loại nào trong đây.', 'Do not ask which of these my tummy is.'],
@@ -76,7 +79,7 @@ const JOKES: Partial<Record<InteractiveId, readonly Say[]>> = {
     ['Có bánh xe là nó chạy nhanh hơn tui rồi, ganh tị ghê.', 'With wheels it will outrun me. I am jealous.'],
   ],
   'robot-arms-drawer': [
-    ['Lấy cặp nam châm là nó hút hết ốc của tui á.', 'Those magnets would pull out all my screws.'],
+    ['Cặp kẹp kia mà bắt tay là tui né liền đó.', 'I am not shaking hands with those grippers.'],
   ],
   'electric-guitar': [
     ['Gảy đi, tui làm khán giả cho.', 'Go on, strum it. I will be the crowd.'],

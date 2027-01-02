@@ -241,6 +241,11 @@ export function seeOnRobotLabel(name: string, lang: Lang): string {
   return lang === 'vi' ? `Xem trên ${who}` : `See it on ${who}`
 }
 
+export function fitBrainOnRobotLabel(name: string, lang: Lang): string {
+  const who = name || (lang === 'vi' ? 'robot của bạn' : 'your robot')
+  return lang === 'vi' ? `Gắn não cho ${who}` : `Fit the brain in ${who}`
+}
+
 export function describeCursorStatus(
   point: Point,
   owner: PointOwner | null,

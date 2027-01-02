@@ -32,8 +32,11 @@ const { T, arch } = m
 // What the .glb loader asks of a browser.
 globalThis.self ??= globalThis
 const MAT = arch.labBenchSize.height + arch.labBenchMat.thickness
-const CHOSEN = { head: 'goggles', body: 'pear', wheels: 'duo', arms: 'claw' }
-const nothing = { version: 1, chosen: {}, robot: null }
+const CHOSEN = { head: 'goggles', body: 'toolbox', wheels: 'duo', arms: 'claw' }
+const nothing = { version: 3, chosen: {}, robot: null }
+
+/** A robot whose brain is in. */
+const awakeOne = (other = {}) => ({ ...m.newRobot({ ...CHOSEN, ...other }, 1), brain: true })
 
 function makeLab() {
   const ctx = new Proxy(function () {}, {
@@ -92,9 +95,9 @@ test('a part that is chosen stands out of the foam, and goes back when it is not
   lab.workshop.show(nothing)
   lab.workshop.open('head')
   run(lab, 1, 1)
-  const head = lab.workshop.partsOf('head').find(part => part.id === 'bell').object
+  const head = lab.workshop.partsOf('head').find(part => part.id === 'screen').object
   const low = head.position.y
-  lab.workshop.show({ ...nothing, chosen: { head: 'bell' } })
+  lab.workshop.show({ ...nothing, chosen: { head: 'screen' } })
   run(lab, 3, 1)
   assert.ok(head.position.y > low + 0.02)
   lab.workshop.show(nothing)
@@ -128,10 +131,10 @@ async function buildsIt(lab, arm) {
     const pose = m.assemblyPose(t)
     const index = Math.floor((t - m.INTRO_S) / m.PART_S), s = t - m.INTRO_S - index * m.PART_S
     // As it closes on a part, and as it lets go of it.
-    if (index >= 0 && index < 5 && ([0.6, 1.42].some(at => Math.abs(s - at) < 1 / 120))) {
+    if (index >= 0 && index < 4 && ([0.6, 1.42].some(at => Math.abs(s - at) < 1 / 120))) {
       closed += 1
       lab.room.updateMatrixWorld(true)
-      const object = pose.part === 'brain' ? lab.workshop.robot.getObjectByName('robot-brain') : lab.workshop.robot.getObjectByName(`robot-${pose.part}-${CHOSEN[pose.part]}`)
+      const object = lab.workshop.robot.getObjectByName(`robot-${pose.part}-${CHOSEN[pose.part]}`)
       const box = new T.Box3().setFromObject(object)
       const reach = gripperOf(arm)
       const near = Math.min(...reach.map(point => box.distanceToPoint(point)))
@@ -140,7 +143,7 @@ async function buildsIt(lab, arm) {
       assert.ok(lowest > MAT - 0.012, `the arm goes ${((MAT - lowest) * 1000).toFixed(0)} mm into the mat at the ${pose.part}`)
     }
   })
-  assert.equal(closed, 10)
+  assert.equal(closed, 8)
   assert.deepEqual(far, [], 'the gripper is not at the part')
   assert.deepEqual(seen, [...m.ASSEMBLY_ORDER])
   assert.ok(last.finished)
@@ -181,8 +184,9 @@ test('so does the bought arm, whose gripper reaches another way', async () => {
 
 test('a robot that was built before stands there from the start, awake, and is gone once it is taken apart', () => {
   const lab = makeLab()
-  const robot = m.newRobot(CHOSEN, 1)
+  const robot = awakeOne()
   lab.workshop.show({ ...nothing, robot })
+  assert.ok(lab.workshop.robot.getObjectByName('robot-brain').visible)
   const tray = lab.room.getObjectByName('bench-parts-tray')
   assert.ok(lab.workshop.robot.visible && Math.abs(tray.position.x - (arch.TRAY_ASIDE.x - arch.ROBOT_BENCH_SPOT.x)) < 1e-9)
   assert.equal(lab.workshop.assemble(), false)
@@ -217,7 +221,7 @@ function watchShow(lab, from, seconds, calm = false) {
   const arms = robot.getObjectByName(`robot-arms-${CHOSEN.arms}`)
   const wheels = robot.getObjectByName(`robot-wheels-${CHOSEN.wheels}`)
   const brain = robot.getObjectByName('robot-brain')
-  const rightArm = arms.children[1]
+  const rightArm = arms.getObjectByName('robot-right-limb')
   const wheelGroups = wheels.children.filter(o => o.name === 'robot-wheel')
   const eyeLamp = lampOf(head)
   const chestLamp = lampOf(body)
@@ -310,7 +314,7 @@ function watchShow(lab, from, seconds, calm = false) {
 
 test('the robot’s hello show moves only what is wired, plays in order, dims eyes until wired, ends in the same pose, and stops asking for frames', () => {
   const lab = makeLab()
-  lab.workshop.show({ ...nothing, robot: m.newRobot(CHOSEN, 1) })
+  lab.workshop.show({ ...nothing, robot: awakeOne() })
   const head = lab.workshop.robot.getObjectByName(`robot-head-${CHOSEN.head}`)
   const eyeLamp = lampOf(head)
 
@@ -361,7 +365,7 @@ test('the robot’s hello show moves only what is wired, plays in order, dims ey
   lab.workshop.setWired(['arms'])
   const armsOnly = watchShow(lab, 15, 3)
   assert.ok(armsOnly.maxHop > 0.015)
-  assert.ok(armsOnly.maxWave > 2.0)
+  assert.ok(armsOnly.maxWave > 1.1)
   assert.equal(armsOnly.blinks, 0)
   assert.equal(armsOnly.maxRoll, 0)
   assert.equal(armsOnly.maxWheel, 0)
@@ -388,7 +392,7 @@ test('the robot’s hello show moves only what is wired, plays in order, dims ey
   // All five wired: plays in strict order hop -> eyes -> wheels -> arms -> sense, ends in exact pose and stops asking.
   lab.workshop.setWired(['power', 'eyes', 'wheels', 'arms', 'sense'])
   const full = watchShow(lab, 25, 6)
-  assert.ok(full.maxHop > 0.015 && full.blinks === 2 && full.maxRoll > 0.019 && full.maxWave > 2.0 && full.beats === 2)
+  assert.ok(full.maxHop > 0.015 && full.blinks === 2 && full.maxRoll > 0.019 && full.maxWave > 1.1 && full.beats === 2)
   assert.ok(full.first.hop < full.first.eyes && full.first.eyes < full.first.wheels && full.first.wheels < full.first.arms && full.first.arms < full.first.sense, JSON.stringify(full.first))
   assert.ok(!full.lastBusy && !full.busyAfterStop)
   assert.deepEqual(full.end, { ...full.start, brainAngle: 0 })
@@ -406,10 +410,56 @@ test('the robot’s hello show moves only what is wired, plays in order, dims ey
   assert.equal(calm.beats, 0)
 })
 
-test('tracks and quad undercarriages turn with the wheels show and return to rest', () => {
-  for (const kind of ['tracks', 'quad']) {
+test('without its brain it stands dark and still, whatever is wired and however often it is looked at', () => {
+  const lab = makeLab()
+  lab.workshop.show({ ...nothing, robot: m.newRobot(CHOSEN, 1) })
+  lab.workshop.setWired(['power', 'eyes', 'wheels', 'arms', 'sense'])
+  const seen = watchShow(lab, 1, 4)
+  assert.deepEqual([seen.busyFrames, seen.maxHop, seen.maxRoll, seen.maxWave, seen.maxHeadYaw, seen.eyeMax, seen.chestMax], [0, 0, 0, 0, 0, 0, 0])
+  assert.equal(lab.workshop.robot.getObjectByName('robot-brain').visible, false)
+})
+
+test('the arm fits the brain: it is carried into the slot, the robot wakes, shows all it can, and stands as one that was loaded awake', () => {
+  const lab = makeLab()
+  lab.motion = m.createRoomMotion(lab.rig, 0)
+  const dark = m.newRobot(CHOSEN, 1)
+  lab.workshop.show({ ...nothing, robot: dark })
+  lab.workshop.setWired(['power', 'eyes', 'wheels', 'arms', 'sense'])
+  run(lab, 1, 0.1)
+  const { robot } = lab.workshop
+  const brain = robot.getObjectByName('robot-brain'), head = robot.getObjectByName(`robot-head-${CHOSEN.head}`), eyes = lampOf(head)
+  assert.ok(lab.workshop.fitBrain())
+  assert.equal(lab.workshop.fitBrain(), false, 'twice at once')
+  const inAt = m.BRAIN_INTRO_S + m.PART_S
+  let hopped = 0, waved = 0
+  const last = run(lab, 1.2, m.BRAIN_S + 1, (step, t) => {
+    if (!step.finished) assert.equal(step.part, 'brain')
+    if (t < inAt) assert.equal(eyes.emissiveIntensity, 0, `awake at ${t.toFixed(2)} s, without a brain`)
+    // From the moment the gripper lets go it is where it belongs, and turns with the head.
+    if (t > inAt) assert.ok(brain.visible && Math.abs(brain.position.y - 0.2065) < 1e-9 && brain.quaternion.angleTo(head.quaternion) < 1e-6)
+    hopped = Math.max(hopped, robot.position.y - MAT)
+    waved = Math.max(waved, Math.abs(robot.getObjectByName('robot-right-limb').rotation.x))
+  })
+  assert.ok(last.finished && hopped > 0.015 && waved > 1.1)
+  lab.workshop.show({ ...nothing, robot: { ...dark, brain: true } })
+  assert.equal(lab.workshop.fitBrain(), false, 'a second one')
+
+  const other = makeLab()
+  other.workshop.show({ ...nothing, robot: { ...dark, brain: true } })
+  other.workshop.setWired(['power', 'eyes', 'wheels', 'arms', 'sense'])
+  other.workshop.step(1, false)
+  const poseOf = ({ workshop }) => {
+    const pose = []
+    workshop.robot.traverse(o => pose.push([o.name, o.visible, ...o.position.toArray(), ...o.quaternion.toArray(), ...o.scale.toArray(), o.material?.emissiveIntensity ?? 0]))
+    return pose
+  }
+  assert.deepEqual(poseOf(lab), poseOf(other))
+})
+
+test('tracks and rover undercarriages turn with the wheels show and return to rest', () => {
+  for (const kind of ['tracks', 'rover']) {
     const lab = makeLab()
-    lab.workshop.show({ ...nothing, robot: m.newRobot({ ...CHOSEN, wheels: kind }, 1) })
+    lab.workshop.show({ ...nothing, robot: awakeOne({ wheels: kind }) })
     lab.workshop.setWired(['wheels'])
     lab.workshop.step(1, false)
     const wheels = lab.workshop.robot.getObjectByName(`robot-wheels-${kind}`)

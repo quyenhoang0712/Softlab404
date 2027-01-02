@@ -514,8 +514,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'my-robot': {
     what: [
-      'Robot của riêng bạn: chọn đầu, thân, bánh xe, tay rồi để tay máy lắp cho.',
-      'A robot of your own: pick a head, body, wheels and arms; the arm builds it.',
+      'Chế robot của riêng bạn: lắp vỏ, nối năm mạch rồi gắn não sau cùng nha.',
+      'Build your own robot: fit the shell, wire five circuits, add the brain last.',
     ],
     steps: [
       [
@@ -523,12 +523,12 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Open the four labelled drawers in the work desk and click one part in each.',
       ],
       [
-        'Đủ bốn món thì bấm Lắp robot: tay máy gắn từng món, bo mạch não gắn sau cùng.',
-        'With all four, press Build it: the arm fits each part, the PCB brain last.',
+        'Bấm Lắp robot để dựng vỏ trước; xong năm mạch trên bàn mạch rồi mới gắn não.',
+        'Press Build it for the shell; pass all five circuits, then fit its brain.',
       ],
       [
-        'Mắt nó sáng lên thì đặt tên. Nó đứng luôn trên bàn lab, tải lại trang vẫn còn.',
-        'When its eyes light up, name it. It stays on the bench, even after a reload.',
+        'Đặt tên rồi gắn não sau cùng: lúc đó mắt nó mới sáng và tỉnh dậy nha.',
+        'Name it, then fit its brain last: that is when it wakes and lights up.',
       ],
       [
         'Muốn con khác thì bấm vô robot rồi Chế lại, mà con cũ sẽ bị tháo ra nha.',
@@ -560,16 +560,16 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
         'Stuck? Ask for a Hint on the right one by one; circuits unlock in order.',
       ],
       [
-        'Mỗi mạch qua sẽ mở thêm trò mới cho robot của bạn ngay trên bàn lab đó.',
-        'Every circuit you pass wakes a new move on your robot on the lab bench.',
+        'Qua hết cả năm mạch rồi quay lại robot gắn não, nó sẽ tỉnh dậy khoe đủ trò.',
+        'Pass all five circuits, then fit the brain in your robot to wake every move.',
       ],
     ],
   },
 
   'robot-head-drawer': {
     what: [
-      'Ngăn đựng đầu robot: vòm khe sáng, hai ống kính với mắt đơn.',
-      'The drawer of robot heads: a slit visor, twin cameras and a single eye.',
+      'Ngăn đựng đầu robot: hai mắt ống nhòm, mặt màn hình giống tui, với đầu tai nghe.',
+      'Robot heads: twin eyes, a screen face like mine, and one with headphones.',
     ],
     steps: [
       [
@@ -585,8 +585,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-body-drawer': {
     what: [
-      'Ngăn đựng thân robot: thân trụ, thân giáp với thân chữ V.',
-      'The drawer of robot bodies: a round hull, an armoured box and a V torso.',
+      'Ngăn đựng thân robot: thân hộp có nắp, thân vali với thùng đồ nghề.',
+      'The drawer of robot bodies: a hatch box, a suitcase and a tool chest.',
     ],
     steps: [
       [
@@ -602,8 +602,8 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-wheels-drawer': {
     what: [
-      'Ngăn đựng bánh xe robot: hai bánh lớn, bánh xích thép với bốn bánh địa hình.',
-      'The drawer of wheels: two big ones, steel tracks and a rover’s four.',
+      'Ngăn đựng bánh xe robot: bánh xích, hai bánh lớn với sáu bánh nhỏ.',
+      'The drawer of wheels: tracks, two big ones and a rover’s six.',
     ],
     steps: [
       [
@@ -619,13 +619,13 @@ export const HOW_TO: Readonly<Partial<Record<InteractiveId, HowTo>>> = {
 
   'robot-arms-drawer': {
     what: [
-      'Ngăn đựng tay robot: tay kẹp, bàn tay ngón với nam châm.',
-      'The drawer of arms: grippers, fingered hands and magnets.',
+      'Ngăn đựng tay robot: tay kẹp, bàn tay ngón với tay ba ngón.',
+      'The drawer of arms: grippers, fingered hands and three thin fingers.',
     ],
     steps: [
       [
-        'Bấm chọn một cặp tay, lắp xong robot sẽ vẫy chào bạn bằng cặp đó.',
-        'Click a pair of arms; once built, your robot waves at you with them.',
+        'Bấm chọn một cặp tay; gắn não xong robot sẽ vẫy chào bạn bằng cặp đó.',
+        'Click a pair of arms; once its brain is in, your robot waves with them.',
       ],
       [
         'Còn thiếu món nào thì bấm tên ngăn ở hàng dưới để nhảy qua lấy.',

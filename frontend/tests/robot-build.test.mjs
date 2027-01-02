@@ -37,7 +37,7 @@ const source = outputFiles[0].text
 const load = mark => import('data:text/javascript;base64,' + Buffer.from(`${source}\n// ${mark}`).toString('base64'))
 const m = await load('main')
 const { store, workshop, T } = m
-const CHOSEN = { head: 'bell', body: 'pear', wheels: 'quad', arms: 'magnet' }
+const CHOSEN = { head: 'screen', body: 'toolbox', wheels: 'rover', arms: 'tripod' }
 const choose = () => Object.entries(CHOSEN).forEach(([slot, id]) => store.chooseRobotPart(slot, id))
 
 beforeEach(() => store.takeRobotApart())
@@ -58,9 +58,9 @@ test('choosing, changing one’s mind and putting back are saved as they happen'
   let told = 0
   const unwatch = store.watchRobotData(() => { told += 1 })
   store.chooseRobotPart('head', 'dome')
-  store.chooseRobotPart('head', 'bell')
-  assert.equal(JSON.parse(storage.get(m.ROBOT_KEY)).chosen.head, 'bell')
-  store.chooseRobotPart('head', 'bell')
+  store.chooseRobotPart('head', 'screen')
+  assert.equal(JSON.parse(storage.get(m.ROBOT_KEY)).chosen.head, 'screen')
+  store.chooseRobotPart('head', 'screen')
   assert.deepEqual(store.getRobotData().chosen, {})
   store.chooseRobotPart('head', 'nothing of the kind')
   assert.equal(told, 3)
@@ -78,8 +78,8 @@ test('the robot is one record: parts with colours, name, what it learned, its na
   assert.equal(version, m.ROBOT_DATA_VERSION)
   assert.deepEqual(chosen, {})
   assert.equal(robot.name, 'Bu Lông')
-  assert.deepEqual(robot.parts.body, { id: 'pear', colour: m.BARE_METAL })
-  assert.deepEqual(Object.keys(robot).sort(), ['builtAt', 'faults', 'learned', 'name', 'parts', 'personality'])
+  assert.deepEqual(robot.parts.body, { id: 'toolbox', colour: m.BARE_METAL })
+  assert.deepEqual(Object.keys(robot).sort(), ['brain', 'builtAt', 'faults', 'learned', 'name', 'parts', 'personality'])
   assert.deepEqual(Object.keys(robot.personality), [...m.ROBOT_TRAITS])
   // A fresh page reads the same.
   const again = await load('reload')
@@ -110,9 +110,22 @@ test('a record that is broken, half there or from a later softlab is read for wh
     assert.deepEqual([read.version, read.robot.name, read.robot.parts.head.colour], [m.ROBOT_DATA_VERSION, 'Bolt', colour])
   }
 
+  // What they were built of is drawn anew: five parts became others. Those robots stood there awake, and do so still.
+  const old = { head: 'bell', body: 'pear', wheels: 'quad', arms: 'magnet' }
+  for (const version of [1, 2]) {
+    const read = m.readRobotData({ version, robot: { parts: Object.fromEntries(Object.entries(old).map(([slot, id]) => [slot, { id }])) } })
+    assert.deepEqual(Object.fromEntries(m.ROBOT_SLOTS.map(slot => [slot, read.robot.parts[slot].id])), CHOSEN)
+    assert.equal(read.robot.brain, true)
+    assert.deepEqual(m.readRobotData({ version, chosen: { ...old, body: 'barrel' } }).chosen, { ...CHOSEN, body: 'suitcase' })
+  }
+  assert.equal(m.readRobotData({ version: 3, robot: { parts: red } }).robot.brain, false)
+  assert.equal(m.readRobotData({ version: 3, robot: { parts: red, brain: 'yes' } }).robot.brain, false)
+  assert.equal(m.readRobotData({ version: 3, robot: { parts: red, brain: true } }).robot.brain, true)
+  assert.deepEqual(m.readRobotData({ version: 3, chosen: { head: 'bell', body: 'toString' } }).chosen, {})
+
   const later = JSON.stringify({ version: m.ROBOT_DATA_VERSION + 1, robot: { from: 'the future' } })
   storage.set(m.ROBOT_KEY, later)
-  store.chooseRobotPart('head', 'bell')
+  store.chooseRobotPart('head', 'screen')
   assert.equal(storage.get(m.ROBOT_KEY), later)
   storage.delete(m.ROBOT_KEY)
 })
@@ -130,7 +143,7 @@ test('changed in another tab, this one follows', () => {
 
 test('the work starts only with all four, and a robot comes of it at its end', () => {
   assert.equal(workshop.nextRobotStop(), 'robot-head-drawer')
-  store.chooseRobotPart('head', 'bell')
+  store.chooseRobotPart('head', 'screen')
   assert.equal(workshop.nextRobotStop(), 'robot-body-drawer')
   assert.equal(workshop.startAssembly(), false)
   store.takeRobotApart()
@@ -144,37 +157,86 @@ test('the work starts only with all four, and a robot comes of it at its end', (
   workshop.startAssembly()
   workshop.endAssembly()
   assert.deepEqual(Object.fromEntries(m.ROBOT_SLOTS.map(slot => [slot, store.getRobotData().robot.parts[slot].id])), CHOSEN)
+  assert.equal(store.getRobotData().robot.brain, false, 'it came with a brain')
 })
 
-test('any head, body, wheels and arms make a robot: no gaps between them, its feet on the ground, no wider than its place', () => {
-  const box = model => {
-    model.object.updateMatrixWorld(true)
-    return new T.Box3().setFromObject(model.object)
+test('the brain goes in last: only into a robot that stands without one, and only once all five circuits are passed', () => {
+  const five = ['power', 'eyes', 'wheels', 'arms', 'sense']
+  assert.equal(workshop.startBrain(five), false, 'into nothing')
+  choose()
+  workshop.startAssembly()
+  assert.equal(workshop.startBrain(five), false, 'while the arm is at the shell')
+  workshop.endAssembly()
+  const { robot } = store.getRobotData()
+  for (const left of five) {
+    const passed = five.filter(id => id !== left)
+    assert.equal(workshop.brainWaitsFor(robot, passed), 'circuits')
+    assert.equal(workshop.startBrain(passed), false, `without ${left}`)
   }
-  for (const [part, next] of [['wheels', 'body'], ['body', 'head']]) {
-    for (const { id } of m.ROBOT_PARTS[part]) {
-      const b = box(m.robotPartModel(part, id))
-      const joint = m.FIT_Y[next] - m.FIT_Y[part]
-      assert.ok(b.max.y >= joint - 0.002 && b.max.y < joint + 0.012, `${part}/${id} ends at ${b.max.y}, the next begins at ${joint}`)
-      if (part === 'wheels') assert.ok(Math.abs(b.min.y) < 0.002, `${id} stands at ${b.min.y}`)
+  assert.equal(workshop.startBrain(), false, 'nothing was passed on the bench')
+  assert.equal(workshop.brainWaitsFor(robot, five), null)
+  assert.ok(workshop.startBrain(five))
+  assert.deepEqual([workshop.getWorkshop().job, workshop.getWorkshop().part], ['brain', 'brain'])
+  workshop.dropAssembly()
+  assert.equal(store.getRobotData().robot.brain, false, 'called off, and yet it is in')
+  workshop.startBrain(five)
+  workshop.endAssembly()
+  assert.equal(store.getRobotData().robot.brain, true)
+  assert.equal(workshop.startBrain(five), false, 'a second one')
+})
+
+/** Every corner of it that is drawn, where it is. */
+const cornersOf = object => {
+  const points = []
+  object.updateMatrixWorld(true)
+  object.traverse(o => {
+    const at = o.isMesh && o.geometry.attributes.position
+    for (let n = 0; n < (o.isInstancedMesh ? o.count : 1); n++) for (let i = 0; i < (at?.count ?? 0); i++) {
+      const point = new T.Vector3().fromBufferAttribute(at, i)
+      if (o.isInstancedMesh) { const own = new T.Matrix4(); o.getMatrixAt(n, own); point.applyMatrix4(own) }
+      points.push(point.applyMatrix4(o.matrixWorld))
     }
-  }
+  })
+  return points
+}
+
+test('any head, body, wheels and arms make a robot: no gaps between them, its feet on the ground, no wider than its place', () => {
   let triangles = 0
+  /** How high it is right over the middle, where the next part is set down. */
+  const middleTop = (points, x, z) => Math.max(...points.filter(p => Math.abs(p.x) < x && Math.abs(p.z) < z).map(p => p.y))
   for (const slot of m.ROBOT_SLOTS) for (const { id } of m.ROBOT_PARTS[slot]) {
     const model = m.robotPartModel(slot, id)
     model.spread?.(1)
-    const b = box(model)
-    assert.ok(Math.max(-b.min.x, b.max.x) <= m.ROBOT_RADIUS, `${id} is ${b.max.x} wide`)
-    assert.ok(b.min.y + m.FIT_Y[slot] >= -0.002, `${id} goes into the mat`)
-    if (slot === 'head') assert.ok(Math.abs(b.max.y - m.GRIP_Y.head) < 0.006, `${id} has its slot at ${b.max.y}`)
-    model.object.traverse(o => { if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 })
+    const points = cornersOf(model.object)
+    const wide = Math.max(...points.map(p => Math.abs(p.x))), low = Math.min(...points.map(p => p.y)), ahead = Math.max(...points.map(p => p.z))
+    assert.ok(wide <= m.ROBOT_RADIUS, `${id} is ${wide} wide`)
+    assert.ok(ahead <= m.ROBOT_FRONT, `${id} reaches ${ahead} ahead`)
+    assert.ok(low + m.FIT_Y[slot] >= -0.001, `${id} goes into the mat`)
+    assert.ok(Math.abs(low + m.REST_Y[slot]) < 0.002, `${id} does not lie on the mat: ${low + m.REST_Y[slot]}`)
+    if (slot === 'wheels') {
+      // The body goes down between them, onto the bed.
+      const inner = Math.min(...points.filter(p => p.y > 0.034 && Math.abs(p.x) > 0.03).map(p => Math.abs(p.x)))
+      assert.ok(inner > 0.0529, `${id} leaves ${inner} for the body`)
+      assert.ok(points.some(p => Math.abs(p.x) > 0.02 && Math.abs(p.y - m.FIT_Y.body) < 0.003), `${id} has no bed for a body`)
+    }
+    if (slot === 'body') {
+      assert.ok(wide < 0.0555, `${id} is too wide to go between the wheels`)
+      const top = middleTop(points, 0.02, 0.02)
+      assert.ok(Math.abs(top - (m.FIT_Y.head - m.FIT_Y.body)) < 0.004, `${id} ends at ${top}`)
+    }
+    if (slot === 'head') {
+      const top = middleTop(points, 0.02, 0.005)
+      assert.ok(Math.abs(top - m.GRIP_Y.head) < 0.002, `${id} has its slot at ${top}`)
+      assert.ok(top + m.FIT_Y.head - m.FIT_Y.brain > 0.01, `the brain does not go into ${id}`)
+    }
+    model.object.traverse(o => { if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1) })
   }
-  assert.ok(triangles < 120_000, `${triangles} triangles in the twelve parts`)
+  assert.ok(triangles < 160_000, `${triangles} triangles in the twelve parts`)
 })
 
-test('nothing is painted yet: every part is silver, and only gaps and lenses are dark', () => {
+test('nothing is painted yet: every part is silver, and only rubber, gaps and screens are dark', () => {
   const hsl = {}
-  for (const model of [...m.ROBOT_SLOTS.flatMap(slot => m.ROBOT_PARTS[slot].map(({ id }) => m.robotPartModel(slot, id))), m.robotBrainModel()]) {
+  for (const model of m.ROBOT_SLOTS.flatMap(slot => m.ROBOT_PARTS[slot].map(({ id }) => m.robotPartModel(slot, id)))) {
     model.object.traverse(o => {
       const colours = o.geometry?.attributes.color
       for (let i = 0; i < (colours?.count ?? 0); i += 3) {
@@ -185,23 +247,37 @@ test('nothing is painted yet: every part is silver, and only gaps and lenses are
   }
 })
 
+test('without light its face is gone: eyes and smile are as dark as the screen they shine through', () => {
+  for (const { id } of m.ROBOT_PARTS.head) {
+    const model = m.robotPartModel('head', id)
+    const [light, , glass] = model.object.children.filter(o => !o.material.vertexColors).map(o => o.material)
+    model.light(0)
+    assert.equal(light.emissiveIntensity, 0)
+    assert.equal(light.color.getHex(), glass.color.getHex(), id)
+    model.light(1)
+    assert.ok(light.emissiveIntensity > 1)
+  }
+})
+
 test('the arm is over each part when it closes, over the robot when it opens, and high in between', () => {
   const { assemblyPose, INTRO_S, PART_S, FIT_Y, GRIP_Y, REST_Y } = m
   const order = workshop.ASSEMBLY_ORDER
-  assert.deepEqual([...order], ['wheels', 'body', 'arms', 'head', 'brain'])
-  order.forEach((part, i) => {
-    const at = s => assemblyPose(INTRO_S + i * PART_S + s)
+  assert.deepEqual([...order], ['wheels', 'body', 'arms', 'head'])
+  const jobs = [...order.map((part, i) => [part, i, s => assemblyPose(INTRO_S + i * PART_S + s)]), ['brain', 0, s => m.brainPose(m.BRAIN_INTRO_S + s)]]
+  for (const [part, i, at] of jobs) {
     assert.ok(Math.abs(at(0.58).height - REST_Y[part] - GRIP_Y[part]) < 1e-6 && at(0.58).held, part)
     assert.ok(Math.abs(at(1.43).height - FIT_Y[part] - GRIP_Y[part]) < 1e-6 && at(1.43).turn === 0, part)
     assert.ok(at(1).height > 0.28 && at(1).held, part)
     assert.equal(at(1.5).held, false)
     assert.equal(at(1.5).done, i + 1)
-  })
-  let was = assemblyPose(0)
-  for (let t = 0.01; t < m.ASSEMBLY_S; t += 0.01) {
-    const now = assemblyPose(t)
-    assert.ok(Math.abs(now.turn - was.turn) < 0.08 && Math.abs(now.height - was.height) < 0.05, `jumps at ${t.toFixed(2)} s`)
-    was = now
+  }
+  for (const [pose, end] of [[assemblyPose, m.ASSEMBLY_S], [m.brainPose, m.BRAIN_S]]) {
+    let was = pose(0)
+    for (let t = 0.01; t < end; t += 0.01) {
+      const now = pose(t)
+      assert.ok(Math.abs(now.turn - was.turn) < 0.08 && Math.abs(now.height - was.height) < 0.05, `jumps at ${t.toFixed(2)} s`)
+      was = now
+    }
   }
 })
 

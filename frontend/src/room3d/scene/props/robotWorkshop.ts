@@ -2,13 +2,14 @@ import * as T from 'three'
 import type { CircuitId } from '../../../shared/circuit/circuits'
 import { emptyRobotData, type RobotData } from '../../../shared/robot/robotData'
 import { ROBOT_PARTS, ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
-import { ASSEMBLY_ORDER, ROBOT_DRAWERS, type AssemblyPart } from '../../lab/robot/workshop'
+import { ASSEMBLY_ORDER, ROBOT_DRAWERS, type AssemblyPart, type WorkshopJob, type WorkshopPart } from '../../lab/robot/workshop'
 import { labBenchMat, labBenchSize, labBenchYaw, ROBOT_BENCH_SPOT } from '../architecture'
+import type { V3 } from '../geometry'
 import { addHitbox } from '../hitbox'
 import { roomViewYaw } from '../workstationLayout'
 import type { RobotDrawer } from './robotDrawers'
 import { ROBOT_DRAWER_TRAVEL } from './robotDrawers'
-import { FIT_Y, GRIP_Y, REST_Y, ROBOT_HEIGHT, ROBOT_RADIUS, robotBrainModel, robotPartModel, type RobotPartModel } from './robotModels'
+import { FIT_Y, GRIP_Y, REST_Y, ROBOT_FRONT, ROBOT_HEIGHT, ROBOT_RADIUS, robotBrainModel, robotPartModel, type RobotPartModel } from './robotModels'
 
 /**
  * The robot workshop: the parts in their four drawers, the robot arm that puts the chosen ones together on the cutting
@@ -31,15 +32,18 @@ const MAT = labBenchSize.height + labBenchMat.thickness
 const YAW = roomViewYaw - labBenchYaw
 const DEG = Math.PI / 180
 /** Where each part lies ready, as the arm's turn. */
-const READY_AT: Readonly<Record<AssemblyPart, number>> = { wheels: 30 * DEG, body: -30 * DEG, arms: 56 * DEG, head: -56 * DEG, brain: -80 * DEG }
+const READY_AT: Readonly<Record<WorkshopPart, number>> = { wheels: 30 * DEG, body: -30 * DEG, arms: 56 * DEG, head: -56 * DEG, brain: -80 * DEG }
 /** The gripper's height as it swings across: over everything that stands on the mat by then. */
 const HIGH = 0.315
+const BRAIN_ORDER = ['brain'] as const
 
-/** Seconds: the tray slides off and the parts come down; then each part; then the robot wakes. */
+/** Seconds: the tray slides off and the parts come down; then each part; then the dark shell settles on the bench. */
 export const INTRO_S = 1.5
+export const BRAIN_INTRO_S = 0.95
 export const PART_S = 1.62
-export const WAKE_S = 2.6
-export const ASSEMBLY_S = INTRO_S + PART_S * ASSEMBLY_ORDER.length + WAKE_S
+export const SETTLE_S = 0.9
+export const WAKE_S = 1.6
+export const ASSEMBLY_S = INTRO_S + PART_S * ASSEMBLY_ORDER.length + SETTLE_S
 /** Within a part's time: over it, down, closed on it, up, across, down with it, open. */
 const AT = { over: 0.35, down: 0.55, grip: 0.62, up: 0.85, across: 1.2, fitted: 1.44 } as const
 const DRAWER_S = 0.45
@@ -67,6 +71,24 @@ function buildShow(wired: ReadonlySet<CircuitId>): ShowStep[] {
 }
 
 const showDuration = (steps: readonly ShowStep[]) => steps.reduce((sum, step) => sum + SHOW_S[step], 0)
+const FULL_SHOW: readonly ShowStep[] = ['hop', 'eyes', 'wheels', 'arms', 'sense']
+const FULL_SHOW_S = showDuration(FULL_SHOW)
+/** Seconds: the brain lands, the arm fits it, the robot wakes, and it plays its full hello show once. */
+export const BRAIN_S = BRAIN_INTRO_S + PART_S + WAKE_S + FULL_SHOW_S
+
+/**
+ * How each kind lies in its hollow: turned up to the one who looks in, and a little smaller than it is, or three would
+ * not go side by side. A set of wheels lies lengthwise.
+ */
+const IN_DRAWER: Readonly<Record<RobotSlot, T.Matrix4>> = {
+  head: inDrawer([0, 0.012, 0.03], [-0.62, 0, 0], 0.8),
+  body: inDrawer([0, 0.01, 0.03], [-0.62, 0, 0], 0.88),
+  wheels: inDrawer([0, 0.004, 0], [0, Math.PI / 2, 0], 0.82),
+  arms: inDrawer([0, 0.03, -0.045], [0.12, 0, 0], 1),
+}
+function inDrawer(at: V3, turn: V3, scale: number) {
+  return new T.Matrix4().compose(new T.Vector3(...at), new T.Quaternion().setFromEuler(new T.Euler(...turn)), new T.Vector3(scale, scale, scale))
+}
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (x: number) => { const k = clamp01(x); return k * k * (3 - 2 * k) }
@@ -79,16 +101,27 @@ const land = (x: number) => {
   return k < 0.72 ? (k / 0.72) ** 2 : 1 - 0.07 * Math.sin(((k - 0.72) / 0.28) * Math.PI)
 }
 
-/** Where the arm is `t` seconds into the work, which part it is at, and whether it holds it. */
-export function assemblyPose(t: number): { part: AssemblyPart; index: number; turn: number; height: number; k: number; held: boolean; fitting: number; done: number } {
-  const last = ASSEMBLY_ORDER.length - 1
-  const work = t - INTRO_S
+export interface FitPose<P extends WorkshopPart = WorkshopPart> {
+  part: P
+  index: number
+  turn: number
+  height: number
+  k: number
+  held: boolean
+  fitting: number
+  done: number
+}
+
+/** Where the arm is `t` seconds into fitting `order` after `intro` seconds of setup. */
+function fitPose<P extends WorkshopPart>(order: readonly P[], intro: number, t: number): FitPose<P> {
+  const last = order.length - 1
+  const work = t - intro
   const index = Math.min(last, Math.max(0, Math.floor(work / PART_S)))
-  const part = ASSEMBLY_ORDER[index]
+  const part = order[index]
   const s = work - index * PART_S
-  if (work < 0) return { part, index: 0, turn: 0, height: HIGH, k: along(t, INTRO_S - 0.8, INTRO_S), held: false, fitting: 0, done: 0 }
-  const over = work - ASSEMBLY_ORDER.length * PART_S
-  if (over >= 0) return { part, index: last, turn: 0, height: HIGH, k: 1 - along(over, 0, 0.8), held: false, fitting: 1, done: ASSEMBLY_ORDER.length }
+  if (work < 0) return { part, index: 0, turn: 0, height: HIGH, k: along(t, intro - 0.8, intro), held: false, fitting: 0, done: 0 }
+  const over = work - order.length * PART_S
+  if (over >= 0) return { part, index: last, turn: 0, height: HIGH, k: 1 - along(over, 0, 0.8), held: false, fitting: 1, done: order.length }
   const grab = REST_Y[part] + GRIP_Y[part], fit = FIT_Y[part] + GRIP_Y[part]
   const turn = READY_AT[part] * (along(s, 0, AT.over) - along(s, AT.up, AT.across))
   const height = s < AT.grip
@@ -96,6 +129,16 @@ export function assemblyPose(t: number): { part: AssemblyPart; index: number; tu
     : s < AT.across ? mix(grab, HIGH, along(s, AT.grip, AT.up)) : s < AT.fitted ? mix(HIGH, fit, along(s, AT.across, AT.fitted - 0.03)) : mix(fit, HIGH, along(s, AT.fitted, PART_S))
   const held = s >= AT.down && s < AT.fitted
   return { part, index, turn, height, k: 1, held, fitting: along(s, AT.across, AT.fitted - 0.03), done: index + (s >= AT.fitted ? 1 : 0) }
+}
+
+/** Where the arm is `t` seconds into shell assembly, which part it is at, and whether it holds it. */
+export function assemblyPose(t: number): FitPose<AssemblyPart> {
+  return fitPose(ASSEMBLY_ORDER, INTRO_S, t)
+}
+
+/** Where the arm is `t` seconds into fitting the brain. */
+export function brainPose(t: number): FitPose<'brain'> {
+  return fitPose(BRAIN_ORDER, BRAIN_INTRO_S, t)
 }
 
 interface DrawerPart { model: RobotPartModel; slot: RobotSlot; id: string; bed: T.Matrix4; lift: number; hitbox: T.Mesh }
@@ -106,8 +149,8 @@ export interface WorkshopStep {
   /** Something that throws a shadow moved. */
   casting: boolean
   /** What the arm is at, while it works. */
-  part: AssemblyPart | null
-  /** The robot is whole, this once. */
+  part: WorkshopPart | null
+  /** The arm's job ended, this once. */
   finished: boolean
 }
 
@@ -120,12 +163,10 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
   tray: (aside: number) => void
 }) {
   // The parts in their drawers, turned up to the one who looks in; each with a box of its own to click.
-  const turnUp = new T.Matrix4().makeRotationX(-0.62), lieDown = new T.Matrix4().makeRotationX(-Math.PI / 2 + 0.16)
   const parts: DrawerPart[] = ROBOT_SLOTS.flatMap(slot => ROBOT_PARTS[slot].map(({ id }, i) => {
     const model = robotPartModel(slot, id)
     const bed = drawers[slot].beds[i].clone()
-    if (slot === 'arms') bed.multiply(new T.Matrix4().setPosition(0, 0.012, -0.04)).multiply(lieDown)
-    else bed.multiply(new T.Matrix4().setPosition(0, 0.012, slot === 'wheels' ? 0.005 : 0.03)).multiply(turnUp)
+    bed.multiply(IN_DRAWER[slot])
     const box = new T.Box3(new T.Vector3(-0.05, -0.012, -0.16), new T.Vector3(0.05, 0.11, 0.07))
     const hitbox = addHitbox(drawers[slot].group, box, { pad: 0, name: 'robot-part-box' })
     hitbox.applyMatrix4(drawers[slot].beds[i])
@@ -134,6 +175,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     return { model, slot, id, bed, lift: 0, hitbox }
   }))
   const brain = robotBrainModel()
+  brain.object.visible = false
 
   const robot = new T.Group()
   robot.name = 'my-robot'
@@ -141,14 +183,16 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
   robot.userData.movable = true
   robot.visible = false
   robot.add(brain.object)
-  const touch = addHitbox(robot, new T.Box3(new T.Vector3(-ROBOT_RADIUS, 0, -0.055), new T.Vector3(ROBOT_RADIUS, ROBOT_HEIGHT, 0.06)), { pad: 0.012 })
+  const touch = addHitbox(robot, new T.Box3(new T.Vector3(-ROBOT_RADIUS, 0, -0.055), new T.Vector3(ROBOT_RADIUS, ROBOT_HEIGHT, ROBOT_FRONT)), { pad: 0.012 })
   bench.add(robot)
 
   let data: RobotData = emptyRobotData()
   let wired: ReadonlySet<CircuitId> = new Set()
+  let awake = false
   let openSlot: RobotSlot | null = null
   const openness: Record<RobotSlot, number> = { head: 0, body: 0, wheels: 0, arms: 0 }
   let aside = 0
+  let job: WorkshopJob | null = null
   /** Seconds into the work, or -1. */
   let work = -1
   let greet = -1
@@ -216,11 +260,13 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
     if (!ROBOT_SLOTS.some(slot => own[slot])) own = {}
   }
 
-  /** All of it where it belongs, awake, at its place on the bench. */
-  function stand() {
+  /** All of it where it belongs, at its place on the bench; awake once its brain is in, dark before. */
+  function stand(isAwake = awake) {
     robot.position.set(ROBOT_BENCH_SPOT.x, MAT, ROBOT_BENCH_SPOT.z)
     robot.rotation.set(0, YAW, 0)
-    for (const part of [...Object.values(own).map(({ model }) => model), brain]) {
+    for (const slot of ROBOT_SLOTS) {
+      const part = own[slot]?.model
+      if (!part) continue
       part.object.position.set(0, FIT_Y[part.part], 0)
       part.object.quaternion.identity()
       part.object.scale.setScalar(1)
@@ -229,24 +275,26 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       part.wave?.(0)
       part.roll?.(0)
     }
-    restLights()
+    brain.object.position.set(0, FIT_Y.brain, 0)
+    brain.object.quaternion.identity()
+    brain.object.scale.setScalar(1)
+    brain.object.visible = isAwake
+    if (isAwake) restLights()
+    else lights(0)
   }
 
-  /** What `t` seconds of work look like. */
-  function build(t: number) {
-    const pose = assemblyPose(t)
+  /** Places each part in `order` as `pose` says: dropping onto the mat, carried by the gripper, or fitted on the robot. */
+  function placeParts<P extends WorkshopPart>(order: readonly P[], t: number, pose: FitPose<P>) {
     arm.pose(pose.turn, pose.height, pose.k)
-    const wake = t - (INTRO_S + PART_S * ASSEMBLY_ORDER.length)
-    robot.position.set(spot.x, MAT, spot.z)
-    robot.quaternion.copy(turnY)
-    ASSEMBLY_ORDER.forEach((name, i) => {
-      const model = name === 'brain' ? brain : own[name]!.model
+    order.forEach((name, i) => {
+      const model = name === 'brain' ? brain : own[name as RobotSlot]!.model
       const { object } = model
       const down = (t - 0.35 - i * 0.13) / 0.5
       object.visible = down > 0
       fit.set(0, FIT_Y[name], 0)
       if (i < pose.done) {
         object.position.copy(fit)
+        object.scale.setScalar(1)
         model.spread?.(1)
         return
       }
@@ -254,7 +302,9 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
         gripper(pose.turn, pose.height, held)
         held.y -= GRIP_Y[name]
         object.position.copy(intoRobot(held).lerp(fit, pose.fitting))
-        model.spread?.(pose.fitting)
+        object.scale.setScalar(1)
+        // Wide before it is down: the body stands between them.
+        model.spread?.(Math.min(1, pose.fitting * 2))
         return
       }
       gripper(READY_AT[name], REST_Y[name] + GRIP_Y[name], at)
@@ -262,37 +312,59 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       object.position.copy(intoRobot(at))
       object.scale.setScalar(Math.max(0.01, smooth(down * 4)))
     })
+  }
+
+  /** What `t` seconds of shell assembly look like: the four parts fitted, then the dark robot slides to its spot. */
+  function buildShell(t: number) {
+    const pose = assemblyPose(t)
+    const settle = t - (INTRO_S + PART_S * ASSEMBLY_ORDER.length)
+    const move = settle > 0 ? along(settle, 0.1, SETTLE_S - 0.1) : 0
+    robot.position.set(mix(spot.x, ROBOT_BENCH_SPOT.x, move), MAT, mix(spot.z, ROBOT_BENCH_SPOT.z, move))
+    robot.quaternion.copy(turnY)
+    brain.object.visible = false
+    placeParts(ASSEMBLY_ORDER, t, pose)
+    lights(0)
+  }
+
+  /** What `t` seconds of fitting the brain look like: the board set into the slot, the wake, then the full hello show once. */
+  function buildBrain(t: number) {
+    const wake = t - (BRAIN_INTRO_S + PART_S)
+    if (wake >= WAKE_S) {
+      brain.object.position.set(0, FIT_Y.brain, 0)
+      brain.object.scale.setScalar(1)
+      brain.object.visible = true
+      playShow(FULL_SHOW, wake - WAKE_S, true)
+      return
+    }
+    const pose = brainPose(t)
+    // The arm's boom is one stiff piece, so the robot glides under its reach to receive the board, then rolls back.
+    const underArm = wake < 0 ? along(t, 0, 0.45) : 1 - along(wake, 1.05, WAKE_S)
+    robot.position.set(mix(ROBOT_BENCH_SPOT.x, spot.x, underArm), MAT, mix(ROBOT_BENCH_SPOT.z, spot.z, underArm))
+    robot.quaternion.copy(turnY)
+    placeParts(BRAIN_ORDER, t, pose)
     if (wake < 0) {
+      if (own.head) own.head.model.object.rotation.y = 0
+      brain.object.quaternion.identity()
       lights(0)
       return
     }
-    // The brain is in: the eyes flicker, then hold; it looks about, rolls to its place and waves.
+    // The brain is in: the eyes flicker, then hold; it looks about and rolls back to its place.
     const flicker = wake < 0.25 ? 0 : wake < 0.9 ? (Math.sin(wake * 47) > -0.1 ? 0.35 + wake * 0.5 : 0.05) : 1
     lights(flicker)
     const head = own.head!.model.object
     head.rotation.y = 0.5 * Math.sin(Math.PI * 2 * along(wake, 0.7, 1.5)) * (wake < 1.5 ? 1 : 0)
     brain.object.quaternion.copy(head.quaternion)
-    const roll = along(wake, 1.05, 1.6)
-    robot.position.x = mix(spot.x, ROBOT_BENCH_SPOT.x, roll)
-    robot.position.z = mix(spot.z, ROBOT_BENCH_SPOT.z, roll)
-    wakeHello(clamp01((wake - 1.5) / (WAKE_S - 1.5)))
-  }
-
-  /** One small hop, and a wave of the right hand at the end of assembly: 0 … 1. */
-  function wakeHello(k: number) {
-    robot.position.y = MAT + 0.018 * Math.max(0, Math.sin(clamp01(k / 0.3) * Math.PI))
-    const up = smooth(clamp01((k - 0.15) / 0.25)) * (1 - smooth(clamp01((k - 0.8) / 0.2)))
-    own.arms?.model.wave?.(up * (1 + 0.09 * Math.sin(k * 30)))
   }
 
   /** Plays the active beat of the wired show at `elapsed` seconds, holding every other part still at rest. */
-  function playShow(steps: readonly ShowStep[], elapsed: number) {
+  function playShow(steps: readonly ShowStep[], elapsed: number, fullLights = false) {
     robot.position.set(ROBOT_BENCH_SPOT.x, MAT, ROBOT_BENCH_SPOT.z)
     own.wheels?.model.roll?.(0)
     own.arms?.model.wave?.(0)
     if (own.head) own.head.model.object.rotation.y = 0
     brain.object.quaternion.identity()
-    restLights()
+    if (fullLights) lights(1)
+    else restLights()
 
     let left = elapsed
     for (const step of steps) {
@@ -355,27 +427,46 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       if (last < 0) tray(aside = next.robot ? 1 : 0)
       const ids = next.robot ? Object.fromEntries(ROBOT_SLOTS.map(slot => [slot, next.robot!.parts[slot].id])) : {}
       take(ids)
+      awake = Boolean(next.robot?.brain)
       robot.visible = touch.visible = next.robot !== null
-      if (next.robot) stand()
+      if (next.robot) stand(awake)
       else {
+        brain.object.visible = false
+        lights(0)
         greet = -1
         greetFresh = false
       }
     },
-    /** Which circuits have passed on the bench: what it shows when looked at, and how bright its eyes stand. */
+    /** Which circuits have passed on the bench: what it shows when looked at, and how bright its eyes stand once awake. */
     setWired(passed: readonly CircuitId[]) {
       wired = new Set(passed)
-      if (data.robot && work < 0 && greet < 0) restLights()
+      if (data.robot && awake && work < 0 && greet < 0) restLights()
     },
     /** Slides that drawer out, and any other in. */
     open(slot: RobotSlot | null) { openSlot = slot },
-    /** Has the arm put the chosen parts together. */
+    /** Has the arm put the chosen shell parts together. */
     assemble() {
       if (work >= 0 || data.robot || ROBOT_SLOTS.some(slot => !data.chosen[slot])) return false
       take(data.chosen)
       const { x, z } = arm.pivot()
       spot.x = x - arm.reach(0.13)
       spot.z = z
+      job = 'assembly'
+      work = 0
+      greet = -1
+      greetFresh = false
+      robot.visible = true
+      touch.visible = false
+      return true
+    },
+    /** Has the arm fit the brain into the waiting robot. */
+    fitBrain() {
+      if (work >= 0 || !data.robot || awake || ROBOT_SLOTS.some(slot => !own[slot])) return false
+      const { x, z } = arm.pivot()
+      spot.x = x - arm.reach(0.13)
+      spot.z = z
+      stand(false)
+      job = 'brain'
       work = 0
       greet = -1
       greetFresh = false
@@ -384,11 +475,11 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       return true
     },
     /** Straight to the end of it. */
-    hurry() { if (work >= 0) work = ASSEMBLY_S },
+    hurry() { if (work >= 0) work = job === 'brain' ? BRAIN_S : ASSEMBLY_S },
     working: () => work >= 0,
-    /** It is looked at: it plays one show of what is wired. */
+    /** It is looked at: once it has a brain, it plays one show of what is wired. */
     hello() {
-      if (!data.robot || work >= 0 || still) return
+      if (!data.robot || !awake || work >= 0 || still) return
       showSteps = buildShow(wired)
       greet = 0
       greetFresh = true
@@ -426,21 +517,29 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
       }
 
       let finished = false
-      const part = work >= 0 ? assemblyPose(work).part : null
+      const part: WorkshopPart | null = work >= 0 ? (job === 'brain' ? 'brain' : assemblyPose(work).part) : null
       if (work >= 0) {
-        work = still ? ASSEMBLY_S : work + dt
-        if (work >= ASSEMBLY_S) {
+        const end = job === 'brain' ? BRAIN_S : ASSEMBLY_S
+        work = still ? end : work + dt
+        if (work >= end) {
+          const isBrain = job === 'brain'
           work = -1
+          job = null
+          awake = isBrain
           finished = true
           touch.visible = true
-          stand()
-        } else build(work)
+          stand(awake)
+        } else if (job === 'brain') {
+          buildBrain(work)
+        } else {
+          buildShell(work)
+        }
         busy = casting = true
       } else if (greet >= 0) {
         if (still) {
           greet = -1
           greetFresh = false
-          stand()
+          stand(awake)
         } else {
           // Skip the first frame's dt so a long idle gap before hello() does not jump past the hop.
           if (greetFresh) greetFresh = false
@@ -448,7 +547,7 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
           const total = showDuration(showSteps)
           if (greet >= total) {
             greet = -1
-            stand()
+            stand(awake)
           } else {
             playShow(showSteps, greet)
             busy = casting = true
@@ -456,7 +555,10 @@ export function createRobotWorkshop({ drawers, bench, arm, tray }: {
         }
       }
       // Awake for as long as it stands: the room's reconstruction, as a page opens, dims whatever glows.
-      if (data.robot && work < 0 && greet < 0) restLights()
+      if (data.robot && work < 0 && greet < 0) {
+        if (awake) restLights()
+        else lights(0)
+      }
       const baked = casting || wasCasting
       wasCasting = casting
       return { busy, casting: baked, part, finished }

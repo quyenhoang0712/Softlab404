@@ -9,11 +9,11 @@ import { getBenchSave, watchBenchSave } from '../circuit/benchStore'
 import type { InteractiveId } from '../interactions'
 import { PopupClose } from '../popup/PopupClose'
 import { useVision } from '../VisionContext'
-import { ASSEMBLY_ORDER, getWorkshop, hurryAssembly, nextRobotStop, ROBOT_DRAWERS, robotSlotOf, startAssembly, watchWorkshop, type AssemblyPart } from './workshop'
+import {
+  ASSEMBLY_ORDER, brainWaitsFor, getWorkshop, hurryAssembly, nextRobotStop, ROBOT_DRAWERS, robotSlotOf,
+  startAssembly, startBrain, watchWorkshop, type WorkshopJob, type WorkshopPart,
+} from './workshop'
 import './robot.css'
-
-const BRAIN = { en: 'PCB brain', vi: 'Bo mạch não' } as const
-const partName = (part: AssemblyPart) => (part === 'brain' ? BRAIN : ROBOT_SLOT_NAMES[part])
 
 /**
  * The visitor's own robot: one panel for its four drawers, for the arm at work, and for the robot once it stands. What
@@ -28,7 +28,7 @@ export function RobotView({ object, bottom, onGo, onClose }: {
 }) {
   const { lang } = useVision()
   const { chosen, robot } = useSyncExternalStore(watchRobotData, getRobotData)
-  const { assembling, part } = useSyncExternalStore(watchWorkshop, getWorkshop)
+  const { assembling, job, part } = useSyncExternalStore(watchWorkshop, getWorkshop)
   const closeRef = useRef<HTMLButtonElement>(null)
   const vi = lang === 'vi'
   const slot = robotSlotOf(object)
@@ -45,10 +45,10 @@ export function RobotView({ object, bottom, onGo, onClose }: {
   const build = () => {
     if (startAssembly()) onGo('my-robot')
   }
-  const title = robot && !slot
-    ? robot.name || (vi ? 'Robot của bạn' : 'Your robot')
-    : assembling
-      ? (vi ? 'Đang lắp robot' : 'Building your robot')
+  const title = assembling
+    ? (job === 'brain' ? (vi ? 'Đang gắn não' : 'Fitting the brain') : (vi ? 'Đang lắp robot' : 'Building your robot'))
+    : robot && !slot
+      ? robot.name || (vi ? 'Robot của bạn' : 'Your robot')
       : slot ? (vi ? `Chế robot · ${ROBOT_SLOT_NAMES[slot].vi}` : `Build a robot · ${ROBOT_SLOT_NAMES[slot].en}`) : (vi ? 'Chế robot' : 'Build a robot')
 
   return (
@@ -63,10 +63,21 @@ export function RobotView({ object, bottom, onGo, onClose }: {
           </span>
         </header>
         <div className="object-view-page">
-          {assembling ? (
-            <Building part={part} vi={vi} />
+          {assembling && job ? (
+            <Building job={job} part={part} vi={vi} />
           ) : robot ? (
-            slot ? <InUse vi={vi} robot={robot} onSee={() => onGo('my-robot')} /> : <Standing key={robot.builtAt} robot={robot} vi={vi} onWire={() => onGo('pcb-bench')} onRebuild={() => { takeRobotApart(); onGo(ROBOT_DRAWERS.head) }} />
+            slot ? (
+              <InUse vi={vi} robot={robot} onSee={() => onGo('my-robot')} />
+            ) : (
+              <Standing
+                key={robot.builtAt}
+                robot={robot}
+                vi={vi}
+                onWire={() => onGo('pcb-bench')}
+                onFitBrain={() => { startBrain() }}
+                onRebuild={() => { takeRobotApart(); onGo(ROBOT_DRAWERS.head) }}
+              />
+            )
           ) : (
             <>
               {slot && (
@@ -122,12 +133,16 @@ function Onward({ ready, filled, vi, onBuild, onNext }: { ready: boolean; filled
   )
 }
 
-function Building({ part, vi }: { part: AssemblyPart; vi: boolean }) {
-  const at = ASSEMBLY_ORDER.indexOf(part)
-  const name = partName(part)[vi ? 'vi' : 'en'].toLocaleLowerCase()
+function Building({ job, part, vi }: { job: WorkshopJob; part: WorkshopPart; vi: boolean }) {
+  const name = part === 'brain'
+    ? (vi ? 'bo mạch não' : 'PCB brain')
+    : ROBOT_SLOT_NAMES[part][vi ? 'vi' : 'en'].toLocaleLowerCase()
+  const count = job === 'assembly' && part !== 'brain' ? ` (${ASSEMBLY_ORDER.indexOf(part) + 1}/${ASSEMBLY_ORDER.length})` : ''
   return (
     <div className="popup-row is-spread">
-      <p className="robot-status" role="status">{vi ? `Tay robot đang gắn: ${name} (${at + 1}/${ASSEMBLY_ORDER.length})` : `The arm is fitting: ${name} (${at + 1}/${ASSEMBLY_ORDER.length})`}</p>
+      <p className="robot-status" role="status">
+        {vi ? `Tay robot đang gắn: ${name}${count}` : `The arm is fitting: ${name}${count}`}
+      </p>
       <button type="button" className="popup-btn" onClick={hurryAssembly}>{vi ? 'Xong luôn' : 'Skip'}</button>
     </div>
   )
@@ -144,8 +159,14 @@ function InUse({ robot, vi, onSee }: { robot: Robot; vi: boolean; onSee: () => v
   )
 }
 
-/** The robot, whole: it is given a name, links to its brain bench, and may be built anew. */
-function Standing({ robot, vi, onWire, onRebuild }: { robot: Robot; vi: boolean; onWire: () => void; onRebuild: () => void }) {
+/** The robot, whole: it is given a name, links to its brain bench or fits its brain, and may be built anew. */
+function Standing({ robot, vi, onWire, onFitBrain, onRebuild }: {
+  robot: Robot
+  vi: boolean
+  onWire: () => void
+  onFitBrain: () => void
+  onRebuild: () => void
+}) {
   const { passed } = useSyncExternalStore(watchBenchSave, getBenchSave)
   const [naming, setNaming] = useState(!robot.name)
   const [draft, setDraft] = useState(robot.name)
@@ -158,6 +179,7 @@ function Standing({ robot, vi, onWire, onRebuild }: { robot: Robot; vi: boolean;
   const wired = passed.length
   const total = CIRCUIT_IDS.length
   const allWired = wired >= total
+  const waits = brainWaitsFor(robot, passed)
 
   if (asking) {
     return (
@@ -196,15 +218,36 @@ function Standing({ robot, vi, onWire, onRebuild }: { robot: Robot; vi: boolean;
         ))}
       </ul>
       <div className="popup-row is-spread robot-brain">
-        <p className="robot-status">
-          {vi ? `Mạch não: ${wired}/${total}` : `Brain wired: ${wired} of ${total}`}
-        </p>
-        <button type="button" className="object-view-action" onClick={onWire}>
-          <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
-          {allWired
-            ? (vi ? 'Bàn lắp mạch' : 'The circuit bench')
-            : (vi ? 'Nối mạch não' : 'Wire its brain')}
-        </button>
+        {robot.brain ? (
+          <>
+            <p className="robot-status">
+              {vi ? `Mạch não: ${wired}/${total}` : `Brain wired: ${wired} of ${total}`}
+            </p>
+            <button type="button" className="object-view-action" onClick={onWire}>
+              <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
+              {allWired
+                ? (vi ? 'Bàn lắp mạch' : 'The circuit bench')
+                : (vi ? 'Nối mạch não' : 'Wire its brain')}
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="robot-status">
+              {vi ? `Chưa có não. Mạch của nó: ${wired}/${total}.` : `No brain yet. Its circuits: ${wired} of ${total}.`}
+            </p>
+            {waits === null ? (
+              <button type="button" className="object-view-action" onClick={onFitBrain}>
+                <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
+                {vi ? 'Gắn não cho nó' : 'Fit the brain'}
+              </button>
+            ) : (
+              <button type="button" className="object-view-action" onClick={onWire}>
+                <CircuitBoard size={15} strokeWidth={1.75} aria-hidden="true" />
+                {vi ? 'Làm não cho nó' : 'Make its brain'}
+              </button>
+            )}
+          </>
+        )}
       </div>
       <div className="popup-row">
         <button type="button" className="popup-btn robot-tool" onClick={() => { setDraft(robot.name); setNaming(true) }}><Pencil size={13} aria-hidden="true" />{vi ? 'Đổi tên' : 'Rename'}</button>

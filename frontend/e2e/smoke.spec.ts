@@ -303,26 +303,36 @@ test('the visitor’s own robot: one part out of each drawer, the arm builds it,
   // With nothing built yet, the robot's place leads to the first drawer.
   await press(page, 'Your Robot')
   const panel = page.locator('.object-view.is-robot')
-  for (const [slot, part] of [['Head', 'Single eye'], ['Body', 'V torso'], ['Wheels', 'Two big wheels'], ['Arms', 'Magnets']]) {
+  for (const [slot, part] of [['Head', 'Screen face'], ['Body', 'Hatch box'], ['Wheels', 'Tracks'], ['Arms', 'Grippers']]) {
     await expect(panel.getByRole('heading')).toHaveText(`Build a robot · ${slot}`)
     await panel.getByRole('button', { name: part, exact: true }).click()
     await expect(panel.getByRole('button', { name: part, exact: true })).toHaveAttribute('aria-pressed', 'true')
     if (slot !== 'Arms') await panel.getByRole('button', { name: 'Next drawer' }).click()
   }
   await panel.getByRole('button', { name: 'Build it' }).click()
-  await expect(panel.getByRole('status')).toContainText('The arm is fitting: wheels (1/5)')
+  await expect(panel.getByRole('status')).toContainText('The arm is fitting: wheels (1/4)')
   await panel.getByRole('button', { name: 'Skip' }).click()
   await panel.getByLabel('What is its name?').fill('Bolt')
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('heading')).toHaveText('Bolt')
+  // It stands there without a brain: that is made on the circuit bench first.
+  await expect(panel.getByText('No brain yet. Its circuits: 0 of 5.')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Fit the brain' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Make its brain' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.lab.view-room')).toBeVisible()
 
+  // All five circuits passed: the brain is ready, and goes in last of all.
+  await page.evaluate(() => localStorage.setItem('softlab.circuit', JSON.stringify({ version: 1, passed: ['power', 'eyes', 'wheels', 'arms', 'sense'] })))
   await reloadTerminal(page)
   await run(page, 'join lab')
   await expect(page.locator('.lab.view-room.is-visible')).toBeVisible({ timeout: 60_000 })
   await press(page, 'Your Robot')
   await expect(panel.getByRole('heading')).toHaveText('Bolt')
+  await panel.getByRole('button', { name: 'Fit the brain' }).click()
+  await expect(panel.getByRole('heading')).toHaveText('Fitting the brain')
+  await panel.getByRole('button', { name: 'Skip' }).click()
+  await expect(panel.getByText('Brain wired: 5 of 5')).toBeVisible()
   // Built anew only once that is said twice; then the drawers are full again.
   await panel.getByRole('button', { name: 'Rebuild' }).click()
   await panel.getByRole('button', { name: 'Keep it' }).click()

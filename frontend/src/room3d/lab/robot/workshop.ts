@@ -1,6 +1,8 @@
-import { allChosen } from '../../../shared/robot/robotData'
-import { finishRobot, getRobotData } from '../../../shared/robot/robotStore'
+import { CIRCUIT_IDS, type CircuitId } from '../../../shared/circuit/circuits'
+import { allChosen, type Robot } from '../../../shared/robot/robotData'
+import { finishRobot, getRobotData, updateRobot } from '../../../shared/robot/robotStore'
 import { ROBOT_SLOTS, type RobotSlot } from '../../../shared/robot/robotParts'
+import { getBenchSave } from '../circuit/benchStore'
 import type { InteractiveId } from '../interactions'
 
 /*
@@ -8,9 +10,13 @@ import type { InteractiveId } from '../interactions'
  * shared/robot.
  */
 
-/** The arm fits them in this order: from the ground up, and the brain last of all. */
-export const ASSEMBLY_ORDER = ['wheels', 'body', 'arms', 'head', 'brain'] as const
+/** The arm fits the shell in this order: from the ground up, without its brain. */
+export const ASSEMBLY_ORDER = ['wheels', 'body', 'arms', 'head'] as const
 export type AssemblyPart = (typeof ASSEMBLY_ORDER)[number]
+/** Everything the arm fits onto the robot: the four shell parts, and the brain last. */
+export type WorkshopPart = AssemblyPart | 'brain'
+export type WorkshopJob = 'assembly' | 'brain'
+export type BrainWait = 'circuits'
 
 export const ROBOT_DRAWERS = {
   head: 'robot-head-drawer',
@@ -33,16 +39,24 @@ export function nextRobotStop(): InteractiveId {
   return missing ? ROBOT_DRAWERS[missing] : 'my-robot'
 }
 
+/** What still stands between this robot and its brain, or null once nothing does. */
+export function brainWaitsFor(robot: Robot, passed: readonly CircuitId[]): BrainWait | null {
+  if (robot.brain) return null
+  return CIRCUIT_IDS.every(id => passed.includes(id)) ? null : 'circuits'
+}
+
 export interface WorkshopState {
-  /** The arm is putting the robot together. */
+  /** The arm is at work, putting the shell together or fitting the brain. */
   assembling: boolean
+  /** Which job the arm is on, or null while idle. */
+  job: WorkshopJob | null
   /** The part it is at. */
-  part: AssemblyPart
+  part: WorkshopPart
   /** Asked to get it over with. */
   hurry: boolean
 }
 
-const IDLE: WorkshopState = { assembling: false, part: ASSEMBLY_ORDER[0], hurry: false }
+const IDLE: WorkshopState = { assembling: false, job: null, part: ASSEMBLY_ORDER[0], hurry: false }
 let state = IDLE
 const listeners = new Set<() => void>()
 
@@ -57,11 +71,19 @@ export function watchWorkshop(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** Has the arm put the chosen parts together; false while one is missing, or a robot stands there. */
+/** Has the arm put the chosen shell parts together; false while one is missing, or a robot stands there. */
 export function startAssembly(): boolean {
   const { chosen, robot } = getRobotData()
   if (state.assembling || robot || !allChosen(chosen)) return false
-  set({ ...IDLE, assembling: true })
+  set({ assembling: true, job: 'assembly', part: ASSEMBLY_ORDER[0], hurry: false })
+  return true
+}
+
+/** Has the arm fit the brain into the standing robot; false while none stands, it has one, or something still waits. */
+export function startBrain(passed: readonly CircuitId[] = getBenchSave().passed): boolean {
+  const { robot } = getRobotData()
+  if (state.assembling || !robot || robot.brain || brainWaitsFor(robot, passed) !== null) return false
+  set({ assembling: true, job: 'brain', part: 'brain', hurry: false })
   return true
 }
 
@@ -70,18 +92,19 @@ export function hurryAssembly(): void {
 }
 
 /** From the room: what the arm is at now. */
-export function reportAssembly(part: AssemblyPart): void {
+export function reportAssembly(part: WorkshopPart): void {
   if (state.assembling && state.part !== part) set({ ...state, part })
 }
 
-/** From the room: the brain is in. The robot is one from here on. */
+/** From the room: the arm is done. The shell is a robot now, or its brain is in. */
 export function endAssembly(): void {
-  if (!state.assembling) return
-  finishRobot()
+  if (state.job === 'assembly') finishRobot()
+  else if (state.job === 'brain') updateRobot({ brain: true })
+  else return
   set(IDLE)
 }
 
-/** The room went away in the middle of it: what was chosen is still chosen. */
+/** The room went away in the middle of it: nothing half-done is saved. */
 export function dropAssembly(): void {
   if (state.assembling) set(IDLE)
 }

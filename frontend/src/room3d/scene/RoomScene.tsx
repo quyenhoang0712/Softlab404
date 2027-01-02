@@ -273,11 +273,14 @@ function SceneContent({
     invalidate()
   }, [workshop, openDrawer, invalidate])
   useEffect(() => {
-    if (!assembly.assembling) return
-    if (!workshop.working() && !workshop.assemble()) dropAssembly()
+    if (!assembly.job) return
+    if (!workshop.working()) {
+      const started = assembly.job === 'brain' ? workshop.fitBrain() : workshop.assemble()
+      if (!started) dropAssembly()
+    }
     if (assembly.hurry) workshop.hurry()
     invalidate()
-  }, [workshop, assembly.assembling, assembly.hurry, invalidate])
+  }, [workshop, assembly.job, assembly.hurry, invalidate])
   useEffect(() => {
     if (view !== 'focused' || lookAt !== 'my-robot') return
     workshop.hello()

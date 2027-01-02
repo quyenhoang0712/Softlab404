@@ -26,24 +26,24 @@ export const ROBOT_SLOT_NAMES: Readonly<Record<RobotSlot, Words>> = {
 /** What lies in the four drawers, left to right. */
 export const ROBOT_PARTS: Readonly<Record<RobotSlot, readonly [RobotPartChoice, RobotPartChoice, RobotPartChoice]>> = {
   head: [
-    { id: 'dome', name: { en: 'Slit visor', vi: 'Vòm khe sáng' } },
-    { id: 'goggles', name: { en: 'Twin cameras', vi: 'Hai ống kính' } },
-    { id: 'bell', name: { en: 'Single eye', vi: 'Mắt đơn' } },
+    { id: 'goggles', name: { en: 'Twin eyes', vi: 'Hai mắt ống nhòm' } },
+    { id: 'screen', name: { en: 'Screen face', vi: 'Mặt màn hình' } },
+    { id: 'dome', name: { en: 'Headphones', vi: 'Đầu tròn tai nghe' } },
   ],
   body: [
-    { id: 'barrel', name: { en: 'Round hull', vi: 'Thân trụ' } },
-    { id: 'crate', name: { en: 'Armoured box', vi: 'Thân giáp' } },
-    { id: 'pear', name: { en: 'V torso', vi: 'Thân chữ V' } },
+    { id: 'crate', name: { en: 'Hatch box', vi: 'Thân hộp có nắp' } },
+    { id: 'suitcase', name: { en: 'Suitcase', vi: 'Thân vali' } },
+    { id: 'toolbox', name: { en: 'Tool chest', vi: 'Thùng đồ nghề' } },
   ],
   wheels: [
+    { id: 'tracks', name: { en: 'Tracks', vi: 'Bánh xích' } },
     { id: 'duo', name: { en: 'Two big wheels', vi: 'Hai bánh lớn' } },
-    { id: 'tracks', name: { en: 'Steel tracks', vi: 'Bánh xích thép' } },
-    { id: 'quad', name: { en: 'Rover wheels', vi: 'Bốn bánh địa hình' } },
+    { id: 'rover', name: { en: 'Six small wheels', vi: 'Sáu bánh nhỏ' } },
   ],
   arms: [
     { id: 'claw', name: { en: 'Grippers', vi: 'Tay kẹp' } },
     { id: 'mitten', name: { en: 'Fingered hands', vi: 'Bàn tay ngón' } },
-    { id: 'magnet', name: { en: 'Magnets', vi: 'Nam châm' } },
+    { id: 'tripod', name: { en: 'Three fingers', vi: 'Tay ba ngón' } },
   ],
 }
 

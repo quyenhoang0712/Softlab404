@@ -190,7 +190,7 @@ export const NUDGES: readonly Nudge[] = [
       say('Bấm chế robot đi: bạn chọn đồ, tay máy lắp, còn tui đứng chỉ tay năm ngón!', 'Click to build a robot: you choose, the arm works, I stand and boss around!'),
     ],
     more: [
-      say('Robot đó chưa biết gì hết trơn. Mới sinh mà, ai như tui!', 'That robot knows nothing yet. Newborns! Not everyone’s like me!'),
+      say('Lắp vỏ xong nó còn tối thui à: qua bàn mạch nối đủ năm mạch rồi gắn não nha!', 'The shell stays dark until you wire all five circuits and fit its brain!'),
       say('Chán con này rồi hả? Bấm nó rồi Chế lại là được con khác liền!', 'Bored of this one? Click it, then Rebuild, and there’s another!'),
     ],
   },
@@ -201,7 +201,7 @@ export const NUDGES: readonly Nudge[] = [
       say('Breadboard trên bàn lab trống trơn kìa. Bấm vô nối năm mạch cho robot đi!', 'That breadboard sits empty. Click it and wire all five robot circuits!'),
     ],
     more: [
-      say('Nối xong mạch nào thì ghé ngắm robot liền nha, nó khoe trò mới cho coi!', 'Passed a circuit? Go look at your robot on the bench to see its new trick!'),
+      say('Qua hết năm mạch rồi quay lại robot gắn não nha, lúc đó nó mới tỉnh dậy đó!', 'Pass all five circuits, then fit the brain in your robot to wake it up!'),
       say('Mạch đứng im thì đừng đoán mò: kẹp hai que đo vô coi áp tới đâu rồi!', 'Circuit playing dead? Stop guessing and put the two probes on the board!'),
     ],
   },
@@ -229,7 +229,7 @@ export const NUDGES: readonly Nudge[] = [
   {
     id: 'robot-arms-drawer',
     dare: [
-      say('Càng, găng hay nam châm? Bấm ngăn Tay coi cặp nào ngầu hơn tay tui!', 'Claws, mittens or magnets? Click the Arms drawer. Cooler than mine?'),
+      say('Tay kẹp, tay ngón hay tay ba ngón? Bấm ngăn Tay coi có ngầu hơn tay tui!', 'Grippers, fingers or a tripod? Click the Arms drawer. Cooler than mine?'),
     ],
     more: [],
   },

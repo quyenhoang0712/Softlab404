@@ -37,6 +37,19 @@ real ones are, and each thing that keeps the paint in is something to see or do:
 - Colours: ten tins, and a wheel for a colour of one's own. Finish: satin, gloss, metallic.
 - "Paint what is left" finishes a piece that is four fifths done, so nobody has to hunt for the last speck. Undo by stroke.
 
+## What it looks like
+
+Chosen by the owner from drawn models: a box on tracks or wheels that is plainly PIP's kin. Cut corners, a dark screen with two
+upright eyes that have a nick in them, a small smile, short ears, an aerial with a square tip. The brain is a green card in a
+slot on top of the head, and its edge shows. Any head goes on any body:
+
+| Drawer | | | |
+|---|---|---|---|
+| Head | `goggles` twin eyes | `screen` PIP's own face | `dome` round, with headphones |
+| Body | `crate` a box with a hatch | `suitcase` | `toolbox` two drawers and a lid |
+| Wheels | `tracks` | `duo` two big wheels | `rover` six small ones |
+| Arms | `claw` grippers | `mitten` fingers | `tripod` three thin fingers and a hose |
+
 ## Task A: no brain until the end
 
 - `shared/robot/robotData.ts`: version 3, `robot.brain: boolean`. A new robot has none. Robots saved by versions 1 and 2 stood

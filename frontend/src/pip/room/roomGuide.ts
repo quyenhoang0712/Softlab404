@@ -67,8 +67,8 @@ export const ROOM_TOUR: readonly RoomTourStop[] = [
   {
     focus: 'my-robot',
     covers: ['my-robot', 'robot-head-drawer', 'robot-body-drawer', 'robot-wheels-drawer', 'robot-arms-drawer'],
-    vi: 'Bốn ngăn kéo có nhãn đựng đồ chế robot. Chọn đủ là tay máy lắp cho bạn một con.',
-    en: 'Four labelled drawers hold robot parts. Pick from each; the arm builds it.',
+    vi: 'Chế robot: chọn đồ ở bốn ngăn lắp vỏ, nối năm mạch rồi gắn não sau cùng.',
+    en: 'Build a robot: pick parts for the shell, wire five circuits, fit brain last.',
   },
   {
     focus: 'pip-dock',
@@ -117,7 +117,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'robot-body-drawer', near: ['aisle-south', 'aisle-desk'], vi: 'Thân robot nằm ngăn này nè. Bấm chọn một cái đi, cái nào cũng ngầu hơn bụng tui!', en: 'Robot bodies live here. Click and choose one. All cooler than my belly!' },
   { id: 'robot-wheels-drawer', near: ['aisle-north', 'aisle-middle'], vi: 'Ngăn bánh xe đó. Bấm chọn cho robot của bạn lăn, chứ đi bộ như tui mỏi lắm!', en: 'The wheel drawer. Click and let your robot roll. Walking like me is tiring!' },
   { id: 'robot-arms-drawer', near: ['aisle-north', 'aisle-middle'], vi: 'Ngăn dưới này đựng tay robot. Bấm chọn một cặp đi, tay tui thì hông cho mượn!', en: 'Robot arms, bottom drawer. Click and choose a pair. Mine aren’t for loan!' },
-  { id: 'my-robot', near: ['bench-east', 'bench-middle'], vi: 'Chỗ này để dành cho robot của bạn. Bấm vô chế một con đi, tui cần đàn em!', en: 'This spot is for a robot of yours. Click and build one. I need a sidekick!' },
+  { id: 'my-robot', near: ['bench-east', 'bench-middle'], vi: 'Chỗ robot của bạn nè: lắp vỏ trước, nối đủ năm mạch rồi gắn não sau cùng!', en: 'Your robot’s spot: build the shell, pass five circuits, fit the brain last!' },
   { id: 'notebook', near: ['aisle-north', 'bookcase'], vi: 'Hôm nay học được gì rồi? Bấm sổ học ghi ra đi, tui đâu có nhớ giùm bạn!', en: 'Learned something? Write it in the notebook. I won’t remember it for you!' },
   { id: 'lighting_lamp', near: ['bookcase', 'aisle-north'], vi: 'Bấm đèn bàn là chỉnh được cả ba đèn trong lab. Ngồi tối chi vậy bạn?', en: 'Click the desk lamp to set all three lamps. Why sit in the dark?' },
   { id: 'bookshelf', near: ['bookcase'], vi: 'Kệ có AI20K, Python, Computer Vision. Bấm rút một cuốn, đừng ngắm gáy không!', en: 'AI20K, Python, Computer Vision. Click, pull one out, don’t just look!' },
@@ -131,7 +131,7 @@ export const OBJECT_INTROS: readonly ObjectIntro[] = [
   { id: 'lab-door', near: ['door'], vi: 'Cửa này bấm vô là ra khỏi lab, về Terminal. Mà chưa quậy đủ thì đừng về!', en: 'Click this door and you’re out, back at the Terminal. Too soon, though!' },
   { id: 'robot-arm', near: ['robot-arm', 'bench-end', 'bench-east'], vi: 'Tay máy robot nè. Bấm vô rồi Tách rời, coi bạn gan tới đâu!', en: 'A robot arm. Click it, then Take apart. Let’s see how brave you are!' },
   { id: 'multimeter', near: ['bench-west', 'aisle-bench'], vi: 'Đồng hồ vạn năng chưa đo được đâu, casablanca. đang làm. Chọt tay máy kìa!', en: 'The multimeter can’t measure yet, it’s in the works. Poke the robot arm!' },
-  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Bàn lắp mạch đó! Bấm vô nối não cho robot đi, nhớ đừng làm cháy LED nha!', en: 'The circuit bench! Click to wire your robot’s brain. Try not to fry an LED!' },
+  { id: 'pcb-bench', near: ['bench-middle'], vi: 'Bàn lắp mạch đó! Bấm nối đủ năm mạch làm não robot, đừng làm cháy LED nha!', en: 'The circuit bench! Click to pass five circuits for its brain, no fried LEDs!' },
   { id: 'bench-lamp', near: ['bench-middle', 'rug-west'], vi: 'Đèn bàn lab nè: bấm vô chỉnh sáng, rồi soi tay máy robot cho rõ mà tháo!', en: 'The bench lamp: click to set it, then take a good look at the robot arm!' },
   { id: 'soldering-station', near: ['bench-solder', 'rug-bench'], vi: 'Trạm hàn còn đang làm, bấm chỉ bật tắt mỏ hàn thôi. Đừng có sờ thử nha!', en: 'The soldering station isn’t done: a click just heats the iron. Don’t touch!' },
   { id: 'bench-notebook', near: ['aisle-east'], vi: 'Ghé lab mà chưa ký sổ lưu bút là tui dỗi đó. Bấm vô ký một câu đi!', en: 'Visiting without signing the guestbook? I’ll sulk. Click it and leave a line!' },

@@ -9,8 +9,12 @@ import { BARE_METAL, findRobotPart, ROBOT_SLOTS, type RobotSlot } from './robotP
 /**
  * Goes up when the record changes shape or meaning: then `readRobotData` learns to read the older one.
  * 2: parts are bare metal until they are painted. In 1 each came in an enamel of its own, which nobody had chosen.
+ * 3: a new robot stands dark until its brain is fitted; those of 1 and 2 were saved awake and keep theirs. The parts were
+ * drawn anew, and five of them became something else: see `REPLACED`.
  */
-export const ROBOT_DATA_VERSION = 2
+export const ROBOT_DATA_VERSION = 3
+/** What took the place of a part that versions 1 and 2 knew. */
+const REPLACED: Readonly<Record<string, string>> = { bell: 'screen', barrel: 'suitcase', pear: 'toolbox', quad: 'rover', magnet: 'tripod' }
 export const ROBOT_KEY = 'softlab.robot'
 export const ROBOT_NAME_MAX = 16
 
@@ -31,6 +35,8 @@ export interface Robot {
   /** Empty until it is given one. */
   name: string
   parts: Record<RobotSlot, RobotPart>
+  /** Fitted last, after its circuits pass; dark and still until then. */
+  brain: boolean
   builtAt: number
   learned: RobotSkill[]
   personality: Record<RobotTrait, number>
@@ -61,12 +67,18 @@ export function cleanRobotName(name: string): string {
   return [...name.replace(/\s+/g, ' ').trim().normalize('NFC')].slice(0, ROBOT_NAME_MAX).join('').trim()
 }
 
-function readRobot(saved: unknown, painted: boolean): Robot | null {
+/** The part a saved id means today, or null. */
+function readPart(slot: RobotSlot, id: unknown, version: number) {
+  return findRobotPart(slot, version < 3 && typeof id === 'string' && Object.hasOwn(REPLACED, id) ? REPLACED[id] : id)
+}
+
+function readRobot(saved: unknown, version: number): Robot | null {
   if (!isObject(saved) || !isObject(saved.parts)) return null
+  const painted = version >= 2
   const parts = {} as Record<RobotSlot, RobotPart>
   for (const slot of ROBOT_SLOTS) {
     const part = saved.parts[slot]
-    const choice = isObject(part) ? findRobotPart(slot, part.id) : null
+    const choice = isObject(part) ? readPart(slot, part.id, version) : null
     // Without one of its parts it is no robot.
     if (!choice || !isObject(part)) return null
     parts[slot] = { id: choice.id, colour: painted && typeof part.colour === 'string' && COLOUR.test(part.colour) ? part.colour : BARE_METAL }
@@ -76,6 +88,7 @@ function readRobot(saved: unknown, painted: boolean): Robot | null {
   return {
     name: typeof saved.name === 'string' ? cleanRobotName(saved.name) : '',
     parts,
+    brain: version < 3 ? true : saved.brain === true,
     builtAt: time(saved.builtAt),
     learned: list(saved.learned).map(skill => ({ id: String(skill.id), level: unit(skill.level, 0), at: time(skill.at) })),
     personality: Object.fromEntries(ROBOT_TRAITS.map(trait => [trait, unit(nature[trait], 0.5)])) as Record<RobotTrait, number>,
@@ -89,11 +102,11 @@ function readRobot(saved: unknown, painted: boolean): Robot | null {
 export function readRobotData(saved: unknown): RobotData {
   const data = emptyRobotData()
   // No version, or one from a later softlab: its parts may mean something else.
-  if (!isObject(saved) || (saved.version !== 1 && saved.version !== ROBOT_DATA_VERSION)) return data
-  data.robot = readRobot(saved.robot, saved.version !== 1)
+  if (!isObject(saved) || (saved.version !== 1 && saved.version !== 2 && saved.version !== ROBOT_DATA_VERSION)) return data
+  data.robot = readRobot(saved.robot, saved.version)
   const chosen = isObject(saved.chosen) ? saved.chosen : {}
   for (const slot of ROBOT_SLOTS) {
-    const choice = findRobotPart(slot, chosen[slot])
+    const choice = readPart(slot, chosen[slot], saved.version)
     if (choice && !data.robot) data.chosen[slot] = choice.id
   }
   return data
@@ -104,11 +117,12 @@ export function allChosen(chosen: RobotData['chosen']): ChosenParts | null {
   return ROBOT_SLOTS.every(slot => findRobotPart(slot, chosen[slot])) ? { ...chosen } as ChosenParts : null
 }
 
-/** A new robot of these parts: it knows nothing yet, nothing is wrong with it, and it is of an even temper. */
+/** A new robot of these parts: it stands without a brain yet, knows nothing, has no faults, and is of an even temper. */
 export function newRobot(chosen: ChosenParts, now: number): Robot {
   return {
     name: '',
     parts: Object.fromEntries(ROBOT_SLOTS.map(slot => [slot, { id: chosen[slot], colour: BARE_METAL }])) as Record<RobotSlot, RobotPart>,
+    brain: false,
     builtAt: now,
     learned: [],
     personality: Object.fromEntries(ROBOT_TRAITS.map(trait => [trait, 0.5])) as Record<RobotTrait, number>,

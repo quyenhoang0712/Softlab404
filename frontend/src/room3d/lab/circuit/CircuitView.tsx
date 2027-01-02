@@ -20,7 +20,7 @@ import {
   type Point,
 } from '../../../shared/circuit/board'
 import { WIRE_COLOURS, type Bench } from '../../../shared/circuit/bench'
-import { CIRCUITS, describeSymptom, getCircuit, type CircuitId } from '../../../shared/circuit/circuits'
+import { CIRCUIT_IDS, CIRCUITS, describeSymptom, getCircuit, type CircuitId } from '../../../shared/circuit/circuits'
 import { getRobotData, watchRobotData } from '../../../shared/robot/robotStore'
 import { PopupPip } from '../../../pip/ui/CornerPip'
 import type { InteractiveId } from '../interactions'
@@ -57,6 +57,7 @@ import { Meter } from './Meter'
 import {
   describeCursorStatus,
   describeDeadSwap,
+  fitBrainOnRobotLabel,
   leadPrompt,
   MESSAGES,
   PART_META,
@@ -300,6 +301,7 @@ export function CircuitView({ bottom, onGo, onClose }: {
     [state.run],
   )
   const nextId = nextCircuitId(state.circuitId)
+  const allPassed = CIRCUIT_IDS.every(id => state.passed.includes(id))
   const hintsRevealed = state.hintsShown[state.circuitId]
 
   // Keyboard cursor acts as the driver ghost anchor when focused on row e.
@@ -775,13 +777,13 @@ export function CircuitView({ bottom, onGo, onClose }: {
                   {nextId ? circuit.lesson[lang] : `${circuit.lesson[lang]} ${UI_WORDS.allPassed[lang]}`}
                 </p>
                 {swapButtons}
-                {robot && (
+                {robot && (robot.brain || allPassed) && (
                   <button
                     type="button"
                     className="popup-btn cb-robot-btn"
                     onClick={() => onGo('my-robot')}
                   >
-                    <span>{seeOnRobotLabel(robot.name, lang)}</span>
+                    <span>{robot.brain ? seeOnRobotLabel(robot.name, lang) : fitBrainOnRobotLabel(robot.name, lang)}</span>
                   </button>
                 )}
                 {nextId && (
