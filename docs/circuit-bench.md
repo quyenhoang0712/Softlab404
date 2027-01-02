@@ -1,0 +1,98 @@
+# The circuit bench: wiring the robot's brain
+
+Clicking **PCB & Breadboard** (`pcb-bench`) on the lab bench opens a game: the visitor wires the brain of their robot on a
+breadboard, switches the power on, and finds out why it does not work. It has to feel like bringing up a real robot.
+
+Claude designs and reviews; Antigravity writes the code. Three tasks, one at a time: A, the circuit; B, the bench; C, the room.
+
+## What makes it real
+
+1. **The circuit is solved, never compared with an answer.** Any wiring that works electrically passes. Any other fails the
+   way it would on a bench.
+2. **Symptoms, not verdicts.** The bench says what an engineer would see ("the supply drops to 0.8 V and its CC lamp is
+   on", "the LED is dark, 0.0 mA"). It never says "wrong hole".
+3. **Hands off while it is live.** Parts and wires move only with the power off. Switching on is a decision.
+4. **The meter is how you find out.** Two probes read volts between any two points, power on; continuity, power off.
+5. **Parts die.** A burnt LED stays burnt until it is swapped for a new one (one click, no penalty but the mark on it).
+
+## The bench
+
+- **Supply**: 5.0 V, current limit 0.80 A (the one that stands on the 3D bench shows just that). Over the limit it goes from
+  CV to CC: its voltage falls until the current is 0.80 A. Terminals `psu.+`, `psu.-`. Leads: 1.0 ohm in all.
+- **Controller** (MCU board): runs from 5 V, its logic is **3.3 V**. Terminals `mcu.5V`, `mcu.3V3` (out, up to 0.3 A),
+  `mcu.GND1`, `mcu.GND2`, `mcu.D2` … `mcu.D9`. Draws 80 mA. Starts at 4.5 V; resets (brownout) below 4.35 V.
+  An output is 3.3 V behind 25 ohm; over 12 mA is out of spec (a warning), over 40 mA kills the pin. An input is 10 Mohm;
+  over 3.6 V kills it.
+- **Breadboard**: 30 columns, rows `a`-`e` and `f`-`j`; a column's five holes are one node, the channel between `e` and `f`
+  separates them. Two rails at the top (`t+`, `t-`) and two at the bottom (`b+`, `b-`), each one node along its length, and
+  **not** joined top to bottom. Hole ids: `a1` … `j30`, `t+1` … `b-30`. One lead to a hole; one wire to a terminal.
+- **Parts on the board**: resistors 220 ohm, 1 kohm, 2 kohm (any two holes up to 10 columns apart); red LED (anode and
+  cathode; 2.0 V and 10 ohm when it conducts, dark under 1 mA, burns over 30 mA, does not conduct backwards); capacitor
+  470 uF (polarised: backwards at over 1 V it vents and is a short); motor driver, 6 pins across the channel: `IN1`, `IN2`,
+  `GND` in row `e`, `OUT1`, `OUT2`, `VM` in row `f`, three columns wide.
+- **Off the board, on leads**: motor (`M1`, `M2`; 33 ohm), arm servo (`SIG`, `5V`, `GND`; 200 mA at work, a 0.65 A surge as
+  it starts), distance sensor (`VCC`, `TRIG`, `ECHO`, `GND`; 15 mA; its echo is a **5 V** output behind 470 ohm).
+- The driver passes VM to an output whose input is over 2.0 V and ties it to GND otherwise, through 0.4 ohm. It needs VM of
+  4.0 V and its GND on the common ground. The servo and the sensor need 4.5 V and a signal over 2.0 V against **their own**
+  ground.
+
+## The five circuits
+
+The controller runs the test program of the circuit in hand; its pin map is printed on the card. Each builds on the last, on
+the same board: what is there stays there.
+
+| id | For | Passes when | The lesson, and what goes wrong |
+|---|---|---|---|
+| `power` | the heart | the controller runs off the rails, top and bottom rails both at 5 V (within 0.3 V) | rails are not joined; + to - is a short |
+| `eyes` | the head | D2 high: the LED carries 2 to 20 mA; D2 low: it is dark | no resistor: the LED burns or the pin dies; backwards: dark |
+| `wheels` | the wheels | D3 high, D4 low: the motor turns forwards; the other way round: backwards; no pin over 12 mA | a motor straight on a pin kills it; without a common ground the driver does nothing |
+| `arms` | the arms | D5 drives the servo and the controller does not reset as it starts | without the capacitor across the rails the surge pulls the supply down: brownout, and the robot starts over and over |
+| `sense` | the body | D6 triggers, D7 reads an echo of 2.0 to 3.6 V | 5 V into a 3.3 V pin kills it: a divider of 1 k over 2 k |
+
+The surge: while the servo starts, the supply's leads carry the surge as well, so the rail sags by that current times 1 ohm.
+With 100 uF or more, the right way round, between the nodes that feed the servo, the capacitor carries it and there is no sag.
+
+Hints, three to a circuit, one at a time and only when asked for: first where to look, then what to measure, then what to do.
+
+## Task A: the circuit (`frontend/src/shared/circuit/`)
+
+Pure TypeScript: no React, no three.js, no DOM, no imports from outside the folder except types from `../i18n`.
+
+- `board.ts`: points (holes and terminals), which of them are one node on the bare board, part kinds and their legs.
+  `legsOf(kind, at, turned)` gives the holes a part's legs go into, or null if it does not fit.
+- `bench.ts`: the state and the moves, all pure: `{ parts: Placed[], wires: Wire[], dead: DeadThing[] }`.
+  `place`, `remove`, `connect(from, to, colour?)`, `replaceDead`. A move that is not possible returns the same state object
+  and a reason (`'taken' | 'does-not-fit' | 'same-point'`), so the UI can say why. A `readBench(saved: unknown)` that takes
+  anything and never throws: what cannot be read is left out.
+- `solve.ts`: union-find over wires and the board's own nodes, then DC modified nodal analysis with a small dense solver.
+  LEDs, the driver, the controller's state and the supply's limit are piecewise linear: iterate until no state changes, at
+  most 60 rounds, and then report the last round (never loop for ever). Floating nodes get 1 Gohm to the supply's minus, so
+  the matrix is never singular. Result: volts at every point, amps through every part and pin, supply volts, amps and mode.
+- `run.ts`: `powerOn(bench, circuitId)` runs the circuit's test program step by step (each step: pin levels, then solve, then
+  the surge if the servo starts) and returns `{ steps, died, symptoms, passed }`. `symptoms` are ids with numbers, such as
+  `{ id: 'supply-cc', volts: 0.8, amps: 0.8 }`, not sentences. Also `probeVolts(solution, a, b)` and `continuity(bench, a, b)`.
+- `circuits.ts`: the five: id, slot of the robot it is for, pin map, program, what it checks, and all words in `vi` and `en`
+  (name, goal, lesson, three hints, a sentence per symptom). Vietnamese as spoken by a friendly lab mate, with accents,
+  technical words kept as engineers say them (breadboard, servo, GND).
+
+Tests, `frontend/tests/circuit.test.mjs`, in the style of `tests/robot-build.test.mjs` (esbuild bundle, node:test):
+one good wiring of every circuit passes, on top of the ones before it; a **different** good wiring of each passes too; every
+mistake in the table fails with its symptom and kills what it should kill; a short goes to CC at 0.80 A; a divider and an LED
+with a resistor come out within 1 % of the values worked out by hand in a comment; a hundred random benches (seeded) never
+throw, never give NaN, and solve in under 20 ms each; a broken saved bench is read for what it is.
+
+## Task B: the bench (`frontend/src/room3d/lab/circuit/`)
+
+An SVG breadboard large enough to work on, the supply with its readout and switch, the controller, parts tray, meter and the
+card of the circuit in hand. By mouse and by keyboard alike. To be detailed once A is reviewed.
+
+## Task C: the room
+
+Passed circuits go into the robot's record (`shared/robot`), the board on the 3D bench lights up, and the robot that stands
+there shows it: its eyes blink, its wheels turn, its arm waves. To be detailed once B is reviewed.
+
+## Rules of this repository
+
+- TypeScript strict, no `any`, no new dependencies. Two spaces, no semicolons, single quotes, trailing commas.
+- Comments say why, in plain English, and only where the code cannot. Names are plain words.
+- Never push, never commit: Claude reviews and commits.
